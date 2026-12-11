@@ -1,0 +1,12 @@
+/* ADR 0028 section 3: the coach note on Vandaag, the app's card (ADR 0027 §6): eyebrow in footnote ink2, the text in the
+   body style, then "Reageer ›" as an accent-text link (semibold, no box, no underline at rest), flush with the text.
+   Existing tokens only; light and dark follow them. */
+/* V5-2 §13.1 row 6: a card in the page's stack (the stack's gap spaces it; below Even checken on a phone, top of the right
+   column on a wide window), so no margin of its own and the column's width, not a 42rem measure. */
+.cn-card { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4) var(--sp-5) var(--sp-1) var(--sp-4); min-width: 0; }
+.cn-body { margin: 0; display: grid; gap: var(--sp-1); }
+.cn-eyebrow { display: flex; align-items: center; gap: 6px; font-size: var(--fs-footnote); font-weight: 640; color: var(--ink2); }
+.cn-ic { width: 16px; height: 16px; flex: none; color: var(--ink2); }
+.cn-text { font-size: var(--fs-body); line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; }
+.cn-reply { display: inline-flex; align-items: center; gap: 0.25em; min-height: var(--tap-min); font-size: var(--fs-body); font-weight: 650; color: var(--accent-text); } /* V5-2: an accent-text link with its "›" at every width, as the app's */
+.cn-reply:hover { text-decoration: underline; text-underline-offset: 3px; }

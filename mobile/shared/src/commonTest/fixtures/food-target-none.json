@@ -1,0 +1,13 @@
+{ "date": "2026-12-01",
+  "target": null,
+  "totals": { "kcal": 1430, "proteinG": 96, "carbsG": 150, "fatG": 48 },
+  "remaining": null,
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 81, "date": "2026-12-01", "slot": "BREAKFAST", "source": "QUICK", "name": "Ontbijt", "brand": null, "amount": 1, "unit": "serving", "kcal": 420, "proteinG": 24.0, "carbsG": 48.0, "fatG": 12.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 82, "date": "2026-12-01", "slot": "LUNCH", "source": "QUICK", "name": "Lunch", "brand": null, "amount": 1, "unit": "serving", "kcal": 510, "proteinG": 32.0, "carbsG": 52.0, "fatG": 18.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 83, "date": "2026-12-01", "slot": "DINNER", "source": "QUICK", "name": "Avondeten", "brand": null, "amount": 1, "unit": "serving", "kcal": 500, "proteinG": 40.0, "carbsG": 50.0, "fatG": 18.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": false }

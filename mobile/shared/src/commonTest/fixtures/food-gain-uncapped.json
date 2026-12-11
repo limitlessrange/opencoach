@@ -1,0 +1,9 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 3170, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2700, "deficitKcal": 0, "direction": "GAIN", "paceKgPerWeek": 0.25, "surplusKcal": 275, "paceCap": null, "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 1430, "proteinG": 96, "carbsG": 150, "fatG": 48 },
+  "remaining": { "kcal": 1740, "proteinG": 48 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [],
+  "plannedMeals": [],
+  "offAttribution": false }

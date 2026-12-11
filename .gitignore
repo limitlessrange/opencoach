@@ -1,0 +1,31 @@
+# build
+backend/.gradle/
+backend/**/build/
+backend/.kotlin/
+backend/ci-jar/
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+__pycache__/
+*.pyc
+# a killed JVM's crash log (retro 033)
+hs_err_pid*.log
+# ide / os
+.idea/
+*.iml
+.vscode/
+.DS_Store
+# secrets: never commit a Garmin key or token
+.env
+.env.*
+!.env.example
+*api-key*
+*.key
+# Claude Code local
+.claude/settings.local.json
+.claude/worktrees/
+.claude/handbacks/
+# builders' revert evidence stays in their worktree, at any depth (retro 027: one reached main; retro 030: frontend/ and mobile/ copies were committed)
+revert.log

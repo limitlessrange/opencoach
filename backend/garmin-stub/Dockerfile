@@ -1,0 +1,39 @@
+# The synthetic Garmin Personal API (ADR 0006). Build context: ./backend
+#   docker build -f backend/garmin-stub/Dockerfile -t garmincoach-garmin-stub backend
+#
+# Everything it serves is made up. It needs no key and no database. Inside the container it binds 0.0.0.0; compose
+# publishes it on loopback only.
+
+FROM eclipse-temurin:25-jdk AS build
+WORKDIR /workspace
+
+# Gradle wrapper and build scripts first, so dependency resolution is cached until they change. Every project of
+# settings.gradle.kts needs its directory, so core and app contribute their build scripts only.
+COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY gradle gradle
+COPY core/build.gradle.kts core/
+COPY garmin-client/build.gradle.kts garmin-client/
+COPY garmin-stub/build.gradle.kts garmin-stub/
+COPY app/build.gradle.kts app/
+# buildSrc (the Garmin spec fetch/flatten tasks, ADR 0039 phase 3 P1) is configured before any project: it needs its
+# sources and the extractor it shares with garmin-client. The stub build fetches the spec from Garmin's docs site.
+COPY buildSrc buildSrc
+COPY garmin-client/src/buildTools garmin-client/src/buildTools
+RUN chmod +x gradlew && ./gradlew --no-daemon --console=plain help -q
+
+# The stub needs the generated models of garmin-client (its sources and the OpenAPI spec), not core or app.
+COPY garmin-client/src garmin-client/src
+COPY garmin-stub/src garmin-stub/src
+RUN ./gradlew :garmin-stub:installDist --no-daemon --console=plain -x test
+
+FROM eclipse-temurin:25-jre
+RUN groupadd --system --gid 10001 garmincoach \
+    && useradd --system --uid 10001 --gid garmincoach --create-home --home-dir /home/garmincoach garmincoach
+WORKDIR /app
+COPY --from=build --chown=garmincoach:garmincoach /workspace/garmin-stub/build/install/garmin-stub /app
+USER garmincoach
+ENV STUB_BIND=0.0.0.0 \
+    STUB_PORT=8090 \
+    JAVA_OPTS="-XX:MaxRAMPercentage=75"
+EXPOSE 8090
+ENTRYPOINT ["/app/bin/garmin-stub"]

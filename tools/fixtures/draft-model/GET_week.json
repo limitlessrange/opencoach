@@ -1,0 +1,5 @@
+{ "$extends": "accepted/GET_week.json",
+  "$merge": { "view": "DRAFT",
+    "draft": { "id": 12, "status": "DRAFT", "source": "MODEL", "focus": "Twee keer kracht, basketbal op dinsdag, vrijdag rustig.",
+               "createdAt": "2026-11-29T17:00:02Z", "mealieSync": "NONE", "fallbackReason": null },
+    "proposals": [] } }

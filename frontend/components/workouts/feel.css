@@ -1,0 +1,26 @@
+/* The feel block on the workout detail (D79 section 3). Prefix `fl-`. Buttons and fields come from ui.css. */
+.fl-block { max-width: 35rem; }
+.fl-panel { display: grid; gap: var(--sp-3); }
+.fl-panel:focus-visible, .fl-h:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fl-h { margin: 0; font-size: var(--fs-body); font-weight: 600; }
+.fl-asks, .fl-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-2); }
+.fl-err { margin: 0; font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.fl-count { margin: 0; padding-left: var(--sp-4); text-align: right; padding-right: var(--sp-1); font-size: var(--fs-foot); color: var(--ink3); font-variant-numeric: tabular-nums; }
+.fl-hairline { padding-top: var(--sp-2); border-top: 1px solid var(--hair); }
+.fl-confirm { display: grid; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface2); border-radius: var(--r-control); }
+.fl-confirm p { margin: 0; }
+.fl-delete { padding-left: 0; }
+.fl-saved { gap: var(--sp-2); }
+.fl-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-1) var(--sp-3); width: 100%; min-height: max(48px, var(--tap-min)); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-body); text-align: left; }
+button.fl-row { cursor: pointer; }
+.fl-rowtext { display: grid; gap: 2px; flex: 1 1 8rem; min-width: 0; }
+.fl-rowhead { font-weight: 600; }
+.fl-note { font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); overflow-wrap: anywhere; }
+.fl-val { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink2); font-size: var(--fs-sub); }
+.fl-addnote { justify-self: start; padding-left: 0; gap: var(--sp-1); }
+/* N6 (D82): Vandaag's spot rows under the block, unboxed after the dashed rule; wraps at 200 % (no fixed widths) */
+.fl-spots { margin-top: var(--sp-2); }
+.fl-spots .v3-heal { margin: 0 var(--sp-1); }
+.fl-spots .v3-spot, .fl-spots .v3-more { margin-left: calc(-1 * var(--sp-1)); margin-right: calc(-1 * var(--sp-1)); padding-left: var(--sp-1); padding-right: var(--sp-1); }
+.fl-spots .v3-more { padding-left: 30px; }
+.fl-spots .v3-spot-t { overflow-wrap: anywhere; }

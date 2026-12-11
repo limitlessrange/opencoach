@@ -1,0 +1,19 @@
+{
+  "date" : "2026-12-05",
+  "target" : null,
+  "totals" : {
+    "kcal" : 0.0,
+    "proteinG" : null,
+    "carbsG" : null,
+    "fatG" : null,
+    "alcoholG" : null
+  },
+  "remaining" : null,
+  "intakeSource" : "NONE",
+  "incomplete" : false,
+  "entries" : [ ],
+  "plannedMeals" : [ ],
+  "offAttribution" : false,
+  "weekBalance" : null,
+  "targetNeeds" : "WEIGHT"
+}

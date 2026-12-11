@@ -1,0 +1,14 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null, "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 2440, "proteinG": 150, "carbsG": 240, "fatG": 90 },
+  "remaining": { "kcal": -190, "proteinG": -6 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 61, "date": "2026-12-01", "slot": "BREAKFAST", "source": "QUICK", "name": "Ontbijt buiten de deur", "brand": null, "amount": 1, "unit": "serving", "kcal": 640, "proteinG": 28.0, "carbsG": 70.0, "fatG": 26.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 62, "date": "2026-12-01", "slot": "LUNCH", "source": "QUICK", "name": "Lunchwrap", "brand": null, "amount": 1, "unit": "serving", "kcal": 780, "proteinG": 45.0, "carbsG": 80.0, "fatG": 30.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 63, "date": "2026-12-01", "slot": "DINNER", "source": "QUICK", "name": "Pizza", "brand": null, "amount": 1, "unit": "serving", "kcal": 1020, "proteinG": 77.0, "carbsG": 90.0, "fatG": 34.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": false,
+  "weekBalance": { "kcal": -50, "countedDays": 5, "through": "2026-12-01" } }

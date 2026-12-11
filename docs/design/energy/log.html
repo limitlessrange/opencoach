@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Energie: vastleggen (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="energy.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// Views (proposal §4): grid · limit (5 own, no add tile) · own (own-category form from the grid) · moment (edit a moment;
+// &insights=1 adds its effect, batch E9) · moment-none (E9, too few readings)
+const view = Q.get('view') || 'grid';
+const bar = (title, verb = 'Sluiten') => `<div class="en-sheet-bar"><h1 id="t">${title}</h1><button class="en-textbtn" type="button">${verb}</button></div>`;
+const tile = (ic, name, cls = '') => `<button class="en-tile ${cls}" type="button">${icon(ic)}<b>${name}</b></button>`;
+const ALL_OWN = OWN.concat([{ name: 'Koken', icon: 'FOOD' }, { name: 'Tuin', icon: 'PLANT' }, { name: 'Autorijden', icon: 'CAR' }]);
+let html = '';
+
+if (view === 'grid' || view === 'limit') {
+  const own = view === 'limit' ? ALL_OWN : OWN;
+  const last = view === 'limit'
+    ? `<p class="en-p2 en-tile span" style="box-shadow:none;background:none;padding:var(--sp-2) 0;min-height:0">Je hebt 5 eigen activiteiten. Haal er een weg in Instellingen › Energie om een nieuwe te maken.</p>`
+    : tile('plus', 'Eigen activiteit toevoegen', 'add' + (own.length % 2 ? '' : ' span'));
+  html = `<div class="en-sheet" role="dialog" aria-modal="true" aria-labelledby="t"><div class="en-sheet-in">${bar('Wat deed je?')}
+    <div class="en-grid">${Object.entries(CAT).map(([k, v]) => tile(k, v)).join('')}${own.map((o) => tile(o.icon, o.name)).join('')}${last}</div>
+    <p class="en-p2">Eén tik legt het vast, met de tijd van nu. Tijd en duur pas je daarna aan.</p>
+  </div></div>`;
+} else if (view === 'own') {
+  const icons = ['WALK', 'HOUSE', 'CAR', 'PEOPLE', 'PHONE', 'BOOK', 'MUSIC', 'PLANT', 'FOOD', 'SPORT', 'CALENDAR', 'STAR'];
+  const names = { WALK: 'Wandelen', HOUSE: 'Huis', CAR: 'Auto', PEOPLE: 'Mensen', PHONE: 'Telefoon', BOOK: 'Boek', MUSIC: 'Muziek', PLANT: 'Plant', FOOD: 'Eten', SPORT: 'Sport', CALENDAR: 'Afspraak', STAR: 'Ster' };
+  html = `<div class="en-sheet" role="dialog" aria-modal="true" aria-labelledby="t"><div class="en-sheet-in">${bar('Eigen activiteit', 'Annuleren')}
+    <div class="en-field"><label for="n">Naam</label><input id="n" value="Kerk" maxlength="24" autocomplete="off" aria-describedby="nh"><span class="hint" id="nh">Hooguit 24 tekens.</span></div>
+    <fieldset class="en-field" style="border:0;margin:0;padding:0"><legend class="lab" style="margin-bottom:var(--sp-2)">Plaatje</legend>
+      <div class="en-iconpick" role="radiogroup" aria-label="Plaatje">${icons.map((k) => `<label${k === 'BOOK' ? ' data-on' : ''} role="radio" aria-checked="${k === 'BOOK'}" aria-label="${names[k]}">${icon(k)}</label>`).join('')}</div></fieldset>
+    <button class="en-primary" type="button">Opslaan en vastleggen</button>
+    <p class="en-p2">Daarna staat Kerk tussen je activiteiten.</p>
+  </div></div>`;
+} else {
+  const durs = ['Weet ik niet', '15 min', '30 min', '45 min', '1 uur', '1 uur 30 min', '2 uur', '3 uur', '4 uur'];
+  const effect = INSIGHTS ? (view === 'moment-none'
+    ? `<section class="en-sec"><h2 class="en-h2" style="font-size:var(--en-text)">Je energie rond dit moment</h2><p class="en-p">Te weinig metingen rond dit moment.</p></section>`
+    : `<section class="en-sec"><h2 class="en-h2" style="font-size:var(--en-text)">Je energie rond dit moment</h2>
+       <p class="en-p">Van 48 naar 31. Gewoonlijk rond die tijd: 8 lager.</p><p class="en-p en-strong">Je energie zakte 9 meer dan gewoon.</p></section>`) : '';
+  html = `<div class="en-sheet" role="dialog" aria-modal="true" aria-labelledby="t"><div class="en-sheet-in">${bar('Bezoek', 'Annuleren')}
+    ${effect}
+    <div class="en-field"><label for="tm">Hoe laat?</label><input id="tm" type="time" value="10:00" style="max-width:12rem"></div>
+    <fieldset class="en-field" style="border:0;margin:0;padding:0"><legend class="lab" style="margin-bottom:var(--sp-2)">Hoe lang?</legend>
+      <div class="en-chips" role="radiogroup" aria-label="Hoe lang?">${durs.map((d) => `<button class="en-opt" role="radio" type="button" aria-checked="${d === '1 uur 30 min'}">${d}</button>`).join('')}</div></fieldset>
+    <button class="en-primary" type="button">Opslaan</button>
+    <div class="en-danger"><button class="en-verb" type="button">Verwijderen</button><p class="en-p2">Daarna kun je het nog 10 seconden ongedaan maken.</p></div>
+  </div></div>`;
+}
+const caps = { grid: 'the grid sheet: fixed six, then own (oldest first), then the add tile. Tap = logged at now, the sheet closes, the undo line shows on the day.', limit: '5 own activities: the add tile becomes the limit line.', own: 'own activity from the grid: name + one of 12 pictures; saving also logs it (the reason the grid was open).', moment: 'a moment, from its marker or its row: time, duration, delete (undoable).' + (INSIGHTS ? ' With the E9 effect.' : ''), 'moment-none': 'E9: no reading on one side of the moment.' };
+document.getElementById('app').innerHTML = html + caption(caps[view]);
+</script>
+</body>
+</html>

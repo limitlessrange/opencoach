@@ -1,0 +1,260 @@
+// ADR 0033 sections 5.1 and 5.2 (design D92): Vandaag when the call comes from the check-in alone. Real contract fixtures
+// (docs/adr/0033-fixtures/status-checkin-*.json), one test per row of the section 5.2 table.
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TodayView } from "@/components/status/TodayView";
+import type { FunctionsView, Status } from "@/lib/api";
+import { forgetFunctions } from "@/lib/functions";
+import { setActiveLang } from "@/lib/i18n";
+import { day } from "../food/fixtures";
+import * as s from "../fixtures/status";
+import { json, nextWeek, serve, weekResponse, type Routes } from "../week/fixtures";
+import { checkinStatus, functionsNone, functionsPending } from "./fixtures";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+beforeEach(() => setActiveLang("nl"));
+afterEach(() => vi.useRealTimers());
+
+const routes = (status: Status, functions: FunctionsView | null, extra: Routes = {}): Routes => ({
+  "GET /api/status": json(status),
+  "GET /api/home": json(s.homeFor(s.morning)),
+  "GET /api/week": json(weekResponse()),
+  "GET /api/week?week=2026-W50": json(nextWeek()),
+  "GET /api/food": json(day()),
+  ...(functions ? { "GET /api/functions": json(functions) } : {}),
+  ...extra,
+});
+
+const open = async (status: Status, functions: FunctionsView | null = functionsNone()) => {
+  forgetFunctions(); // no shell here: a page that opens again asks for the mode itself (with a shell the last view answers, W5)
+  const fetch = serve(routes(status, functions));
+  const view = render(<TodayView />);
+  await screen.findByRole("heading", { level: 1 });
+  if (functions) await waitFor(() => expect(fetch.calls()).toContain("GET /api/functions"));
+  return { ...view, fetch, h1: () => screen.getByRole("heading", { level: 1 }), eyebrow: () => view.container.querySelector(".v3-eyebrow") as HTMLElement };
+};
+
+const HONEST = "Zonder gekoppelde Garmin zeggen we niets over je herstel of je slaap.";
+
+describe("Vandaag without a Garmin: the call from the check-in (section 5.2)", () => {
+  it("no check-in and no capping spot: the headline asks the question, no advice word, no score", async () => {
+    const { h1, eyebrow, container } = await open(checkinStatus("none"));
+    expect(h1()).toHaveTextContent("Hoe voel je je vandaag? Je antwoord bepaalt je advies.");
+    expect(eyebrow()).toHaveTextContent("Advies volgt");
+    expect(container).not.toHaveTextContent("Gereedheid");
+    expect(container).not.toHaveTextContent(HONEST); // while it asks there is nothing to be honest about yet
+  });
+
+  it("while it asks, the energy question is open at once (the headline's question is answered right there)", async () => {
+    await open(checkinStatus("none"));
+    expect(screen.getByRole("radiogroup", { name: "Hoe voel je je?" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zelf invullen" })).not.toBeInTheDocument();
+  });
+
+  it("energy 3 and nothing capping: 'Je voelt je oké.' + 'Doe wat je van plan was.' and the honest line", async () => {
+    const { h1, container } = await open(checkinStatus("energy3"));
+    expect(h1()).toHaveTextContent("Je voelt je oké. Doe wat je van plan was.");
+    expect(container).toHaveTextContent(HONEST);
+  });
+
+  it("energy 4-5 and nothing capping: 'Je voelt je goed.' + 'Doe wat je van plan was.' and the honest line", async () => {
+    const { h1, container } = await open(checkinStatus("energy4"));
+    expect(h1()).toHaveTextContent("Je voelt je goed. Doe wat je van plan was.");
+    expect(container).toHaveTextContent(HONEST);
+  });
+
+  it("energy 2 (NORMAL + ENERGY_LOW): the existing NORMAL headline, the existing because line and the honest line", async () => {
+    const { h1, container } = await open(checkinStatus("energy2"));
+    expect(h1()).toHaveTextContent("Je voelt je moe. Je kunt gewoon trainen.");
+    expect(container.querySelector(".v3-because")).toHaveTextContent("Vooral door je lage energie.");
+    expect(container).toHaveTextContent(HONEST);
+  });
+
+  it("energy 1 (EASY + reason): the existing EASY headline, the because line and the honest line", async () => {
+    const { h1, eyebrow, container } = await open(checkinStatus("energy1"));
+    expect(h1()).toHaveTextContent("Je voelt je leeg. Beweeg vandaag licht.");
+    expect(eyebrow()).toHaveTextContent("Rustige dag");
+    expect(container.querySelector(".v3-because")).toHaveTextContent("Vooral door je lage energie.");
+    expect(container).toHaveTextContent(HONEST);
+  });
+
+  it("PAIN + BAD (REST + COMPLAINT): the existing REST headline, the spot in the because line (a link to it) and the honest line", async () => {
+    const { h1, eyebrow, container } = await open(checkinStatus("pain-bad"));
+    expect(eyebrow()).toHaveTextContent("Rustdag");
+    expect(h1()).toHaveTextContent("Rust is vandaag je training.");
+    const because = container.querySelector(".v3-because") as HTMLElement;
+    expect(because).toHaveTextContent("Vooral door linkerknie pijn.");
+    expect(within(because).getByRole("link")).toHaveAttribute("href", expect.stringContaining("/body/"));
+    expect(container).toHaveTextContent(HONEST);
+  });
+
+  it("a capping spot and no check-in: the cap, its headline, and the honest line", async () => {
+    const { h1, eyebrow, container } = await open(checkinStatus("spot-no-checkin"));
+    expect(eyebrow()).toHaveTextContent("Rustige dag");
+    expect(h1()).toHaveTextContent("Beweeg vandaag licht.");
+    expect(container).toHaveTextContent(HONEST);
+  });
+
+  it("never a score, Gereedheid, recovery or sleep sentence or 'je horloge' on any of the rows", async () => {
+    for (const name of ["none", "energy1", "energy2", "energy3", "energy4", "pain-bad", "spot-no-checkin"] as const) {
+      const { container, unmount } = await open(checkinStatus(name));
+      expect(container, name).not.toHaveTextContent(/Gereedheid|je horloge|Herstel|Slaap/);
+      expect(container.querySelector('a[href="/cijfers"]'), name).toBeNull();
+      unmount();
+    }
+  });
+});
+
+const follows = (a: Element | null, b: Element | null) => !!a && !!b && (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+describe("Vandaag without a Garmin: the order and the check-in (O3 fixes W1, W2, B4, B5, B15)", () => {
+  it("W1: under CHECKIN the check-in sits directly under the verdict, before the readouts, the why card, the spots and the doors (V5-2)", async () => {
+    for (const functions of [functionsNone(), functionsPending()]) {
+      const { container, unmount } = await open(checkinStatus("spot-no-checkin"), functions);
+      const verdict = container.querySelector(".v3-verdict");
+      const check = container.querySelector(".v4-check");
+      const slot = container.querySelector(".v3-la") as HTMLElement;
+      expect(slot, functions.garmin).not.toBeNull();
+      expect(slot.firstElementChild, functions.garmin).toBe(check);
+      expect(verdict?.nextElementSibling, functions.garmin).toBe(slot);
+      expect(follows(check, container.querySelector(".v5-why")), functions.garmin).toBe(true);
+      expect(follows(check, container.querySelector(".v4-spots-out")), functions.garmin).toBe(true);
+      expect(follows(slot, container.querySelector(".v4-doors")), functions.garmin).toBe(true); // B15: next-step cards come with the check-in, the doors after
+      unmount();
+    }
+  });
+
+  it("W1: a Garmin call keeps its order (the plan and tiles first, then the check-in, then the spots)", async () => {
+    serve(routes(s.morning, null));
+    const { container } = render(<TodayView />);
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(container.querySelector(".v4-check")).not.toBeNull());
+    expect(follows(container.querySelector(".v5-tiles"), container.querySelector(".v4-check"))).toBe(true);
+    expect(follows(container.querySelector(".v4-check"), container.querySelector(".v4-spots-out"))).toBe(true);
+    expect(container.querySelector(".v3-la .v4-check")).not.toBeNull();
+  });
+
+  it("W2: while it asks there is no count line and no visible 'Hoe voel je je?' (it stays the track's name)", async () => {
+    const { container } = await open(checkinStatus("none"));
+    const check = container.querySelector(".v4-check") as HTMLElement;
+    expect(within(check).getByRole("radiogroup", { name: "Hoe voel je je?" })).toBeInTheDocument();
+    expect(check.querySelector("#v4-q-energy")).toBeNull();
+    expect(check.querySelector(".v4-check-h p")?.textContent).toBe(""); // no "2 vragen · telt mee in je advies"
+    expect(check.textContent).not.toMatch(/\d+ (vraag|vragen) ·/);
+    expect(check.textContent).not.toContain("Hoe voel je je?");
+  });
+
+  it("W2: a CHECKIN call with questions still open has its tracks open, never the compact card", async () => {
+    const { container } = await open(checkinStatus("spot-no-checkin"));
+    const check = container.querySelector(".v4-check") as HTMLElement;
+    expect(check).not.toHaveClass("v4-check-compact");
+    expect(within(check).getByRole("radiogroup", { name: "Hoe voel je je?" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zelf invullen" })).not.toBeInTheDocument();
+  });
+
+  it("C1 (E43): the next visit on a CHECKIN call: the card repeats nothing, one door 'Check-in aanpassen' opens the check-in", async () => {
+    const st = checkinStatus("energy4"); // the check-in is done and no spot asks: the panel opens collapsed
+    serve(routes(st, functionsNone(), { "GET /api/home": json(s.homeFor(st)) }));
+    const { container } = render(<TodayView />);
+    const card = (await waitFor(() => {
+      const c = container.querySelector(".v4-check[data-collapsed]");
+      expect(c).not.toBeNull();
+      return c;
+    })) as HTMLElement;
+    expect(card.textContent).not.toMatch(/Meegenomen|advies|je voelt je/i);
+    expect(within(card).getAllByRole("button").map((b) => b.textContent)).toEqual(["Check-in aanpassen"]);
+    // ruling 4: the door ends in the shared chevron icon, not a typed "›"
+    expect(card.querySelector(".v4-check-edit > svg.ui-chev")).not.toBeNull();
+    expect(card.querySelector(".v4-check-edit > b[aria-hidden]")).toBeNull();
+    await userEvent.click(within(card).getByRole("button", { name: /Check-in aanpassen/ }));
+    const track = within(container.querySelector(".v4-check") as HTMLElement).getByRole("radiogroup", { name: "Hoe voel je je?" });
+    expect(within(track).getByRole("radio", { name: "Fris" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("W2: under CHECKIN without proposals the prompt slot is the check-in card alone (no empty band under it)", async () => {
+    const fetch = serve(routes(checkinStatus("energy4"), functionsNone(), { "GET /api/week": json(weekResponse({ proposals: [] })) }));
+    const { container } = render(<TodayView />);
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(fetch.calls()).toContain("GET /api/week"));
+    await waitFor(() => expect(container.querySelector(".v4-doors")).not.toBeNull());
+    expect(container.querySelector(".v3-la")?.children).toHaveLength(1);
+  });
+
+  it("B4 (E36): PAIN + BAD under CHECKIN shows the rest note and the 'Liever niet' row even though the night is PENDING", async () => {
+    const { container } = await open(checkinStatus("pain-bad"));
+    expect(container).toHaveTextContent("Rust telt mee: daar word je sterker van. Geen reeks om vol te houden.");
+    const fits = container.querySelector(".v5-why .v3-fits") as HTMLElement;
+    expect(fits).toHaveTextContent("Liever niet");
+    expect(fits).toHaveTextContent("Trainen met belasting");
+  });
+
+  it("B4 (E36): a CHECKIN call that is not REST has no rest note and no Garmin note", async () => {
+    const { container } = await open(checkinStatus("energy4"));
+    expect(container).not.toHaveTextContent("Rust telt mee");
+    expect(container.querySelector(".v5-why .v3-note")).toBeNull();
+  });
+
+  it("B5 (E37): no 'Training, herstel en slaap' disclosure on a CHECKIN call, NONE or PENDING", async () => {
+    for (const functions of [functionsNone(), functionsPending()]) {
+      const { unmount } = await open(checkinStatus("energy4"), functions);
+      expect(screen.queryByText("Training, herstel en slaap"), functions.garmin).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("B5: a Garmin call keeps the disclosure", async () => {
+    serve(routes(s.morning, null));
+    render(<TodayView />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(await screen.findByText("Training, herstel en slaap")).toBeInTheDocument();
+  });
+});
+
+describe("Vandaag without a Garmin: the chrome (section 5.1)", () => {
+  it("NONE: the top line ends in 'Zonder Garmin', no sync control, no 'Nog geen gegevens' banner", async () => {
+    const { container } = await open(checkinStatus("energy4"));
+    expect(container.querySelector(".v3-date")).toHaveTextContent("Zaterdag 5 december · Zonder Garmin");
+    expect(screen.queryByRole("button", { name: /Bijgewerkt|sync/i })).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent("Nog geen gegevens");
+  });
+
+  it("NONE: no 'Wat werkt' door, no door to the numbers, no 'meer' block with Garmin answers", async () => {
+    const { container } = await open(checkinStatus("energy4"));
+    expect(screen.queryByText("Wat werkt")).not.toBeInTheDocument();
+    expect(container).not.toHaveTextContent("Alle cijfers");
+    expect(container.querySelector('a[href^="/insights"]')).toBeNull();
+    expect(container.querySelector('a[href="/cijfers"]')).toBeNull();
+  });
+
+  it("PENDING keeps the existing key banner and the sync control; the call is still the check-in's", async () => {
+    const { container, h1 } = await open(checkinStatus("energy4"), functionsPending());
+    expect(container).toHaveTextContent("Nog geen gegevens. Koppel Garmin in Instellingen");
+    expect(container.querySelector(".v3-date")).not.toHaveTextContent("Zonder Garmin");
+    expect(screen.getByRole("button", { name: /bijgewerkt|nog niet|sync/i })).toBeInTheDocument();
+    expect(h1()).toHaveTextContent("Je voelt je goed.");
+  });
+
+  it("a Garmin call (basis GARMIN) never asks for the mode: a connected user's reads do not change", async () => {
+    const fetch = serve(routes(s.morning, null));
+    render(<TodayView />);
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(fetch.calls()).toContain("GET /api/food"));
+    expect(fetch.calls()).not.toContain("GET /api/functions");
+    expect(screen.getByText(/Gereedheid/)).toBeInTheDocument();
+  });
+
+  it("a check-in call whose mode read fails reads as CONNECTED (section 9): the sync control stays, and (O5 V2) no 'connect Garmin' banner", async () => {
+    const fetch = serve(routes(checkinStatus("energy4"), null, { "GET /api/functions": json({ code: "X" }, 500) }));
+    const { container } = render(<TodayView />);
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(fetch.calls()).toContain("GET /api/functions"));
+    expect(container).not.toHaveTextContent("Koppel Garmin in Instellingen");
+    expect(container.querySelector(".v3-date")).not.toHaveTextContent("Zonder Garmin");
+  });
+});

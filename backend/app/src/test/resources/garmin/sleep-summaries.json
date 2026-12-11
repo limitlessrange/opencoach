@@ -1,0 +1,13 @@
+[
+{"id":1700000000001,"userProfilePK":12345678,"calendarDate":"2026-11-16","sleepTimeSeconds":27300,"napTimeSeconds":0,"sleepWindowConfirmed":true,
+ "sleepStartTimestampGMT":1794780600000,"sleepEndTimestampGMT":1794809100000,"sleepStartTimestampLocal":1794784200000,"sleepEndTimestampLocal":1794812700000,
+ "deepSleepSeconds":5400,"lightSleepSeconds":15600,"remSleepSeconds":6300,"awakeSleepSeconds":1200,
+ "averageSpO2Value":95.0,"averageRespirationValue":14.0,"awakeCount":2,"avgSleepStress":17.5,"avgHeartRate":49.0,
+ "sleepScoreFeedback":"POSITIVE_LONG_AND_DEEP","sleepScoreInsight":"NONE",
+ "sleepScores":{"overall":{"value":82,"qualifierKey":"GOOD"},"totalDuration":{"value":78,"qualifierKey":"GOOD","optimalStart":25200.0,"optimalEnd":28800.0},"stress":{"value":90,"qualifierKey":"EXCELLENT"}},
+ "sleepNeed":{"baseline":510,"actual":495},"sleepVersion":2},
+{"id":1700000000002,"userProfilePK":12345678,"calendarDate":"2026-11-17","sleepTimeSeconds":24000,"napTimeSeconds":1200,
+ "deepSleepSeconds":4200,"lightSleepSeconds":14400,"remSleepSeconds":5400,"awakeSleepSeconds":2100,
+ "avgSleepStress":21.0,"avgHeartRate":51.5,
+ "sleepScores":{"overall":{"value":71,"qualifierKey":"FAIR"}}}
+]

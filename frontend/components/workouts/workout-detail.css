@@ -1,0 +1,73 @@
+/* Workout detail in design v2 (system.md §3 Training, §8.5; mock `workout`): recap, the stats as an instrument panel
+   (2 × 2 / 3 × 2, hairline gaps) with the route or "binnen, geen route", the mornings after, heart rate + zones (zones
+   1–3 ink3, 4–5 in the rhr hue: an ordered ramp, never a verdict), and the comparison. Tokens only. */
+.wd-recap { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; padding: 0 2px; }
+.wd-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--hair); margin: 0; }
+.wd-stats > div { background: var(--surface); padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; }
+.wd-stats dt { font-size: var(--fs-footnote); color: var(--ink2); font-weight: 600; }
+.wd-stats dd { margin: 0; font-size: var(--fs-stat); font-weight: 650; line-height: 1.1; }
+@media (min-width: 480px) { .wd-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.wd-route { padding: var(--sp-3) var(--sp-4) var(--sp-4); border-top: 1px solid var(--hair); }
+.wd-noroute { padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--hair); }
+.wd-summary .ui-effect { margin: 0; padding: 0 2px; }
+.workoutRoute { max-width: 32rem; }
+.ui-route .rl-svg { max-height: 14rem; }
+.wd-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-3); }
+
+/* The mornings after: readiness per morning as a ruled row, the numbers one tap deeper. */
+.wd-morning { flex-wrap: wrap; }
+.wd-read { display: inline-flex; align-items: baseline; gap: var(--sp-2); }
+.wd-read b { font-size: 1.375rem; font-weight: 650; font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; }
+.wd-band { font-weight: 600; color: var(--ink); }
+.morningQuiet { color: var(--ink2); }
+/* Other sessions in the window: a caveat read before the metrics, an ink left rule, not a box. */
+.overlapNotes { flex-basis: 100%; display: grid; gap: var(--sp-1); padding-left: var(--sp-3); border-left: 2px solid var(--edge); font-size: var(--fs-subhead); color: var(--ink2); }
+.overlapNotes a { display: inline-flex; align-items: center; min-height: var(--tap-min); font-weight: 600; color: var(--ink); }
+.wd-numbers .ui-list { padding-bottom: var(--sp-2); }
+.wd-facts { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-3); }
+.wd-facts .metricFacts { grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); row-gap: var(--sp-2); }
+
+/* Effort: zones as the ramp (Z1–Z3 ink3, Z4–Z5 rhr), time and share at the right. */
+.wd-effort .ui-panel { display: grid; gap: var(--sp-4); }
+.ui-zones { display: grid; gap: 6px; }
+.ui-zones li { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr) 7rem; align-items: center; gap: var(--sp-2); font-size: var(--fs-footnote); min-height: 1.75rem; }
+.ui-zones b { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
+.ui-zones b .ui-sub { margin-left: var(--sp-1); font-weight: 400; font-size: var(--fs-footnote); }
+/* Scoped: an unscoped .ui-track here restyled every answer track (Week, check-in) once a workout had been opened. */
+.ui-zones .ui-track { display: block; height: 12px; min-height: 0; padding: 0; background: var(--surface2); border-radius: 2px; box-shadow: none; }
+.ui-zones .ui-track i { display: block; height: 100%; border-radius: 2px; background: var(--ink3); }
+.ui-zones .ui-track i[data-z="1"], .ui-zones .ui-track i[data-z="2"], .ui-zones .ui-track i[data-z="3"] { background: var(--ink3); }
+.ui-zones .ui-track i[data-z="4"], .ui-zones .ui-track i[data-z="5"] { background: var(--rhr); }
+.zoneBars { display: grid; gap: var(--sp-2); align-content: start; }
+.hrBlock { display: grid; gap: var(--sp-2); min-width: 0; }
+
+/* Heart rate chart. The SVG is the plot only, stretched to .hrPlot (non-scaling strokes); axis and zone labels are
+   HTML in the grid around it, so they keep the type scale at every width. HR never starts at zero (§8.5). */
+.hrChart { margin: 0; display: grid; gap: var(--sp-2); min-width: 0; }
+.hrPlotArea { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: clamp(8rem, 30vw, 12rem) auto; column-gap: var(--sp-2); font-size: var(--fs-caption); color: var(--ink3); }
+.hrPlot { grid-column: 2; grid-row: 1; position: relative; border-bottom: 1px solid var(--edge); }
+.hrChartSvg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hrLine { fill: none; stroke: var(--rhr); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.hrFloor { stroke: var(--edge); stroke-width: 1; stroke-dasharray: 4 3; }
+.hrAxis { line-height: 1; }
+.hrAxisY { grid-column: 1; grid-row: 1; justify-self: end; }
+.hrAxisY[data-edge="max"] { align-self: start; }
+.hrAxisY[data-edge="min"] { align-self: end; }
+.hrAxisX { grid-column: 2; grid-row: 2; padding-top: var(--sp-1); }
+.hrAxisX[data-edge="end"] { justify-self: end; }
+.hrZoneLabels { grid-column: 3; grid-row: 1; position: relative; min-width: 3.5rem; }
+.hrZoneLabels li { position: absolute; left: 0; transform: translateY(-50%); line-height: 1; white-space: nowrap; }
+
+/* Comparison: the table is the read; the trend rows are behind a disclosure. */
+.wd-table th[scope="row"] { text-align: left; font-weight: 400; color: inherit; font-size: inherit; }
+.wd-table tbody tr[data-current] th, .wd-table tbody tr[data-current] td { font-weight: 700; background: var(--surface2); }
+.wd-typical th, .wd-typical td { color: var(--ink2); }
+.wd-typical td { font-weight: 400; }
+.trendRows { display: grid; gap: var(--sp-3); padding-bottom: var(--sp-3); }
+.trendRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-4); padding-top: var(--sp-2); border-top: 1px solid var(--hair); }
+.trendRow > * { margin: 0; }
+.trendRow:first-child { border-top: 0; padding-top: 0; }
+.trendLabel { grid-column: 1; font-size: var(--fs-body); font-weight: 600; margin-top: 0; }
+.trendValue { grid-column: 2; grid-row: 1; text-align: right; font-size: 1.375rem; line-height: 1.1; font-weight: 650; font-variant-numeric: tabular-nums; font-stretch: 84%; }
+.trendTypical { grid-column: 1; font-size: var(--fs-subhead); color: var(--ink2); }
+.trendRow > .spark, .trendRow > .sparkEmpty { grid-column: 2; grid-row: 2; justify-self: end; }

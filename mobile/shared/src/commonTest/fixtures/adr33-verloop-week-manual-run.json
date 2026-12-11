@@ -1,0 +1,21 @@
+{
+  "from" : "2026-11-30",
+  "to" : "2026-12-06",
+  "performingState" : null,
+  "recoveredMornings" : 0,
+  "judgedMornings" : 0,
+  "shortNights" : 0,
+  "nights" : 0,
+  "fitness" : null,
+  "sports" : [ {
+    "typeKey" : "running",
+    "sessions" : 1,
+    "distanceMeters" : 5200,
+    "load" : null
+  }, {
+    "typeKey" : "strength_training",
+    "sessions" : 1,
+    "distanceMeters" : null,
+    "load" : null
+  } ]
+}

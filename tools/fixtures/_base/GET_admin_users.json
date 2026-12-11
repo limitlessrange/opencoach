@@ -1,0 +1,1 @@
+[ {"id":1,"username":"demo","role":"ADMIN","createdAt":"2026-11-01T08:00:00Z","disabled":false,"hasGarminKey":true,"lastSyncAt":"2026-12-01T09:30:00Z","mustChangePassword":false}, {"id":2,"username":"kim","role":"USER","createdAt":"2026-11-20T08:00:00Z","disabled":false,"hasGarminKey":false,"lastSyncAt":null,"mustChangePassword":true} ]

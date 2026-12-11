@@ -1,0 +1,22 @@
+/* First-time setup (ADR 0021 R15.4): a quiet checklist in the settings column; the step state is words + ■, never colour. */
+.su-main { gap: var(--sp-5); }
+.su-steps { display: grid; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
+.su-step { border-bottom: 1px solid var(--hair); padding: var(--sp-2) 0; }
+.su-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: max(48px, var(--tap-min)); }
+.su-title { font-size: var(--fs-body); font-weight: 560; }
+.su-done { font-size: var(--fs-sub); color: var(--ink2); white-space: nowrap; }
+.su-form { padding-bottom: var(--sp-2); }
+.su-row { justify-content: flex-start; }
+.su-skel { height: 64px; }
+.su-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-3); }
+.su-foot .wk-primary { text-decoration: none; }
+
+/* W14: the whole not-done row is the link; "klaar" and "Instellen ›" share one right column */
+.su-link { color: var(--ink); text-decoration: none; }
+.su-link:hover { background: var(--surface); }
+.su-state { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink2); font-size: var(--fs-sub); white-space: nowrap; }
+.su-state .ui-chev { width: 18px; height: 18px; color: var(--ink3); flex: none; }
+.su-gap { display: inline-block; width: 18px; flex: none; }
+
+/* N1: the primary stays trailing whether or not "Niet meer tonen" is shown */
+.su-foot .wk-primary { margin-left: auto; }

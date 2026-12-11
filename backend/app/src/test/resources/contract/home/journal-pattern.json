@@ -1,0 +1,223 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 4,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [],
+    "today": [],
+    "followUps": [],
+    "tagOptions": []
+  },
+  "call": {
+    "status": "OK",
+    "level": "NORMAL",
+    "reasons": [
+      {
+        "code": "ALL_IN_LINE",
+        "effect": "SUPPORTS",
+        "cap": null
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": null,
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": [
+      {
+        "part": "lower-back",
+        "open": true,
+        "observations": 9,
+        "headline": {
+          "worse": null,
+          "better": "JOURNAL:SPORTS_MASSAGE"
+        },
+        "patterns": [
+          {
+            "typeKey": null,
+            "journalItem": "SPORTS_MASSAGE",
+            "status": "OK",
+            "direction": "BETTER",
+            "n": 5,
+            "worse": 0,
+            "same": 0,
+            "better": 5,
+            "tagged": 0,
+            "auto": 5,
+            "otherDays": {
+              "n": 4,
+              "worse": 3,
+              "same": 1,
+              "better": 0
+            },
+            "observations": [
+              {
+                "date": "2026-11-03",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-05",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-07",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-09",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-11",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              }
+            ]
+          },
+          {
+            "typeKey": null,
+            "journalItem": null,
+            "status": "OK",
+            "direction": "NO_PATTERN",
+            "n": 9,
+            "worse": 3,
+            "same": 1,
+            "better": 5,
+            "tagged": 0,
+            "auto": 9,
+            "otherDays": {
+              "n": 0,
+              "worse": 0,
+              "same": 0,
+              "better": 0
+            },
+            "observations": [
+              {
+                "date": "2026-11-01",
+                "outcome": "WORSE",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-03",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-05",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-07",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-09",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-11",
+                "outcome": "BETTER",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-13",
+                "outcome": "WORSE",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-15",
+                "outcome": "SAME",
+                "source": "AUTO",
+                "activityId": null
+              },
+              {
+                "date": "2026-11-17",
+                "outcome": "WORSE",
+                "source": "AUTO",
+                "activityId": null
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": []
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": []
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

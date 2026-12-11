@@ -1,0 +1,30 @@
+{"mealDate":"2026-11-16",
+ "dayStartTime":"00:00:00",
+ "dayEndTime":"23:59:59",
+ "dailyNutritionContent":{"calories":1090,"caloriesPercentage":54.5,"carbs":115.5,"protein":58.0,"fat":41.2},
+ "mealDetails":[
+  {"meal":{"mealId":1,"mealIndex":1,"mealName":"Breakfast","defaultMealName":"Breakfast","displayOrder":1,"translated":false,
+           "startTime":{"hour":5,"minute":0,"second":0,"nano":0},"endTime":{"hour":10,"minute":59,"second":59,"nano":0}},
+   "mealNutritionContent":{"calories":340,"carbs":45.0,"protein":20.0,"fat":9.0},
+   "loggedFoods":[
+    {"logId":"log-0001","id":"1001","type":"FOOD","logCategory":"REGULAR_LOG","logSource":"MFP","mealId":1,
+     "logTimestamp":"2026-11-16T07:55:00","mealDateTimeWithOffset":"2026-11-16T08:00:00","mealTime":"08:00:00+01:00",
+     "servingQty":2.0,"foodInactive":false,"isFavorite":false,
+     "foodMetaData":{"foodId":"fd-1","foodName":"Whole wheat bread","brandName":"Test Bakery","foodType":"GENERIC","source":"FATSECRET","languageCode":"en","regionCode":"NL"},
+     "nutritionContent":{"calories":80,"carbs":15.0,"protein":3.0,"fat":1.0,"numberOfUnits":1.0,"servingUnit":"slice","servingId":"sv-1","unitHasServing":true}},
+    {"logId":"log-0002","id":"1002","type":"FOOD","logCategory":"BARCODE","logSource":"MFP","mealId":1,
+     "logTimestamp":"2026-11-16T07:58:00","mealDateTimeWithOffset":"2026-11-16T08:00:00",
+     "servingQty":1.0,
+     "foodMetaData":{"foodName":"Greek yoghurt","foodType":"BRAND","languageCode":"en","regionCode":"NL"},
+     "nutritionContent":{"calories":180,"carbs":15.0,"protein":14.0,"fat":7.0,"numberOfUnits":1.0,"servingUnit":"cup"}}
+   ]},
+  {"meal":{"mealId":3,"mealIndex":3,"mealName":"Dinner","defaultMealName":"Dinner","displayOrder":3,"translated":false},
+   "mealNutritionContent":{"calories":750,"carbs":70.5,"protein":38.0,"fat":32.2},
+   "loggedFoods":[
+    {"logId":"log-0003","type":"RECIPE","logCategory":"QUICK_ADD","logSource":"MFP","mealId":3,
+     "mealDateTimeWithOffset":"2026-11-16T18:30:00",
+     "servingQty":1.0,
+     "foodMetaData":{"foodName":"Lentil soup with bread","foodType":"GENERIC","languageCode":"en","regionCode":"NL"},
+     "nutritionContent":{"calories":750,"carbs":70.5,"protein":38.0,"fat":32.2,"numberOfUnits":1.0,"servingUnit":"bowl"}}
+   ]}
+ ]}

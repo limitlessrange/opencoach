@@ -1,0 +1,15 @@
+{ "enabled": true, "intakeDone": true, "goalText": "Fitter worden en 4 kilo kwijt", "weightGoalKg": 80.0, "weightGoalDate": "2027-05-01",
+  "sessionsPerWeek": 4,
+  "fixedSessions": [
+    { "weekday": "TUESDAY", "start": "19:30", "minutes": 90, "kind": "BASKETBALL", "intensity": "HARD", "title": "Basketbal" } ],
+  "earliest": "06:30", "latestEnd": "21:30", "bufferMinutes": 30, "mealSlots": ["DINNER"],
+  "dislikes": "Champignons", "notes": null, "language": "nl", "setupDismissedAt": null, "weightPaceKgPerWeek": 0.5, "weightDirection": "LOSE",
+  "fixedMeals": [
+    { "id": "6f1c2d3e-0000-4000-8000-000000000001", "since": "2026-11-30", "madeFrom": "2026-11-29", "slot": "BREAKFAST", "name": "Havermout met melk", "weekdays": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+      "items": [
+        { "name": "Havermout", "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8.0, "carbsG": 36.0, "fatG": 4.0 },
+        { "name": "Halfvolle melk", "amount": 200, "unit": "ml", "kcal": 92, "proteinG": 6.6, "carbsG": 9.4, "fatG": 3.0 } ] },
+    { "id": "6f1c2d3e-0000-4000-8000-000000000002", "slot": "LUNCH", "name": "Volkoren brood met kaas", "weekdays": ["MONDAY", "WEDNESDAY", "FRIDAY"],
+      "items": [
+        { "name": "Volkoren brood", "amount": 70, "unit": "g", "kcal": 170, "proteinG": 7.2, "carbsG": 28.0, "fatG": 2.1 },
+        { "name": "Jonge kaas", "amount": 40, "unit": "g", "kcal": 145, "proteinG": 10.0, "carbsG": 0.0, "fatG": 11.0 } ] } ] }

@@ -1,0 +1,24 @@
+/* Instellingen > Functies (ADR 0033 D93). Prefix `fn-`; flat rows between hairlines (D50), the switch rows are .nf-toggle (notify.css). */
+.fn-page { display: grid; gap: var(--sp-5); min-width: 0; }
+.fn-lede { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+.fn-panel { border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.fn-item { min-width: 0; }
+/* the startdoel door sits directly under the Eten row, inside its hairline block */
+.fn-item > .st-row.st-link { border-top: 1px solid var(--hair); padding-inline: 0; }
+.fn-panel > .st-row.st-link { padding-inline: 0; }
+.fn-panel > .st-row.st-link::before { left: 0; right: 0; }
+.fn-result { margin: 0 0 var(--sp-2); font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); }
+.fn-retry { padding-inline: var(--sp-1); }
+/* Energie's start row: indented under its switch, inside the same hairline block (ADR 0034 section 1.3) */
+.fn-start { padding-left: var(--sp-4); border-top: 1px solid var(--hair); }
+/* B12: the switch-row name leads on Functies (weight 600); Meldingen keeps its D79 rows */
+.fn-panel .nf-toggle-h { font-weight: 600; }
+/* the Functies skeleton (D-W N1): lede band, three 76 px bands, one 48 px */
+.fn-skel-lede { height: 40px; max-width: 30rem; }
+@media (max-width: 599px) { .fn-skel-lede { height: 3lh; } }
+.fn-skel-row { height: 76px; margin-bottom: 1px; }
+.fn-skel-coach { height: 48px; }
+.fn-garmin { display: grid; gap: var(--sp-3); justify-items: start; }
+.fn-garmin > .fn-lede { margin-top: var(--sp-2); }
+.fn-garmin > .fn-panel { width: 100%; }
+.fn-plain { justify-content: flex-start; padding-left: 0; min-height: var(--tap-min); font-weight: 600; text-align: left; }

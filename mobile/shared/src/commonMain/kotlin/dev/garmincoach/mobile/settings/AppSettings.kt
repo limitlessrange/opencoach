@@ -1,0 +1,108 @@
+package dev.garmincoach.mobile.settings
+
+import dev.garmincoach.mobile.auth.TokenStore
+import dev.garmincoach.mobile.i18n.Lang
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** A string store: NSUserDefaults on iOS (ADR 0012 section 4), memory on the JVM and in tests. Never holds a Garmin key. */
+interface KeyValueStore {
+    fun get(key: String): String?
+    fun set(key: String, value: String)
+
+    /** Every key that holds a value (ADR 0023 R4.1: the phone calendars look for install ids stored under another server address). */
+    fun keys(): Set<String>
+}
+
+class InMemoryStore(initial: Map<String, String> = emptyMap()) : KeyValueStore {
+    private val values = initial.toMutableMap()
+    override fun keys(): Set<String> = values.keys.toSet()
+    override fun get(key: String): String? = values[key]
+    override fun set(key: String, value: String) { values[key] = value }
+}
+
+expect fun platformStore(): KeyValueStore
+
+/** The app's own settings: the server address and the language. Nothing else is stored on the device. */
+class AppSettings(private val store: KeyValueStore, private val tokens: TokenStore? = null) {
+    private val _serverUrl = MutableStateFlow(normalizeServerUrl(store.get(SERVER_URL)) ?: DEFAULT_SERVER_URL)
+    val serverUrl: StateFlow<String> = _serverUrl.asStateFlow()
+
+    init {
+        tokens?.useServer(_serverUrl.value)
+    }
+
+    /** The preferences themselves, for state that is kept per install and not shown here (the phone calendars' selection, ADR 0023). */
+    val keyValues: KeyValueStore get() = store
+
+    /** The last `authEnabled` answer of [url] (R10); not a secret. Null = never asked. */
+    fun lastAuthEnabled(url: String = _serverUrl.value): Boolean? = store.get("$AUTH_ENABLED:$url")?.let { it == "true" }
+
+    fun rememberAuthEnabled(enabled: Boolean, url: String = _serverUrl.value) = store.set("$AUTH_ENABLED:$url", enabled.toString())
+
+    private val _lang = MutableStateFlow(Lang.parse(store.get(LANG)))
+    val lang: StateFlow<Lang> = _lang.asStateFlow()
+
+    /** True once the user has confirmed a server address (first run shows Settings first). */
+    val configured: Boolean get() = store.get(SERVER_URL) != null
+
+    /** Stores a valid http(s) address; returns false (and stores nothing) for anything else. */
+    fun setServerUrl(input: String): Boolean {
+        val url = normalizeServerUrl(input) ?: return false
+        // A token belongs to one server (ADR 0018): another address means another login.
+        if (url != _serverUrl.value) tokens?.clear()
+        tokens?.useServer(url)
+        store.set(SERVER_URL, url)
+        _serverUrl.value = url
+        return true
+    }
+
+    fun setLang(lang: Lang) {
+        store.set(LANG, lang.code)
+        _lang.value = lang
+    }
+
+    /** A UI start tab for screenshots and debugging (`-initialTab days` as a launch argument on iOS); null = Today. */
+    val initialTab: String? get() = store.get(INITIAL_TAB)
+
+    /** Which jargon one-liners Vandaag still shows (design v3 §9.3). */
+    val jargon: JargonCounter = JargonCounter(store)
+
+    /** Vandaag's remembered direction and disclosure (ADR 0024 section 4.5); device only. */
+    val today: TodayPrefs = TodayPrefs(store)
+
+    /** A starting scroll offset in px for screenshots (`-initialScroll 2400`); 0 normally. */
+    val initialScroll: Int get() = store.get(INITIAL_SCROLL)?.toIntOrNull() ?: 0
+
+    /** A sub-page to open at start for screenshots (`-initialDetail <workout id | effect card id>`); null normally. */
+    val initialDetail: String? get() = store.get(INITIAL_DETAIL)
+
+    /** UI tests pin "today" to the fixture server's date (`-uiTestToday 2026-12-01`); null = the device's. Never set in normal use. */
+    val pinnedToday: String? get() = store.get(PINNED_TODAY)?.takeIf { CalendarDateShape.matches(it) }
+
+    /** UI tests pin the minute of the day (`-uiTestMinute 720`); null = the device's. */
+    val pinnedMinute: Int? get() = store.get(PINNED_MINUTE)?.toIntOrNull()?.takeIf { it in 0..1439 }
+
+    companion object {
+        const val PINNED_TODAY = "uiTestToday"
+        const val PINNED_MINUTE = "uiTestMinute"
+        private val CalendarDateShape = Regex("""\d{4}-\d{2}-\d{2}""")
+        const val INITIAL_DETAIL = "initialDetail"
+        const val INITIAL_SCROLL = "initialScroll"
+        const val SERVER_URL = "serverUrl"
+        const val AUTH_ENABLED = "authEnabled"
+        const val LANG = "lang"
+        const val INITIAL_TAB = "initialTab"
+        const val DEFAULT_SERVER_URL = "http://localhost:8080"
+
+        /** "192.168.1.20:8080" -> "http://192.168.1.20:8080"; trailing slashes go; anything without a host is null. */
+        fun normalizeServerUrl(input: String?): String? {
+            val raw = input?.trim()?.trimEnd('/') ?: return null
+            if (raw.isEmpty() || raw.any { it.isWhitespace() }) return null
+            val withScheme = if (raw.startsWith("http://") || raw.startsWith("https://")) raw else "http://$raw"
+            val host = withScheme.substringAfter("://").substringBefore('/').substringBefore('?')
+            return if (host.isEmpty() || host.startsWith(':')) null else withScheme
+        }
+    }
+}

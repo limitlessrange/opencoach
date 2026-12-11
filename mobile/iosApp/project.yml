@@ -1,0 +1,89 @@
+# XcodeGen spec for the iPhone + iPad shell (ADR 0012). Run `xcodegen` in mobile/iosApp/ to (re)generate
+# GarminCoach.xcodeproj; the generated project is not committed. Signing: set your team in Xcode (a free Apple ID
+# works for your own device); simulator builds need none.
+name: GarminCoach
+options:
+  bundleIdPrefix: dev.garmincoach
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: nl
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  GarminCoach:
+    type: application
+    platform: iOS
+    sources:
+      - path: GarminCoach
+    preBuildScripts:
+      - name: Build Kotlin framework
+        script: '"$SRCROOT/scripts/build-kotlin.sh"'
+        basedOnDependencyAnalysis: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.garmincoach.app
+        PRODUCT_NAME: GarminCoach
+        INFOPLIST_FILE: GarminCoach/Info.plist
+        # The OpenCoach mark (ADR 0039; docs/design/brand/): Assets.xcassets/AppIcon from frontend/app/icon.svg (rsvg-convert, 1024, no alpha).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Design v4 D11: no accent; the system tint is ink (light, dark, light IC, dark IC), never system blue.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # Universal: iPhone (1) and iPad (2).
+        TARGETED_DEVICE_FAMILY: "1,2"
+        FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../ui/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: ["-framework", "GarminCoachKit"]
+        # The Kotlin framework is static and built by Gradle outside Xcode's sandbox.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ENABLE_BITCODE: NO
+        # Gradle builds arm64 only (devices and Apple-silicon simulators).
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+  # Simulator checks of the native shell (spike: push, edge-swipe back, tab switch, glass bar). Fixture server only.
+  GarminCoachUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: GarminCoach
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.garmincoach.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: GarminCoach
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+  # Logic tests of the shell's plain model (redesign R5, ADR 0024 §4.1: the one-sheet coordinator). No host app, no Kotlin:
+  # the tests compile `GarminCoach/ShellModel.swift` themselves.
+  GarminCoachTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: UnitTests
+      - path: GarminCoach/ShellModel.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.garmincoach.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+schemes:
+  GarminCoach:
+    build:
+      targets:
+        GarminCoach: all
+        GarminCoachUITests: [test]
+        GarminCoachTests: [test]
+    test:
+      targets:
+        - GarminCoachTests
+        - GarminCoachUITests
+  # The logic tests alone (seconds; no Kotlin framework build): xcodebuild test -scheme ShellLogic -destination '<simulator>'.
+  ShellLogic:
+    build:
+      targets:
+        GarminCoachTests: [test]
+    test:
+      targets:
+        - GarminCoachTests

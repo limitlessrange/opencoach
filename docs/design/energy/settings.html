@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Energie: instellingen (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="energy.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// Views (proposal §6-§8): energy · wipe · wiped · weergave · functies · welkom · root
+const view = Q.get('view') || 'energy';
+const sw = (on) => `<span class="sw" role="switch" aria-checked="${on}"${on ? ' data-on' : ''}></span>`;
+const toggle = (label, sub, on, cls = '') => `<label class="st-toggle ${cls}"><span class="tx"><b>${label}</b>${sub ? `<span>${sub}</span>` : ''}</span>${sw(on)}</label>`;
+const link = (label, value, ic) => `<a class="st-link" href="#">${ic ? `<span class="ic">${icon(ic)}</span>` : ''}<span>${label}</span>${value ? `<span class="v">${value}</span>` : ''}${icon('chevR', 'i chev')}</a>`;
+const page = (title, body, parent = 'Instellingen') => `<header class="en-head" style="flex-direction:column;gap:0">${back(parent)}<h1>${title}</h1></header><main class="en-main">${body}</main>`;
+let html = '';
+
+const energyBody = (danger) => `<div class="st">
+  <section class="st-group" aria-labelledby="g1"><h2 id="g1">Melding bij lage energie</h2><div class="st-rows">
+    ${toggle('Lage energie', 'Een melding als je energie onder jouw grens zakt. Hooguit één keer per dag, niet \'s&nbsp;nachts.', true)}
+    <div class="st-stepper"><span class="tx"><b id="lim">Jouw grens</b><span>Op de grafiek zie je die als stippellijn.</span></span>
+      <span class="st-step" role="group" aria-labelledby="lim"><button type="button" aria-label="Lager">${icon('minus')}</button><output class="num" aria-live="polite">25</output><button type="button" aria-label="Hoger">${icon('plus')}</button></span></div>
+  </div></section>
+  <section class="st-group" aria-labelledby="g2"><h2 id="g2">Middel dat je hartslag verandert</h2>
+    <div class="seg" role="radiogroup" aria-labelledby="g2"><span role="radio" aria-checked="true" data-on>Ja</span><span role="radio" aria-checked="false">Nee</span></div>
+    <p class="en-p2">Bij ja tellen je rustpols en HRV op de Energie-schermen niet mee.</p></section>
+  <section class="st-group" aria-labelledby="g3"><h2 id="g3">Eigen activiteiten · 2 van 5</h2><div class="st-rows">
+    ${OWN.map((o) => link(o.name, null, o.icon)).join('')}
+    <a class="st-link" href="#"><span class="ic" style="border-style:dashed;border-color:var(--edge)">${icon('plus')}</span><span>Eigen activiteit toevoegen</span></a>
+  </div></section>
+  <section class="st-group"><div class="st-rows">${link('Afspraken', 'akkoord op 7 dec')}</div></section>
+  <div class="en-danger">${danger}</div>
+</div>`;
+
+switch (view) {
+  case 'energy':
+    html = page('Energie', energyBody(`<button class="en-verb" type="button" aria-expanded="false">Wis mijn energiegegevens</button>`));
+    html += caption('Instellingen › Energie: the push switch (the same stored value as on Meldingen), the limit (5-60, steps of 5, a tap saves), medication, own activities, the consent, the wipe last.');
+    break;
+  case 'wipe':
+    html = page('Energie', energyBody(`<button class="en-verb" type="button" aria-expanded="true">Wis mijn energiegegevens</button>
+      <div class="en-confirm" role="group" aria-label="Wis mijn energiegegevens">
+        <p class="en-p">Dit wist wat je vastlegde, je eigen activiteiten, hoe moe je je voelde, je antwoord over medicijnen en je toestemming. Energie gaat uit.</p>
+        <p class="en-p2" style="color:var(--ink)">Je Garmin-gegevens blijven. Die horen bij de hele app.</p>
+        <div class="en-actions"><button class="en-secondary" type="button">Annuleren</button><button class="en-secondary" type="button" style="border-width:2.5px">Ja, wis alles</button></div>
+      </div>`));
+    html += caption('the second step: Annuleren first (focus lands on it), the outline "Ja, wis alles" second. No ink fill on a destructive verb.');
+    break;
+  case 'wiped':
+    html = page('Energie', `<div class="st"><p class="en-p en-rule" role="status">Gewist. Energie staat uit.</p>${`<div class="st-rows">${link('Naar Functies', null)}</div>`}</div>`);
+    html += caption('after the wipe: the result line, and the way back on.');
+    break;
+  case 'weergave':
+    html = page('Weergave', `<div class="st">
+      <div class="st-rows">${toggle('Grote letters en veel contrast', 'Voor alle schermen, op al je apparaten.', LARGE)}</div>
+      <section class="st-group" aria-labelledby="g4"><h2 id="g4">Beginscherm</h2>
+        <div class="seg" role="radiogroup" aria-labelledby="g4"><span role="radio" aria-checked="false">Vandaag</span><span role="radio" aria-checked="true" data-on>Energie</span></div>
+        <p class="en-p2">Welk scherm je ziet als je de app opent.</p></section>
+    </div>`);
+    html += caption('Instellingen › Weergave. The switch changes this page at once (the effect shows where it is set). Beginscherm shows only while Energie is on; else one line: "Zet Energie aan in Functies om met Energie te beginnen."');
+    break;
+  case 'functies':
+    html = page('Functies', `<div class="st"><p class="en-p2">Zet aan wat je wilt gebruiken. Uit verbergt het; je gegevens blijven.</p>
+      <div class="st-rows">
+        ${toggle('Weekplan', 'Uit: geen tab Week, geen plan.', false)}
+        ${toggle('Eten', 'Uit: geen tab Eten.', false)}
+        ${toggle('Gewicht', 'Uit: geen gewicht op Vandaag.', false)}
+        <div>${toggle('Energie', '<span class="on">Zie hoe je energie door de dag gaat, en wat je deed.</span>', true)}
+          <p class="en-p2" role="status" style="color:var(--ink);font-weight:560;padding-bottom:var(--sp-2)">Energie staat aan, met de tab Energie.</p>
+          ${toggle('Begin de app met Energie', 'Je ziet Energie als eerste als je de app opent.', true, 'st-sub')}</div>
+        ${link('Coach', 'Uit')}
+      </div></div>`);
+    html += caption('Instellingen › Functies with the fourth row (the existing rows abbreviated here). Tapping Energie on opens the consent first; the start row appears once Energie is on.');
+    break;
+  case 'welkom':
+    html = `<main class="en-main en-narrow" style="padding-top:var(--sp-7)"><div class="st" style="gap:var(--sp-5)">
+      <h1 style="font-size:var(--fs-lede);line-height:var(--lh-lede);font-weight:760;font-stretch:86%">Welkom bij GarminCoach</h1>
+      <p class="en-p2">Drie korte stappen, dan zie je je eerste dag.</p>
+      <div class="st-rows">${toggle('Grote letters en veel contrast', 'Voor alle schermen, op al je apparaten.', LARGE)}</div>
+      <button class="en-primary" type="button">Begin</button></div></main>`;
+    html += caption('Welkom with the one display row above Begin, so the rest of the flow is readable (ADR 0034 §1.5). Existing Welkom copy abbreviated.');
+    document.getElementById('app').innerHTML = html;
+    break;
+  default:
+    html = page('Instellingen', `<div class="st"><div class="st-rows">${link('Functies', '2 van 5 aan')}${link('Weergave', 'Grote letters')}${link('Meldingen', 'Aan')}</div></div>`, 'Vandaag');
+    html += caption('the settings root: Weergave is a new row under Functies (its value: Grote letters / Gewoon).');
+}
+if (view !== 'welkom') document.getElementById('app').innerHTML = shell(html, 'settings');
+</script>
+</body>
+</html>

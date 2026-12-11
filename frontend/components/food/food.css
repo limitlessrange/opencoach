@@ -1,0 +1,341 @@
+/*
+ * Food log and daily target (design v4 food.md, D53-D65). Ink ramp, surface/bg, hair, band, edge, band-bg/edge-bg for the
+ * charts drawn on the page; no new colour, no metric hue, no green/red for over or under (D63). Prefixes: `fd-` day page,
+ * `fa-` add flow, `ft-` target page. The docked add panel (>= 940) switches on the page's own width (data-wide set from a
+ * ResizeObserver, like the week page), never on the viewport. Verbs (wk-primary, wk-outline, wk-textbtn) come from week.css.
+ */
+.fd-page, .ft-page { position: relative; display: block; padding: 12px var(--gutter) var(--sp-6); max-width: 1240px; min-width: 0; }
+.fd-page .ui-skel, .ft-page .ui-skel { border-radius: 6px; }
+.fd-headrow { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
+.fd-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); }
+.fd-eyebrow, .ft-eyebrow { margin: 0; font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); }
+.fd-stepper { display: flex; align-items: center; gap: 2px; flex: none; }
+.fd-step { display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); border-radius: 50%; font-size: 1.5rem; line-height: 1; color: var(--ink); }
+.fd-step:hover { background: var(--surface); }
+.fd-stepdate { min-width: 5.5rem; text-align: center; font-size: var(--fs-sub); font-weight: 600; white-space: nowrap; }
+
+/* the lede: head 760, tail 440, one ink (the only large number of the page) */
+.fd-lede, .ft-lede { margin: 6px 0 var(--sp-4); max-width: 22em; font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; text-wrap: balance; }
+.fd-tail, .ft-tail { font-weight: 440; }
+.fd-lede b, .ft-lede b { font-weight: inherit; }
+.fd-page[data-wide] .fd-lede, .ft-page[data-wide] .ft-lede { font-size: 2.25rem; line-height: 2.5rem; }
+.fd-problem, .ft-problem { margin: var(--sp-3) 0; font-weight: 560; }
+.fd-retry { margin-top: var(--sp-2); }
+
+/* V5-2 §15.6: the empty Eten / Gewicht page: the header band (full-bleed `<m>-tint`), the Primary, the first card as an empty frame
+   (components/status/DomainBand.tsx; this sheet is loaded by both pages) */
+.v5-dband { display: grid; gap: 8px; justify-items: start; background: var(--mt); margin-inline: calc(var(--gutter) * -1); padding: 12px var(--gutter) 16px; border-radius: 0; }
+.fd-page[data-wide] .v5-dband { margin-inline: 0; padding-inline: var(--sp-4); border-radius: var(--r-panel); }
+/* wide (>= 900): the band and the empty frame are the page's content column (40rem, as Gewicht's own cards), not the whole main box */
+@media (min-width: 900px) {
+  .v5-dband { margin-inline: 0; padding-inline: var(--sp-4); border-radius: var(--r-panel); max-width: 40rem; }
+  .v5-empty-frame { max-width: 40rem; }
+}
+.v5-dband-eyebrow { display: flex; align-items: center; gap: 7px; margin: 0; font-size: var(--fs-sub); font-weight: 700; color: var(--m); }
+.v5-dband-lede { margin: 0; max-width: 22em; font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+.v5-dband .wk-primary { margin-top: 4px; }
+.v5-dband button.wk-link { display: inline-flex; align-items: center; gap: 4px; background: transparent; padding: 0; border-radius: 0; min-height: var(--tap-min); color: var(--ink); font-weight: 600; } /* a text link, not the global grey button fill */
+.v5-dband .fd-addbtn { display: inline-flex; width: auto; margin: 4px 0 0; } /* the Primary hugs its label */
+.v5-dband .fd-addrow { margin: 4px 0 0; align-items: center; }
+.v5-dband .fd-addrow .fd-addbtn { flex: 0 1 auto; margin: 0; }
+.v5-empty-frame { display: grid; gap: 8px; margin-block: var(--sp-3); padding: 16px; border-radius: var(--r-panel); background: var(--surface); color: var(--ink3); }
+.v5-empty-axes { display: block; width: 100%; height: 96px; }
+.v5-empty-bar { height: 8px; background: var(--surface2); }
+.v5-empty-cap { margin: 0; font-size: var(--fs-cap); line-height: 1.3; color: var(--ink2); }
+
+/* meter: ink = eaten, band = rest, ink tick = target (drawn on bg: band-bg) */
+.fd-meter { margin: 0 0 var(--sp-3); }
+.fd-bar { position: relative; height: 8px; background: var(--surface2); }
+.fd-bar i { display: block; height: 100%; background: var(--ink); }
+.fd-bar b { position: absolute; top: -5px; width: 1.5px; height: 18px; background: var(--ink); }
+.fd-caps { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 8px 0 0; font-size: var(--fs-cap); line-height: 1.2; color: var(--ink3); }
+.fd-macros { margin: 0 0 var(--sp-2); font-size: var(--fs-sub); color: var(--ink2); }
+.fd-macros b { font-weight: 640; color: var(--ink); }
+.fd-nw { white-space: nowrap; }
+.fd-source { margin: 0 0 var(--sp-2); font-size: var(--fs-sub); color: var(--ink2); }
+.fd-left > .fa-foot2 { margin-bottom: var(--sp-2); }
+
+/* the door to the target page and the one ink capsule of the page */
+.fd-door { display: grid; grid-template-columns: auto minmax(0, 1fr) 18px; align-items: center; gap: var(--sp-3); min-height: var(--tap-min); margin: var(--sp-3) 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--fs-sub); color: var(--ink); }
+.fd-door b { font-weight: 600; }
+.fd-door span { color: var(--ink2); text-align: left; }
+.fd-door .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.fd-door:hover { background: var(--surface); }
+/* large text: the value gets the full row under its label instead of a 3-line column beside it */
+:root[data-display="large"] .fd-door { grid-template-columns: minmax(0, 1fr) 18px; row-gap: 2px; padding-block: var(--sp-2); }
+:root[data-display="large"] .fd-door b, :root[data-display="large"] .fd-door span { grid-column: 1; }
+:root[data-display="large"] .fd-door .ui-chev { grid-column: 2; grid-row: 1 / span 2; }
+.fd-addbtn { display: flex; width: 100%; margin: 0 0 var(--sp-2); }
+/* "Eten toevoegen" (Primary) and "Foto" (Secondary, D71) side by side; they wrap and stack at large text sizes */
+.fd-addrow { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
+.fd-addrow .fd-addbtn { flex: 1 1 11rem; width: auto; margin: 0; }
+.fd-photobtn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); flex: 0 1 auto; }
+.fd-dropped { display: grid; gap: 0; }
+.ft-medical { margin: var(--sp-2) 0 0; font-size: var(--fs-sub); color: var(--ink2); max-width: 40rem; }
+
+/* the log: ONE column set for every row of the page (minmax(0,1fr) auto auto, subgrid), so amounts and kcal line up */
+.fd-log { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--sp-3); }
+.fd-slot { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; margin-top: var(--sp-4); }
+.fd-slothead { grid-column: 1 / -1; padding: 0 0 4px; }
+.fd-slothead h2 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-title); font-weight: 680; }
+/* F19.1 (D74): the slot's macro footnote, 13/18 ink2 tabular, not bold; each part keeps its trailing " ·" and never splits */
+.fd-slotmacros { margin: 2px 0 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.fd-part { display: inline-block; white-space: nowrap; }
+.fd-notice:focus, .fa-result:focus, .fd-deletewell:focus { outline: none; }
+.fd-slottotal { font-weight: 640; color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fd-notice { grid-column: 1 / -1; margin: 0 0 4px; font-size: var(--fs-sub); color: var(--ink2); }
+.fd-entries { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; margin: 0; padding: 0; list-style: none; }
+.fd-entry { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; border-top: 1px solid var(--hair); }
+.fd-entrybtn { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; width: 100%; min-height: var(--tap-min); padding: 7px 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.fd-entrybtn:hover { background: var(--surface); }
+.fd-ename { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+.fd-eamt { grid-column: 2; color: var(--ink2); white-space: nowrap; text-align: right; }
+.fd-ekcal { grid-column: 3; white-space: nowrap; text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.fd-eline { grid-column: 1 / -1; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+.fd-editing { display: block; padding: var(--sp-3) 0 var(--sp-4); }
+.fd-editor { display: grid; gap: var(--sp-3); min-width: 0; }
+.fd-delete { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
+.fd-deleteverb { justify-self: start; margin-left: calc(-1 * var(--sp-2)); }
+.fd-deleteq { margin: 0; font-weight: 600; }
+.fd-garmin-more { grid-column: 1 / -1; display: grid; gap: 2px; justify-items: start; padding: 0 0 var(--sp-2); }
+
+/* "Maak dit je vaste ontbijt" under a slot with entries (ADR 0022 F15.7) */
+.fd-makefixed { grid-column: 1 / -1; display: grid; justify-items: start; border-top: 1px solid var(--hair); }
+.fd-makefixed .wk-textbtn { margin-left: calc(-1 * var(--sp-2)); }
+
+/* a planned meal that is not eaten yet */
+.fd-plannedlist { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
+.fd-planned { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); padding: 6px 0; border-top: 1px solid var(--hair); }
+.fd-planned-text { min-width: 0; }
+.fd-planned-name { margin: 0; overflow-wrap: anywhere; }
+.fd-planned-label { font-weight: 560; color: var(--ink2); }
+.fd-planned-line { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+.fd-eat { position: relative; min-height: max(36px, var(--tap-min)); padding: 0 var(--sp-4); }
+.fd-eat::after { content: ""; position: absolute; inset: -4px -2px; }
+/* F20 (D75): the copy row stacks under 20em of row width, the capsule on its own line hugging its label */
+.fd-samebox { container-type: inline-size; grid-column: 1 / -1; }
+@container (max-width: 20em) {
+  .fd-same { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+}
+/* the undo verb lives under its result line until the line goes (no timer, D3) */
+.fd-undo { grid-column: 1 / -1; margin: 0 0 4px; }
+.fd-undo .fa-err { margin: 0; }
+.wk-textbtn.fd-undobtn { display: inline-flex; align-items: center; gap: var(--sp-2); font-weight: 600; color: var(--ink); }
+/* "Eerder toegevoegd": the round "+" (44, 1 pt edge ring, ink glyph) beside the row body */
+.fa-recentrow { display: flex; align-items: flex-start; gap: var(--sp-2); }
+.fa-recentrow .fa-row { flex: 1 1 auto; min-width: 0; }
+.fa-plus { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: transparent; color: var(--ink); font: inherit; font-size: 22px; line-height: 1; cursor: pointer; }
+.fa-plus:hover:not(:disabled) { background: var(--surface2); }
+.fa-plus:disabled { cursor: default; }
+
+/* Garmin groups and the incomplete toggle */
+.fd-group { margin-top: var(--sp-4); border-top: 1px solid var(--hair); }
+.fd-grouphead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: var(--tap-min); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sub); font-weight: 600; text-align: left; cursor: pointer; }
+.fd-chev { display: inline-flex; color: var(--ink3); }
+.fd-chev .ui-chev { width: 18px; height: 18px; transform: rotate(90deg); }
+.fd-grouphead[aria-expanded="true"] .fd-chev .ui-chev { transform: rotate(-90deg); }
+.fd-groupbody { display: grid; gap: var(--sp-2); }
+.fd-glist { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.fd-incomplete { display: grid; gap: 4px; margin-top: var(--sp-5); padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
+.fd-check { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap-min); font-size: var(--fs-sub); }
+.fd-check input { width: 22px; height: 22px; accent-color: var(--ink); }
+.fd-attr { margin: var(--sp-4) 0 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+.fd-attr a { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; }
+
+/* wide: 7 : 4, the add flow docked as the page's one box */
+.fd-cols { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 40px; align-items: start; }
+.fd-left { min-width: 0; }
+.fd-dock { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding: var(--sp-4); border-radius: var(--r-panel); background: var(--surface); }
+
+/* loading: static band blocks at their final positions */
+.fd-skel-lede { height: 36px; margin: 12px 0; max-width: 22em; }
+.fd-skel-meter { height: 8px; }
+.fd-skel-cap { height: 14px; width: 60%; max-width: 24rem; margin: 8px 0; }
+.fd-skel-macros { height: 21px; max-width: 30rem; margin-bottom: var(--sp-3); }
+.fd-skel-door { height: 44px; margin-top: var(--sp-3); }
+.fd-skel-row { height: 44px; margin-top: var(--sp-2); }
+
+/* ---- the add flow ---- */
+.fa-page { padding-top: 0; }
+.fa-panel { display: grid; gap: var(--sp-3); min-width: 0; container-type: inline-size; }
+.fa-paneltitle { margin: 0; font-size: var(--fs-title); font-weight: 680; }
+.fa-method.wk-seg { max-width: none; margin: 0; }
+/* four labels in 320 px: a column never narrows below its longest word ("Beschrijven" must not break), the others share the rest */
+.fa-method.wk-seg > div { grid-auto-columns: minmax(min-content, 1fr); }
+.fa-method.wk-seg label { padding: 0 var(--sp-2); overflow-wrap: normal; }
+/* D91: with Gepland (four methods) the control wraps, never a cut label. Measured 2026-12-05 (headless Chrome,
+   tools/screenshot.mjs --eval, panel width swept 150 to 600 px in 1 px steps, "Beschrijven" CHECKED, the widest label weight,
+   every label scrollWidth <= clientWidth on one line, track not overflowing):
+   - one row first fits at a 295 px panel = 18.4375rem, rounded up to 18.5rem: below it, 2 + 2 in the one track;
+   - "Beschrijven" checked first fits in half the track (2 + 2) at a 187 px panel = 11.6875rem, rounded up to 12rem:
+     below it, one column (4 x 1). */
+@container (max-width: 18.49rem) {
+  .fa-method-4.wk-seg > div { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row; }
+}
+@container (max-width: 11.99rem) {
+  .fa-method-4.wk-seg > div { grid-template-columns: minmax(0, 1fr); }
+}
+.fa-result { margin: 0; font-size: var(--fs-sub); color: var(--ink2); }
+.fa-result:empty { display: none; }
+.fa-step { display: grid; gap: var(--sp-3); min-width: 0; }
+.fa-steptitle { margin: 0; font-size: var(--fs-title); font-weight: 680; overflow-wrap: anywhere; }
+.fa-back { justify-self: start; min-height: var(--tap-min); margin-left: -2px; padding: 0; border: 0; background: transparent; color: var(--ink2); font: inherit; cursor: pointer; }
+.fa-back:hover { color: var(--ink); }
+.fa-field { display: grid; gap: 4px; min-width: 0; }
+.fa-hintinline { font-weight: 400; color: var(--ink3); }
+/* label, field and error are drawn by app/ui.css ("Text fields", ADR 0028 item 15); this only sizes them */
+.fa-field input, .fa-field select, .fa-field textarea, .fa-searchbox input, .fa-amountrow select { width: 100%; }
+.fa-err { margin: 0; font-size: var(--fs-sub); font-weight: 560; color: var(--ink); }
+.fa-foot2 { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.fa-foot3 { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+/* the editor's empty polite line (F32 "De coach vulde aan ...") takes no room until it speaks, and stays in the accessibility tree */
+.fd-editor .fa-foot2:empty { line-height: 0; margin-top: calc(-1 * var(--sp-3)); }
+.fa-foot2 a, .fa-foot3 a { color: var(--ink2); text-decoration: underline; }
+.fa-amountrow { display: flex; gap: var(--sp-2); align-items: stretch; }
+.fa-amountrow input { flex: 0 1 8rem; width: auto; min-width: 0; }
+.fa-amountrow select { flex: 1 1 auto; width: auto; }
+.fa-unit.wk-seg { flex: 1 1 auto; max-width: none; margin: 0; }
+.fa-unitstatic { display: inline-flex; align-items: center; padding: 0 var(--sp-2); color: var(--ink2); }
+/* S4: the macros are one per row until their box (not the viewport: the docked panel is narrow on a wide screen) can hold
+   "Koolhydraten (g)" in a column without "(g)" alone on a line: 3 across from 25rem, with the alcohol field 2 x 2
+   (Eiwit | Koolhydraten / Vet | Alcohol) from 18rem */
+.fa-macrowrap { container-type: inline-size; min-width: 0; }
+.fa-macros { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); align-items: end; }
+.fa-macros .fa-field > label { font-size: var(--fs-foot); line-height: 1.2; }
+@container (min-width: 25rem) {
+  .fa-macros:not(.fa-macros4) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 18rem) {
+  .fa-macros.fa-macros4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.fa-macros.fa-macros4 .fa-field > label { font-size: var(--fs-sub); line-height: 1.4; }
+/* S5: "Per 100 g" is a group head (flush, ink, 600); "Gemeten in" is a field label (inset, ink2) */
+.fa-grouphead { margin: var(--sp-3) 0 0; font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.ui-seg.fa-unit legend { padding: 0 0 0 var(--sp-4); margin-bottom: 4px; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2); }
+/* S6: a hairline between the own rows and the Open Food Facts results under them */
+.fa-results { display: grid; gap: var(--sp-3); min-width: 0; }
+.fa-afterown { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--hair); }
+/* the add step is a form, not a page: it stops at a readable width on a wide screen */
+.fa-step { max-width: 36rem; }
+.fa-preview { margin: 0; font-size: var(--fs-sub); color: var(--ink2); }
+.fa-preview b { font-weight: 640; color: var(--ink); }
+.fa-steptitle + .fa-foot2 { margin-top: -8px; }
+.fa-commit { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.fa-commit-end { justify-content: flex-end; }
+.fa-count { margin: 0; font-size: var(--fs-foot); color: var(--ink3); text-align: right; }
+.fa-state { margin: var(--sp-1) 0; font-size: var(--fs-sub); }
+.fa-state p { margin: 0 0 4px; }
+/* .wk-textbtn.fa-verb: week.css loads later with the same specificity, so the compound selector makes padding 0 win. */
+.wk-textbtn.fa-verb { min-height: var(--tap-min); margin: 0; padding: 0; font-size: var(--fs-sub); text-align: left; }
+/* the same inside the app shell: .ui-shell .wk-textbtn has a higher specificity and would put its padding back */
+.ui-shell .wk-textbtn.fa-verb { padding: 0; }
+.fa-verbs { display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); }
+.fa-connect { margin-top: 2px; }
+.fa-working { display: flex; align-items: center; margin: 0; min-height: var(--tap-min); font-size: var(--fs-sub); font-weight: 560; }
+.fa-describe { display: grid; gap: var(--sp-3); }
+.fa-go { justify-self: start; }
+/* ADR 0029: the photo button (Plain) and its thumbnail under the text field; the model's assumption is a quiet line */
+.fa-photo { display: flex; align-items: center; min-height: var(--tap-min); margin: 0 calc(-1 * var(--sp-2)); padding-top: 8px; }
+.fa-assume { color: var(--ink2); }
+.fa-sechead { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-sub); font-weight: 600; color: var(--ink2); }
+.fa-search { display: grid; gap: var(--sp-3); min-width: 0; }
+.fa-searchbox { position: relative; display: flex; }
+.fa-searchbox input { padding-right: 4.5rem; text-overflow: ellipsis; }
+/* "Zoek een product of typ een barcode" has to fit a 360 px field next to the button; when it does not (D91), it ends in "…" */
+.fa-searchbox input::placeholder { font-size: var(--fs-foot); text-overflow: ellipsis; }
+.fa-searchgo { position: absolute; top: 4px; right: 4px; bottom: 4px; display: inline-flex; align-items: center; padding: 0 var(--sp-2); border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.fa-searchgo:disabled { color: var(--ink2); cursor: default; }
+.fa-rows { margin: 0; padding: 0; list-style: none; }
+.fa-rows > li + li { border-top: 1px solid var(--hair); }
+/* F29 / D87 (ADR 0022 F29.6/7 superseded): "Andere maaltijden" between the two lists, footnote ink2 weight 500, 12 above and
+   4 below; the second list keeps its first row's hair line under the label; 8 px between the Maaltijd picker and the first row */
+.fa-search section > .fa-slot { margin-bottom: 8px; }
+.fa-restlabel { margin: 12px 0 4px; font-size: var(--fs-foot); line-height: 1.4; font-weight: 500; color: var(--ink2); }
+.fa-rows-after > li:first-child { border-top: 1px solid var(--hair); }
+.fa-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: max(52px, var(--tap-min)); padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.fa-row:hover { background: var(--surface2); }
+.fa-row .ui-chev { width: 18px; height: 18px; flex: none; color: var(--ink3); }
+.fa-rowtext { display: grid; min-width: 0; }
+.fa-rowname { overflow-wrap: anywhere; }
+.fa-rowline { font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.fa-items { margin: 0; padding: 0; list-style: none; }
+.fa-item { display: grid; gap: 6px; padding: 8px 0; border-top: 1px solid var(--hair); }
+.fa-itemname { display: flex; justify-content: space-between; gap: var(--sp-3); margin: 0; }
+.fa-itemkcal { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fa-itemline { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.fa-itemfields { display: grid; gap: var(--sp-3); padding: 4px 0; }
+.fa-itemverbs { display: flex; flex-wrap: wrap; }
+.fa-stepper { display: flex; gap: var(--sp-2); align-items: center; }
+.fa-stepper input { width: 5rem; text-align: center; }
+.fa-stepper button { width: var(--tap-min); height: var(--tap-min); min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
+.fa-stepper button:hover:not(:disabled) { background: var(--surface2); }
+/* ADR 0030: the count of a natural portion right on the row: [-] [4] [+] plakjes · 40 g (D71 steppers, 44 px) */
+.fa-itemcount { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-2); row-gap: 2px; }
+.fa-countstep { flex: none; }
+.fa-countstep input { width: 3.5rem; }
+.fa-countword { margin-left: var(--sp-1); }
+/* the rest of the line ("40 g · eiwit 9 g") follows the word on a wide row and drops under it on a narrow one, without a stray dot */
+.fa-itemcount .fa-itemline { flex: 1 1 100%; }
+@media (min-width: 600px) {
+  .fa-itemcount .fa-itemline { flex: 0 1 auto; }
+  .fa-itemcount .fa-itemline::before { content: "· "; }
+}
+.fa-skel-seg { height: 36px; border-radius: 10px; }
+.fa-skel-field { height: 64px; }
+
+/* ---- the target page ---- */
+.ft-how { margin: 0 0 var(--sp-4); max-width: 40rem; font-size: var(--fs-sub); color: var(--ink2); }
+.ft-ledger { max-width: 40rem; margin: 0 0 var(--sp-6); padding: 0 var(--sp-4); list-style: none; border-radius: var(--r-panel); background: var(--surface); }
+.ft-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--hair); }
+.ft-row:first-child { border-top: 0; }
+.ft-label { font-size: var(--fs-sub); }
+.ft-value { text-align: right; font-weight: 640; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ft-note { grid-column: 1 / -1; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+.ft-sum { border-top: 1.5px solid var(--ink); }
+.ft-sum .ft-label { font-weight: 680; }
+.ft-value:empty { min-width: 1px; }
+.ft-sechead { margin: 0 0 var(--sp-2); font-size: var(--fs-title); font-weight: 680; }
+.ft-history { margin: 0 0 var(--sp-6); max-width: 40rem; }
+.ft-medical + .ft-history { margin-top: var(--sp-6); }
+.ft-learn { margin: 0 0 var(--sp-4); max-width: 40rem; }
+.ft-learn p { margin: 0 0 var(--sp-2); font-size: var(--fs-sub); color: var(--ink2); }
+.ft-door { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); max-width: 40rem; margin: var(--sp-4) 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.ft-door:hover { background: var(--surface); }
+.ft-door + .ft-door { margin-top: calc(-1 * var(--sp-4)); border-top: 0; }
+.ft-doortext { display: grid; padding: var(--sp-2) 0; }
+.ft-doorsub { font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink3); }
+.ft-doorvalue { display: inline-flex; align-items: center; font-weight: 400; color: var(--ink2); }
+.ft-doorvalue .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.ft-disclaimer { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); max-width: 40rem; }
+.ft-right { min-width: 0; }
+.ft-right .ft-learn, .ft-right .ft-door, .ft-right .ft-disclaimer { max-width: none; }
+.ft-cols .ft-history, .ft-cols .ft-ledger, .ft-cols .ft-how { max-width: none; }
+.ft-skel-lede { height: 36px; margin: 12px 0; max-width: 22em; }
+.ft-skel-row { height: 52px; max-width: 40rem; margin-top: 2px; }
+.ft-skel-chart { height: 132px; max-width: 40rem; margin-top: var(--sp-3); }
+.ft-skel-weight { height: 72px; max-width: 40rem; margin-top: var(--sp-3); }
+
+/* the history chart: labels are HTML at a fixed size, the plot is drawn at the measured width */
+.ft-chart { position: relative; width: 100%; }
+.ft-plot { position: relative; max-width: 100%; }
+.ft-plot svg { display: block; overflow: visible; max-width: none; }
+.ft-base { stroke: var(--edge); stroke-width: 1; }
+/* continuous + thin + ink2 = expenditure; broken + heavy + ink = target (a dashed expenditure read as the target) */
+.ft-exp { fill: none; stroke: var(--ink2); stroke-width: 1; stroke-linejoin: round; }
+.ft-dash { stroke: var(--ink); stroke-width: 2; }
+.ft-dot { fill: var(--ink); }
+.ft-hollow { fill: none; stroke: var(--ink3); stroke-width: 1; }
+.ft-end { position: absolute; font-size: var(--fs-cap); line-height: 1.2; font-weight: 560; color: var(--ink); white-space: nowrap; }
+.ft-end-wrap { white-space: normal; }
+.ft-end-part { display: inline-block; white-space: nowrap; }
+.ft-lanelabel { font-weight: 400; color: var(--ink3); }
+.ft-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: var(--fs-cap); line-height: 1.2; color: var(--ink3); }
+.ft-key { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); margin: var(--sp-2) 0 0; font-size: var(--fs-cap); line-height: 1.2; color: var(--ink2); }
+.ft-key i { display: inline-block; vertical-align: middle; margin-right: 4px; }
+.ft-k-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
+.ft-k-dash { width: 10px; height: 0; border-top: 2px solid var(--ink); }
+.ft-k-exp { width: 14px; height: 0; border-top: 1px solid var(--ink2); }
+.ft-weight { margin-top: var(--sp-4); }
+.ft-weightcap { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: var(--fs-cap); line-height: 1.2; color: var(--ink2); }
+.ft-weightcap svg { flex: none; overflow: visible; }
+.ft-few { margin: 0; font-size: var(--fs-sub); color: var(--ink2); }

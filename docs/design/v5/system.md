@@ -1,0 +1,769 @@
+# GarminCoach design system v5 "Floodlight" (delta on v4)
+
+- **V5-3 (2026-12-08/09): colour VALUES are superseded** by `v5-3-floodlight-cobalt.md` §4 (neutrals, accent, the day
+  ramp, the data tones, Flare/Pulse; source `tools/palette/check.py` + `v5-3-tokens.json`). The hex tables below (§2.3,
+  §2.4, §2.6, §11) and `tokens.py` / `tokens.css` are the V5-2 record. The rules and roles in this file still hold,
+  except where V5-3 §2 says otherwise (volt "Goed om te gaan", §2.1).
+- **V5-3 §2.5 "Ink & volt" (owner, 2026-12-09) replaces the light Primary of §2.2, §2.7 and §12:** in light and light
+  IC the Primary and the selected tab / sidebar item are an `ink` fill with the theme's hue as the label; no control
+  draws the 1.5 pt `ink` edge any more. Pressed and disabled: V5-3 §2.5.
+
+- **V5-2 delta (2026-12-08): §§11–17** turn the owner's decisions O1–O4 and the accepted audit findings 1–9
+  (`audit-2026-12-08.md`) into rules. Where they change older text, that text is edited in place and marked "V5-2".
+  §13 (Today order) supersedes v4 `today-goal.md` §1 "goal order" and the phone part of §4 sketches there.
+- Status: **binding** (adopted by the lead 2026-12-07; standard changes §9 applied the same day). Delivery in batches:
+  V5-1 colours on web + app with mode following the system and Volt only; V5-2 the Weergave/Kleur settings (backend
+  `user_display`, web, app; needs an ADR delta). Lead rulings on §10: Q2 ship Flare and Pulse (owner welcomed themes);
+  Q3 accept the system-tinted tab under P1. Q1 is the owner's (asked 2026-12-07).
+  Owner chose direction A on 2026-12-07; the choice and the alternatives are
+  in `directions.md`). It is a **delta on `../v4/system.md`**: IA, type, space, placement, motion, accessibility and
+  the shell (v4 §§3–5, 7–9) still hold, except where this document names a change. Where the two differ, v5 wins.
+- Decisions (lead, 2026-12-07):
+  - **dark is the designed-first look**, and light has full parity. The *setting* defaults to following the phone
+    (owner, 2026-12-07: follow the phone setting; §3, §10 Q1);
+  - accent theme **Volt is the default**; **Flare** and **Pulse** are optional;
+  - a theme swaps **only the 4 accent tokens** per mode;
+  - the **four day states** use the ordered ramp, and colour **only the Today hero**.
+- Source of every colour: `tokens.py` (run `python3 -I tokens.py` after any colour change, and `--pivot` for §2.6).
+  The mock is `build.py` → `tokens.css`, `v5.css`, `a-*.html`, synthetic data (zondag 22 november 2026). The shots are
+  in `shots/a-*.png`, and no page overflows (tool exit 0).
+- Not measured on a device yet: the fold (§7) is measured on the mock only. `TodayFoldTest` decides.
+
+## 1. What changes, in one screen
+
+- **Canvas:** warm stone becomes green-black (`#0A0B0A`) by default. Light is a cool off-white.
+- **Brand accent:** volt (`#CBFF33`), on the one primary, the selected tab/sidebar item, links and focus. In light mode
+  it is the same volt fill with an ink label and a 1.5 pt ink edge (V5-2, owner O4; §12; *replaced by V5-3 §2.5: in
+  light an ink fill with the hue as label, no edge*). Volt is for controls only:
+  no data or state colour is volt (V5-2, O1).
+- **Day colour:** the readiness call colours the Today hero. A tinted panel, with the day word and a bigger stair in
+  the day's signal colour.
+- **Domain colour:** each domain colours its own territory: Eten and Gewicht tiles, header words, icon chips, the
+  domain page's header band, and "je normaal" in the metric's own tint.
+- **Food and weight** become domains with a hue and a shape (⬣, ▼).
+- **IC sets** are rebuilt: text 7:1, graphics 4.5:1.
+- **Themes:** an appearance setting (mode + accent).
+- **Unchanged:** everything else in v4.
+
+## 2. Tokens
+
+v4 §2 is replaced. **42 colour tokens per mode, 4 modes** (dark, light, dark IC, light IC), plus the accent themes
+(4 tokens × 4 modes, per extra theme).
+- **Removed:** `band`, `band-bg`, `edge-bg`. "Je normaal" is now the metric's tint (§5). Neutral bands (gap boxes, day
+  rail, skeleton, the "geen verschil" zone) use `surface2` + `edge`. `edge` now passes 3:1 on `bg` in every mode, so
+  the `-bg` twins have no job left.
+
+### 2.1 Neutrals (hue ≈ 135, chroma ≤ 0.01: a cool, faintly green grey)
+
+| Token | Dark (default) | Light | Dark IC | Light IC | Use |
+|---|---|---|---|---|---|
+| `bg` | `#0A0B0A` | `#F1F2EE` | `#000000` | `#ECEEE9` | canvas; `theme-color` |
+| `surface` | `#161816` | `#FFFFFF` | `#111311` | `#FFFFFF` | the one panel per tier; sidebar; tab capsule |
+| `surface2` | `#212421` | `#E8EAE4` | `#1C1F1C` | `#E3E6DF` | pressed/hover on `surface`, segmented track, neutral bands |
+| `hair` | `#2C302C` | `#D9DCD5` | `#6B716A` | `#8E948C` | hairlines (decorative) |
+| `edge` | `#7F857F` | `#7A8078` | `#C4CAC3` | `#4A4F48` | control outlines, neutral band edges, dashed goal line |
+| `ink` | `#F4F6F2` | `#0D0F0D` | `#FFFFFF` | `#000000` | text, "now" in charts, SeverityMarks |
+| `ink2` · `ink3` | `#BCC2BB` · `#9AA099` | `#4A4F49` · `#5E635D` | `#DDE2DC` · `#C9CEC8` | `#2C302B` · `#3E433D` | secondary · tertiary, chevrons, axes |
+
+### 2.2 Accent (the only tokens a theme swaps)
+
+| Token | Dark | Light | Dark IC | Light IC |
+|---|---|---|---|---|
+| `accent` (fill) | `#CBFF33` | `#CBFF33` | `#CBFF33` | `#CBFF33` |
+| `on-accent` (label on the fill) | `#0A0B0A` | `#0D0F0D` | `#000000` | `#000000` |
+| `accent-text` (links, focus ring, selected-segment ring) | `#CBFF33` | `#476400` | `#D6FF5C` | `#344A00` |
+| `accent-tint` (pressed wash on accent things, `::selection`) | `#262E0E` | `#EEF8D2` | `#2B350C` | `#E6F3C2` |
+
+V5-2: light and light IC were an ink fill with a volt label. In light modes every accent fill also draws a 1.5 pt
+`ink` edge (§12); that edge is a rule, not a token, so the count stays 42.
+
+Themes (the same four tokens; dark / light / dark IC / light IC; V5-2: light follows O4 as Volt does):
+- **Flare:**
+  - `accent` `#FF7A1A` / `#FF7A1A` / `#FF8C3A` / `#FF8C3A`;
+  - `on-accent` `#0A0B0A` / `#0D0F0D` / `#000000` / `#000000`;
+  - `accent-text` `#FF8C3A` / `#B04A00` / `#FFAA70` / `#833700`;
+  - `accent-tint` `#33200F` / `#FDE9D9` / `#3A240F` / `#FCE3CF`.
+- **Pulse:**
+  - `accent` `#FF4FA3` / `#FF4FA3` / `#FF6FB3` / `#FF6FB3`;
+  - `on-accent` `#0A0B0A` / `#0D0F0D` / `#000000` / `#000000`;
+  - `accent-text` `#FF6FB3` / `#C2185F` / `#FF9ACB` / `#921046`;
+  - `accent-tint` `#36142A` / `#FCE4EF` / `#3D1630` / `#FADCE9`.
+
+### 2.3 Day ramp (Today hero only; order = OKLab lightness of the signal in dark)
+
+| State (stair) | Token | Dark | Light | Dark IC | Light IC |
+|---|---|---|---|---|---|
+| Rustdag (1) | `day-rust-fill` · `-ink` · `-ink2` · `-sig` | `#1E1838` · `#F4F2FF` · `#CFC8F2` · `#A96BFF` | `#ECE7FF` · `#160F33` · `#463E66` · `#8E1F9E` | `#160F2E` · `#FFFFFF` · `#E2DCFF` · `#B98CFF` | `#ECE7FF` · `#000000` · `#2E2650` · `#6A0F78` |
+| Rustige dag (2) | `day-rustig-*` | `#111D3B` · `#F1F5FF` · `#C3D0F0` · `#6FB5FF` | `#E3ECFF` · `#0B1733` · `#3B4766` · `#2A5FD6` | `#0A1530` · `#FFFFFF` · `#D8E3FF` · `#9CCBFF` | `#E3ECFF` · `#000000` · `#253250` · `#1A3FA0` |
+| Gewone dag (3) | `day-gewoon-*` | `#082B2F` · `#EFFCFD` · `#B9E0E3` · `#5DE5F2` | `#D9F5F7` · `#04262A` · `#33585C` · `#006B77` | `#032226` · `#FFFFFF` · `#D2F1F3` · `#7BEDFB` | `#D9F5F7` · `#000000` · `#1E4044` · `#00505A` |
+| Goed om te gaan (4) | `day-goed-*` | `#09291B` · `#EAFFF4` · `#B5E0CA` · `#7CFE9E` | `#DFFAE9` · `#062114` · `#2B543E` · `#0D6332` | `#05200F` · `#FFFFFF` · `#D2F2E0` · `#B5FEC4` | `#DFFAE9` · `#000000` · `#1C3B2A` · `#074A24` |
+
+V5-2 (2026-12-08): Goed om te gaan is **emerald** (O1; it was the volt accent in dark); Gewone dag's dark and dark IC
+`sig` moved a little lighter and bluer (`#4FE3EF` → `#5DE5F2`, `#7DEEF6` → `#7BEDFB`) to get away from HRV and to
+keep the ladder's steps even. Light and light IC Gewone dag are unchanged. Derivation and numbers: §11.
+
+Roles:
+- `fill`: the hero panel;
+- `ink`: the verdict sentences;
+- `ink2`: "Gereedheid", its chevron and the stair outline;
+- `sig`: the day word and the stair fill.
+
+### 2.4 Domain hues and tints (identity; the shape always goes with the hue)
+
+| Domain · shape | Dark `<m>` · `<m>-tint` | Light | Dark IC | Light IC |
+|---|---|---|---|---|
+| `sleep` ■ Slaap | `#AEB0FF` · `#23255A` | `#4145C4` · `#ECEBFF` | `#CFD0FF` · `#1C1E48` | `#2B2F9A` · `#ECEBFF` |
+| `hrv` ● Herstel | `#45DEC4` · `#0D3B34` | `#00715F` · `#D9F3EC` | `#8AF2DE` · `#0A2F2A` | `#00513F` · `#D9F3EC` |
+| `rhr` ◆ | `#F2708A` · `#3D1C23` | `#AE2545` · `#FCE5EA` | `#FFAABB` · `#33171D` | `#82132D` · `#FCE5EA` |
+| `bb` ▲ Body Battery (V5-2: gold) | `#FCCC4C` · `#342E08` | `#8D630A` · `#FAF4C2` | `#FED33F` · `#272201` | `#6A4C06` · `#FAF4C2` |
+| `load` ▮ Presteren (V5-2 r2: light, light IC deeper) | `#FF9F45` · `#46290A` | `#8F3B06` · `#FDEAD6` | `#FFC88A` · `#382108` | `#6A2903` · `#FDEAD6` |
+| `food` ⬣ Eten (new) | `#F79BE2` · `#45193B` | `#9A2A80` · `#F9E5F4` | `#FCC2EE` · `#37142F` | `#741A60` · `#F9E5F4` |
+| `weight` ▼ Gewicht (new) | `#82CBF4` · `#0F3349` | `#1C6590` · `#DFEFF8` | `#7FD8F5` · `#0C2A3C` | `#0F4868` · `#DFEFF8` |
+
+Changed after `directions.md`:
+- Rustdag and Rustige dag `sig` (deuteranopia, §4);
+- the dark `rhr-tint` `#4A1823` → `#3D1C23`: less chroma, so the Rusthartslag band no longer reads as a red block;
+- `weight` dark IC (it collided with `sleep`);
+- V5-2: `bb` green → gold in all 4 modes (O1: green now means "Goed om te gaan", volt means "control"). In
+  `tokens.py` this is `BB_GOLD` / `DOMAIN_A`; the archived directions B and C keep the green;
+- V5-2 round 2: light and light IC `load` deeper and redder (`#A84E00` → `#8F3B06`, `#753500` → `#6A2903`), so the
+  light golds can be bright (`LOAD_A`; §11.2).
+
+### 2.5 Colour-blindness check (deuteranopia; OKLab ΔE ×100, Machado 2009 severity 1; v4 accepted ≥ 4 with shapes)
+
+| Mode | Closest domain pairs (none of these share a chart) | Day `sig` neighbours rust–rustig · rustig–gewoon · gewoon–goed | `sig` lightness rust → goed |
+|---|---|---|---|
+| Dark | food–weight 3.3, sleep–weight 3.8, hrv–food 4.2 | 11.6 · 12.4 · 14.5 | 0.663 → 0.757 → 0.853 → 0.900 |
+| Light | food–weight 4.4, hrv–food 4.9, rhr–load 5.8 | 9.0 · 15.5 · 9.8 | (dark text on pale fills; not ordered) |
+| Dark IC | hrv–food 2.6, sleep–food 3.4, sleep–weight 3.8 | 11.5 · 6.8 · 11.6 | 0.730 → 0.828 → 0.884 → 0.934 |
+| Light IC | food–weight 3.7, rhr–load 4.1, hrv–rhr 4.8 | 6.8 · 12.5 · 8.1 | (as light) |
+
+(V5-2 values; `python3 -I tokens.py`. The changed tones against what they meet: §11.3, `--v52`.)
+
+Pairs that do share a chart (Herstel: hrv, rhr, bb; Today minis: load, hrv, sleep): ≥ 6.0 light, ≥ 10.7 dark, ≥ 6.0
+dark IC, ≥ 4.8 light IC. The low pairs are food/weight against the metrics: they never share a plot, and each always has its own
+shape and word. In dark mode the day ramp's signal rises in lightness with the step, so the order survives greyscale.
+V5-2 makes that a checked rule: in dark and dark IC each step rises by **≥ 0.04 OKLab L** (`LADDER_STEP`), and
+`tokens.py` counts a smaller step as a FAIL.
+
+### 2.6 Measured contrast (WCAG 2.x, `python3 -I tokens.py --pivot`, V5-2 2026-12-08; 0 fails of 276 required pairs, 0 ladder fails)
+
+Need: text 4.5 (IC 7), graphics 3 (IC 4.5). "info" rows are not a WCAG requirement.
+
+| Pair | Dark | Light | Dark IC | Light IC | Need (normal · IC) |
+|---|---|---|---|---|---|
+| ink / surface | 16.42 | 19.24 | 18.67 | 21.00 | 4.5 · 7 |
+| ink / bg | 18.13 | 17.11 | 21.00 | 17.97 | 4.5 · 7 |
+| ink2 / surface | 9.84 | 8.38 | 14.21 | 13.42 | 4.5 · 7 |
+| ink2 / bg | 10.86 | 7.45 | 15.99 | 11.49 | 4.5 · 7 |
+| ink3 / surface | 6.68 | 6.14 | 11.68 | 10.12 | 4.5 · 7 |
+| ink3 / bg | 7.38 | 5.46 | 13.15 | 8.66 | 4.5 · 7 |
+| ink3 / surface2 | 5.87 | 5.07 | 10.42 | 8.02 | 4.5 · 7 |
+| edge / surface | 4.73 | 4.05 | 11.18 | 8.39 | 3 · 4.5 |
+| edge / bg | 5.22 | 3.60 | 12.58 | 7.18 | 3 · 4.5 |
+| on-accent / accent (button label) | 16.80 | 16.39 | 17.89 | 17.89 | 4.5 · 7 |
+| Primary edge (`ink`, 1.5 pt) / accent fill · bg (light only, V5-2) | – | 16.39 · 17.11 | – | 17.89 · 17.97 | 3 · 4.5 |
+| accent-text / surface (links, focus) | 15.21 | 6.79 | 16.28 | 9.88 | 4.5 · 7 |
+| accent-text / bg | 16.80 | 6.04 | 18.32 | 8.46 | 4.5 · 7 |
+| accent / bg (tab pill vs canvas; info) | 16.80 | 1.04 | 17.89 | 1.00 | – (light: the edge carries it) |
+| ink / accent-tint | 13.05 | 17.40 | 12.98 | 17.96 | 4.5 · 7 |
+| [flare] on-accent / accent | 7.56 | 7.38 | 9.06 | 9.06 | 4.5 · 7 |
+| [flare] accent-text / surface · bg | 7.71 · 8.51 | 5.49 · 4.88 | 9.99 · 11.24 | 8.36 · 7.16 | 4.5 · 7 |
+| [flare] ink / accent-tint | 14.26 | 16.34 | 14.59 | 17.03 | 4.5 · 7 |
+| [pulse] on-accent / accent | 6.48 | 6.32 | 8.18 | 8.18 | 4.5 · 7 |
+| [pulse] accent-text / surface · bg | 6.95 · 7.68 | 5.85 · 5.20 | 9.54 · 10.74 | 8.81 · 7.54 | 4.5 · 7 |
+| [pulse] ink / accent-tint | 14.97 | 16.02 | 15.49 | 16.48 | 4.5 · 7 |
+| day rust: ink · ink2 · sig / fill | 15.28 · 10.62 · 5.02 | 15.16 · 8.14 · 6.14 | 18.39 · 13.94 · 7.23 | 17.44 · 11.56 · 8.93 | 4.5 · 7 |
+| day rustig: ink · ink2 · sig / fill | 15.24 · 10.77 · 7.71 | 14.95 · 7.77 · 4.78 | 18.06 · 14.06 · 10.66 | 17.71 · 10.73 · 7.83 | 4.5 · 7 |
+| day gewoon: ink · ink2 · sig / fill | 14.33 · 10.62 · 9.99 | 13.95 · 6.82 · 5.45 | 16.66 · 13.97 · 12.18 | 18.35 · 9.80 · 8.00 | 4.5 · 7 |
+| day goed: ink · ink2 · sig / fill | 14.96 · 10.77 · 12.29 | 15.37 · 7.78 · 6.67 | 17.21 · 14.36 · 14.70 | 18.99 · 11.11 · 9.43 | 4.5 · 7 |
+| sleep / surface · tint · bg | 8.89 · 7.05 · 9.81 | 7.31 · 6.23 · 6.50 | 12.55 · 10.63 · 14.12 | 10.63 · 9.06 · 9.10 | 4.5 (bg 3) · 7 (bg 4.5) |
+| hrv / surface · tint · bg | 10.62 · 7.39 · 11.73 | 5.95 · 5.10 · 5.29 | 14.08 · 10.90 · 15.84 | 9.34 · 8.00 · 7.99 | same |
+| rhr / surface · tint · bg | 6.34 · 5.37 · 7.00 | 6.67 · 5.57 · 5.93 | 10.42 · 9.15 · 11.72 | 10.10 · 8.43 · 8.64 | same |
+| bb / surface · tint · bg (V5-2 gold) | 11.80 · 9.01 · 13.03 | 5.35 · 4.79 · 4.76 | 12.98 · 11.10 · 14.60 | 7.93 · 7.09 · 6.78 | same |
+| load / surface · tint · bg (V5-2 r2) | 8.75 · 6.51 · 9.67 | 7.51 · 6.41 · 6.68 | 12.34 · 9.99 · 13.88 | 10.87 · 9.28 · 9.31 | same |
+| food / surface · tint · bg | 9.13 · 7.38 · 10.08 | 6.96 · 5.81 · 6.19 | 12.52 · 10.81 · 14.09 | 10.20 · 8.52 · 8.73 | same |
+| weight / surface · tint · bg | 10.03 · 7.42 · 11.08 | 6.34 · 5.38 · 5.64 | 11.59 · 9.24 · 13.04 | 9.78 · 8.31 · 8.37 | same |
+| ink / `<m>`-tint (lowest of 7) | 11.41 (hrv) | 16.07 (rhr) | 14.45 (hrv) | 17.53 (rhr) | 4.5 · 7 |
+| ink2 / `<m>`-tint (lowest of 7) | 6.84 (hrv) | 7.00 (rhr, food) | 11.00 (hrv) | 11.21 (rhr, food) | 4.5 · 7 |
+
+Lowest required pairs (V5-2 r2): text, Rustige dag `sig` on its fill light 4.78 and `bb` on `bb-tint` light 4.79;
+graphics, `edge` on `bg` light 3.60. `surface` vs
+`bg` and `hair` carry nothing on their own (as in v4).
+
+### 2.7 Colour roles: where each colour goes (replaces v4 §2.4; "do" rules)
+
+| Colour | Do | Never |
+|---|---|---|
+| `bg` · `surface` · `surface2` · `hair` · `edge` | Canvas; one `surface` panel per tier; `surface2` for pressed, track and neutral bands; `edge` for every outline that matters | gradients, glass in content, alpha overlays |
+| `ink` · `ink2` · `ink3` | All text not named below; "now" in charts; SeverityMarks; destructive verbs | opacity as "muted" |
+| `accent` + `on-accent` | Fill **the one primary per view** and **the selected tab / sidebar item**; in light modes both draw a 1.5 pt `ink` edge (§12) | a second accent fill in the same viewport; plots, tiles, bands, state; a volt data or day colour (V5-2) |
+| `accent-text` | Links and text buttons ("Je week ›", "Zelf invullen"); the focus ring (2 pt, offset 2); the selected-segment ring (1.5 pt on `surface`); the back chevron | body text, data, headings |
+| `accent-tint` | Pressed/hover wash on accent things; `::selection` | panels |
+| `day-*` | The Today hero only: panel `fill`, verdict `ink`, Gereedheid and outline `ink2`, day word and stair `sig` | anything outside the hero; charts; the tab bar; a pill badge |
+| `<m>` | Its own marks, lines and bars; its label word ("Presteren", "Eten") and chevron in its tile; its end label; its icon chip glyph; the bold number in its take line | another domain's surface; buttons, links, focus, selection |
+| `<m>-tint` | Its own tile fill (Eten, Gewicht), its chip, its domain page's header band, its "je normaal" band | another domain; generic boxes; routine status |
+| system red | Inside native iOS confirmation sheets only | our own UI (it reads as `rhr`) |
+
+The tab bar capsule stays `surface` with a `hair` ring. Only the selected item is filled.
+
+## 3. Themes and modes: the mechanism
+
+**Two independent axes plus the system's contrast setting:**
+- **Mode** (setting "Weergave"): `Zoals het systeem` (default, owner 2026-12-07), `Donker`, `Licht`.
+- **Accent** (setting "Kleur"): `Volt` (default), `Flare`, `Pulse`. It is shown as three swatch radios with their names.
+- **Increase Contrast:** follows the system (iOS Accessibility, web `prefers-contrast: more`). It is never a separate
+  in-app choice.
+- Both settings live in Instellingen → Weergave, in the app and on the web (settings parity). They are per user.
+
+A theme is the 4 accent tokens for the current (mode × contrast). Nothing else may differ between themes. That keeps
+the meaning colours (day, domain, ink) the same for every user, so the screenshots, the explanations and the coach
+copy stay valid.
+
+**Web** (`frontend/app/globals.css`; describe-only, the implementer builds it):
+- Tokens as custom properties with the names above (`--bg`, `--accent`, `--on-accent`, `--accent-text`,
+  `--accent-tint`, `--day-rust-fill` …, `--sleep`, `--sleep-tint` …).
+- Mode: `html[data-mode="dark"|"light"]`. When the setting is "Zoals het systeem", the attribute is absent and
+  `@media (prefers-color-scheme)` picks the mode.
+- IC: `@media (prefers-contrast: more)` inside each mode block.
+- Theme: `html[data-theme="flare"|"pulse"]` blocks that set only the 4 accent properties, per mode and per IC (Volt =
+  no attribute).
+- Day: the hero element carries `data-day="rust|rustig|gewoon|goed"` and maps
+  `--day-fill: var(--day-<s>-fill)` and so on locally, so the day never leaks out of the hero.
+- `<meta name="theme-color">` = `bg` of the effective mode.
+- Server-render both attributes from the user's setting (no flash). The mock's `tokens.css` is the shape to copy (it
+  uses `data-dir`, which does not ship).
+
+**Compose** (`mobile/ui/.../theme/Colors.kt`, `GcTheme.kt`):
+- `GcColors` keeps one immutable data class per (mode × contrast): `Dark`, `Light`, `DarkIC`, `LightIC`.
+  - fields: the 8 neutrals; `accent`, `onAccent`, `accentText`, `accentTint`; `day: DayColors(rust, rustig, gewoon,
+    goed)`, each a `DayTone(fill, ink, ink2, sig)`; `sleep … weight` plus `sleepTint … weightTint`; `isDark`,
+    `highContrast`;
+  - drops `band`, `bandBg`, `edgeBg`.
+- `enum class AccentTheme { Volt, Flare, Pulse }` with an `AccentColors(accent, onAccent, accentText, accentTint)`
+  table per (theme × mode × contrast).
+- `GcTheme(mode, accent, highContrast)` returns `base.copy(accent = …, onAccent = …, …)`. Only those four fields may
+  differ.
+- `dayTone(call)` maps the readiness call to a `DayTone`, used by `VerdictHeader` only.
+- The settings are stored where the language setting is. The day colour needs no setting.
+
+**iOS shell:**
+- `AccentColor` (asset catalog) becomes `accent-text` for Volt per appearance (dark, light, dark IC, light IC).
+- Flare and Pulse apply at runtime with `.tint(accentText)` on the `TabView` from the shared setting. The asset cannot
+  switch per user.
+- Selected tab: the system tints the selected item. Under P1 we accept the system look (tinted icon and label, no
+  pill). Under P1b the capsule draws the `accent` pill.
+
+## 4. Day-colour rule
+
+- **Where:** the Today hero only (web and app), on phone and wide. It covers the day word, the stair, the verdict, and
+  "Gereedheid N ›". V5-2: "Past / Liever niet" is **never** inside the hero, also not on wide; it lives in the why
+  card (§13.2).
+- **How:** a panel with radius 24, filled with `day-<s>-fill`:
+  - phone: bleeds 8 pt into the gutter, padding 6 / 14 / 16 (top / sides / bottom);
+  - wide: radius 26, padding 22 / 32 / 32.
+  - The day word is 20 pt, 760, wdth 88, nowrap, in `sig`.
+  - The stair is **52 × 26** (v4: 36 × 18), filled to its step in `sig`, outline 1.2 pt `ink2`.
+  - The verdict uses `day-<s>-ink`, with the same sizes as v4 §3.
+- **Wide:** the eyebrow row (day word left, Gereedheid right) spans the **full hero width**; the verdict sits under it
+  at `max-width: 16ch`. V5-2 removes the 7 : 4 grid (verdict | Past / Liever niet): the hero is the left column's
+  first block (§14; `shots/a-today-1180-dark.png`).
+- **Always three carriers:** colour, the word, and the stair step. No red in the ramp, and the bottom of the ramp
+  (Rustdag, violet) is calm, not alarming.
+- **Deuteranopia:** Rustdag and Rustige dag are now 11.6 (dark) / 9.0 (light) apart (was 6.1 / 3.9): Rustdag's signal
+  moved toward magenta-violet and down in lightness, and Rustige dag's toward a lighter sky. Even where colour alone
+  could not separate them, it would not need to:
+  - the two states never appear side by side (one call per day);
+  - the word differs in its first syllable;
+  - the stair differs by a full filled step.
+- **Pending day** (no call yet): the v4 pending treatment on `surface`, no day colour; the panel appears when the call
+  arrives. Lead ruling 2026-12-07 (V5-1 review): on both platforms the no-call hero is a neutral `surface` panel with
+  the SAME padding and radius as the day panel, so nothing shifts when the call arrives; only the fill changes.
+- **Body Battery training blocks** (lead ruling 2026-12-07): `bb-tint`, as on mobile; Body Battery colours its own
+  chart (§5), so the web moves from `surface2` to `bb-tint` (V5-2: the gold tint).
+- **Motion:** v4 §7 unchanged; the panel does not animate its colour.
+
+## 5. Domain-colour rule (food ⬣ and weight ▼ included)
+
+- A domain = `sleep` (Slaap & stress), `hrv` (Herstel), `rhr`, `bb`, `load` (Presteren / training), `food` (Eten),
+  `weight` (Gewicht). Each has a hue `<m>`, a tint `<m>-tint` and a shape.
+  - New shapes: **⬣ hexagon** for Eten, **▼ down-triangle** for Gewicht (▲ stays Body Battery).
+  - Shapes are drawn (SVG / Compose paths), never typed characters.
+- **Tiles** (Eten, Gewicht on Today; any future domain tile):
+  - fill `<m>-tint`; header row = shape + word + chevron in `<m>` (15 pt, 700);
+  - numbers in `ink`; secondary text in `ink2`;
+  - a progress bar's track is `surface` and its fill `<m>`; a trend line is `<m>`; the goal line is dashed `ink3`.
+- **Answer rows** (Presteren, Herstel, Slaap & stress): the label row (shape + word) in `<m>`; the word and line in ink
+  as v4. The panel stays `surface`.
+- **Domain pages** (Herstel, Slaap, Presteren, Eten, Gewicht): a full-bleed header band in `<m>-tint` holds the eyebrow
+  (shape + word in `<m>`) and the lede (ink). Cards stay `surface`:
+  - each card title gets a 30 × 30 chip (`<m>-tint`, radius 9) with the shape in `<m>`;
+  - the take line's bold number is in `<m>`.
+- **Planned training:** a 44 × 44 chip in `load-tint` with the sport glyph in `load`; the intensity word and its mini
+  stair in `load`.
+- **Never** colour another domain's surface, and never put a domain hue on a control.
+
+## 6. Chart grammar: changes to v4 §6
+
+Rules 1, 3, 5, 7, 9–12 stay. Changed:
+- **§6.2 ink budget:** "coloured area ≤ 30 % of the plot" counts **data marks only**. The reference band uses the
+  tint, which is a surface, not data. Lines 2 pt (detail 2.25), bars ≤ 9 pt phone / ≤ 16 pt wide.
+- **§6.4 reference:** "je normaal" is the metric's **`<m>-tint` with 1 pt dashed edges in `<m>`** (was `band` /
+  `edge`). The key swatch is the same (tint box with a dashed hue edge). "Nodig" stays a 1.5 pt `ink` rule.
+- **§6.6 now:** unchanged in principle: the current point is the metric shape in `<m>` with a 2.5 pt `surface` ring
+  and a 2 pt `ink` outline; the bar cap is 2.5 pt `ink`.
+- **§6.8:** "colour = identity" now reads: **metric colour = identity; the day colour never enters a plot; the
+  accent never enters a plot.** Slaap: short nights are solid `sleep` bars down from the ink "nodig" rule, and longer
+  nights are small hollow `sleep-tint` bars with a `sleep` outline.
+- **Effect strip:** the "geen verschil" zone is `surface2` (was `band-bg`); the metric's marks and the mean line are in
+  the metric hue (mean 2.5 pt), and other days are hollow `ink3`.
+- **Verloop band tracks:** each metric's normal is `<m>-tint` with dashed `<m>` edges; pain days keep no band.
+- **Day rail:** "meestal weg" is `surface2` with a dashed `edge` start (was `band`).
+- **Grayscale card:** redo it for every changed mini. In IC the band edges are solid (as v4).
+
+## 7. Fold: re-measured with the taller hero
+
+V5-2: the order changed (§13); the items above the Primary and their sizes did not. §13.4 has the V5-2 estimate and
+trim order; the amendment below still holds.
+
+The fold rule in force is `TodayFoldTest` (R12 / ADR 0024 §2 D40, ADR 0027 N2):
+- at the default text size, the date, the stair word, the plan, Eten, Gewicht and the check-in Primary end
+  **≥ 8 pt above the tab bar**;
+- iPhone 17: content 116 → tab bar 791, so the limit is 783 pt and **667 pt are available**;
+- iPhone SE: 74 → 584, so the limit is 576 (the note exception applies there).
+
+Mock measurement (`a-today.html` at 393, no coach note, `--eval`), from the date line top to the Primary bottom:
+
+| Hero | Date top → Primary bottom | vs v4-style flat hero |
+|---|---|---|
+| v4-style (no panel) | 639 pt | — |
+| v5 first draft (padding 12 / 20) | 671 pt | +32: over the iPhone 17 budget by 4 |
+| **v5 binding (padding 6 / 16)** | **661 pt** | **+22: 6 pt slack** in mock terms |
+
+- The mock is not the app (other paddings, no note), so `TodayFoldTest` is the gate.
+- If it fails, trim in this order:
+  1. hero padding 6 / 16 → 4 / 12 (−6);
+  2. the eyebrow row: 44 → 36 visual with the 44 hit area kept by an inset (−8);
+  3. verdict 33/35 → 32/34 (−2 a line).
+- Do not drop the panel.
+- On the iPhone SE with a note, the existing N2 exception stands.
+
+**Amendment (design review V5-1, 2026-12-07): the trims as built are accepted.** `TodayFoldTest` measured the app, and
+in goal order (Eten and Gewicht above the hero) the steps above were not enough. Binding for the fold-tight layout
+(Compose `compact` / `dense`; the roomy layout keeps 6 / 16 and 12 / 10):
+1. hero padding 4 top / 14 sides / **8 bottom** (step 1 named 12; the extra 4 pt were needed, and the verdict's line
+   height still leaves about 20 pt of panel under the last baseline, enough to read as a panel, not a clipped box);
+2. verdict 32 / 34 (step 3, taken before step 2: it keeps the 44 pt eyebrow row whole);
+3. tile padding 6 top / 4 bottom (was 12 / 10) on Eten and Gewicht;
+4. a tile's value stays on one line: the numeral steps down by 8 % while it wraps, **never below 70 %** of `stat`, and
+   never at an accessibility size (the tiles then stack at full width and may wrap).
+- Step 2 above (eyebrow 36 visual) stays unused and is the next trim, before anything else is cut.
+- Not allowed as further trims: a smaller day word or stair (they carry the call), hero side padding under 14, or a
+  tile value under 70 % (then the line, not the number, gives way: drop `line2` first, as D78 does).
+
+## 8. What the implementers change (token count per platform)
+
+| Item | Web (`globals.css`, `layout.tsx`, settings) | Compose (`Colors.kt`, `GcTheme.kt`) + iOS shell |
+|---|---|---|
+| Token names per mode | **42**: 8 neutrals + 4 accent + 16 day (4 × 4) + 14 domain (7 hues + 7 tints) | **42** fields (day as 4 `DayTone` × 4) |
+| Names new vs v4 | 29: 4 accent, 16 day, `food`, `weight`, 7 tints | same |
+| Names removed | 3: `band`, `band-bg`, `edge-bg` (callers move to `surface2`/`edge` or `<m>-tint`) | 3: `band`, `bandBg`, `edgeBg` |
+| Values changed in kept names | 13: all 8 neutrals + the 5 v4 hues | same |
+| Hex values to enter | **168** (42 × 4 modes) + **32** theme overrides (2 themes × 4 tokens × 4 modes) = **200** | **200**; plus the iOS `AccentColor` asset, 4 appearances |
+| Settings | Weergave (mode) + Kleur (accent), per user; `data-mode` / `data-theme` server-rendered | the same two settings; `GcTheme(mode, accent, highContrast)`; `.tint()` in the shell |
+| Components that read new roles | hero (`VerdictHeader`, `Glyphs` stair 52 × 26), tiles (Eten, Gewicht), answer labels, plan chip, primary/tab/sidebar, segmented ring, domain header band + card chips, all minis and detail charts | the same in `V3.kt`, `TodayScreen.kt`, `Pages.kt`, `Charts.kt`, `Navigation.kt` (P1b) |
+| Tests | screenshot 360/1440/3440 × light/dark (+ one `data-theme` shot); vitest for the settings radio groups | snapshots (dark default!), `TodayFoldTest` (§7), a test that themes differ only in the 4 accent fields |
+
+## 9. Standard changes (exact text for `agent-os/standards/frontend/design-anti-patterns.md`; the lead applies them)
+
+**Replace** the line "- Slate/near-black background with an orange/coral accent (our current palette)." with:
+
+> - An accent used as decoration: the brand colour on headings, chart lines, tiles or "state", or more than one
+>   accent-filled control in a view. Generated palettes spray the accent everywhere. Fill only the one primary and the
+>   selected tab/sidebar item with `accent`; links, focus and the selected-segment ring use `accent-text`; the accent
+>   never enters a plot. A theme swaps only the four `accent*` tokens (`docs/design/v5/system.md` §2.2, §3).
+
+**Replace** the entry "- Tinted alert boxes for routine information (a green "OK" box, a coloured "last synced" box).
+Generic component-library output, and it dilutes the boxes that matter (errors)." with:
+
+> - Tinted boxes that mean nothing: a coloured "OK", "last synced" or "tip" box. Generic component-library output, and
+>   it dilutes the surfaces that do mean something. Tint a surface only with a meaning token: the Today hero with
+>   `day-<state>-fill`; a domain's own tile, chip, page header band or "je normaal" band with `<domain>-tint`.
+>   Routine status stays untinted text; errors keep their own treatment.
+
+**Replace** "- Emoji, decorative gradients, glow, glassmorphism." with:
+
+> - Emoji, decorative gradients, glow, glassmorphism. Colour surfaces are flat fills (the day panel, domain tints),
+>   never a gradient or a glow, and the volt accent never gets a halo.
+
+**Replace** "- Green/red "better/worse" colouring on every metric regardless of whether direction matters." with:
+
+> - Green/red "better/worse" colouring on every metric regardless of whether direction matters. Colour exactly one
+>   verdict per screen, the day's call, with the ordered day ramp (fill + word + stair step); metrics keep their
+>   identity colour whatever their value.
+
+**Add** (dated 2026-12-07, v5 colour round, `docs/design/v5/`):
+
+> - Colour present only as 8 px dots and 1–2 pt chart lines, while every surface, button and selection is neutral. It
+>   reads as grey: the palette exists below glance size. It is what a rule set made only of bans produces. Give each
+>   colour a job at glance size: the accent on the primary and selected tab, the day colour on the hero, each domain's
+>   tint on its own tiles and bands.
+> - A day/readiness state shown as a coloured pill badge ("Rustig" chip) next to a neutral hero. The kit's status-chip
+>   default. Colour the surface the verdict sits on, and keep the word and the stair with it.
+> - An accent theme that also recolours meaning (day states, domain hues, chart lines). The theme-picker default; the
+>   user picks a colour they like and the charts change their meaning. A theme swaps only the four `accent*` tokens.
+> - A brand accent equal to a data hue on the same screen (an orange primary beside orange load bars) with nothing else
+>   telling them apart. Controls and data must differ by role, shape and position: the accent only fills controls,
+>   data hues only draw data.
+
+Unchanged on purpose: "Semantic colours (good/warn/bad/accent) reused as series colours" (the day ramp is one verdict,
+not a series palette), "Pill badges for everything", "A rainbow composite bar". The "Tinted alert boxes" entry wraps
+over two lines in the standard; replace both lines.
+
+## 10. Open questions for the owner
+
+1. **Answered by the owner, 2026-12-07: follow the phone's setting** (default `Zoals het systeem`). Original question:
+   **Start in dark for everyone, or follow the phone's setting?** The lead's decision says dark is the default. For a
+   new user, do we show "Donker" even when the phone is in light mode? My proposal: yes, with "Zoals het systeem" one
+   tap away.
+2. **Flare and Pulse sit close to data hues** (Flare near `load` orange, Pulse near `food` pink). The rule (§2.7) keeps
+   them apart by role. Should both themes ship, or Volt plus one?
+3. **Is the iOS tab bar allowed to look "system"?** Under the native shell (P1) the selected tab is the system's tinted
+   icon and label (in volt), not our filled volt pill. Accept that, or keep our own capsule (P1b look)?
+
+---
+
+# V5-2 delta (2026-12-08)
+
+Input: `audit-2026-12-08.md` (owner decisions O1–O4, accepted findings 1–9). Mock: `a-today.html` (a goed day, LOSE
+goal), `a-today-nogoal.html`; shots `shots/a-today-393-{dark,light}.png`, `shots/a-today-1180-dark.png` (no overflow).
+The mock shows the disclosure **open** (the remembered-open state) so the grouping and Body Battery gold are visible;
+the default stays collapsed (v4 `today-goal.md` §2).
+
+## 11. Colours: emerald "goed", gold Body Battery, the ladder (O1, finding 1)
+
+### 11.1 Final values (all in §2.3 / §2.4; `tokens.py` is the source)
+
+| Token | Dark | Light | Dark IC | Light IC | Was (dark) |
+|---|---|---|---|---|---|
+| `day-goed-fill` | `#09291B` | `#DFFAE9` | `#05200F` | `#DFFAE9` | `#1F2B05` |
+| `day-goed-ink` | `#EAFFF4` | `#062114` | `#FFFFFF` | `#000000` | `#F7FFE6` |
+| `day-goed-ink2` | `#B5E0CA` | `#2B543E` | `#D2F2E0` | `#1C3B2A` | `#D5E6B3` |
+| `day-goed-sig` | `#7CFE9E` | `#0D6332` | `#B5FEC4` | `#074A24` | `#CBFF33` (= the accent) |
+| `day-gewoon-sig` | `#5DE5F2` | `#006B77` (same) | `#7BEDFB` | `#00505A` (same) | `#4FE3EF` |
+| `bb` | `#FCCC4C` | `#8D630A` | `#FED33F` | `#6A4C06` | `#B5F08A` |
+| `bb-tint` | `#342E08` | `#FAF4C2` | `#272201` | `#FAF4C2` | `#1F3D12` |
+| `load` (round 2) | unchanged | `#8F3B06` (was `#A84E00`) | unchanged | `#6A2903` (was `#753500`) | – |
+| `accent` · `on-accent` | unchanged | `#CBFF33` · `#0D0F0D` | unchanged | `#CBFF33` · `#000000` | (§12) |
+
+### 11.2 How they were derived (and where Gemini's start values were changed)
+
+- **Goed sig, dark.** Gemini's `#34F59B` is OKLab L 0.859, only +0.016 above Gewone dag (0.843): the ladder's last step
+  would vanish in greyscale. Emerald keeps its chroma up to about L 0.90, so the sig went to L 0.900, C 0.176, hue 150:
+  `#7CFE9E`. It still reads as a bright green "go" (hue 150, not the yellow-green 124 of volt), 10.1 deutan ΔE from the
+  accent. The fill (`#09291B`), ink and ink2 are Gemini's and pass.
+- **Gewone dag, dark.** Boxed in between HRV (`#45DEC4`, L 0.815) and Gewicht (`#82CBF4`, L 0.809). A search over hue
+  190–230, L 0.80–0.88 found no tone that clears both by more than ~7 without pushing Goed to L ≥ 0.92 (where emerald
+  is pale mint, not "fel"). Chosen: `#5DE5F2` (L 0.853): HRV 5.6 → **6.0** deutan (6.0 → 6.7 normal), Gewicht 4.2 →
+  5.1, and even ladder steps (+0.095, +0.095, +0.047). The rest of the separation is structural: from V5-2 the hero and
+  the HRV mark are never adjacent (the because line moved into the why card, under Even checken, §13).
+- **Goed sig, light.** Gemini's `#007A43` is 0.7 deutan ΔE from `rhr` (red and green collapse) and 5.3 from `hrv`. Going
+  darker separates by lightness: `#0D6332` (L 0.44): rhr 6.9, hrv 6.6, 6.67:1 on its fill.
+- **Body Battery gold.** Dark `#FCCC4C` (Gemini `#F5C84C` moved +0.014 L and a little yellower): load 6.3 → 7.9, accent
+  7.6 → 6.1 (accepted: the accent never draws data). Dark IC `#FED33F` (load 6.6).
+- **Light gold, round 2 (lead, 2026-12-08).** Round 1's `#614905` (L 0.42) read brown at icon and line size. Gemini's
+  `#8A6200` is **1.0** deutan ΔE from the old light `load` `#A84E00`: in deuteranopia orange and gold differ only by
+  lightness, so a bright gold needs a darker load. So `load` moved, not the gold:
+  - light `load` `#A84E00` (L 0.529, hue 51) → **`#8F3B06`** (L 0.460, hue 45: a deeper, redder burnt orange);
+  - light `bb` → **`#8D630A`** (L 0.530, hue 79: an ochre gold), 5.35:1 on white, 4.79:1 on `bb-tint`;
+  - light IC `load` `#753500` → **`#6A2903`** (L 0.370), light IC `bb` `#443202` → **`#6A4C06`** (L 0.438), 7.93:1 /
+    7.09:1. Load tints are unchanged (`load` on `load-tint`: light 6.41, light IC 9.28).
+  - Before → after, deutan ΔE (pairs that share a chart or a screen):
+
+| Pair | Light before → after | Light IC before → after |
+|---|---|---|
+| bb – load | 11.9 → **6.8** | 8.6 → **6.6** |
+| bb – goed sig | 4.1 → **11.5** | 4.0 → **9.7** |
+| bb – rhr | 8.9 → **6.0** | 7.6 → **5.4** |
+| load – rhr | 6.6 → **5.8** | 3.9 → **4.1** |
+| load – food | 16.9 → **14.8** | 13.0 → **12.1** |
+| load – goed sig | 12.0 → **6.0** | 7.5 → **4.5** |
+| load – hrv (Today minis) | 12.5 → **10.0** | 8.6 → **7.3** |
+
+  Every pair stays ≥ 4. Light IC rhr–load also moves from 3.9 (below the floor in V5-1) to 4.1. The price is a less
+  yellow light load (burnt orange, not tangerine); dark load is untouched.
+- **Tints.** `bb-tint` leans yellow-olive (hue ~100) so it is not the peach/brown `load-tint`. Tints are surfaces and
+  never stand alone (a chip or band always holds the shape in the hue), so their low ΔE is acceptable (§11.3).
+- Not changed: Rustdag, Rustige dag, every other domain hue, all neutrals, dark accent.
+
+### 11.3 Checks (pasted from `python3 -I tokens.py`, `--pivot`, `--v52`)
+
+- Contrast: **0 fails** of 276 required pairs (incl. 4 new light Primary-edge rows); ladder: **0 fails**.
+- Dark `sig` L: Rustdag 0.663 → Rustige dag 0.757 → Gewone dag 0.853 → Goed 0.900 (steps +0.095 · +0.095 · +0.047;
+  rule ≥ 0.04). Dark IC: 0.730 → 0.828 → 0.884 → 0.934 (+0.098 · +0.056 · +0.050).
+- Deuteranopia ΔE ×100 (normal vision in brackets), the changed tones against what they meet:
+
+| Pair | Dark | Light | Dark IC | Light IC |
+|---|---|---|---|---|
+| goed – hrv | 12.4 (12.2) | 6.6 (6.9) | 7.1 (6.8) | 4.0 (4.1) |
+| goed – bb | 7.8 (17.3) | 11.5 (15.8) | 12.4 (15.0) | 9.7 (12.9) |
+| goed – load | 12.1 (25.9) | 6.0 (19.2) | 7.8 (15.0) | 4.5 (15.6) |
+| goed – accent fill | 10.1 (10.3) | 50.8 | 12.8 (13.1) | 58.7 |
+| goed – accent-text | 10.1 | 5.2 (5.6) | 10.9 | 4.1 (4.5) |
+| goed – gewoon (neighbour) | 14.5 | 9.8 | 11.6 | 8.1 |
+| goed – rhr | 18.9 | 6.9 (27.1) | 10.8 | 4.8 (22.2) |
+| gewoon – hrv | **6.0** (6.7) | 4.6 (4.9) | 4.8 (4.7) | 4.5 (4.8) |
+| gewoon – weight | 5.1 (7.4) | 4.6 | 5.0 | 3.7 |
+| gewoon – rustig (neighbour) | 12.4 | 15.5 | 6.8 | 12.5 |
+| bb – load | 7.9 (10.8) | 6.8 (9.9) | 6.6 (8.0) | 6.6 (9.2) |
+| bb – accent fill / accent-text | 6.1 / 6.1 | 39.9 / 7.3 | 4.4 / 5.1 | 49.5 / 6.6 |
+| bb – hrv · rhr (share the Herstel chart) | 17.1 · 19.4 | 11.9 · 6.0 | 17.0 · 15.5 | 10.0 · 5.4 |
+| load – rhr · food | – (unchanged) | 5.8 · 14.8 | – (unchanged) | 4.1 · 12.1 |
+| bb-tint – load-tint (surfaces) | 1.4 (3.9) | 3.3 (4.3) | 2.3 (3.9) | 3.3 (4.3) |
+
+(Light and light IC columns are the round-2 values, `--v52`.)
+
+- Every pair a person can confuse in one view is ≥ 4 (v4's bar with shapes), except light IC gewoon–weight 3.7
+  (unchanged from V5-1; they never share a view: the day colour is the hero only) and the tint pair (surfaces).
+
+### 11.4 What implementers change
+
+Hex values: dark 7 (gewoon sig, goed × 4, bb × 2), light 9 (goed × 4, bb × 2, load, accent, on-accent), dark IC 7,
+light IC 9, theme overrides 8 (Flare and Pulse `accent` + `on-accent`, light and light IC) = **40**. Web: `globals.css` (the
+four mode blocks + theme blocks). Compose: `Colors.kt` (`Dark`, `Light`, `DarkIC`, `LightIC`, the `AccentColors`
+table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots and web shots re-record; the theme test
+("themes differ only in the 4 accent fields") stays green by construction.
+
+## 12. Light-mode Primary and the selected tab (O4)
+
+- **Primary, light and light IC:** fill `accent` (volt, or the theme hue), label `on-accent` (`#0D0F0D`; IC `#000000`),
+  **1.5 pt `ink` edge drawn inside** the shape (web `box-shadow: inset 0 0 0 1.5px var(--ink)` or a border with the
+  same box size; Compose `border(1.5.dp, ink, shape)`), flat: no shadow, glow or gradient. Size, radius and label type
+  are unchanged. Dark and dark IC: unchanged (no edge).
+- **Why the edge is required, not decoration:** volt on white is 1.17:1 and on `bg` 1.04:1, so without the edge the
+  button has no visible boundary (WCAG 2.2 SC 1.4.11 needs 3:1 for the parts needed to identify a control); `ink` on
+  both is ≥ 16:1.
+- **Pressed (light):** the fill becomes `accent-tint` (`#EEF8D2`; ink on it 17.4:1), edge and label stay; plus the
+  existing 0.97 scale (none under reduce motion), so a reduced-motion user still sees the press. Dark pressed:
+  unchanged (scale only). **Disabled:** unchanged (`surface2` fill, `ink2` label, no edge).
+- **Secondary stays distinct (owner 2026-12-08, Gemini round 3; replaces the 1.5 pt `ink` edge):** Secondary is a
+  transparent fill with a **1 pt `edge` (grey) border** and an `ink` label (web `.ui-btn2` and its siblings, app
+  Secondary/outline). The 1.5 pt `ink` edge now belongs only to the Primary (light) and the selected tab/sidebar item.
+  `edge` (light `#7A8078` on `bg`/`surface`, dark `#7F857F`) keeps the boundary ≥ 3:1 (1.4.11), unlike `surface2`.
+  Disabled Secondary: 1 pt `hair` border, `ink3` label. Never give a Secondary any tint.
+- **Selected tab pill and selected sidebar item, light:** the same rule (volt fill, ink label and icon, 1.5 pt `ink`
+  inside edge). Argument: it is the same object (the other `accent` fill, §2.7), and volt on the `surface` capsule is
+  1.17:1, so without the edge the selected state would rest on the label weight alone (fails 1.4.11 for the state
+  indicator). The iOS native tab bar (P1) has no pill and is untouched.
+- **Theme parity:** Flare and Pulse follow the same build in light (hue fill, ink label, ink edge; §2.2; *replaced by V5-3 §2.5*), so a theme
+  changes only the hue, never how a Primary is made.
+
+## 13. Today, phone: one fixed order, verdict first (O2, O3, finding 2)
+
+### 13.1 The order (iPhone; web phone the same)
+
+| # | With a LOSE/GAIN goal | Without a goal (HOLD / not chosen) | Container |
+|---|---|---|---|
+| 1 | Date line "Zondag 22 november · Bijgewerkt 07:12 ↻" | same | loose (44 pt row) |
+| 2 | **Hero**: stair + day word · Gereedheid N › · verdict | same | hero panel (`day-<s>-fill`, §4) |
+| 3 | **Eten │ Gewicht** tiles, goal line in Gewicht (v4 `today-goal.md` §3) | **Gepland** header + plan | tiles: `<m>-tint` (O3), loose pair · plan: card |
+| 4 | **Gepland** header + plan | **Eten │ Gewicht** tiles (trend line, no goal line) | as row 3 |
+| 5 | **Even checken** card: header, actions (Primary + "Zelf invullen"), hairline, **"Vraag je coach ›"** as its last row | same | card |
+| 6 | **Coach note** (ADR 0027; only when READY) | same | card (`surface`) |
+| 7 | (R12 fit 1 moved the deck sentence: it opens the why card) **Why card**: "Vooral door … ›", `honest`, Bekend, learning rows, the verdict note; hairline; **Past / Liever niet** | same | card |
+| 8 | **Je lijf** card: open spot rows + "Er doet iets pijn ›" | same | card (list) |
+| 9 | **Doors** card: Kracht (first, ADR 0015), Fitter of voorzichtig, Dagboek, web DraftDoor + StrengthLine, last row the disclosure "Training, herstel en slaap · De cijfers achter je advies ⌄" | same | card (list) |
+| 10 | Disclosure content when open: **one answers card** (Presteren, Herstel, Slaap & stress as rows with `hair` dividers; wide: three columns with vertical `hair` dividers in the same card), then **Bij jou gezien in its own `surface` card** (eyebrow, title, effect strip, foot line), then "Alle cijfers en de methode ›" (a one-row list card) | same | below the doors card, never inside it |
+
+- The only difference between the two cases is rows 3 and 4 (which comes first). Everything else is identical.
+- **Coach note at row 6, below Even checken (lead ruling, round 2, 2026-12-08).** Round 1 put it right under the hero;
+  the mock then measured date → Primary **769 pt** against the 667 pt budget. Under Even checken it costs the fold
+  nothing, and it still comes before the why card, so the coach's view of the day is the first thing after the
+  actions. Wide keeps it at the top of the right column (§14).
+- **Disclosure content grammar:** the three answers are never three separate cards; Bij jou gezien is never loose on
+  the canvas (it was the only loose block in a page of cards, and its effect strip lost its edge).
+- **Next-step card** (R13 proposal / draft / Aan de slag) stays in the prompt slot: directly under the Even checken
+  card, before the coach note. Variants with their own ruling keep it: no Garmin (D92: the check-in card right under the
+  hero, then rows 3–4), a blocked key card, the first-sync strip (under the date line), the pending hero (no why card
+  until the call; the "Nu ophalen" Primary stays in the hero, D6).
+- When there is no check-in on show, the Even checken card is still the home of "Vraag je coach" (a one-row card).
+  The answered check-in line ("✓ Meegenomen · Wijzig") sits above that row inside the same card.
+- **Tiles stay tinted** (O3): the hero is above them now, so a tint never touches the day panel from above; the gap
+  hero → row 3 is the normal block gap.
+
+### 13.2 Card grammar (both platforms)
+
+- Card = `surface`, radius 22 (web `--r-panel`), padding 16; list cards padding 0 16, rows ≥ 52 pt (≥ 44 for a
+  one-line row), `hair` separators between rows, inset with the padding. One job per card: never a card in a card.
+- Block gap 12 pt (roomy); the fit ladder's `gap` (8 / 4) applies to rows 2–6 as today.
+- "Vraag je coach" inside the card is a plain row (coach glyph `ink2`, label `ink` 17/600, `›` `ink3`), not the
+  outlined field it was (the outline was a second control look beside the Primary).
+- "Vooral door … ›" keeps its link behaviour (ADR 0014 S9a) and its ≥ 44 pt target; Past / Liever niet keep v4
+  type. No tints inside these cards.
+
+### 13.3 Spoken order
+
+= the visual order of the case (table above) on the phone; on wide: date, hero, coach note, then the rest of the left
+column, then the rest of the right column (§14), as D78 required. The disclosure keeps
+its state (`aria-expanded` / `disclosure.expanded`).
+**Lead ruling (2026-12-08, V5-2 F2 build):** on wide the spoken order is date, the whole left column (hero, why, plan,
+Even checken), then the right column (coach note first). Pulling the note to third place would need a flat DOM with
+row-aligned columns or duplicated blocks, and the note moved below the verdict by O2 anyway.
+The web switches layout with a JS breakpoint (≥1176px). Crossing it while the page is open remounts the blocks: an
+open check-in falls back to its first state. That is accepted, because answers save on tap. Until the first client
+render, a guard hides Today at ≥1176px only, so a desktop never sees the phone stack jump.
+
+### 13.4 Fold (`TodayFoldTest` is the gate; the implementers measure)
+
+- What must end ≥ 8 pt above the tab bar (unchanged): date, stair word, plan, Eten, Gewicht (goal line in goal order),
+  the Even checken Primary; budget iPhone 17 = 667 pt from the date line's top.
+- **The coach note now sits below the Primary** (round 2), so its 3 lines (≈ 156 pt with the card and gap in the
+  mock) leave the fold budget. "Vraag je coach" joins the card *below* the actions; the note, why, body and doors
+  cards are all below.
+- Mock (`a-today.html`, 393, roomy type, no fit ladder, `--eval`, round 2): date top → Primary bottom **601 pt**
+  (goal order, 2-line verdict): **66 pt under** the 667 pt budget. A 3-line verdict (Rustige dag) adds 35 → about 636,
+  still 31 pt slack. In the app the layout gets roomier than before: the fit ladder (§7) should step down less often.
+- Compared with V5-1 (note above the verdict, about +156 pt above the Primary), the app's measured total drops by the
+  note card plus its gap. `TodayFoldTest` decides; the §7 trims stay valid and probably go unused.
+- New order assertions for the test (change, never delete): goal order "date, stair word, Eten, Gewicht, plan,
+  prompt, note"; day order "date, stair word, plan, Eten, Gewicht, prompt, note"; AX5: the same orders, tiles stacked.
+  The note is no longer required above the fold. iPhone SE (N2 is about the note being above the fold, which no longer
+  applies): date, stair word, and in goal order the goal line, above the tab bar; the rest may scroll.
+- **If it still fails, trim in this order:** 1. the eyebrow row 44 → 36 visual, hit area 44 kept by an inset (−8; the
+  step §7 left unused); 2. the hero → row 3 gap to 4 (−8 in roomy); 3. the "Gepland" header row 44 → 32 visual with
+  "Je week ›" keeping a 44 hit area (−12). Not allowed: a smaller day word or stair, hero side padding < 14, a tile
+  value < 70 % of `stat`, a Primary under 44 pt, truncating the note.
+
+## 14. Wide: two columns, verdict top-left (finding 3)
+
+| Window | Layout |
+|---|---|
+| Content column < 860 (iPhone; iPad portrait 834 → 754; web < 1176 with the 236 sidebar) | §13 order in one column. iPad portrait and web 900–1175: max 720 (app centred, web start-aligned like every page), wide hero type (radius 26, padding 22/32/32), tiles side by side |
+| Content column ≥ 860 (web ≥ 1176, so 1180 and 1440; iPad landscape 11" 1100, 13" capped) | two columns, below |
+
+- **Grid:** `minmax(0, 7fr) minmax(0, 5fr)`, column gap 40 (web) / 32 (app); each column is its own stack (no row
+  alignment). Page max width 1240 as every page (v4), so 1440 → 1124 content (≈ 640 | 445), iPad 11" landscape → 1100.
+- **Left:** date line, hero (no Past / Liever niet inside, §4), why card, Gepland + plan, Even checken card (with "Vraag
+  je coach"). The **Primary hugs its label** (auto width, padding 22), never full width; it is the same on the phone.
+- **Right**, starting level with the hero's top: coach note (stays on top here: on wide it costs no fold and sits
+  beside the verdict; lead ruling round 2), Eten, Gewicht (side by side when the column is ≥ 400, stacked below), Je
+  lijf card, doors card (with the disclosure row).
+- **Full width under both:** the disclosure content: one answers card (three columns, vertical `hair` dividers), then
+  Bij jou gezien in its own card (7) | "Alle cijfers en de methode" (5).
+- Both cases (goal or not) look the same wide; only the spoken order differs (§13.3). The note is the one block whose
+  wide place (right column top) differs from its phone place (row 6); the spoken order on wide reads it right after
+  the hero.
+- Check: 1440 left ≈ 640 holds the 48 pt verdict at 16ch in two lines; the Primary at 1440 × 900 ends near 750 px,
+  above the fold. Not gated by a test; the 1440/3440 web shots are the check.
+
+## 15. Findings 4–9: one rule each
+
+1. **Slaap parity (4).** The app's Slaap page gets the web's second card under the sleep card, same three rows and
+   words: Slaap (duration · nodig · 7-day debt when > 0), Slaapscore (value, `sleep` band strip, range note),
+   Stress tot nu toe (value, level word, measurement note), each with its source chip, in the Alle cijfers row style.
+   App words exist (`V3Dict.sleepScoreName`, `stressName`, the Cijfers sleep rows). Wide: it is the second card of the
+   two-column card grid.
+2. **Segmented control (5), app and web, every instance:**
+   - track `surface2` in **both** modes (the app used `bg` in dark), 1 pt `hair` ring; selected knob `surface` with a
+     **1.5 pt `accent-text` ring** (the app had a 1 dp `edge` ring), label `ink` 640; others `ink2` 440;
+   - **intrinsic width:** each segment is as wide as its one-line label + 2 × 12 padding, spare width shared equally
+     (Compose: weights from each label's max intrinsic width; web: `grid-auto-columns: auto` / `flex: 1 1 auto`, not
+     `1fr`). Labels are one line at default text sizes ("Slaap & stress" never wraps); when the labels do not fit, the
+     existing row wrap (`wrapAt`, AX sizes) takes over; never a break inside a word, never an ellipsis.
+   - **Built deviations (lead, 2026-12-08):** the app's *compact* `GcSegmented` (Eten's meal and day controls) keeps
+     2 × 4 side padding, because its five options must stay on one row at 393 pt (`FoodRedesignTest`); the 44 pt hit
+     cell and the ring still apply. Web wraps the domain switcher to a second row (`flex-wrap`) and drops the side
+     padding to 8 under 360 px, so large text at 320 never overflows. On iPad the app's switcher fills its row with
+     label-proportional widths (spare width shared), as the rule says.
+3. **Web Herstel range-bar card (6): remove it.** `RecoveryRows` under the three Herstel cards repeats each value a third
+   time (take line, kv "je normaal", band strip) and has no app counterpart. The spot rows in it are on Today (Je lijf
+   card) and in Alle cijfers, where `RecoveryRows` stays. Herstel = header band, range control, three metric cards,
+   doors (as the app).
+4. **Cijfers legend (7), both platforms:** each legend item is shape + name + value, "■ Slaap 19,2", "● HRV 13,7",
+   "◆ Rusthartslag 8,9", "▲ Body Battery 5,4", "▮ Belasting 10"; items in one wrapping row under the bar (gap 6 × 16),
+   not pinned under their segments; values tabular. The formula line drops the names: "57 = 19,2 + 13,7 + 8,9 + 5,4 +
+   10 (57,2, afgerond)". Spoken: one sentence per item, in bar order.
+5. **Tap targets (8), measured in code:**
+   - app range control `Segmented(minHeight = 26.dp)` + 8 dp padding = **≈ 36 pt** hit, and the domain switcher
+     (`minHeight = 32.dp`) ≈ 40: both become a **44 pt hit area**; the visible knob may stay 32 tall, drawn inset in
+     the 44 pt cell (D24's "≤ 248 × 32" is the look, not the target);
+   - web `.ui-switch4` (min-height 44 + a −4 px `::after`) and `.ui-switch` (44): pass;
+   - refresh: app `UpdatedButton` is the whole date line at `heightIn(min = 44)`, web `.v4-sync` `min-height: 44px`:
+     pass; the ↻ glyph is not the target. Add a test per platform that asserts ≥ 44 for these controls.
+6. **Small items (9):**
+   - *Coach off:* the Coach tab shows the state line, what the coach does (three plain rows: the morning note on
+     Vandaag; answering questions and taking the check-in into the advice; proposing the week), and one Primary that
+     opens Instellingen › Coach in the app (settings parity, never the browser). Proposed words: "De coach staat uit." ·
+     "Staat hij aan, dan:" · "schrijft hij elke ochtend een korte noot op Vandaag" · "beantwoordt hij je vragen en
+     neemt hij je check-in mee in je advies" · "stelt hij je week voor" · Primary "Coach aanzetten". Words need the
+     lead's word table (Q6).
+   - *Presteren chart:* the 7-day-sum line and the per-day bars share **one x scale and the same plot edges**; one
+     caption row under the bars ("4 weken" left, the "je normaal" key right) replaces the caption between them; the
+     line ends in its value label ("748", §6 direct label); the last bar carries the `ink` now cap; 12 pt between the
+     plots; "Per dag" stays as the bars' label.
+   - *`tabular-nums`* on every numeral that changes in place or sits in a column: tile values, Gereedheid N, kv values,
+     legend values, end labels, time in the plan row (web `.num`; app `Numeral` / `tnum`).
+   - *Empty Eten / Gewicht pages (web):* the domain header band (`<m>-tint`, eyebrow + a lede that says what is missing),
+     one Primary ("Iets toevoegen" / "Gewicht invullen", existing words where they exist), and the page's first card
+     as an empty frame (axes, "je normaal" key, caption "Nog geen …"); no illustration, no tinted box.
+
+## 16. Proposed changes to `agent-os/standards/frontend/design-anti-patterns.md` (the lead applies them)
+
+**Applied by the lead on 2026-12-08, with one change:** the accent-distance rule is split into day-state hues
+≥ ΔE 10 and data hues ≥ ΔE 6. As proposed, "data ≥ 10" would have failed on our own Body Battery gold (6.1 in dark).
+
+**Add** (dated 2026-12-08, V5-2, `docs/design/v5/system.md` §§11–15):
+
+> - A state or data colour equal to the brand accent (the volt "Goed om te gaan" next to the volt Primary). The call
+>   reads as a button and the button as a verdict. The accent is for controls only; no day, state or data hue may sit
+>   within deuteranopia ΔE 10 of it in dark.
+> - A pale accent fill with no edge on a pale canvas (volt on white, 1.2:1). The control has no boundary and its
+>   selected state rests on font weight (WCAG 1.4.11). Light modes draw a 1.5 pt `ink` edge on every accent fill.
+> - Every block its own floating card, or loose rows with no grouping (the because line, Past, spots, doors each on
+>   their own). Group by job: one card per question (why, your body, where next), never a card in a card.
+> - A phone-width Primary stretched across a desktop column. Primaries hug their label at every width.
+> - Equal-width segments that force a long label onto two lines while short ones float ("Slaap & stress"). Segments
+>   take their label's width; labels never wrap inside the control at default sizes.
+> - The same values shown three ways on one page (take line, key-value rows and a range-bar card). The dashboard kit's
+>   "show everything" default; each value once per page, in its best form.
+> - Legend swatches with numbers only and the names in a sentence elsewhere. Name and value go next to the swatch.
+
+**Replace** in the 2026-12-07 accent entry the clause "Fill only the one primary and the selected tab/sidebar item with
+`accent`;" with "Fill only the one primary and the selected tab/sidebar item with `accent` (in light modes with a
+1.5 pt `ink` edge);".
+
+## 17. Questions for the lead
+
+1. **Coach note position (needs ADR 0027 §6 and ADR 0024 §4.5 / D78).** O2 says "verdict first, always"; the note sits
+   above the verdict by ADR 0027 §6 ("opening the app shows the coach's view of the day first"). I placed it directly
+   under the hero (§13.1 row 3). It costs nothing on the fold (same items above the Primary). If the lead keeps ADR
+   0027 as it is, the note goes back above the hero and nothing else changes. Either way the ADRs need the new order.
+   *(Superseded by lead ruling 1, round 2: below Even checken on the phone.)*
+2. **Flare and Pulse in light** now follow O4 (hue fill, ink label, ink edge; §2.2, §12; *replaced by V5-3 §2.5*). O4 named the Primary
+   generally; I applied it to the themes so a theme never changes how a control is built. Revert = the 8 old values.
+3. **Gewone dag vs HRV stays at 6.0** (from 5.6) in dark deuteranopia. More needs moving HRV (a domain identity) or a
+   paler Goed (L ≥ 0.92, mint, not "fel"). I chose vivid Goed plus structure (the HRV mark no longer touches the hero).
+4. **Light Body Battery is a bronze gold** (`#614905`). A brighter light gold (L ≈ 0.49) is 4.5 deutan ΔE from load
+   orange; Gemini's `#8A6200` is 1.0. If the owner finds it too brown, the trade is load distance. *(Round 2: solved
+   by moving light load, §11.2: gold `#8D630A`, load `#8F3B06`.)*
+5. **3440 ultrawide** keeps the 1240 page cap (verdict 16ch, lines ≤ 70ch). A third column (the disclosure ledger
+   beside the two) is possible later; not proposed now.
+6. **Coach-off words** (§15.6) need the word tables (app + web parity) recorded by the lead.
+7. **TodayFoldTest** order tests are rewritten, not deleted (§13.4); their names say "readouts come before the
+   verdict", which O2 overturns.
+
+**Lead rulings (2026-12-08):**
+1. *(Round 2, replaces round 1's "directly under the hero".)* On the phone the coach note sits **below Even checken**
+   (§13.1 row 6): directly under the hero it cost 156 pt above the Primary (mock 769 pt vs the 667 budget). On wide it
+   stays at the top of the right column (§14). The owner wants the verdict first, always, and that includes the note.
+   The lead writes the ADR 0027 §6 (incl. the N2 iPhone SE note exception, which falls away) and ADR 0024 §4.5 / D78
+   deltas in the V5-2 batch, before the implementers start.
+2. Flare and Pulse follow O4 in light: accepted. A theme swaps hues, never how a control is built.
+3. Gewone dag vs HRV at 6.0: accepted. It stays above the 4.0 floor, the shapes carry identity, and the HRV mark no
+   longer touches the hero.
+4. *(Round 2, replaces "bronze accepted".)* The bronze read brown at icon and line size; light `load` moves deeper
+   and redder instead, so light gold is `#8D630A` (light IC `#6A4C06`) with load `#8F3B06` (light IC `#6A2903`).
+   Numbers: §11.2.
+5. The 1240 page cap on ultrawide: accepted. No third column.
+6. The coach-off words: the lead adds them to the nl/en word tables in the implementation briefs (app + web parity).
+7. Agreed. The order tests are rewritten to assert the §13.1 order; none is deleted or disabled.

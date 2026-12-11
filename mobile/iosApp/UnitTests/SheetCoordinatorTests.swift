@@ -1,0 +1,247 @@
+import XCTest
+
+/// Redesign R5 + ADR 0024 §4.1: the one-sheet coordinator of the shell (`GarminCoach/ShellModel.swift`), as logic tests (no app,
+/// no simulator UI). The step-B review found the race these pin: a request during a sheet's dismiss animation.
+final class SheetCoordinatorTests: XCTestCase {
+    func testASheetShowsAtOnceWhenNothingIsUp() {
+        var c = SheetCoordinator()
+        XCTAssertTrue(c.present(.settings("")))
+        XCTAssertEqual(c.active, .settings(""))
+        XCTAssertEqual(c.shown, .settings(""))
+    }
+
+    func testARequestDuringTheDismissAnimationWaitsForTheOldSheet() {
+        var c = SheetCoordinator()
+        c.present(.settings(""))
+        // Klaar: the binding is nil at once, the sheet is still animating away (its onDismiss has not run).
+        c.close()
+        XCTAssertFalse(c.present(.foodAdd("2026-12-01")), "must wait: the old sheet is still going")
+        XCTAssertNil(c.active)
+        let (closed, next) = c.dismissed()
+        XCTAssertEqual(closed, .settings(""), "the old sheet's cleanup runs for the old sheet, not for the new one")
+        XCTAssertEqual(next, .sheet(.foodAdd("2026-12-01")))
+        XCTAssertTrue(c.present(.foodAdd("2026-12-01")), "shown once the old sheet is gone")
+    }
+
+    func testARequestWhileASheetIsUpAsksItToGoFirst() {
+        var c = SheetCoordinator()
+        c.present(.foodAdd("2026-12-01"))
+        XCTAssertFalse(c.present(.foodEdit("26")))
+        XCTAssertNil(c.active, "the add sheet is asked to go")
+        XCTAssertEqual(c.dismissed().next, .sheet(.foodEdit("26")))
+    }
+
+    func testTheSameSheetTwiceIsANoOp() {
+        var c = SheetCoordinator()
+        c.present(.settings(""))
+        XCTAssertFalse(c.present(.settings("")))
+        XCTAssertEqual(c.active, .settings(""), "still up")
+        XCTAssertNil(c.pending)
+    }
+
+    func testACommandNeverDismissesADirtySheet() {
+        var c = SheetCoordinator()
+        c.present(.form(Route(key: "settings-coach-edit", arg: "")))
+        for cmd in [ShellCommand.addFood, .settings, .journal, .tab(.week)] {
+            XCTAssertNil(c.command(cmd, dirty: true), "\(cmd) is ignored")
+            XCTAssertEqual(c.active, .form(Route(key: "settings-coach-edit", arg: "")), "the dirty form stays up")
+            XCTAssertNil(c.pending)
+        }
+    }
+
+    func testACommandOverACleanSheetRunsAfterTheDismissal() {
+        var c = SheetCoordinator()
+        c.present(.settings(""))
+        XCTAssertNil(c.command(.journal, dirty: false), "not now: the sheet goes first")
+        XCTAssertNil(c.active)
+        let (closed, next) = c.dismissed()
+        XCTAssertEqual(closed, .settings(""))
+        XCTAssertEqual(next, .command(.journal))
+    }
+
+    func testACommandDuringTheDismissAnimationAlsoWaits() {
+        var c = SheetCoordinator()
+        c.present(.settings(""))
+        c.close()
+        XCTAssertNil(c.command(.addFood, dirty: false))
+        XCTAssertEqual(c.dismissed().next, .command(.addFood))
+    }
+
+    func testACommandWithoutASheetRunsAtOnce() {
+        var c = SheetCoordinator()
+        XCTAssertEqual(c.command(.tab(.days), dirty: false), .tab(.days))
+        XCTAssertEqual(c.command(.addFood, dirty: true), .addFood, "dirty only matters for a sheet on screen")
+    }
+
+    // ---- ADR 0024 §4.2: the coach is the heart (the Coach tab) ----
+
+    func testTheFiveTabsAreVandaagCoachEtenWeekVerloopInOrder() {
+        XCTAssertEqual(AppTab.fiveTabs.map(\.rawValue), ["today", "coach", "food", "week", "days"], "⌘1–5 follow this order")
+        XCTAssertEqual(AppTab.allCases.count, 6, "Energie (ADR 0034) is the sixth case; Kotlin lists where it stands in the bar")
+        XCTAssertEqual(AppTab.coach.symbol, "bubble.left.and.text.bubble.right")
+        XCTAssertNil(AppTab(rawValue: "workouts"), "Trainingen is a segment of Verloop, not a tab")
+    }
+
+    func testEveryCoachDoorSelectsTheCoachTabAndNeverPushesASecondChat() {
+        for tab in AppTab.allCases {
+            for onTodayRoot in [true, false] {
+                XCTAssertEqual(RouteDecision.of(Route(key: "coach", arg: ""), from: tab, onTodayRoot: onTodayRoot), .selectTab(.coach, focusComposer: false), "a coach door from \(tab)")
+            }
+        }
+    }
+
+    func testTheVandaagLineAsksForTheComposerFocus() {
+        XCTAssertEqual(RouteDecision.of(Route(key: "coach", arg: "focus"), from: .today, onTodayRoot: true), .selectTab(.coach, focusComposer: true))
+    }
+
+    func testTheCoachShortcutSelectsTheTabAtOnceAndWaitsBehindACleanSheet() {
+        var c = SheetCoordinator()
+        XCTAssertEqual(c.command(.tab(.coach), dirty: false), .tab(.coach), "⌘2 runs at once without a sheet")
+        c.present(.settings(""))
+        XCTAssertNil(c.command(.tab(.coach), dirty: false), "behind a clean sheet it waits")
+        XCTAssertEqual(c.dismissed().next, .command(.tab(.coach)), "and runs once the sheet is gone")
+        c.present(.form(Route(key: "settings-coach-edit", arg: "")))
+        XCTAssertNil(c.command(.tab(.coach), dirty: true), "a dirty form is never dismissed")
+        XCTAssertNil(c.pending)
+    }
+
+    func testEveryRouteThatUsedTheTrainingenTabStillLands() {
+        // "alle van dit type" from a workout in the Verloop stack: back to Verloop's Trainingen segment; elsewhere the list is pushed there.
+        XCTAssertEqual(RouteDecision.of(Route(key: "workouts", arg: ""), from: .days, onTodayRoot: false), .verloopTrainingen)
+        for tab in [AppTab.today, .food, .week] {
+            XCTAssertEqual(RouteDecision.of(Route(key: "workouts", arg: ""), from: tab, onTodayRoot: tab == .today), .push, "the list is pushed in \(tab)")
+        }
+        // ADR 0025: the coach's "Bekijk je trainingen" lands on Verloop's Trainingen.
+        XCTAssertEqual(RouteDecision.of(Route(key: "workouts", arg: ""), from: .coach, onTodayRoot: false), .verloopTrainingen)
+        // A workout (Week day, Vandaag, Verloop's list), Kracht and its exercise push in the stack that asked.
+        for key in ["workout", "strength", "strength-exercise", "day", "insights"] {
+            for tab in AppTab.allCases {
+                XCTAssertEqual(RouteDecision.of(Route(key: key, arg: "99002077900"), from: tab, onTodayRoot: tab == .today), .push, "\(key) from \(tab)")
+            }
+        }
+    }
+
+    // ADR 0024 §4.4: every door that pushed Dagboek (the check-in's link, Vandaag's doors, ⌘J, the coach's `journal` link) selects Verloop's
+    // Dagboek segment from every tab; only a body region (a page on top of it) still pushes.
+    func testEveryDagboekDoorSelectsVerloopDagboek() {
+        for tab in AppTab.allCases {
+            for arg in ["", "body", "body:add"] {
+                XCTAssertEqual(RouteDecision.of(Route(key: "journal", arg: arg), from: tab, onTodayRoot: tab == .today), .verloopDagboek(arg), "journal '\(arg)' from \(tab)")
+            }
+            for arg in ["body:borst", "body:borst|linkerschouder"] {
+                XCTAssertEqual(RouteDecision.of(Route(key: "journal", arg: arg), from: tab, onTodayRoot: tab == .today), .push, "a region '\(arg)' pushes in \(tab)")
+            }
+        }
+    }
+
+    func testTheDagboekRootRuleIsTheSameAsKotlins() {
+        // `VerloopHolder.isDagboekRoot` (Kotlin, CoachTabTest) pins the same cases.
+        for root in ["", "body", "body:add"] { XCTAssertTrue(RouteDecision.isDagboekRoot(root), root) }
+        for page in ["body:borst", "body:borst|linkerschouder", "x"] { XCTAssertFalse(RouteDecision.isDagboekRoot(page), page) }
+    }
+
+    func testVandaagSummaryRowsStillSelectEtenAndWeekRootsOnlyFromTheRoot() {
+        XCTAssertEqual(RouteDecision.of(Route(key: "food", arg: ""), from: .today, onTodayRoot: true), .selectTab(.food, focusComposer: false))
+        XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .today, onTodayRoot: true), .selectTab(.week, focusComposer: false))
+        XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .today, onTodayRoot: false), .push, "a page pushed on Vandaag pushes the week")
+        XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: "next"), from: .today, onTodayRoot: true), .push, "an argument pushes (the draft door)")
+    }
+
+    // ADR 0025 §3, §7: the coach's link buttons (Kotlin `CoachLinkRoutes` gives the keys and args used here).
+    func testCoachLinksSelectTheTabOfTheirContentFromTheCoachTab() {
+        XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: ""), from: .coach, onTodayRoot: false), .selectTab(.today, focusComposer: false))
+        XCTAssertEqual(RouteDecision.of(Route(key: "food", arg: ""), from: .coach, onTodayRoot: false), .selectTab(.food, focusComposer: false))
+        XCTAssertEqual(RouteDecision.of(Route(key: "food", arg: "2026-11-30"), from: .coach, onTodayRoot: false), .selectTab(.food, focusComposer: false), "Eten on a day")
+        XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .coach, onTodayRoot: false), .selectTab(.week, focusComposer: false))
+        XCTAssertEqual(RouteDecision.of(Route(key: "days", arg: ""), from: .coach, onTodayRoot: false), .selectTab(.days, focusComposer: false))
+    }
+
+    func testCoachLinksToPagesPushInTheCoachStack() {
+        for (key, arg) in [("weight", ""), ("workout", "99002077900"), ("strength", ""), ("journal", "body:borst")] {
+            XCTAssertEqual(RouteDecision.of(Route(key: key, arg: arg), from: .coach, onTodayRoot: false), .push, "\(key) pushes in the Coach tab")
+        }
+        // The coach's `journal` link (ADR 0025 §3) selects Verloop's Dagboek (ADR 0024 §4.4).
+        XCTAssertEqual(RouteDecision.of(Route(key: "journal", arg: ""), from: .coach, onTodayRoot: false), .verloopDagboek(""))
+    }
+
+    func testOtherTabsKeepTheirRulesForTabKeys() {
+        // Only the Coach tab's links select tabs; a page pushed elsewhere keeps pushing (R4).
+        XCTAssertEqual(RouteDecision.of(Route(key: "food", arg: "2026-11-30"), from: .week, onTodayRoot: false), .push)
+        XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: "heal:knee"), from: .coach, onTodayRoot: false), .push, "a Vandaag page with an argument is not a link")
+    }
+
+    // D82: the workout detail's due-spot row opens `today/heal:<part>`; from Verloop (the workout) and Week it pushes the spot page in that stack.
+    func testTheDueSpotDoorPushesTheSpotPageFromVerloopAndWeek() {
+        for tab in [AppTab.days, .week] {
+            XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: "heal:lower-back"), from: tab, onTodayRoot: false), .push, "the spot page is pushed in \(tab)")
+        }
+    }
+
+    func testACommandForTheSheetAlreadyUpDoesNothing() {
+        var c = SheetCoordinator()
+        c.present(.foodAdd("2026-12-01"))
+        XCTAssertNil(c.command(.addFood, dirty: false, same: true))
+        XCTAssertEqual(c.active, .foodAdd("2026-12-01"), "the add sheet stays")
+        XCTAssertNil(c.pending)
+    }
+
+    // ADR 0033 section 3.3: the visible tab set, in the fixed order; ⌘1-n follow it; no placeholder.
+    func testTheVisibleTabsFollowTheKeysInTheFixedOrder() {
+        XCTAssertEqual(AppTab.visible(["today", "coach", "food", "week", "days"]), [.today, .coach, .food, .week, .days])
+        XCTAssertEqual(AppTab.visible(["today", "coach", "week", "days"]), [.today, .coach, .week, .days], "Eten off")
+        XCTAssertEqual(AppTab.visible(["today", "coach", "days"]), [.today, .coach, .days], "Eten and Week off")
+        XCTAssertEqual(AppTab.visible(["today", "energy", "coach", "food", "week", "days"]), [.today, .energy, .coach, .food, .week, .days], "Energie second, in Kotlin's order")
+        XCTAssertEqual(AppTab.visible(["energy", "today", "coach", "days"]), [.energy, .today, .coach, .days], "Energie first as the start screen")
+        XCTAssertEqual(AppTab.visible(["today", "energy", "coach", "food", "week", "days"], compact: true), [.today, .energy, .coach, .food, .days], "six tabs on a phone: Week leaves the bar")
+        XCTAssertEqual(AppTab.visible(["today", "energy", "coach", "week", "days"], compact: true), [.today, .energy, .coach, .week, .days], "five tabs: nothing leaves")
+        XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .today, onTodayRoot: true, weekInBar: false), .push, "Gepland pushes Week when the bar has none")
+        XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .today, onTodayRoot: true, weekInBar: true), .selectTab(.week, focusComposer: false))
+    }
+
+    func testNoKeysShowAllFiveTabsNeverAnEmptyBar() {
+        XCTAssertEqual(AppTab.visible([]), AppTab.fiveTabs)
+        XCTAssertEqual(AppTab.visible(["nonsense"]), AppTab.fiveTabs)
+    }
+
+    func testATabThatWentOffSelectsVandaagOnlyWhenNoSheetIsUp() {
+        let three: [AppTab] = [.today, .coach, .days]
+        XCTAssertEqual(AppTab.resolved(.food, visible: three, sheetUp: false), .today)
+        XCTAssertEqual(AppTab.resolved(.food, visible: three, sheetUp: true), .food, "the settings sheet is still up: it waits for the close")
+        XCTAssertEqual(AppTab.resolved(.coach, visible: three, sheetUp: false), .coach, "a visible tab stays")
+    }
+
+    // ADR 0033 E59: a pushed page of a function that went off closes, with everything pushed over it.
+    func testAStackKeepsOnlyThePagesBelowTheFirstRouteOfAFunctionThatIsOff() {
+        let off: (String) -> Bool = { $0 == "weight" || $0 == "food-target" }
+        let stack = [Route(key: "today", arg: "heal:knee"), Route(key: "weight", arg: ""), Route(key: "food-target", arg: "")]
+        XCTAssertEqual(Route.pruned(stack, isOff: off), [Route(key: "today", arg: "heal:knee")], "Gewicht and the target pushed from it close")
+        XCTAssertEqual(Route.pruned([Route(key: "food-target", arg: "")], isOff: off), [], "nothing remains: the tab root shows")
+        XCTAssertEqual(Route.pruned(stack, isOff: { _ in false }), stack, "with everything on no page closes")
+    }
+
+    func testAStackWithAnotherPushedPageOverTheOffRouteLosesThatPageToo() {
+        let stack = [Route(key: "weight", arg: ""), Route(key: "journal", arg: "body:knee")]
+        XCTAssertEqual(Route.pruned(stack, isOff: { $0 == "weight" }), [])
+    }
+
+    // ADR 0033 section 3.3: a door or deep link to a function that is off opens Vandaag, no page (`navigate`).
+    func testADoorToAFunctionThatIsOffOpensVandaag() {
+        let off: (String) -> Bool = { $0.hasPrefix("food") }
+        XCTAssertTrue(Route(key: "food-add", arg: "2026-12-01").opensVandaag(isOff: off))
+        XCTAssertTrue(Route(key: "food", arg: "").opensVandaag(isOff: off))
+        XCTAssertFalse(Route(key: "weight", arg: "").opensVandaag(isOff: off), "Gewicht is on")
+        XCTAssertFalse(Route(key: "food", arg: "").opensVandaag(isOff: { _ in false }))
+        // The landing `navigate` uses: Vandaag for a hidden route, nil (the route proceeds) for the others.
+        XCTAssertEqual(Route(key: "food-target", arg: "").landing(isOff: off), .today)
+        XCTAssertNil(Route(key: "weight", arg: "").landing(isOff: off))
+    }
+
+    // ADR 0033 section 3.3: the `+`, its long press and ⌘N are one command; it goes with Eten.
+    func testTheAddCommandGoesWithEtenAndNoOtherCommandDoes() {
+        XCTAssertFalse(ShellCommand.addFood.isAvailable(foodOn: false))
+        XCTAssertTrue(ShellCommand.addFood.isAvailable(foodOn: true))
+        for c in [ShellCommand.journal, .fetch, .settings, .tab(.week)] {
+            XCTAssertTrue(c.isAvailable(foodOn: false), "\(c) stays with Eten off")
+        }
+    }
+}

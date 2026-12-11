@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Energie: toestemming en medicijnen (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="energy.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// Steps (proposal §5): consent (energie-1, words ADR 0034 §12.2) · med (right after "Ik ga akkoord") · unsure ("Weet ik niet")
+const step = Q.get('step') || 'consent';
+let html;
+if (step === 'consent') {
+  const f = (dt, dd) => `<div><dt>${dt}</dt><dd>${dd}</dd></div>`;
+  html = `<div class="en-sheet" role="dialog" aria-modal="true" aria-labelledby="t"><div class="en-sheet-in">
+    <div class="en-sheet-bar"><h1 id="t" tabindex="-1">Voordat je begint</h1></div>
+    <dl class="en-facts">
+      ${f('Geen medisch hulpmiddel', 'Energie is geen medisch hulpmiddel. Het stelt geen diagnose en geeft geen behandeladvies. Twijfel je over je gezondheid? Vraag het je arts of therapeut.')}
+      ${f('Wat we bewaren', 'We bewaren wat je vastlegt, hoe moe je je voelt, je antwoord over medicijnen en je energie uit Garmin.')}
+      ${f('Waar het staat', 'Dat staat op de eigen server waar deze app draait, niet in een cloud. Alleen jij ziet het in de app. De beheerder van de server kan er technisch bij.')}
+      ${f('Wie het krijgt', 'We sturen het niet naar de coach en niet naar anderen.')}
+      ${f('Stoppen', 'Je kunt Energie altijd uitzetten, en alles wissen in Instellingen › Energie.')}
+    </dl>
+    <div class="en-actions stack"><button class="en-primary" type="button">Ik ga akkoord</button><button class="en-secondary" type="button">Niet nu</button></div>
+  </div></div>` + caption('the consent sheet (from Functies or flow step 2). Not pinned: the buttons follow the text. "Niet nu" leaves Energie off.');
+} else {
+  const unsure = step === 'unsure';
+  html = `<div class="en-sheet" role="dialog" aria-modal="true" aria-labelledby="t"><div class="en-sheet-in">
+    <div class="en-sheet-bar"><h1 id="t" tabindex="-1">Gebruik je een bètablokker of een ander middel dat je hartslag verandert?</h1></div>
+    <p class="en-p">Zo'n middel verandert je hartslag. Dan zeggen je rustpols en HRV minder over je energie.</p>
+    <div class="en-opts two" role="radiogroup" aria-labelledby="t"><button class="en-opt" role="radio" aria-checked="false" type="button">Ja</button><button class="en-opt" role="radio" aria-checked="false" type="button">Nee</button></div>
+    <button class="en-textbtn" type="button" style="justify-self:start;margin-left:calc(-1 * var(--sp-2))"${unsure ? ' aria-pressed="true"' : ''}>Weet ik niet</button>
+    ${unsure ? `<p class="en-p en-rule" role="status">Vraag het je huisarts of apotheek. Je kunt het later invullen in Instellingen › Energie.</p><button class="en-primary" type="button">Verder</button>` : ''}
+  </div></div>` + caption(unsure ? '"Weet ik niet": stored as not answered (null = treated as no), with where to change it, then Verder.' : 'the medication question, right after "Ik ga akkoord". A tap on Ja or Nee saves and closes the sheet.');
+}
+document.getElementById('app').innerHTML = html;
+</script>
+</body>
+</html>

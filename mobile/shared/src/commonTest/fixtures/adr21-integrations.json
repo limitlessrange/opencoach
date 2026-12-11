@@ -1,0 +1,6 @@
+{ "secretsReady": true,
+  "calendar": { "feeds": [ { "id": 3, "label": "Werk", "status": "OK", "errorCode": null,
+                             "lastFetchedAt": "2026-11-29T09:30:00Z" } ] },
+  "mealie": { "configured": true, "baseUrl": "http://mealie:9000", "status": "OK", "errorCode": null,
+              "recipeCount": 124, "lastFetchedAt": "2026-11-29T06:00:00Z" },
+  "coach": { "provider": "openai-compatible", "available": true, "enabled": false } }

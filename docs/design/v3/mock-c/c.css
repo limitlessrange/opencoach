@@ -1,0 +1,127 @@
+/* Concept C "Steenmannetje" mock. Tokens = v2 Instrument (system.md §4) unchanged; adds only the stone grammar. */
+@font-face { font-family: "ArchivoM"; font-weight: 400; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_text_400.ttf"); }
+@font-face { font-family: "ArchivoM"; font-weight: 500; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_text_500.ttf"); }
+@font-face { font-family: "ArchivoM"; font-weight: 600; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_text_600.ttf"); }
+@font-face { font-family: "ArchivoM"; font-weight: 650; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_text_650.ttf"); }
+@font-face { font-family: "ArchivoM"; font-weight: 700; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_text_700.ttf"); }
+@font-face { font-family: "ArchivoM"; font-weight: 750; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_text_750.ttf"); }
+@font-face { font-family: "ArchivoN"; font-weight: 600; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_num_600.ttf"); }
+@font-face { font-family: "ArchivoN"; font-weight: 700; src: url("../../../../mobile/ui/src/commonMain/composeResources/font/archivo_num_700.ttf"); }
+
+:root {
+  color-scheme: light;
+  --bg: #ECEEF1; --surface: #FFFFFF; --surface2: #F3F4F6; --hair: #D5DAE0; --band: #E3E7EC; --edge: #7A8490;
+  --ink: #0E1116; --ink2: #454D59; --ink3: #5B6470;
+  --sleep: #2D5BD2; --hrv: #08776C; --rhr: #BF2F3A; --bb: #4A7311; --load: #875F00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0B0D10; --surface: #16191E; --surface2: #1E2228; --hair: #2B3139; --band: #262C34; --edge: #7D8793;
+    --ink: #F2F4F7; --ink2: #AEB6C1; --ink3: #8C96A3;
+    --sleep: #7AA2FF; --hrv: #3FD0C0; --rhr: #FF8080; --bb: #B6DF5A; --load: #F2C84B;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 400 17px/1.4 "ArchivoM", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+p, h1, h2, h3, ul { margin: 0; padding: 0; } ul { list-style: none; } a { color: inherit; text-decoration: none; }
+.num { font-family: "ArchivoN", "ArchivoM", sans-serif; font-variant-numeric: tabular-nums lining-nums; }
+.u { font-size: .62em; font-weight: 500; color: var(--ink2); }
+.ink2 { color: var(--ink2); } .ink3 { color: var(--ink3); }
+
+/* domain identity: hue + fixed position. The single-stone glyph is the domain's mark everywhere (tab rows, sheets). */
+.d-perf { --h: var(--load); } .d-rec { --h: var(--hrv); } .d-sleep { --h: var(--sleep); }
+.glyph { display: inline-block; width: 16px; height: 9px; border-radius: 5px 5px 3px 3px / 5px 5px 2px 2px; background: var(--h); flex: none; vertical-align: 1px; }
+.glyph.mid { background: color-mix(in srgb, var(--h) 32%, var(--surface)); box-shadow: inset 0 0 0 1.5px var(--h); }
+.glyph.low { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--h); width: 11px; }
+
+/* chrome */
+.status { display: flex; justify-content: space-between; height: 44px; padding: 14px 26px 0; font-weight: 600; font-size: 15px; }
+.app { padding: 0 16px 112px; }
+.top { display: flex; justify-content: space-between; align-items: center; padding: 4px 0 12px; }
+.top .when { font-size: 15px; color: var(--ink2); }
+.top .when b { color: var(--ink); font-weight: 650; }
+.iconbtn { width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 1px solid var(--hair); display: grid; place-items: center; }
+.iconbtn svg { width: 20px; height: 20px; }
+.panel { background: var(--surface); border-radius: 14px; padding: 18px 16px; }
+.sec { margin-top: 24px; }
+.sech { display: flex; justify-content: space-between; align-items: baseline; padding: 0 2px 8px; }
+.sech h2 { font-size: 15px; font-weight: 650; color: var(--ink2); }
+.sech a { font-size: 15px; font-weight: 600; }
+
+/* hero */
+.state-panel { padding: 20px 16px 16px; }
+.call { font-size: 34px; line-height: 1.02; font-weight: 750; letter-spacing: -0.015em; }
+.action { font-size: 19px; line-height: 1.3; font-weight: 600; margin-top: 8px; }
+.because { font-size: 15px; color: var(--ink2); margin-top: 6px; }
+.hero-wrap { margin: 18px 0 4px; }
+.hero-cairn { position: relative; height: var(--ch); }
+.hero-cairn > svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.hero-cairn > svg.lead { pointer-events: none; }
+.cl-col { position: absolute; left: calc(var(--cw) + var(--gx) + 6px); right: 0; top: 0; bottom: 0; }
+.cl { position: absolute; left: 0; right: 0; }
+.cl .dn { font-size: 13px; font-weight: 650; color: var(--ink2); display: flex; align-items: center; gap: 6px; }
+.cl .dw { font-size: 19px; font-weight: 700; line-height: 1.15; }
+.cl .dw .arr { font-size: 13px; font-weight: 650; color: var(--ink2); margin-left: 2px; }
+.cl .dr { font-size: 13px; color: var(--ink2); line-height: 1.3; }
+.ready { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--hair); margin-top: 14px; padding-top: 12px; min-height: 44px; font-size: 15px; }
+.ready b { font-weight: 650; }
+.ready .chev { color: var(--ink3); }
+
+/* chores strip */
+.ask { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface); border-radius: 14px; padding: 12px 12px 12px 16px; margin-top: 12px; }
+.ask p { font-size: 15px; } .ask p b { font-weight: 650; }
+.btn { background: var(--ink); color: var(--surface); border-radius: 10px; padding: 0 16px; min-height: 44px; display: inline-flex; align-items: center; font-weight: 650; font-size: 15px; white-space: nowrap; }
+
+/* how it goes rows */
+.rows > li { display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 10px; padding: 14px 0; border-top: 1px solid var(--hair); align-items: start; }
+.rows > li:first-child { border-top: 0; padding-top: 2px; }
+.rows .glyph { margin-top: 6px; }
+.rows h3 { font-size: 17px; font-weight: 650; line-height: 1.3; }
+.rows .k { font-size: 12px; font-weight: 650; color: var(--ink2); }
+.rows p { font-size: 15px; color: var(--ink2); line-height: 1.35; margin-top: 2px; }
+.rows svg.mini { width: 92px; height: 40px; margin-top: 4px; }
+
+/* week strip */
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.week .c { height: 40px; display: flex; align-items: flex-end; justify-content: center; }
+.week .c svg { width: 40px; height: 44px; }
+.week .dl { font-size: 12px; font-weight: 650; color: var(--ink2); margin-top: 4px; }
+.week .t { font-size: 11px; color: var(--ink2); min-height: 15px; display: flex; justify-content: center; align-items: center; gap: 3px; }
+.week .today .dl { color: var(--surface); background: var(--ink); border-radius: 999px; padding: 0 6px; display: inline-block; }
+.tbar { display: inline-block; width: 4px; height: 10px; background: var(--load); border-radius: 1px; }
+.foot { font-size: 13px; color: var(--ink2); margin-top: 12px; }
+
+.ww p { font-size: 15px; color: var(--ink2); }
+.ww h3 { font-size: 17px; font-weight: 650; margin-bottom: 4px; }
+
+/* tab bar: Vandaag icon = the small cairn */
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 12px 22px; }
+.tabbar ul { display: flex; background: var(--surface); border: 1px solid var(--hair); border-radius: 32px; padding: 6px; max-width: 420px; margin: 0 auto; box-shadow: 0 6px 24px rgb(0 0 0 / .10); }
+.tabbar li { flex: 1; }
+.tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 52px; justify-content: center; border-radius: 26px; font-size: 11px; font-weight: 600; color: var(--ink2); }
+.tabbar a[aria-current] { color: var(--ink); background: var(--surface2); font-weight: 700; }
+.tabbar svg { width: 24px; height: 24px; }
+.ic { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+.side { display: none; }
+
+/* states sheet */
+.label { font-size: 12px; font-weight: 650; color: var(--ink2); letter-spacing: .02em; }
+.note { font-size: 13px; color: var(--ink2); }
+
+@media (min-width: 900px) {
+  body.wide { display: grid; grid-template-columns: 260px 1fr; }
+  body.wide .status { display: none; }
+  body.wide .tabbar { display: none; }
+  body.wide .side { display: flex; flex-direction: column; gap: 2px; background: var(--surface); border-right: 1px solid var(--hair); padding: 16px 12px; min-height: 100vh; position: sticky; top: 0; height: 100vh; }
+  .side .brand { font-weight: 750; font-size: 20px; padding: 6px 10px 18px; display: flex; gap: 10px; align-items: center; }
+  .side a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 10px; border-radius: 10px; font-weight: 550; color: var(--ink2); }
+  .side a[aria-current] { background: var(--surface2); color: var(--ink); font-weight: 650; }
+  .side svg { width: 22px; height: 22px; flex: none; }
+  .side .sp { flex: 1; } .side .sync { font-size: 13px; color: var(--ink2); padding: 8px 10px; }
+  body.wide .app { padding: 28px 32px 40px; }
+}
+
+.sev { width: 11px; height: 11px; vertical-align: -1px; color: var(--ink); }

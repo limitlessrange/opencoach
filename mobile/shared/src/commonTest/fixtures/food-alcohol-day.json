@@ -1,0 +1,17 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null,
+              "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 440, "proteinG": 10.5, "carbsG": 54, "fatG": 4, "alcoholG": 19.7 },
+  "remaining": { "kcal": 1810, "proteinG": 133.5 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 21, "date": "2026-12-01", "slot": "LUNCH", "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g",
+      "kcal": 225, "proteinG": 8.0, "carbsG": 36.0, "fatG": 4.0, "alcoholG": null, "productCode": "8710400000011", "recipeId": null, "plannedMealId": null,
+      "per100": { "kcal": 375, "proteinG": 13.3, "carbsG": 60.0, "fatG": 6.7, "alcoholG": null }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 22, "date": "2026-12-01", "slot": "DINNER", "source": "ESTIMATE", "name": "Pils", "brand": null, "amount": 500, "unit": "ml",
+      "kcal": 215, "proteinG": 2.5, "carbsG": 18.0, "fatG": 0.0, "alcoholG": 19.7, "productCode": null, "recipeId": null, "plannedMealId": null,
+      "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": true }

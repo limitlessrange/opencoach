@@ -1,0 +1,160 @@
+/* Settings > Coach and > Koppelingen (D43-D45). Prefixes `cs-` and `ls-`; the page frame is settings.css (.st-main). */
+.cs-page, .ls-page { display: grid; gap: var(--sp-6); }
+.cs-group { display: grid; gap: var(--sp-3); }
+.cs-group h2 { margin: 0; font-size: var(--fs-foot); font-weight: 560; color: var(--ink2); }
+.cs-grouphead { display: flex; align-items: center; justify-content: space-between; }
+.cs-hint { margin: 0; font-size: var(--fs-sub); color: var(--ink2); text-wrap: pretty; }
+.cs-unavail { margin: 0; font-weight: 600; }
+.cs-dl { display: grid; gap: var(--sp-2); margin: 0; }
+.cs-dl > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--sp-3); }
+.cs-dl dt { font-weight: 560; color: var(--ink2); font-size: var(--fs-sub); }
+.cs-dl dd { margin: 0; overflow-wrap: anywhere; }
+.cs-line { display: block; }
+.cs-form { display: grid; gap: var(--sp-4); }
+.cs-field { display: grid; gap: var(--sp-1); min-width: 0; border: 0; padding: 0; margin: 0; }
+/* a field's label, box, error and hint are drawn by app/ui.css ("Text fields", ADR 0028 item 15); a track's question
+   (legend, .cs-lab) is the app's form label too: ink2 560, inset 16 */
+.cs-field > legend, .cs-lab { padding: 0 0 0 var(--sp-4); font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); }
+/* a label over flush rows (Vaste trainingen) starts with the rows, not with a field's text */
+.cs-field > .cs-lab:has(+ .cs-fixed) { padding-left: 0; }
+.cs-field input:not([type="checkbox"]), .cs-field textarea, .cs-field select { max-width: 28rem; width: 100%; }
+.cs-stepper { display: flex; gap: var(--sp-2); align-items: center; }
+.cs-stepper input { width: 5rem !important; text-align: center; }
+/* − and +: the app's stepper buttons (GcStepper: a 44 round outline, `edge`), not squares */
+.cs-stepper button { width: var(--tap-min); height: var(--tap-min); min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
+.cs-stepper button:hover:not(:disabled) { background: var(--surface2); }
+.cs-check { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap-min); font-weight: 400; }
+.cs-check input { width: 22px; height: 22px; }
+.cs-fixed { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
+.cs-fixed li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
+.cs-fixed li > .cs-sub { width: 100%; }
+.cs-fixedrow { min-height: var(--tap-min); font-weight: 400; text-align: left; color: var(--ink); overflow-wrap: anywhere; }
+.cs-sub { display: grid; gap: var(--sp-3); padding: var(--sp-3); background: var(--surface); border-radius: var(--r-panel); }
+.cs-row { display: flex; justify-content: space-between; gap: var(--sp-3); }
+/* ADR 0022 F28.7: the items of a fixed meal in its editor: name, then amount + the line, remove; at 200 % the line wraps under the box */
+.cs-fitems { display: grid; gap: var(--sp-2); min-width: 0; }
+.cs-fitemlist { display: grid; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.cs-fixed .cs-fitem { display: grid; justify-content: stretch; align-items: start; gap: var(--sp-1); min-width: 0; padding-bottom: var(--sp-3); border-bottom: 1px solid var(--hair); }
+.cs-fitemname { margin: 0; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.cs-fitemamt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; }
+/* the amount box and its unit never part (M3): the unit is the box's tail, the line beside or under it starts at the kcal */
+.cs-fitemfield { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; color: var(--ink2); }
+.cs-fitemamt input { width: 6rem; max-width: 100%; flex: none; }
+.cs-fitemline { flex: 1 1 10rem; min-width: 0; font-size: var(--fs-sub); color: var(--ink2); overflow-wrap: anywhere; }
+.cs-fitemremove { justify-self: start; }
+/* F34.6b: "Laat de coach schatten" under the item's line (Settings never loads food.css, so its own rules): the quiet link, and the
+   estimated / error line in the --ink2 foot style. .wk-textbtn.cs-fitemlink: week.css loads later with the same specificity. */
+.wk-textbtn.cs-fitemlink { justify-self: start; min-height: var(--tap-min); margin: 0; padding: 0; font-size: var(--fs-sub); text-align: left; }
+.ui-shell .wk-textbtn.cs-fitemlink { padding: 0; }
+.cs-fitemnote { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); overflow-wrap: anywhere; text-wrap: pretty; }
+/* the empty polite line takes no room until it speaks, and stays in the accessibility tree */
+.cs-fitemnote:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.cs-fitemtotal { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.ls-intro { max-width: 36rem; }
+.ls-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.ls-feed { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; min-height: max(52px, var(--tap-min))px; border-top: 1px solid var(--hair); padding: var(--sp-2) 0; }
+.ls-feedmain { display: grid; gap: 2px; min-width: 0; }
+.ls-status { display: inline-flex; gap: 6px; align-items: baseline; font-size: var(--fs-sub); color: var(--ink2); }
+.ls-sq { color: var(--ink); }
+.ls-confirm { display: grid; gap: var(--sp-2); width: 100%; background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-3); }
+.ls-confirm p { margin: 0; }
+.ls-open { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: max(48px, var(--tap-min)); padding: 0; border: 0; border-top: 1px solid var(--hair); background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.ls-danger { margin-top: var(--sp-2); padding-top: var(--sp-6); border-top: 1px solid var(--hair); display: grid; gap: var(--sp-2); }
+.ls-verb { justify-self: start; }
+
+/* ---- web review round 1 (D49) ---- */
+.cs-group > h2, .cs-grouphead h2 { margin: 0; font-size: var(--fs-foot); font-weight: 560; color: var(--ink2); }
+/* native controls take the ink, the browser's blue is a hue this system does not have (#6) */
+.cs-page input, .cs-page select, .cs-page textarea, .ls-page input, .su-main input { accent-color: var(--ink); }
+.cs-unit { display: flex; align-items: center; gap: var(--sp-2); }
+.cs-unit input { max-width: 8rem !important; }
+.cs-note { display: block; margin-top: 2px; font-size: var(--fs-foot); color: var(--ink2); text-wrap: pretty; }
+.cs-verb { font-size: var(--fs-sub); }
+.cs-skel-track { height: 44px; max-width: 14rem; }
+.cs-skel-head { height: 20px; max-width: 12rem; }
+.cs-skel-row { height: 24px; }
+/* rows built from buttons are square (#1); feed rows share one column set: label + status | verb (#25) */
+.ls-open { border-radius: 0; }
+.ls-open .wk-chevd { color: var(--ink3); }
+.ls-feed { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--sp-3); }
+.ls-feed > .wk-textbtn { align-self: start; }
+.ls-confirm { grid-column: 1 / -1; }
+/* settings root: the Week en coach rows get the Taal card's inset, a fixed chevron column (#7) */
+.st-link { padding: 0 var(--sp-4); box-sizing: border-box; text-decoration: none; color: var(--ink); }
+.st-first { box-shadow: none; }
+.st-val { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--ink2); font-size: var(--fs-sub); text-align: right; }
+.st-val .ui-chev { width: 20px; height: 20px; color: var(--ink3); flex: none; }
+
+/* ---- web review round 2 (D50) ---- */
+/* W2: .st-row (settings.css, loaded later) zeroed the inset; raise the specificity so rows keep the card's 16 */
+.st-row.st-link { padding: 0 var(--sp-4); }
+.st-row.st-link.st-first { box-shadow: none; }
+.cs-group > h2, .cs-grouphead h2 { font-weight: 600; }
+/* W8: below 480 px a label stacks over its value; from 480 the label column fits "Maaltijden in je plan" */
+.cs-dl > div { grid-template-columns: 11rem minmax(0, 1fr); }
+@media (max-width: 30rem) {
+  .cs-dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .cs-dl dt { font-size: var(--fs-foot); }
+}
+/* W19: fields fill the column (a 28rem cap truncated the Gemini address) */
+.cs-field input:not([type="checkbox"]), .cs-field textarea, .cs-field select { max-width: none; }
+.cs-unit input { max-width: 8rem !important; }
+.cs-stepper input { max-width: 5rem !important; }
+/* W20: the setup lede never runs wider than the 38rem column */
+.ui-head:has(+ .ui-main.su-main) .ui-head-sub { max-width: 38rem; }
+.ui-head:has(+ .ui-main.su-main) { margin-left: 0; }
+
+/* ---- web review round 4 ---- */
+/* W2: the Week en coach hairlines are inset 16 like the Account card's (a drawn line, not an edge-to-edge shadow) */
+.st-row.st-link { box-shadow: none; position: relative; }
+.st-row.st-link::before { content: ""; position: absolute; top: 0; left: var(--sp-4); right: var(--sp-4); height: 1px; background: var(--hair); }
+.st-row.st-link.st-first::before { content: none; }
+/* W20: the setup lede ends where the rows end (the inner 528 px column), not at the 38rem cap */
+.ui-head:has(+ .ui-main.su-main) .ui-head-sub { max-width: 33rem; }
+/* N3: "Vaste training toevoegen" starts on the column edge like the other verbs */
+.cs-addverb { justify-self: start; }
+/* N2: below 30rem the three Soort choices stack as rows instead of wrapping every label onto two lines */
+@media (max-width: 30rem) { .cm-kind > div { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); } }
+
+/* ---- model picker (ADR 0021 R34): a button row, then an inline searchable listbox ---- */
+/* the picker is drawn as a field by app/ui.css ("Text fields"); this places its value and chevron */
+.cm-pick { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; text-align: left; cursor: pointer; }
+.cm-pick > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.cm-pick:disabled { color: var(--ink2); cursor: default; }
+.cm-list { display: grid; gap: var(--sp-2); }
+.cm-list .cm-search { width: 100%; }
+.cm-options { scroll-padding-bottom: 44px; margin: 0; padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; border: 1px solid var(--edge); border-radius: var(--r-control); background: var(--surface); }
+.cm-opt { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--tap-min); padding: 0 var(--sp-3); cursor: pointer; border-top: 1px solid var(--hair); overflow-wrap: anywhere; }
+.cm-opt:first-child { border-top: 0; }
+.cm-opt[data-active] { background: var(--surface2); }
+.cm-opt[aria-selected="true"] { font-weight: 600; }
+/* D66: "Ander model…" is pinned below the scrolling ids, never scrolled out of sight (Gemini lists about 40) */
+.cm-other { color: var(--ink2); position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--edge); }
+.cm-other[data-active] { background: var(--surface2); }
+
+/* ADR 0022 section 5: Afvallen of aankomen, the single-choice settings track (D51 style), then its unit caption and note */
+.cs-pace { gap: var(--sp-2); }
+.cs-pace .ui-seg legend { padding-left: var(--sp-4); font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); margin-bottom: var(--sp-1); }
+/* M4: a segment never narrows below its longest word ("Vasthouden" must not break at 320 px) */
+.cs-pace .ui-seg > div { grid-auto-columns: minmax(min-content, 1fr); }
+.cs-pace .ui-seg label { padding: 0 var(--sp-2); overflow-wrap: normal; }
+.cs-paceunit { padding-left: var(--sp-4); font-size: var(--fs-foot); color: var(--ink2); }
+
+/* D80 section 2: Weegdagen. Seven toggles in an EQUAL-WIDTH grid (never a flow: a widening check must not move the next day
+   under the thumb): 4 + 3 up to a field width of 38rem, one row of 7 from there, one row per day with the long names when
+   very narrow (AX sizes, 200 % zoom). Selected = the answer look (D72: knob + `edge` ring + 640 + the check), not an ink fill. */
+.cs-daysbox { container-type: inline-size; }
+.cs-days { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cs-day { position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; min-height: var(--tap-min); padding: 0 2px; border-radius: var(--r-inner); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink2); font-size: var(--fs-sub); font-weight: 500; line-height: 1.15; cursor: pointer; overflow-wrap: normal; }
+.cs-day[data-on] { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
+.cs-day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.cs-day:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cs-day-tick { display: inline-block; width: 1em; text-align: center; }
+.cs-day-long { display: none; }
+@container (min-width: 38rem) { .cs-days { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@container (max-width: 15rem) {
+  .cs-days { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .cs-day { justify-content: flex-start; padding: 0 var(--sp-3); }
+  .cs-day-short { display: none; }
+  .cs-day-long { display: inline; }
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="OpenCoach">
+  <!-- OpenCoach mark, master (100 grid). Ring: centre 50,50, outer r 50, inner r 26 (stroke 24% of the diameter).
+       Two parallel 45-degree slits, 8.5 wide (between the lines x+y=66 and 78.02, and x+y=120.48 and 132.5), open the
+       ring at the upper right; the piece between them is squared out to the grid corner as the forward-cut arrow
+       terminal (tip at 100,0, never outside the grid). Volt on dark; on light use #0A0B0A, never volt on light. README.md. -->
+  <g fill="#CBFF33">
+    <path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/>
+    <path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/>
+  </g>
+</svg>

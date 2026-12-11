@@ -1,0 +1,97 @@
+{
+  "about": "ADR 0014 section 8: the rule edges of the status, readable outside code. core StatusCasesTest drives the rule objects from this file; adding a case here adds a test. Numbers are synthetic.",
+  "performingWord": [
+    { "why": "inside the band", "low": 400.0, "high": 560.0, "current": 480.0, "expected": "HOLDING" },
+    { "why": "exactly the top of the band is still normal", "low": 400.0, "high": 560.0, "current": 560.0, "expected": "HOLDING" },
+    { "why": "just above the band", "low": 400.0, "high": 560.0, "current": 560.1, "expected": "BUILDING" },
+    { "why": "exactly one band width above is still BUILDING", "low": 400.0, "high": 560.0, "current": 720.0, "expected": "BUILDING" },
+    { "why": "beyond high + (high - low)", "low": 400.0, "high": 560.0, "current": 720.1, "expected": "MUCH_MORE" },
+    { "why": "exactly the bottom of the band is still normal", "low": 400.0, "high": 560.0, "current": 400.0, "expected": "HOLDING" },
+    { "why": "just below the band", "low": 400.0, "high": 560.0, "current": 399.9, "expected": "LOWER" },
+    { "why": "an all-zero normal week never says MUCH_MORE", "low": 0.0, "high": 0.0, "current": 10.0, "expected": "BUILDING" },
+    { "why": "an all-zero normal week and no load", "low": 0.0, "high": 0.0, "current": 0.0, "expected": "HOLDING" }
+  ],
+  "normalWeek": [
+    { "why": "a very regular athlete: widened to +-15 % of the median", "loads": [100, 100, 100, 100, 100, 100, 100, 100], "expected": { "low": 85.0, "median": 100.0, "high": 115.0, "weeks": 8 } },
+    { "why": "P25/P75 nearest rank, the floor widens both sides", "loads": [300, 400, 450, 470, 480, 500, 560, 700], "expected": { "low": 399.5, "median": 470.0, "high": 540.5, "weeks": 8 } },
+    { "why": "three weeks are enough; a wide spread keeps its own quartiles", "loads": [800, 200, 500], "expected": { "low": 200.0, "median": 500.0, "high": 800.0, "weeks": 3 } }
+  ],
+  "sleepMorning": [
+    { "why": "p = 0.8499 is SHORT", "sleepSeconds": 24477, "needMinutes": 480, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "SHORT" },
+    { "why": "p = 0.85 is no longer SHORT", "sleepSeconds": 24480, "needMinutes": 480, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "NEARLY_ENOUGH" },
+    { "why": "p = 0.8999 is NEARLY_ENOUGH", "sleepSeconds": 25917, "needMinutes": 480, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "NEARLY_ENOUGH" },
+    { "why": "p = 0.90 is GOOD", "sleepSeconds": 25920, "needMinutes": 480, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "GOOD" },
+    { "why": "SHORT wins over a low sleep score", "sleepSeconds": 24479, "needMinutes": 480, "sleepRange": "BELOW", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "SHORT" },
+    { "why": "RESTLESS wins over NEARLY_ENOUGH", "sleepSeconds": 24480, "needMinutes": 480, "sleepRange": "BELOW", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "RESTLESS" },
+    { "why": "a score SIGN_WORSE never sits next to GOOD", "sleepSeconds": 27000, "needMinutes": 480, "sleepRange": "IN_RANGE", "scoreSign": "WORSE", "durationSign": "IN_LINE", "expected": "RESTLESS" },
+    { "why": "a duration SIGN_WORSE never sits next to GOOD", "sleepSeconds": 27000, "needMinutes": 480, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "WORSE", "expected": "NEARLY_ENOUGH" },
+    { "why": "no need: below mean - sd is SHORT", "sleepSeconds": 25199, "needMinutes": null, "durationMean": 27000.0, "durationSd": 1800.0, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "SHORT" },
+    { "why": "no need: exactly mean - sd is not SHORT", "sleepSeconds": 25200, "needMinutes": null, "durationMean": 27000.0, "durationSd": 1800.0, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "GOOD" },
+    { "why": "no need: a duration SIGN_WORSE is NEARLY_ENOUGH", "sleepSeconds": 25200, "needMinutes": null, "durationMean": 27000.0, "durationSd": 1800.0, "sleepRange": "IN_RANGE", "scoreSign": "IN_LINE", "durationSign": "WORSE", "expected": "NEARLY_ENOUGH" },
+    { "why": "no need: the sleep range below is RESTLESS", "sleepSeconds": 26000, "needMinutes": null, "durationMean": 27000.0, "durationSd": 1800.0, "sleepRange": "BELOW", "scoreSign": "IN_LINE", "durationSign": "IN_LINE", "expected": "RESTLESS" },
+    { "why": "no need and no valid duration baseline: LEARNING (state null)", "sleepSeconds": 26000, "needMinutes": null, "durationSampleDays": 9, "sleepRange": "WARMING_UP", "scoreSign": "NO_DATA", "durationSign": "NO_DATA", "expected": null, "learningHave": 9 }
+  ],
+  "stressLevel": [
+    { "value": 0, "expected": "REST" }, { "value": 25, "expected": "REST" }, { "value": 26, "expected": "LOW" },
+    { "value": 50, "expected": "LOW" }, { "value": 51, "expected": "MEDIUM" }, { "value": 75, "expected": "MEDIUM" },
+    { "value": 76, "expected": "HIGH" }, { "value": 100, "expected": "HIGH" }
+  ],
+  "healingState": [
+    { "why": "no answer yet", "answers": [], "severity": "MODERATE", "day": 1, "usual": null, "expected": "NEW" },
+    { "why": "latest answer worse", "answers": ["WORSE"], "severity": "MILD", "day": 2, "usual": null, "expected": "WORSE" },
+    { "why": "worse wins over an earlier better and a usual", "answers": ["BETTER", "WORSE"], "severity": "MILD", "day": 3, "usual": { "low": 5, "median": 5, "high": 6 }, "expected": "WORSE" },
+    { "why": "two betters and mild", "answers": ["BETTER", "BETTER"], "severity": "MILD", "day": 3, "usual": null, "expected": "NEARLY_GONE" },
+    { "why": "nearly gone wins over slower than usual", "answers": ["BETTER", "BETTER"], "severity": "MILD", "day": 9, "usual": { "low": 5, "median": 5, "high": 6 }, "expected": "NEARLY_GONE" },
+    { "why": "two betters but still moderate", "answers": ["BETTER", "BETTER"], "severity": "MODERATE", "day": 3, "usual": null, "expected": "IMPROVING" },
+    { "why": "one better is not nearly gone", "answers": ["BETTER"], "severity": "MILD", "day": 2, "usual": null, "expected": "IMPROVING" },
+    { "why": "past the usual high", "answers": ["BETTER"], "severity": "MODERATE", "day": 7, "usual": { "low": 5, "median": 5, "high": 6 }, "expected": "SLOWER_THAN_USUAL" },
+    { "why": "on the usual high", "answers": ["BETTER"], "severity": "MODERATE", "day": 6, "usual": { "low": 5, "median": 5, "high": 6 }, "expected": "ON_TRACK" },
+    { "why": "same, inside the usual", "answers": ["SAME"], "severity": "MODERATE", "day": 4, "usual": { "low": 5, "median": 5, "high": 6 }, "expected": "ON_TRACK" },
+    { "why": "same without a usual", "answers": ["SAME"], "severity": "MODERATE", "day": 4, "usual": null, "expected": "UNCHANGED" }
+  ],
+  "intensity": [
+    { "aerobic": 1.99, "anaerobic": 0.0, "expected": "LIGHT" },
+    { "aerobic": 2.0, "anaerobic": 0.0, "expected": "MODERATE" },
+    { "aerobic": 1.99, "anaerobic": 0.99, "expected": "LIGHT" },
+    { "aerobic": 1.99, "anaerobic": 1.0, "expected": "MODERATE" },
+    { "aerobic": 2.99, "anaerobic": 1.99, "expected": "MODERATE" },
+    { "aerobic": 3.0, "anaerobic": 0.0, "expected": "HARD" },
+    { "aerobic": 2.5, "anaerobic": 2.0, "expected": "HARD" },
+    { "aerobic": 1.5, "anaerobic": null, "expected": "LIGHT" },
+    { "aerobic": null, "anaerobic": 3.0, "expected": "UNKNOWN" }
+  ],
+  "disagreement": [
+    { "why": "no energy today", "energy": null, "level": "EASY", "energyLowCap": null, "expected": null },
+    { "why": "HIGH vs LOW (EASY)", "energy": 5, "level": "EASY", "energyLowCap": null, "expected": "FEEL_HIGHER" },
+    { "why": "HIGH vs LOW (REST)", "energy": 4, "level": "REST", "energyLowCap": null, "expected": "FEEL_HIGHER" },
+    { "why": "HIGH vs MID", "energy": 5, "level": "NORMAL", "energyLowCap": null, "expected": "NONE" },
+    { "why": "HIGH vs HIGH", "energy": 5, "level": "GO", "energyLowCap": null, "expected": "NONE" },
+    { "why": "MID vs LOW", "energy": 3, "level": "EASY", "energyLowCap": null, "expected": "NONE" },
+    { "why": "MID vs MID", "energy": 3, "level": "NORMAL", "energyLowCap": null, "expected": "NONE" },
+    { "why": "MID vs HIGH", "energy": 3, "level": "GO", "energyLowCap": null, "expected": "NONE" },
+    { "why": "LOW vs LOW without the feeling setting the level", "energy": 2, "level": "EASY", "energyLowCap": "NORMAL", "expected": "NONE" },
+    { "why": "LOW vs MID: ENERGY_LOW set the level", "energy": 2, "level": "NORMAL", "energyLowCap": "NORMAL", "expected": "FEEL_LOWER" },
+    { "why": "LOW: ENERGY_LOW set the level", "energy": 1, "level": "EASY", "energyLowCap": "EASY", "expected": "FEEL_LOWER" },
+    { "why": "no level (INSUFFICIENT_DATA)", "energy": 5, "level": null, "energyLowCap": null, "expected": "NONE" }
+  ],
+  "phase": [
+    { "time": "17:59", "sessionEnded": false, "expected": "MORNING" },
+    { "time": "17:59", "sessionEnded": true, "expected": "AFTER_SESSION" },
+    { "time": "18:00", "sessionEnded": true, "expected": "EVENING" },
+    { "time": "03:59", "sessionEnded": false, "expected": "EVENING" },
+    { "time": "04:00", "sessionEnded": false, "expected": "MORNING" },
+    { "time": "04:00", "sessionEnded": true, "expected": "AFTER_SESSION" }
+  ],
+  "night": [
+    { "sleepIn": true, "time": "06:00", "expected": "IN" },
+    { "sleepIn": false, "time": "11:59", "expected": "PENDING" },
+    { "sleepIn": false, "time": "12:00", "expected": "MISSING" },
+    { "sleepIn": true, "time": "13:00", "expected": "IN" }
+  ],
+  "bedtime": [
+    { "usualWake": "07:05", "needMinutes": 470, "expected": "23:15" },
+    { "usualWake": "07:10", "needMinutes": 460, "expected": "23:30" },
+    { "usualWake": "07:00", "needMinutes": 451, "expected": "23:15" },
+    { "usualWake": "06:44", "needMinutes": 400, "expected": "00:00" }
+  ]
+}

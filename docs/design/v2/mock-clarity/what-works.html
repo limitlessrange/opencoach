@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wat werkt · Clarity</title>
+<link rel="stylesheet" href="clarity.css">
+</head>
+<body data-tab="works">
+<div class="app">
+  <aside class="sidebar"></aside>
+  <main class="main">
+    <div class="topbar">
+      <span class="meta">Uit 14 weken gegevens</span>
+      <a class="iconbtn phone-only" href="#" aria-label="Instellingen" data-icon="settings"></a>
+    </div>
+    <h1 class="large-title">Wat werkt</h1>
+    <p class="page-sub" style="font-size:17px;margin-top:6px;max-width:40em">Wat je trainingen en gewoontes doen met je volgende ochtend, vergeleken met je normale schommeling.</p>
+
+    <!-- The one answer -->
+    <section class="answer" style="padding-top:20px" aria-labelledby="lead">
+      <div class="kicker">Het duidelijkste verband</div>
+      <h1 id="lead" style="font-size:28px;line-height:34px">Na yoga is je HRV de ochtend erna hoger. Na alcohol lager.</h1>
+    </section>
+
+    <div class="wide2" style="margin-top:8px">
+      <section class="section" style="margin-top:16px" aria-labelledby="tr">
+        <div class="section-h"><h2 id="tr">Trainingen</h2></div>
+        <div class="panel rows">
+          <article class="effect">
+            <div class="who"><span class="mk hrv"></span>Yoga → HRV de ochtend erna</div>
+            <h3>5,1 ms hoger dan normaal</h3>
+            <div data-strip='{"d":[8,3,9,6,-1,7,5,10,4,-2,7],"mean":5.1,"margin":4,"min":-14,"max":14,"color":"--hrv","meanLabel":"gem. +5,1"}'></div>
+            <div class="facts"><span class="size"><i><b></b><b></b></i>duidelijk</span><span><b>11</b> sessies</span><span><b>9 van 11</b> hoger</span></div>
+          </article>
+          <article class="effect">
+            <div class="who"><span class="mk rhr"></span>Basketbal → rusthartslag de ochtend erna</div>
+            <h3>3,1 bpm hoger dan normaal</h3>
+            <div data-strip='{"d":[4,2,5,3,-1,4,3,2,6],"mean":3.1,"margin":2,"min":-7,"max":7,"color":"--rhr","meanLabel":"gem. +3,1"}'></div>
+            <div class="facts"><span class="size"><i><b></b><b></b></i>duidelijk</span><span><b>9</b> sessies</span><span><b>8 van 9</b> hoger</span></div>
+          </article>
+          <a class="lrow" href="#">
+            <span class="size" aria-label="klein"><i><b></b><b class="off"></b></i></span>
+            <div class="grow"><div class="t" style="font-size:15px">Hardlopen 's avonds vs. 's ochtends</div><div class="s">Slaapscore 4 lager · klein · 6 en 7 keer</div></div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 5l7 7-7 7"/></svg>
+          </a>
+        </div>
+      </section>
+
+      <section class="section" style="margin-top:16px" aria-labelledby="jr">
+        <div class="section-h"><h2 id="jr">Dagboek</h2></div>
+        <div class="panel rows">
+          <article class="effect">
+            <div class="who"><span class="mk hrv"></span>Alcohol → HRV de ochtend erna</div>
+            <h3>6,1 ms lager dan normaal</h3>
+            <div data-strip='{"d":[-9,-6,-11,-4,-8,-7,1,-5],"mean":-6.1,"margin":4,"min":-14,"max":14,"color":"--hrv","meanLabel":"gem. −6,1"}'></div>
+            <div class="facts"><span class="size"><i><b></b><b></b></i>duidelijk</span><span><b>8</b> avonden</span><span><b>7 van 8</b> lager</span></div>
+          </article>
+          <a class="lrow" href="#">
+            <span class="size" aria-label="klein"><i><b></b><b class="off"></b></i></span>
+            <div class="grow"><div class="t" style="font-size:15px">Sauna</div><div class="s">Body Battery 1,5 hoger · klein · 6 keer</div></div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 5l7 7-7 7"/></svg>
+          </a>
+          <div class="lrow" style="align-items:flex-start">
+            <span style="font-weight:700;font-size:15px;min-width:24px" class="num">4/5</span>
+            <div class="grow"><div class="s"><b style="color:var(--ink)">3 andere verbanden hebben meer gegevens nodig.</b> Dichtstbij: koude douche, 4 van de 5 keer gelogd.</div></div>
+          </div>
+        </div>
+
+        <div class="panel panel-pad" style="margin-top:16px">
+          <p style="font-size:15px;font-weight:700">Zo lees je een kaart</p>
+          <div style="display:grid;grid-template-columns:22px 1fr;gap:8px 10px;margin-top:10px;font-size:15px;color:var(--ink-2)">
+            <span class="d" style="width:10px;height:10px;border-radius:50%;border:1.5px solid var(--ink-2);margin-top:5px"></span><span>Elk rondje is één keer, de ochtend erna.</span>
+            <span style="width:11px;height:11px;background:var(--ink);transform:rotate(45deg);margin:5px 0 0 1px"></span><span>Het ruitje is het gemiddelde.</span>
+            <span class="key-band" style="margin-top:5px"></span><span>De band is je normale schommeling van dag tot dag. Pas buiten de band noemen we het duidelijk.</span>
+          </div>
+          <p class="caption" style="margin-top:12px">Een verband, geen bewijs. Vergeleken met ochtenden zonder. We tonen een verband pas vanaf 5 keer.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <nav class="tabbar"></nav>
+</div>
+<script src="clarity.js"></script>
+</body>
+</html>

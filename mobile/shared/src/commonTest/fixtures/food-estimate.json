@@ -1,0 +1,5 @@
+{ "items": [
+  { "name": "Volkoren boterham", "amount": 2, "unit": "serving", "kcal": 220, "proteinG": 9.0, "carbsG": 38.0, "fatG": 3.0 },
+  { "name": "Jonge kaas", "amount": 40, "unit": "g", "kcal": 145, "proteinG": 10.0, "carbsG": 0.0, "fatG": 11.0 },
+  { "name": "Appel", "amount": 1, "unit": "serving", "kcal": 80, "proteinG": 0.4, "carbsG": 19.0, "fatG": 0.3 }
+], "dropped": 1, "droppedNames": ["wijn"] }

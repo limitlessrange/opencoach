@@ -1,0 +1,7 @@
+{ "$extends": "_base/GET_food.json", "$merge": {
+  "totals": { "kcal": 0, "proteinG": null, "carbsG": null, "fatG": null },
+  "remaining": { "kcal": 2250, "proteinG": 144 },
+  "intakeSource": "NONE",
+  "entries": [],
+  "plannedMeals": [ { "plannedMealId": 40, "slot": "DINNER", "recipeName": "Linzensoep", "kcalPerServing": 420, "proteinPerServingG": 22, "logged": false } ],
+  "offAttribution": false } }

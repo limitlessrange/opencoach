@@ -1,0 +1,115 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 4,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [],
+    "today": [],
+    "followUps": [],
+    "tagOptions": []
+  },
+  "call": {
+    "status": "OK",
+    "level": "NORMAL",
+    "reasons": [
+      {
+        "code": "ALL_IN_LINE",
+        "effect": "SUPPORTS",
+        "cap": null
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": null,
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": []
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": [
+        {
+          "date": "2026-11-20",
+          "item": "SAUNA",
+          "time": "18:30",
+          "parts": [],
+          "source": "AUTO_CONFIRMED",
+          "momentId": "RECOVERY-1763737800",
+          "updatedAt": "2026-11-20T06:10:00Z"
+        }
+      ]
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": [
+      {
+        "id": "STRESS-1763717400",
+        "date": "2026-11-20",
+        "kind": "STRESSFUL",
+        "eventType": "STRESS",
+        "start": "2026-11-20T09:30:00",
+        "end": "2026-11-20T10:05:00",
+        "durationMinutes": 35,
+        "bodyBatteryImpact": -6,
+        "heartRate": null,
+        "labelOptions": [
+          "STRESSFUL_DAY",
+          "TRAVEL",
+          "ILL",
+          "LATE_CAFFEINE"
+        ]
+      }
+    ]
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

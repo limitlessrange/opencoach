@@ -1,0 +1,46 @@
+// ADR 0036 section 8 (words: Vet en spieren on Gewicht): copied verbatim by tools/words.mjs (--section 8 --web-file
+// composition). tests/compositionWordsParity.test.ts parses the table from the ADR and fails when a row differs. Templates
+// keep their {placeholders}; `fill` in lib/planWords.ts resolves them. Never type a word here by hand.
+export const composition = {
+  words: {
+    // BEGIN GENERATED words (tools/words.mjs from ADR 0036 section 8; do not edit by hand)
+    "composition.head": "Vet en spieren",
+    "composition.verdict.GAIN_MOSTLY_LEAN": "Wat je aankomt, is vooral spieren en vocht.",
+    "composition.verdict.GAIN_MIXED": "Wat je aankomt, is deels vet en deels spieren en vocht.",
+    "composition.verdict.GAIN_MOSTLY_FAT": "Wat je aankomt, is vooral vet.",
+    "composition.verdict.LOSS_MOSTLY_FAT": "Wat je afvalt, is vooral vet.",
+    "composition.verdict.LOSS_MIXED": "Wat je afvalt, is deels vet en deels spieren en vocht.",
+    "composition.verdict.LOSS_MOSTLY_LEAN": "Wat je afvalt, is vooral spieren en vocht.",
+    "composition.verdict.STEADY": "Vet, spieren en vocht blijven gelijk.",
+    "composition.verdict.STEADY_FAT_DOWN": "Je gewicht blijft gelijk, maar vet daalt en spieren en vocht stijgen.",
+    "composition.verdict.STEADY_FAT_UP": "Je gewicht blijft gelijk, maar vet stijgt en spieren en vocht dalen.",
+    "composition.verdict.UNCLEAR": "Nog niet te zien hoe vet en spieren veranderen.",
+    "composition.course.FITS.LOSE": "Dat past bij afvallen.",
+    "composition.course.FITS.HOLD": "Dat past bij gewicht houden.",
+    "composition.course.FITS.GAIN": "Dat past bij aankomen.",
+    "composition.course.PARTLY.LOSE": "Dat past deels bij afvallen.",
+    "composition.course.PARTLY.HOLD": "Dat past deels bij gewicht houden.",
+    "composition.course.PARTLY.GAIN": "Dat past deels bij aankomen.",
+    "composition.course.DIFFERS.LOSE": "Dat past niet bij afvallen.",
+    "composition.course.DIFFERS.HOLD": "Dat past niet bij gewicht houden.",
+    "composition.course.DIFFERS.GAIN": "Dat past niet bij aankomen.",
+    "composition.fat": "Vet {kg} kg ({pct}%)",
+    "composition.muscle": "Spieren {kg} kg",
+    "composition.change.up": "stijgt {kg} kg per week",
+    "composition.change.down": "daalt {kg} kg per week",
+    "composition.change.steady": "blijft gelijk",
+    "composition.note": "Je weegschaal schat spieren via het vocht in je lichaam. Na krachttraining of veel koolhydraten telt extra vocht even als spier mee. Daarom kijken we naar de laatste 4 weken, niet naar één weegmoment.",
+    "composition.measured": "Vet en spieren gemeten {date}.",
+    "composition.water": "Vocht {pct}%",
+    "composition.chart.fat": "Vet",
+    "composition.chart.muscle": "Spieren",
+    "composition.chart.water": "Vocht",
+    "composition.chart.changeKg": "{sign}{kg} kg sinds {date}",
+    "composition.chart.changePct": "{sign}{pct} procentpunt sinds {date}",
+    "composition.chart.same": "even hoog als op {date}",
+    "composition.chart.legendLine": "lopend gemiddelde",
+    "composition.chart.legendDot": "weegmoment",
+    "composition.chart.legendGap": "niet gewogen",
+    // END GENERATED words
+  },
+};

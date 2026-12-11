@@ -1,0 +1,39 @@
+/*
+ * Mock-only styles for docs/design/energy/batteries/*.html (NOT for production). The mocks link the real stylesheets
+ * (frontend/app/globals.css, ui.css, components/energy/energy.css, day.css) and the proposed batteries.css; this file adds
+ * the font, a minimal page shell, the phone frame for the fit check and the grey mock captions.
+ */
+@font-face { font-family: "Archivo"; src: local("Archivo"), url("../../onboarding/archivo-modular.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: block; }
+:root { --font-archivo: "Archivo"; }
+
+.mock-cap { margin: var(--sp-2) 0 0; font: 500 13px/1.35 system-ui, sans-serif; color: #6b6760; border-left: 2px dashed #a8a39b; padding-left: 8px; max-width: 46rem; }
+@media (prefers-color-scheme: dark) { .mock-cap { color: #9a958d; border-left-color: #6b6760; } }
+.mock-label { margin: var(--sp-6) 0 var(--sp-2); font: 700 13px/1.3 system-ui, sans-serif; color: #6b6760; letter-spacing: 0; }
+.mock-label:first-child { margin-top: 0; }
+
+/* the phone frame of the fit check: an iPhone 390 x 844 home-screen web app with a default status bar = a 797 px tall
+   viewport whose bottom 34 px are the home-indicator inset (env(safe-area-inset-bottom)). The scrim is absolute inside it
+   (fixed in production) and the inset is drawn as a hatched band; nothing may sit in it. */
+.mock-phone { position: relative; height: 797px; overflow: hidden; }
+.mock-phone .en-scrim { position: absolute; }
+.mock-phone .bt-in { padding-bottom: 34px; }
+.mock-phone::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 34px; z-index: 40; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(120, 116, 110, 0.16) 0 6px, transparent 6px 12px); border-top: 1px dashed #a8a39b; }
+/* a sheet longer than the screen: static, so the screenshot shows all of it (fixed + scrolling in production) */
+.mock-static .en-scrim { position: static; overflow: visible; }
+.mock-below { padding: 12px var(--gutter); font: 500 13px/1.35 system-ui, sans-serif; color: #6b6760; }
+
+/* the board: real 390 px iframes side by side, so every variant is shot at a true phone width in one run */
+.mock-board { display: flex; flex-wrap: wrap; gap: 28px; padding: 24px; align-items: flex-start; }
+.mock-board figure { margin: 0; display: grid; gap: 8px; width: 392px; }
+.mock-board iframe { width: 392px; height: 799px; border: 1px solid #a8a39b; background: var(--bg); }
+.mock-board figcaption { font: 500 13px/1.35 system-ui, sans-serif; color: #6b6760; max-width: 392px; }
+.mock-board figcaption b { color: var(--ink); }
+
+/* a fake chart for the placement mocks (the real one is EnergyPlot) */
+.mock-plot { display: block; width: 100%; height: var(--en-chart-h); }
+.mock-plot .l { fill: none; stroke: var(--bb); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.mock-plot .t { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
+.mock-plot .b { stroke: var(--edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ed-link svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg.i { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

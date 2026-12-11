@@ -1,0 +1,5 @@
+{ "products": [
+  { "code": "own:1", "name": "Speltbrood van de bakker", "brand": null, "per100": { "kcal": 245, "proteinG": 9.5, "carbsG": 44.0, "fatG": 2.8, "alcoholG": null }, "servingG": null, "servingLabel": null, "unit": "g", "portion": null, "count": null, "source": "OWN", "ownProductId": 1 },
+  { "code": "8712345678906", "name": "Granola van mijn zus", "brand": null, "per100": { "kcal": 452, "proteinG": 10.0, "carbsG": 62.0, "fatG": 16.0, "alcoholG": null }, "servingG": null, "servingLabel": null, "unit": "g", "portion": null, "count": null, "source": "OWN", "ownProductId": 2 },
+  { "code": "own:3", "name": "Kombucha", "brand": null, "per100": { "kcal": 12, "proteinG": 0.0, "carbsG": 2.5, "fatG": 0.0, "alcoholG": 0.4 }, "servingG": null, "servingLabel": null, "unit": "ml", "portion": null, "count": null, "source": "OWN", "ownProductId": 3 }
+] }

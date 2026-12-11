@@ -1,0 +1,6 @@
+{ "$extends": "_base/GET_coach_profile.json", "$merge": { "fixedMeals": [
+  { "id": "6f1c0a52-0000-4000-8000-000000000001", "slot": "SNACK", "name": "Kwark met fruit", "weekdays": ["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"], "since": "2026-11-30", "madeFrom": "2026-11-30",
+    "items": [ { "name": "Magere kwark", "amount": 200, "unit": "g", "kcal": 120, "proteinG": 20, "carbsG": 8, "fatG": 0.5 }, { "name": "Blauwe bessen", "amount": 100, "unit": "g", "kcal": 60, "proteinG": 0.7, "carbsG": 12, "fatG": 0.3 } ] },
+  { "id": "6f1c0a52-0000-4000-8000-000000000002", "slot": "BREAKFAST", "name": "Havermout + melk", "weekdays": ["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY"], "since": "2026-11-30", "madeFrom": null,
+    "items": [ { "name": "Havermout", "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8, "carbsG": 38, "fatG": 4 }, { "name": "Halfvolle melk", "amount": 200, "unit": "ml", "kcal": 92, "proteinG": 7, "carbsG": 9, "fatG": 3 } ] }
+] } }

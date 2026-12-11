@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>nl</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>nl</string>
+		<string>en</string>
+	</array>
+	<key>CFBundleDisplayName</key>
+	<string>OpenCoach</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- ADR 0012 section 4: plain HTTP to the user's own GarminCoach server on the local network only
+	     (http://192.168.x.x:8080 or name.local). Anything on the internet would still need HTTPS. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- Dutch default; nl.lproj/en.lproj InfoPlist.strings localise it. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>OpenCoach haalt je gegevens op van je eigen OpenCoach-server op je thuisnetwerk.</string>
+	<!-- ADR 0022: the barcode scanner (VisionKit); ADR 0029: "Maak een foto" of a meal. nl.lproj/en.lproj localise it. The photo library needs no permission. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Om te scannen of een foto van je eten te maken heeft de app je camera nodig. Een foto gaat alleen naar je taalmodel om te schatten en wordt niet bewaard.</string>
+	<!-- ADR 0023: the phone's calendars (EventKit, iOS 17 requestFullAccessToEvents). The sentence is the words `calendar.device.usage`; nl.lproj/en.lproj localise it. -->
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>OpenCoach leest wanneer je bezet bent om je trainingen eromheen te plannen. Titels en details blijven op dit apparaat.</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,59 @@
+{
+  "editable" : true,
+  "items" : [ {
+    "key" : "BODY_STRENGTH",
+    "battery" : "BODY",
+    "anchor" : true,
+    "answer" : 3
+  }, {
+    "key" : "BODY_AFTER_BREAK",
+    "battery" : "BODY",
+    "anchor" : false,
+    "answer" : null
+  }, {
+    "key" : "BODY_PAIN",
+    "battery" : "BODY",
+    "anchor" : false,
+    "answer" : 2
+  }, {
+    "key" : "FEELING_CALM",
+    "battery" : "FEELING",
+    "anchor" : true,
+    "answer" : null
+  }, {
+    "key" : "FEELING_COPE",
+    "battery" : "FEELING",
+    "anchor" : false,
+    "answer" : null
+  }, {
+    "key" : "FEELING_NEEDS",
+    "battery" : "FEELING",
+    "anchor" : false,
+    "answer" : null
+  }, {
+    "key" : "MIND_CLEAR",
+    "battery" : "MIND",
+    "anchor" : true,
+    "answer" : null
+  }, {
+    "key" : "MIND_FOCUS",
+    "battery" : "MIND",
+    "anchor" : false,
+    "answer" : null
+  }, {
+    "key" : "MIND_CONVERSATION",
+    "battery" : "MIND",
+    "anchor" : false,
+    "answer" : null
+  } ],
+  "scores" : {
+    "BODY" : 63,
+    "FEELING" : null,
+    "MIND" : null
+  },
+  "overLimit" : false,
+  "answered" : 3,
+  "total" : 10,
+  "complete" : false,
+  "updatedAt" : "2026-12-07T15:00:00Z"
+}

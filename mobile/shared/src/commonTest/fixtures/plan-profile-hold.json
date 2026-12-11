@@ -1,0 +1,7 @@
+{ "enabled": true, "intakeDone": true, "goalText": "Fit blijven", "weightGoalKg": 80.0, "weightGoalDate": null,
+  "sessionsPerWeek": 4,
+  "fixedSessions": [
+    { "weekday": "TUESDAY", "start": "19:30", "minutes": 90, "kind": "BASKETBALL", "intensity": "HARD", "title": "Basketbal" },
+    { "weekday": "THURSDAY", "start": "07:00", "minutes": 45, "kind": "STRENGTH", "intensity": "NORMAL", "title": "Kracht" } ],
+  "earliest": "06:30", "latestEnd": "21:30", "bufferMinutes": 30, "mealSlots": ["DINNER"],
+  "dislikes": "Champignons", "notes": null, "language": "nl", "setupDismissedAt": null, "weightPaceKgPerWeek": 0, "weightDirection": "HOLD", "carbGuide": false }

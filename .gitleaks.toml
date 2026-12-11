@@ -1,0 +1,22 @@
+# gitleaks config (ADR 0039 phase 3, rulings P4): the default rules, plus the fake values the tests and the synthetic
+# stub stack use on purpose. Allow a value here only when it is visibly fake; never allowlist a whole file of real code.
+title = "OpenCoach"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake test keys and the stub stack's fixed key"
+regexTarget = "line"
+regexes = [
+  # Test keys are always named TEST-...KEY-... or TEST-KEY-...
+  '''TEST-[A-Z0-9-]*KEY[A-Z0-9-]*''',
+  # The fake coach model key in the photo end-to-end tests.
+  '''K-1234567890''',
+  # docker-compose.yml stub profile: base64 of "garmincoach-stub-secrets-key-000", synthetic data only (ADR 0006).
+  '''Z2FybWluY29hY2gtc3R1Yi1zZWNyZXRzLWtleS0wMDA''',
+  # gitleaks decodes base64 and reports the decoded value too.
+  '''garmincoach-stub-secrets-key-000''',
+  # A test that asserts a secret never reaches the log names its variable `secret`.
+  '''doesNotContain\(secret,''',
+]

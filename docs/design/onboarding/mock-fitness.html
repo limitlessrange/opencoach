@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>GarminCoach kennismaken · voorstel fitness (mock, synthetische data)</title>
+<!--
+  Onboarding proposal, fitness/health/nutrition angle: docs/design/onboarding/proposal-fitness.md.
+  Static, self-contained, synthetic data only (zaterdag 5 december 2026). Tokens: docs/design/v4/system.md §2 (v4 "Steen en inkt").
+  Archivo is used when installed or when the frontend build's font file is present; otherwise system-ui (layout holds).
+  The status bar and phone outline stand in for the native shell; no glass, no blur.
+-->
+<style>
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%;
+  src: local("Archivo"), url("../../../frontend/.next/static/media/db545dba463279ae-s.p.1cp9-4nby68jc.woff2") format("woff2"); }
+:root {
+  color-scheme: light;
+  --bg: #EEECE9; --surface: #FFFFFF; --surface2: #F5F3F0; --hair: #DDDAD6;
+  --band: #E9E6E1; --edge: #83807A; --band-bg: #DFDBD5; --edge-bg: #6F6B65;
+  --ink: #161310; --ink2: #514C46; --ink3: #67635C;
+  --sleep: #445DAD; --hrv: #0D736A; --rhr: #85272B; --bb: #4B7F27; --load: #905100;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --page: #E3E0DC;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0F0E0C; --surface: #1B1917; --surface2: #262421; --hair: #32302C;
+    --band: #2D2B27; --edge: #898680; --band-bg: #34312C; --edge-bg: #8E8B85;
+    --ink: #F3F1EE; --ink2: #BEBAB3; --ink3: #9F9B94;
+    --sleep: #A8BFFC; --hrv: #5DDABC; --rhr: #E58F92; --bb: #AFE393; --load: #F2B366;
+    --page: #070706;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--page); color: var(--ink); font-family: "Archivo", system-ui, sans-serif; font-size: 17px;
+  line-height: 24px; -webkit-font-smoothing: antialiased; }
+p, h1, h2, h3, ol, ul { margin: 0; padding: 0; } ol, ul { list-style: none; }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.num { font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; font-weight: 640; }
+.nb { white-space: nowrap; }
+
+/* ---- board ---- */
+.board-head { max-width: 1320px; padding: 32px 32px 8px; }
+.board-head h1 { font-size: 28px; line-height: 32px; font-weight: 760; font-stretch: 86%; text-wrap: balance; }
+.board-head p { color: var(--ink2); font-size: 15px; line-height: 21px; margin-top: 8px; max-width: 72ch; }
+.board { display: flex; flex-wrap: wrap; gap: 40px 32px; padding: 24px 32px 48px; align-items: flex-start; }
+.shot { width: 393px; max-width: 100%; }
+.cap { font-size: 13px; line-height: 18px; font-weight: 560; color: var(--ink2); margin: 0 0 8px 4px; }
+.cap b { color: var(--ink); font-weight: 680; }
+@media (max-width: 520px) { .board-head { padding: 20px 16px 0; } .board { padding: 16px 0 32px; gap: 32px; } .cap { margin-left: 16px; } }
+
+/* ---- phone ---- */
+.phone { background: var(--bg); border-radius: 44px; box-shadow: 0 0 0 1px var(--hair); min-height: 852px;
+  display: flex; flex-direction: column; overflow: hidden; }
+@media (max-width: 520px) { .phone { border-radius: 0; box-shadow: none; } }
+.sb { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 0 32px;
+  font: 600 16px/1 -apple-system, system-ui, sans-serif; }
+.sb i { font-style: normal; letter-spacing: 2px; font-size: 12px; }
+.pad { padding: 8px 20px 0; display: flex; flex-direction: column; flex: 1; }
+.actions { margin-top: auto; padding: 24px 0 34px; display: grid; gap: 4px; }
+
+/* step header */
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 4px 0 12px; }
+.steps span { height: 3px; border-radius: 2px; background: var(--band-bg); }
+.steps span.on { background: var(--ink); }
+.eyebrow { font-size: 15px; line-height: 21px; font-weight: 560; color: var(--ink2); }
+.lede { font-size: 28px; line-height: 32px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.3px; margin-top: 6px; text-wrap: balance; }
+.deck { font-size: 28px; line-height: 32px; font-weight: 440; margin-top: 2px; text-wrap: balance; }
+.body { margin-top: 12px; color: var(--ink2); }
+.foot { font-size: 13px; line-height: 18px; color: var(--ink2); }
+.sub { font-size: 15px; line-height: 21px; }
+
+/* buttons: one ink Primary per screen (D6), quiet text verbs */
+.primary { display: grid; place-items: center; height: 52px; border-radius: 999px; background: var(--ink); color: var(--surface);
+  font-weight: 640; font-size: 17px; }
+.quiet { display: grid; place-items: center; height: 44px; font-weight: 600; color: var(--ink); }
+.link { font-weight: 600; color: var(--ink); }
+.chev { color: var(--ink3); font-weight: 400; }
+
+/* sync line (one freshness readout) */
+.sync { display: grid; gap: 6px; padding: 10px 0 14px; }
+.sync p { font-size: 15px; line-height: 21px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.sync p > span { white-space: nowrap; }
+.sync p > span + span { color: var(--ink2); }
+/* one frame at a time: mock-fitness.html#k3 shows only K3 (for close-up shots) */
+body:has(.shot:target) .shot:not(:target), body:has(.shot:target) .board-head { display: none; }
+.bar { height: 2px; background: var(--band-bg); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--ink); }
+
+/* language switch / tracks */
+.track { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--edge); background: var(--surface); }
+.track button { min-height: 42px; border-radius: 9px; font-size: 15px; font-weight: 560; color: var(--ink2); }
+.track button[aria-checked="true"] { background: var(--ink); color: var(--surface); font-weight: 640; }
+.track.on-bg { background: var(--bg); box-shadow: inset 0 0 0 1px var(--edge-bg); }
+.lang { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; }
+.lang .track { width: 220px; }
+
+/* sample Vandaag */
+.sample { margin-top: 20px; background: var(--surface); border-radius: 20px; padding: 16px; }
+.sample .tag { font-size: 13px; line-height: 18px; font-weight: 560; color: var(--ink3); display: flex; justify-content: space-between; }
+.stair { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; margin-right: 6px; vertical-align: -1px; }
+.stair i { width: 6px; background: var(--ink); } .stair i:nth-child(1) { height: 5px; } .stair i:nth-child(2) { height: 10px; }
+.stair i.off { background: var(--band); }
+.sample .call { margin-top: 10px; font-size: 15px; font-weight: 600; }
+.sample .v1 { font-size: 22px; line-height: 26px; font-weight: 760; font-stretch: 86%; margin-top: 4px; }
+.sample .v2 { font-size: 22px; line-height: 26px; font-weight: 440; }
+.ans { margin-top: 12px; border-top: 1px solid var(--hair); }
+.ans li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.ans li:last-child { border-bottom: 0; padding-bottom: 0; }
+.ans .nm { font-size: 15px; font-weight: 560; color: var(--ink2); }
+.ans .wd { font-size: 17px; font-weight: 720; font-stretch: 90%; grid-column: 1; }
+.ans .why { font-size: 13px; line-height: 18px; color: var(--ink2); grid-column: 1 / -1; }
+.mk { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: 0; }
+.mk.hrv { background: var(--hrv); border-radius: 50%; } .mk.load { background: var(--load); width: 6px; height: 11px; }
+.mk.sleep { background: var(--sleep); } .mk.bb { width: 0; height: 0; border: 5px solid transparent; border-bottom: 9px solid var(--bb); border-top: 0; }
+.mini { grid-row: 1 / 3; grid-column: 2; align-self: center; width: 96px; height: 30px; }
+
+/* K2 */
+.howto { margin-top: 20px; counter-reset: s; display: grid; gap: 12px; }
+.howto li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; counter-increment: s; }
+.howto li::before { content: counter(s); width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--edge);
+  display: grid; place-items: center; font-size: 15px; font-weight: 640; font-variant-numeric: tabular-nums; }
+.field { margin-top: 24px; display: grid; gap: 6px; }
+.field label { font-size: 15px; font-weight: 560; color: var(--ink2); }
+.input { height: 48px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--edge);
+  display: flex; align-items: center; padding: 0 14px; font-size: 17px; justify-content: space-between; }
+.input .ph { color: var(--ink3); }
+.input.focus { box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 2px var(--bg), 0 0 0 4px var(--ink); }
+.ok { margin-top: 14px; display: grid; grid-template-columns: 20px 1fr; gap: 8px; font-size: 15px; line-height: 21px; }
+.ok b { font-weight: 640; }
+
+/* K3 function list: one ruled list on bg (no card per row) */
+.fl { margin-top: 16px; border-top: 1px solid var(--hair); }
+.fl > li { border-bottom: 1px solid var(--hair); }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 12px 0; min-height: 64px; }
+.row .n { font-weight: 600; }
+.row .d { grid-column: 1; font-size: 15px; line-height: 21px; color: var(--ink2); }
+.row .r { grid-column: 1; font-size: 13px; line-height: 18px; color: var(--ink); font-weight: 560; margin-top: 2px; }
+.row .sw { grid-row: 1 / span 2; grid-column: 2; }
+.sw { appearance: none; position: relative; width: 48px; height: 28px; border-radius: 999px; border: 1.5px solid var(--edge);
+  background: var(--surface2); flex: none; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 21px; height: 21px; border-radius: 50%; background: var(--ink2); }
+.sw[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
+.sw[aria-checked="true"]::after { transform: translateX(20px); background: var(--surface); }
+.open { padding: 0 0 14px; }
+.open .pv { background: var(--surface); border-radius: 16px; padding: 12px 14px; }
+.pv .k { font-size: 13px; line-height: 18px; color: var(--ink3); font-weight: 560; display: flex; justify-content: space-between; }
+.pv .big { font-size: 20px; line-height: 26px; font-weight: 720; font-stretch: 90%; margin-top: 2px; }
+.pv .meter { height: 8px; border-radius: 4px; background: var(--band); margin-top: 8px; overflow: hidden; }
+.pv .meter i { display: block; height: 100%; width: 64%; background: var(--ink); }
+.off { margin-top: 10px; font-size: 15px; line-height: 21px; }
+.off b { font-weight: 640; }
+.subrow { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 10px 0 0 16px; margin-top: 10px;
+  border-top: 1px dashed var(--hair); }
+.subrow .n { font-size: 15px; font-weight: 600; } .subrow .d { font-size: 13px; line-height: 18px; color: var(--ink2); }
+
+/* K4 */
+.q { margin-top: 20px; display: grid; gap: 8px; }
+.q > p { font-size: 15px; font-weight: 560; color: var(--ink2); }
+.target { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--hair); }
+.target .big { font-size: 33px; line-height: 35px; font-weight: 640; font-stretch: 84%; font-variant-numeric: tabular-nums; }
+.target .big small { font-size: 17px; font-weight: 560; color: var(--ink2); font-stretch: 100%; }
+.learn { margin-top: 12px; display: grid; gap: 6px; }
+.dots { display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; }
+.dots i { height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1px var(--edge); }
+
+.sess { margin-top: 16px; border-top: 1px solid var(--hair); }
+.sess li { padding: 14px 0; border-bottom: 1px solid var(--hair); display: grid; gap: 8px; }
+.sess .t { font-weight: 600; } .sess .w { font-size: 15px; line-height: 21px; color: var(--ink2); }
+.add { padding: 14px 0; border-bottom: 1px solid var(--hair); display: flex; justify-content: space-between; }
+.stepper { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--hair); gap: 12px; }
+.stepper .ctl { display: flex; align-items: center; gap: 0; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--edge); }
+.stepper .ctl button { width: 44px; height: 40px; font-size: 20px; font-weight: 500; }
+.stepper .ctl .num { width: 32px; text-align: center; font-size: 20px; }
+
+/* K5 notification sample: opaque, as the system draws it */
+.lock { margin-top: 20px; background: var(--band-bg); border-radius: 24px; padding: 18px 12px 14px; }
+.lock .time { text-align: center; font: 600 15px/1 -apple-system, system-ui, sans-serif; color: var(--ink2); margin-bottom: 12px; }
+.note { background: var(--surface); border-radius: 18px; padding: 12px 14px; display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 10px;
+  font-family: -apple-system, system-ui, sans-serif; }
+.note .ic { grid-row: 1 / 3; width: 30px; height: 30px; border-radius: 7px; background: var(--ink); position: relative; }
+.note .ic::before, .note .ic::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); background: var(--surface); border-radius: 3px; }
+.note .ic::before { width: 16px; height: 5px; bottom: 7px; } .note .ic::after { width: 10px; height: 5px; bottom: 14px; }
+.note .a { font-size: 15px; font-weight: 600; } .note .tm { font-size: 13px; color: var(--ink2); }
+.note .m { grid-column: 2 / -1; font-size: 15px; line-height: 20px; }
+.note-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.note-acts span { background: var(--surface); border-radius: 14px; text-align: center; padding: 10px; font: 600 15px/1 -apple-system, system-ui, sans-serif; }
+.types { margin-top: 16px; border-top: 1px solid var(--hair); }
+.types li { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--hair); }
+.types .n { font-weight: 600; font-size: 17px; } .types .d { font-size: 13px; line-height: 18px; color: var(--ink2); }
+.types .sw { grid-row: 1 / span 2; grid-column: 2; }
+
+/* K6 + Vandaag while syncing */
+.known { margin-top: 18px; border-top: 1px solid var(--hair); }
+.known li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.known .n { font-weight: 600; } .known .v { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+.known .d { grid-column: 1 / -1; font-size: 13px; line-height: 18px; color: var(--ink2); }
+.known .bar { grid-column: 1 / -1; margin-top: 6px; }
+.top { display: flex; justify-content: space-between; align-items: center; font-size: 15px; line-height: 21px; padding: 4px 0 2px; }
+.top .gear { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); display: grid; place-items: center; color: var(--ink2); font-size: 18px; }
+.skel { background: var(--surface); border-radius: 20px; padding: 16px; margin-top: 16px; display: grid; gap: 12px; }
+.skel .blk { display: grid; grid-template-columns: 1fr 96px; gap: 6px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--hair); }
+.skel .blk:last-child { border-bottom: 0; padding-bottom: 0; }
+.ph-line { height: 12px; border-radius: 6px; background: var(--band); }
+.ph-mini { grid-row: 1 / 3; grid-column: 2; height: 30px; border-radius: 6px; background: var(--band); }
+.tabs { margin-top: auto; border-top: 1px solid var(--hair); background: var(--bg); display: grid; grid-template-columns: repeat(5, 1fr);
+  padding: 8px 4px 30px; font: 500 11px/14px -apple-system, system-ui, sans-serif; color: var(--ink3); text-align: center; }
+.tabs span::before { content: ""; display: block; width: 22px; height: 22px; margin: 0 auto 3px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px currentColor; }
+.tabs .cur { color: var(--ink); font-weight: 600; } .tabs .cur::before { background: var(--ink); }
+
+/* Instellingen › Functies */
+.sheet-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 44px; margin-top: 4px; }
+.sheet-bar h2 { font: 600 17px/1 -apple-system, system-ui, sans-serif; text-align: center; }
+.sheet-bar span:first-child { color: var(--ink); font-weight: 600; } .sheet-bar span:last-child { text-align: right; font-weight: 640; }
+.group-h { font-size: 15px; font-weight: 560; color: var(--ink2); margin: 20px 4px 6px; }
+.group { background: var(--surface); border-radius: 20px; padding: 0 16px; }
+.group .row { border-bottom: 1px solid var(--hair); }
+.group .row:last-child { border-bottom: 0; }
+.result { font-size: 15px; line-height: 21px; padding: 0 0 12px; }
+
+/* wide web: two columns from 900 px of its own width (container query) */
+.shot.wide { width: 1240px; }
+.web { background: var(--bg); border-radius: 16px; box-shadow: 0 0 0 1px var(--hair); container-type: inline-size; overflow: hidden; }
+.web .chrome { height: 36px; border-bottom: 1px solid var(--hair); display: flex; align-items: center; gap: 6px; padding: 0 14px; }
+.web .chrome i { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--edge); }
+.web .chrome span { margin-left: 12px; font-size: 13px; color: var(--ink2); }
+.web .cols { display: grid; gap: 48px; padding: 32px 20px 40px; }
+@container (min-width: 900px) { .web .cols { grid-template-columns: minmax(0, 38rem) minmax(0, 1fr); padding: 40px; } }
+.web .preview-h { font-size: 15px; font-weight: 560; color: var(--ink2); margin-bottom: 10px; display: flex; justify-content: space-between; }
+.web .today { background: var(--surface); border-radius: 20px; padding: 24px; }
+.web .today .v1 { font-size: 36px; line-height: 40px; font-weight: 760; font-stretch: 86%; margin-top: 8px; text-wrap: balance; }
+.web .today .v2 { font-size: 36px; line-height: 40px; font-weight: 440; }
+.ledger { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; margin-top: 20px; border-top: 1.5px solid var(--ink); padding-top: 14px; }
+.ledger div { display: grid; gap: 4px; align-content: start; }
+.ledger .nm { font-size: 15px; font-weight: 560; color: var(--ink2); }
+.ledger .wd { font-size: 22px; line-height: 26px; font-weight: 720; font-stretch: 90%; }
+.ledger .why { font-size: 13px; line-height: 18px; color: var(--ink2); }
+.readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.readouts .gone { color: var(--ink3); font-size: 13px; line-height: 18px; }
+.cnote { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); font-size: 15px; line-height: 21px; }
+.cnote b { font-weight: 640; }
+</style>
+</head>
+<body>
+<header class="board-head">
+  <h1>Kennismaken met GarminCoach: je horloge kent je al.</h1>
+  <p>Voorstel vanuit fitness-, gezondheids- en voedingsapps. Zes stappen op iPhone (K1 tot K6), Vandaag terwijl het ophalen loopt, Instellingen › Functies, en K3 op het web vanaf 900 px. Synthetische gegevens, zaterdag 5 december 2026.</p>
+</header>
+
+<main class="board">
+
+<!-- K1 Welkom -->
+<section class="shot" id="k1" aria-label="K1 Welkom">
+  <p class="cap"><b>K1</b> · Welkom</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <p class="eyebrow" style="margin-top:24px">Kennismaken</p>
+      <h2 class="lede">Welkom bij GarminCoach</h2>
+      <p class="body">Elke ochtend één zin: wat je lijf vandaag aankan, en waarom. We leren uit je Garmin wat voor jou werkt.</p>
+      <div class="sample" aria-label="Voorbeeld van Vandaag">
+        <p class="tag"><span>Voorbeeld</span><span>Zaterdag 5 december</span></p>
+        <p class="call"><span class="stair" aria-hidden="true"><i></i><i class="off"></i></span>Rustige dag</p>
+        <p class="v1">Je lijf is nog bezig met donderdag.</p>
+        <p class="v2">Beweeg vandaag licht.</p>
+        <ul class="ans">
+          <li><span class="nm"><span class="mk hrv" aria-hidden="true"></span>Herstel</span>
+            <svg class="mini" viewBox="0 0 96 30" aria-hidden="true"><rect x="0" y="8" width="96" height="12" fill="var(--band)"/><polyline points="2,12 18,10 34,13 50,11 66,16 82,22" fill="none" stroke="var(--hrv)" stroke-width="2"/><circle cx="82" cy="22" r="4" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/></svg>
+            <span class="wd">Nog bezig</span>
+            <span class="why">HRV 46 ms: onder je normaal.</span></li>
+          <li><span class="nm"><span class="mk load" aria-hidden="true"></span>Presteren</span>
+            <svg class="mini" viewBox="0 0 96 30" aria-hidden="true"><g fill="var(--load)"><rect x="4" y="18" width="7" height="12"/><rect x="20" y="14" width="7" height="16"/><rect x="36" y="20" width="7" height="10"/><rect x="52" y="10" width="7" height="20"/><rect x="68" y="16" width="7" height="14"/></g><rect x="84" y="6" width="7" height="24" fill="var(--load)"/><rect x="84" y="4" width="7" height="2.5" fill="var(--ink)"/></svg>
+            <span class="wd">Je bouwt op</span>
+            <span class="why">4 trainingen deze week, iets meer dan normaal.</span></li>
+        </ul>
+      </div>
+      <div class="lang">
+        <span class="sub" style="font-weight:560;color:var(--ink2)">Taal</span>
+        <div class="track on-bg" role="radiogroup" aria-label="Taal"><button role="radio" aria-checked="true">Nederlands</button><button role="radio" aria-checked="false">English</button></div>
+      </div>
+      <div class="actions">
+        <p class="foot" style="text-align:center;margin-bottom:10px">Dit duurt ongeveer 3 minuten. Alles kun je later aanpassen in Instellingen.</p>
+        <button class="primary">Beginnen</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- K2 Garmin -->
+<section class="shot" id="k2" aria-label="K2 Garmin koppelen">
+  <p class="cap"><b>K2</b> · Garmin koppelen (sleutel geplakt)</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <div class="steps" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span></div>
+      <p class="eyebrow">Stap 1 van 4 · Garmin</p>
+      <h2 class="lede">Koppel je Garmin</h2>
+      <p class="body">Met je eigen sleutel halen we je gegevens op. We lezen alleen: we zetten nooit iets in Garmin.</p>
+      <ol class="howto">
+        <li><span><span class="link">Open de Garmin Connect-instellingen</span> <span class="chev">›</span></span></li>
+        <li><span>Maak een sleutel aan en kies hoe lang hij geldig blijft.</span></li>
+        <li><span>Plak hem hieronder. Garmin toont hem maar één keer.</span></li>
+      </ol>
+      <div class="field">
+        <label>Garmin Personal API-sleutel</label>
+        <div class="input focus"><span>•••• •••• •••• 3f9a</span><span class="foot">Geplakt</span></div>
+      </div>
+      <div class="field" style="margin-top:14px">
+        <label>Verloopdatum (optioneel)</label>
+        <div class="input"><span class="num" style="font-weight:400">5 juni 2027</span><span class="chev">›</span></div>
+      </div>
+      <div class="actions">
+        <button class="primary">Koppelen</button>
+        <button class="quiet">Later</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- K3 Functies -->
+<section class="shot" id="k3" aria-label="K3 Wat wil je gebruiken">
+  <p class="cap"><b>K3</b> · Wat wil je gebruiken? (Eten open)</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <div class="steps" aria-hidden="true"><span class="on"></span><span class="on"></span><span></span><span></span></div>
+      <p class="eyebrow">Stap 2 van 4 · Functies</p>
+      <div class="sync" role="status">
+        <p><span>Ophalen · <span class="num">34</span> van <span class="num">180</span> dagen</span><span>Je laatste week is binnen</span></p>
+        <div class="bar"><i style="width:19%"></i></div>
+      </div>
+      <h2 class="lede" style="margin-top:0">Wat wil je gebruiken?</h2>
+      <p class="body sub">Wat uit staat, zie je niet en hoor je niet van de coach. We halen alles wel op, dus later aanzetten werkt meteen.</p>
+      <ul class="fl">
+        <li><div class="row"><span class="n">Even checken</span><button class="sw" role="switch" aria-checked="true" aria-label="Even checken"></button><span class="d">Elke ochtend 3 vragen. Je antwoord telt mee in je advies.</span></div></li>
+        <li><div class="row"><span class="n">Pijn en stijfheid</span><button class="sw" role="switch" aria-checked="true" aria-label="Pijn en stijfheid"></button><span class="d">Meld een plek, dan vragen we elke dag hoe het gaat.</span></div></li>
+        <li>
+          <div class="row"><span class="n">Eten en dagdoel</span><button class="sw" role="switch" aria-checked="true" aria-label="Eten en dagdoel"></button><span class="d">Hou bij wat je eet, met een dagdoel uit je verbruik in Garmin.</span></div>
+          <div class="open">
+            <div class="pv">
+              <p class="k"><span>Zo ziet het eruit op Vandaag</span><span>Voorbeeld</span></p>
+              <p class="big">Nog <span class="num">820</span>&nbsp;kcal · nog <span class="num">48</span>&nbsp;g eiwit</p>
+              <div class="meter" aria-hidden="true"><i></i></div>
+            </div>
+            <p class="off"><b>Uit:</b> geen tab Eten, en de coach praat niet over eten.</p>
+            <div class="subrow"><span class="n">Koolhydraten voor je training</span><button class="sw" role="switch" aria-checked="false" aria-label="Koolhydraten voor je training"></button><span class="d">Een koolhydratengetal dat met je training meebeweegt.</span></div>
+          </div>
+        </li>
+        <li><div class="row"><span class="n">Gewicht</span><button class="sw" role="switch" aria-checked="true" aria-label="Gewicht"></button><span class="d">Je gewicht uit Garmin Connect, met je weegdagen.</span><span class="r">Aan, want we zien 9 weegmomenten in 90 dagen.</span></div></li>
+        <li><div class="row"><span class="n">Weekplan</span><button class="sw" role="switch" aria-checked="true" aria-label="Weekplan"></button><span class="d">Een plan voor je week, rond je vaste trainingen en je agenda.</span></div></li>
+        <li><div class="row"><span class="n">Kracht</span><button class="sw" role="switch" aria-checked="true" aria-label="Kracht"></button><span class="d">Een voorstel zodra je zwaarder kunt.</span><span class="r">Aan, want we zien 14 krachttrainingen in 8 weken.</span></div></li>
+        <li><div class="row"><span class="n">De coach</span><button class="sw" role="switch" aria-checked="false" aria-label="De coach"></button><span class="d">Een gesprek met je coach en elke dag een korte notitie. Hij gebruikt een taalmodel.</span><span class="r">Uit: er gaat niets naar buiten.</span></div></li>
+      </ul>
+      <div class="actions">
+        <button class="primary">Verder</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- K4a Eten -->
+<section class="shot" id="k4a" aria-label="K4a Eten">
+  <p class="cap"><b>K4a</b> · Eten, na twee tikken (niets voorgekozen)</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <div class="steps" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div>
+      <p class="eyebrow">Stap 3 van 4 · Eten</p>
+      <h2 class="lede">Wat wil je met je gewicht?</h2>
+      <div class="q">
+        <div class="track on-bg" role="radiogroup" aria-label="Wat wil je met je gewicht"><button role="radio" aria-checked="true">Afvallen</button><button role="radio" aria-checked="false">Houden</button><button role="radio" aria-checked="false">Aankomen</button></div>
+      </div>
+      <div class="q">
+        <p>Afvaltempo per week</p>
+        <div class="track on-bg" role="radiogroup" aria-label="Afvaltempo"><button role="radio" aria-checked="false"><span class="num" style="font-weight:inherit">0,25</span>&nbsp;kg</button><button role="radio" aria-checked="true"><span class="num" style="font-weight:inherit">0,5</span>&nbsp;kg</button><button role="radio" aria-checked="false"><span class="num" style="font-weight:inherit">0,75</span>&nbsp;kg</button></div>
+      </div>
+      <div class="target">
+        <p class="sub" style="color:var(--ink2);font-weight:560">Je dagdoel begint bij</p>
+        <p class="big">2.310 <small>kcal</small></p>
+        <p class="body sub" style="margin-top:6px">Je verbruik in Garmin (gemiddeld <span class="num">2.860</span>&nbsp;kcal), min je tempo. Een schatting om op te sturen, geen voorschrift.</p>
+        <div class="learn">
+          <p class="sub">Na 14 volledig bijgehouden dagen leren we wat je echt verbrandt. Nu: <span class="num">0</span> van <span class="num">14</span>.</p>
+          <div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary">Verder</button>
+        <button class="quiet">Later kiezen</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- K4b Weekplan -->
+<section class="shot" id="k4b" aria-label="K4b Weekplan">
+  <p class="cap"><b>K4b</b> · Weekplan, voorgevuld uit Garmin</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <div class="steps" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span></span></div>
+      <p class="eyebrow">Stap 3 van 4 · Weekplan</p>
+      <h2 class="lede">Je vaste trainingen</h2>
+      <p class="body sub">Dit zien we steeds terug in je Garmin. Klopt het?</p>
+      <ul class="sess">
+        <li><p class="t">Basketbal · dinsdag <span class="num" style="font-weight:600">20:00</span> · <span class="num" style="font-weight:600">90</span>&nbsp;min</p><p class="w">7 van de laatste 8 weken</p>
+          <div class="track on-bg" role="radiogroup" aria-label="Basketbal dinsdag"><button role="radio" aria-checked="true">✓ Vaste training</button><button role="radio" aria-checked="false">Niet vast</button></div></li>
+        <li><p class="t">Yoga · zondag <span class="num" style="font-weight:600">09:30</span> · <span class="num" style="font-weight:600">60</span>&nbsp;min</p><p class="w">5 van de laatste 8 weken</p>
+          <div class="track on-bg" role="radiogroup" aria-label="Yoga zondag"><button role="radio" aria-checked="false">Vaste training</button><button role="radio" aria-checked="false">Niet vast</button></div></li>
+      </ul>
+      <div class="add"><span class="link">Vaste training toevoegen</span><span class="chev">›</span></div>
+      <div class="stepper">
+        <div><p style="font-weight:600">Trainingen per week</p><p class="foot">Je deed er gemiddeld 4 in de laatste 8 weken.</p></div>
+        <div class="ctl" role="group" aria-label="Trainingen per week"><button aria-label="Minder">−</button><span class="num">4</span><button aria-label="Meer">+</button></div>
+      </div>
+      <div class="add" style="display:grid;gap:4px"><span style="display:flex;justify-content:space-between"><span class="link">Agenda's op deze iPhone gebruiken</span><span class="chev">›</span></span>
+        <span class="foot">Dan plannen we niet over je afspraken heen. We lezen alleen bezet en vrij, nooit titels.</span></div>
+      <div class="actions">
+        <button class="primary">Verder</button>
+        <button class="quiet">Later</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- K5 Meldingen -->
+<section class="shot" id="k5" aria-label="K5 Meldingen">
+  <p class="cap"><b>K5</b> · Meldingen (OS-vraag pas na de tik)</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <div class="steps" aria-hidden="true"><span class="on"></span><span class="on"></span><span class="on"></span><span class="on"></span></div>
+      <p class="eyebrow">Stap 4 van 4 · Meldingen</p>
+      <h2 class="lede">Wil je een seintje?</h2>
+      <p class="body sub">Hooguit 2 per dag, nooit tussen <span class="num" style="font-weight:400">21:30</span> en <span class="num" style="font-weight:400">07:00</span>.</p>
+      <div class="lock" aria-label="Voorbeeld van een melding">
+        <p class="time">dinsdag 21:42</p>
+        <div class="note"><span class="ic" aria-hidden="true"></span><span class="a">GarminCoach</span><span class="tm">nu</span><span class="m">Basketbal is binnen. Hoe ging het?</span></div>
+        <div class="note-acts"><span>Ging goed</span><span>Zwaar</span></div>
+      </div>
+      <ul class="types">
+        <li><span class="n">Training binnengekomen</span><button class="sw" role="switch" aria-checked="true" aria-label="Training binnengekomen"></button><span class="d">Met de vraag hoe het ging.</span></li>
+        <li><span class="n">Even checken</span><button class="sw" role="switch" aria-checked="true" aria-label="Even checken"></button><span class="d">Als een plek weer aan de beurt is. Noemt de plek nooit.</span></li>
+        <li><span class="n">Weegmoment</span><button class="sw" role="switch" aria-checked="true" aria-label="Weegmoment"></button><span class="d">Elke week, want je wilt afvallen.</span></li>
+        <li><span class="n">Garmin-koppeling</span><button class="sw" role="switch" aria-checked="true" aria-label="Garmin-koppeling"></button><span class="d">Als er een dag niets binnenkomt.</span></li>
+        <li><span class="n">Je week</span><button class="sw" role="switch" aria-checked="false" aria-label="Je week"></button><span class="d">Zondagavond, als je getraind hebt.</span></li>
+      </ul>
+      <div class="actions">
+        <button class="primary">Meldingen aanzetten</button>
+        <button class="quiet">Niet nu</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- K6 Klaar -->
+<section class="shot" id="k6" aria-label="K6 Klaar">
+  <p class="cap"><b>K6</b> · Klaar (rijen vullen zich tijdens het ophalen)</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <p class="eyebrow" style="margin-top:24px">Kennismaken</p>
+      <h2 class="lede">Je advies voor vandaag staat klaar.</h2>
+      <p class="body sub">Je horloge kende je al: we hebben je laatste weken binnen. Dit weten we nu, en dit groeit nog.</p>
+      <p class="eyebrow" style="margin-top:22px">Wat we al kennen</p>
+      <ul class="known" style="margin-top:6px">
+        <li><span class="n">Je normaal</span><span class="v"><span class="num">28</span> van <span class="num">28</span> dagen</span><span class="d">HRV, rusthartslag, slaap en Body Battery.</span></li>
+        <li><span class="n">Wat werkt</span><span class="v">yoga al</span><span class="d">Basketbal 4 van 5 trainingen. Een wandeling 2 van 5.</span><div class="bar"><i style="width:80%"></i></div></li>
+        <li><span class="n">Dagdoel</span><span class="v"><span class="num">0</span> van <span class="num">14</span> dagen</span><span class="d">Nu uit je verbruik in Garmin. Leert na 14 volledig bijgehouden dagen.</span></li>
+        <li><span class="n">Even checken</span><span class="v">vanaf morgen</span><span class="d">Telt mee vanaf je eerste antwoord.</span></li>
+        <li><span class="n">Ophalen</span><span class="v"><span class="num">61</span> van <span class="num">180</span> dagen</span><div class="bar"><i style="width:34%"></i></div></li>
+      </ul>
+      <div class="actions">
+        <p class="foot" style="text-align:center;margin-bottom:10px">Je keuzes staan in Instellingen › Functies.</p>
+        <button class="primary">Naar Vandaag</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Vandaag while syncing -->
+<section class="shot" id="vandaag" aria-label="Vandaag tijdens het ophalen">
+  <p class="cap"><b>Vandaag</b> · eerste ophalen loopt, slaap nog niet binnen</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad" style="padding-bottom:0">
+      <div class="top"><span>Zaterdag 5 december</span><span class="gear" aria-label="Instellingen">⚙</span></div>
+      <div class="sync" role="status" style="padding:2px 0 0"><p><span>Ophalen · <span class="num" style="font-weight:400">34</span> van <span class="num" style="font-weight:400">180</span> dagen</span></p><div class="bar"><i style="width:19%"></i></div></div>
+      <h2 class="lede" style="margin-top:18px">Je advies komt met je slaap.</h2>
+      <p class="deck" style="font-size:22px;line-height:26px">We halen je laatste dagen nog op.</p>
+      <div class="skel" aria-label="Je antwoorden komen hier">
+        <div class="blk"><span class="sub" style="font-weight:560;color:var(--ink2)"><span class="mk load" aria-hidden="true"></span>Presteren</span><span class="ph-mini"></span><span class="ph-line" style="width:60%"></span></div>
+        <div class="blk"><span class="sub" style="font-weight:560;color:var(--ink2)"><span class="mk hrv" aria-hidden="true"></span>Herstel</span><span class="ph-mini"></span><span class="ph-line" style="width:45%"></span></div>
+        <div class="blk"><span class="sub" style="font-weight:560;color:var(--ink2)"><span class="mk sleep" aria-hidden="true"></span>Slaap &amp; stress</span><span class="ph-mini"></span><span class="ph-line" style="width:52%"></span></div>
+      </div>
+      <p class="eyebrow" style="margin-top:20px">Wat we al kennen</p>
+      <ul class="known" style="margin-top:6px">
+        <li><span class="n">Je normaal</span><span class="v"><span class="num">12</span> van <span class="num">28</span> dagen</span><div class="bar"><i style="width:43%"></i></div></li>
+        <li><span class="n">Wat werkt</span><span class="v">nog bezig</span><span class="d">Komt binnen met je trainingen van de laatste maanden.</span></li>
+      </ul>
+      <nav class="tabs" aria-label="Tabs"><span class="cur">Vandaag</span><span>Coach</span><span>Eten</span><span>Week</span><span>Verloop</span></nav>
+    </div>
+  </div>
+</section>
+
+<!-- Instellingen › Functies -->
+<section class="shot" id="functies" aria-label="Instellingen Functies">
+  <p class="cap"><b>Later</b> · Instellingen › Functies (opslaan per tik)</p>
+  <div class="phone">
+    <div class="sb"><span>9:41</span><i>●●● ▮</i></div>
+    <div class="pad">
+      <div class="sheet-bar"><span>‹ Instellingen</span><h2>Functies</h2><span></span></div>
+      <p class="body sub" style="margin-top:8px">Wat uit staat, zie je niet en hoor je niet van de coach. We halen alles wel op.</p>
+      <p class="group-h">Elke dag</p>
+      <div class="group">
+        <div class="row"><span class="n">Even checken</span><button class="sw" role="switch" aria-checked="true" aria-label="Even checken"></button><span class="d">Elke ochtend 3 vragen.</span></div>
+        <div class="row"><span class="n">Pijn en stijfheid</span><button class="sw" role="switch" aria-checked="true" aria-label="Pijn en stijfheid"></button><span class="d">1 plek open: rechterkuit, dag 4.</span></div>
+      </div>
+      <p class="group-h">Eten en gewicht</p>
+      <div class="group">
+        <div class="row" style="border-bottom:0"><span class="n">Eten en dagdoel</span><button class="sw" role="switch" aria-checked="false" aria-label="Eten en dagdoel"></button><span class="d">Uit sinds vandaag.</span></div>
+        <p class="result" role="status" style="border-bottom:1px solid var(--hair)">Eten staat uit. Je tab Eten is weg; wat je bijhield blijft bewaard.</p>
+        <div class="row"><span class="n">Gewicht</span><button class="sw" role="switch" aria-checked="true" aria-label="Gewicht"></button><span class="d">Weegdagen maandag en donderdag.</span></div>
+      </div>
+      <p class="group-h">Plannen en trainen</p>
+      <div class="group">
+        <div class="row"><span class="n">Weekplan</span><button class="sw" role="switch" aria-checked="true" aria-label="Weekplan"></button><span class="d">2 vaste trainingen · agenda gekoppeld.</span></div>
+        <div class="row"><span class="n">Kracht</span><button class="sw" role="switch" aria-checked="true" aria-label="Kracht"></button><span class="d">14 krachttrainingen in 8 weken.</span></div>
+        <div class="row"><span class="n">De coach</span><span class="link nb">Aanzetten <span class="chev">›</span></span><span class="d">Uit: er gaat niets naar buiten.</span></div>
+      </div>
+      <div class="group" style="margin-top:20px">
+        <div class="row" style="min-height:52px"><span class="link">Opnieuw kennismaken</span><span class="chev">›</span></div>
+      </div>
+      <div class="actions" style="padding-top:12px"></div>
+    </div>
+  </div>
+</section>
+
+<!-- Web wide K3 -->
+<section class="shot wide" id="web" aria-label="Web K3 breed">
+  <p class="cap"><b>Web ≥ 900 px</b> · K3 met de live Vandaag ernaast (Eten net uitgezet)</p>
+  <div class="web">
+    <div class="chrome"><i></i><i></i><i></i><span>garmincoach.thuis/welkom</span></div>
+    <div class="cols">
+      <div>
+        <div class="steps" aria-hidden="true"><span class="on"></span><span class="on"></span><span></span><span></span></div>
+        <p class="eyebrow">Stap 2 van 4 · Functies</p>
+        <div class="sync"><p><span>Ophalen · <span class="num">96</span> van <span class="num">180</span> dagen</span><span>Je laatste week is binnen</span></p><div class="bar"><i style="width:53%"></i></div></div>
+        <h2 class="lede" style="margin-top:0">Wat wil je gebruiken?</h2>
+        <ul class="fl">
+          <li><div class="row"><span class="n">Even checken</span><button class="sw" role="switch" aria-checked="true" aria-label="Even checken"></button><span class="d">Elke ochtend 3 vragen. Je antwoord telt mee in je advies.</span></div></li>
+          <li><div class="row"><span class="n">Pijn en stijfheid</span><button class="sw" role="switch" aria-checked="true" aria-label="Pijn en stijfheid"></button><span class="d">Meld een plek, dan vragen we elke dag hoe het gaat.</span></div></li>
+          <li><div class="row"><span class="n">Eten en dagdoel</span><button class="sw" role="switch" aria-checked="false" aria-label="Eten en dagdoel"></button><span class="d">Hou bij wat je eet, met een dagdoel uit je verbruik in Garmin.</span><span class="r">Uit: geen tab Eten, en de coach praat niet over eten.</span></div></li>
+          <li><div class="row"><span class="n">Gewicht</span><button class="sw" role="switch" aria-checked="true" aria-label="Gewicht"></button><span class="d">Je gewicht uit Garmin Connect, met je weegdagen.</span><span class="r">Aan, want we zien 9 weegmomenten in 90 dagen.</span></div></li>
+          <li><div class="row"><span class="n">Weekplan</span><button class="sw" role="switch" aria-checked="true" aria-label="Weekplan"></button><span class="d">Een plan voor je week, rond je vaste trainingen en je agenda.</span></div></li>
+          <li><div class="row"><span class="n">Kracht</span><button class="sw" role="switch" aria-checked="true" aria-label="Kracht"></button><span class="d">Een voorstel zodra je zwaarder kunt.</span><span class="r">Aan, want we zien 14 krachttrainingen in 8 weken.</span></div></li>
+          <li><div class="row"><span class="n">De coach</span><button class="sw" role="switch" aria-checked="false" aria-label="De coach"></button><span class="d">Een gesprek met je coach en elke dag een korte notitie. Hij gebruikt een taalmodel.</span></div></li>
+        </ul>
+        <div style="display:flex;gap:16px;align-items:center;margin-top:24px"><button class="primary" style="padding:0 32px">Verder</button><button class="quiet" style="padding:0 12px">Terug</button></div>
+      </div>
+      <div>
+        <p class="preview-h"><span>Zo ziet je Vandaag eruit</span><span>met je eigen gegevens</span></p>
+        <div class="today">
+          <p class="foot">Zaterdag 5 december · Bijgewerkt 09:41</p>
+          <p class="call" style="margin-top:10px;font-weight:600"><span class="stair" aria-hidden="true"><i></i><i></i></span>Gewone dag</p>
+          <p class="v1">Je bent hersteld van dinsdag.</p>
+          <p class="v2">Train zoals gepland.</p>
+          <div class="ledger">
+            <div><span class="nm"><span class="mk load" aria-hidden="true"></span>Presteren</span><span class="wd">Je bouwt op</span><span class="why">4 trainingen, iets meer dan normaal.</span></div>
+            <div><span class="nm"><span class="mk hrv" aria-hidden="true"></span>Herstel</span><span class="wd">Hersteld</span><span class="why">HRV 58 ms: in je normaal.</span></div>
+            <div><span class="nm"><span class="mk sleep" aria-hidden="true"></span>Slaap &amp; stress</span><span class="wd">Goed geslapen</span><span class="why">7&nbsp;u&nbsp;40, je horloge zei 7&nbsp;u&nbsp;30 nodig.</span></div>
+          </div>
+          <div class="readouts" style="grid-template-columns:1fr">
+            <div><span class="nm" style="font-size:15px;font-weight:560;color:var(--ink2)">Gewicht</span><p style="font-weight:640;font-size:20px;margin-top:2px"><span class="num">84,2</span>&nbsp;kg <span class="foot" style="font-weight:400">· gewogen donderdag</span></p></div>
+          </div>
+          <p class="cnote"><b>Even checken</b> · 3 vragen, telt mee in je advies.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Energie: inzichten (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="energy.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// Views (proposal §10): outlook · outlook-med · patterns · patterns-early (batch E9/E10; words ADR 0034 §12.6 + the amendment)
+const view = Q.get('view') || 'outlook';
+let html = '';
+if (view.startsWith('outlook')) {
+  const med = view === 'outlook-med';
+  const sig = (k, v, ex = false) => `<div class="en-sig${ex ? ' ex' : ''}"><span>${k}</span><b>${v}</b></div>`;
+  html = `<div class="en-sheet" role="dialog" aria-modal="true" aria-labelledby="t"><div class="en-sheet-in">
+    <div class="en-sheet-bar"><h1 id="t">Vanochtend</h1><button class="en-textbtn" type="button">Sluiten</button></div>
+    <p class="en-p en-strong">Vanochtend: minder dan je gewoon hebt.</p>
+    <div class="en-sigs">${sig('Slaap', 'lager')}${med ? sig('HRV', 'telt niet mee', true) + sig('Rustpols', 'telt niet mee', true) : sig('HRV', 'lager') + sig('Rustpols', 'zoals gewoon')}${sig('Energie bij opstaan', 'lager')}</div>
+    ${med ? `<p class="en-rownote" style="margin:0">Je rustpols en HRV tellen niet mee. Je gebruikt een middel dat je hartslag verandert.</p>` : ''}
+    <p class="en-p">Op zulke ochtenden zakte je energie meestal tot rond 20, rond 16:00.</p>
+    <p class="en-p2">Vergeleken met je eigen laatste 4 weken.</p>
+  </div></div>` + caption('the outlook detail, from the "Vanochtend" line in block 1.' + (med ? ' Medication yes: HRV and resting HR listed, not counted.' : ''));
+} else {
+  const early = view === 'patterns-early';
+  const find = (ic, lab, p, n) => `<li class="en-find"><span class="lab">${icon(ic)}${lab}</span><p>${p}</p><span class="n">${n}</span></li>`;
+  const prog = (name, n) => `<li class="en-prog"><span>${name}</span><span class="en-tally" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i${i <= n ? ' data-on' : ''}></i>`).join('')}</span><span class="c">${n} van 5</span><span class="sr">Nog niet genoeg dagen voor ${name.toLowerCase()}: ${n} van 5.</span></li>`;
+  const cards = early ? `<p class="en-p">Nog geen samenhang te zien. Leg vast wat je doet en vul in hoe moe je bent.</p>` : `<ul>
+      ${find('VISIT', 'Bezoek', 'De dag na bezoek was je meestal meer moe.', '8 dagen met, 23 dagen zonder.')}
+      ${find('NAP', 'Dutje', 'Op dagen met een dutje zakte je energie meestal minder ver.', '9 dagen met, 20 dagen zonder.')}
+      ${find('GROCERIES', 'Boodschappen', 'De ochtend na boodschappen was je energie bij opstaan meestal lager.', '6 dagen met, 25 dagen zonder.')}
+    </ul>`;
+  const effects = early ? '' : `<section class="en-sec" aria-labelledby="h2"><h2 id="h2">Rond je momenten</h2><ul class="en-rows" style="border:0">
+      <li class="en-find"><p>Rond bezoek zakte je energie gemiddeld 7 meer dan gewoon rond die tijd (6 keer).</p></li>
+      <li class="en-find"><p>Rond een dutje zakte je energie gemiddeld 5 minder dan gewoon rond die tijd (4 keer).</p></li></ul></section>`;
+  // wide (>= 1100): the note, the count and the cards left; moment effects and progress right (same reading order on a phone)
+  const body = `<div class="en-col"><p class="en-note">Dit zijn samenhangen in je eigen gegevens, geen oorzaken.</p>
+    <p class="en-p2">Je legde ${early ? 9 : 31} dagen iets vast, sinds ${early ? '30 november' : '7 november'}.</p>
+    <section class="en-sec" aria-labelledby="h1"><h2 id="h1">Wat vaak samen voorkomt</h2>${cards}</section></div><div class="en-col">
+    ${effects}
+    <section class="en-sec" aria-labelledby="h3"><h2 id="h3">Nog niet genoeg dagen</h2>
+      <ul>${(early ? [['Bezoek', 3], ['Rust', 3], ['Therapie', 2], ['Wandelen', 1]] : [['Therapie', 4], ['Wandelen', 2], ['Schermtijd', 1]]).map(([a, b]) => prog(a, b)).join('')}</ul>
+      <p class="en-p2" style="margin-top:var(--sp-2)">Een samenhang verschijnt als iets op minstens 5 dagen wel en 5 dagen niet gebeurde.</p></section></div>`;
+  html = shell(`<header class="en-head" style="flex-direction:column;gap:0">${back('Energie')}<h1>Wat je ziet in je gegevens</h1></header>
+    <main class="en-main en-cols" style="gap:var(--sp-6) var(--sp-8)">${body}</main>` + caption(early ? 'week 2: no cards yet, the progress lines say why logging matters.' : 'week 5: three cards, the moment effects, the progress lines. The note stays first.'));
+}
+document.getElementById('app').innerHTML = html;
+</script>
+</body>
+</html>

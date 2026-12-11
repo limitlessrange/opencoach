@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lichaam, gevoel en hoofd: alle vraagschermen (mock board)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="../../../../frontend/app/globals.css">
+<link rel="stylesheet" href="mock.css">
+<script src="bt.js"></script>
+</head>
+<body>
+<div class="mock-board" id="board"></div>
+<script>
+// Every step variant in a real 390 px frame (797 tall: iPhone home-screen web app, default status bar). ?set=steps|more &large=1
+const large = Q.get('large') === '1' ? '&large=1' : '';
+const SETS = {
+  steps: [
+    ['n=1', 'Screen 1, nothing stored: no "Vorige", "Sla over".'],
+    ['n=4&saved=1', 'Right after a tap on screen 3: "Opgeslagen." and the third square filled.'],
+    ['n=2&stored=3&ans=3,3,_,_,_,_,_,_,_,_', '"Vorige" to screen 2: the stored answer selected (ring, 680, check); "Volgende".'],
+    ['n=5&state=pending&tap=1&saved=1', 'The tap on its way: ring without the check, all answers aria-disabled.'],
+  ],
+  more: [
+    ['n=5&state=failed&saved=1', 'Failed save: the hint slot becomes "Niet opgeslagen. Opnieuw"; nothing shown as stored.'],
+    ['n=10&saved=1', 'The tenth screen: the question is the heading, Ja / Nee.'],
+    ['n=2&y=1&saved=1', 'Gisteren: the yesterday statement and hint.'],
+    ['n=10&y=1&saved=1&ans=3,2,2,1,_,3,2,1,3,_', 'Gisteren, tenth screen (one statement skipped: square 5 open).'],
+  ],
+};
+const list = SETS[Q.get('set') || 'steps'];
+document.getElementById('board').innerHTML = list.map(([q, t], i) =>
+  `<figure><iframe title="${t}" src="step.html?frame=1&id=${i}&${q}${large}"></iframe><figcaption><b id="fit${i}">…</b> ${t}</figcaption></figure>`).join('');
+let got = 0;
+addEventListener('message', (e) => {
+  const { fit: f, id } = e.data || {};
+  if (!f) return;
+  document.getElementById(`fit${id}`).textContent = `${f.fits ? 'fits' : 'SCROLLS'}: last control ends at ${f.footBottom} of ${f.limit}, answers start at ${f.firstAnswerTop}.`;
+  if (++got === list.length) document.body.dataset.done = '1';
+});
+</script>
+</body>
+</html>

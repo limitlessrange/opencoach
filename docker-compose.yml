@@ -1,0 +1,136 @@
+# Local development.
+#   docker compose up -d                 -> Postgres only (run backend/frontend from your IDE / terminal)
+#   docker compose --profile app up -d   -> full stack: Postgres + backend (:8080) + frontend (:3000)
+#   docker compose --profile stub up -d --build   -> full stack against the SYNTHETIC Garmin stub (ADR 0006, no key, no real data):
+#                                            garmin-stub (:18090) + postgres-stub + backend-stub (:18081) + frontend-stub (:13001)
+#
+# The Garmin key: enter it in the UI (stored in the `garmin-key` volume, survives restarts), or pass it from YOUR
+# shell environment (then the UI shows "managed by environment" and cannot change it):
+#   export GARMIN_PERSONAL_API_KEY=...   (unset/blank = the UI key, or sync disabled)
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped   # comes back after a Docker restart or sleep (it silently stayed down once)
+    environment:
+      POSTGRES_DB: garmincoach
+      POSTGRES_USER: garmincoach
+      POSTGRES_PASSWORD: garmincoach
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"   # loopback only: default credentials
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garmincoach -d garmincoach"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    profiles: [app]
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/garmincoach
+      GARMIN_PERSONAL_API_KEY: ${GARMIN_PERSONAL_API_KEY:-}
+      # The key file the UI writes (ADR 0002). It lives in the `garmin-key` volume below.
+      GARMIN_PERSONAL_API_KEY_FILE: /home/garmincoach/.config/garmin/connect-personal-api-key
+      OPENCOACH_SYNC_ZONE: ${OPENCOACH_SYNC_ZONE:-UTC}   # set to the zone your watch uses, e.g. Europe/Amsterdam
+    volumes:
+      - garmin-key:/home/garmincoach/.config/garmin   # the key entered in the UI; the Dockerfile makes it 0700
+    stop_grace_period: 40s   # backend waits up to 30 s for a running sync chunk to finish
+    ports:
+      - "127.0.0.1:8080:8080"   # no auth on the API: keep it off the LAN
+
+  frontend:
+    profiles: [app]
+    build: ./frontend
+    depends_on: [backend]
+    environment:
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # --- profile `stub` (ADR 0006): the whole app against synthetic data, with its own database volume ---
+  garmin-stub:
+    profiles: [stub]
+    build:
+      context: ./backend
+      dockerfile: garmin-stub/Dockerfile
+    environment:
+      STUB_ZONE: ${OPENCOACH_SYNC_ZONE:-UTC}   # the stub's "today" follows the same zone as the backend's sync
+      STUB_SCENARIO: ${STUB_SCENARIO:-default}   # default | rest-paid-off (ADR 0011 section 3: yesterday easy and empty, today good) | long-day (ADR 0006: Sunday 210-min ride, Monday rest)
+    healthcheck:
+      # The JRE image has no curl; bash's /dev/tcp opens the port, which is enough to know the server listens.
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8090"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    ports:
+      - "127.0.0.1:${STUB_GARMIN_PORT:-18090}:8090"   # binds 0.0.0.0 inside the container; published on loopback only
+
+  postgres-stub:
+    profiles: [stub]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: garmincoach
+      POSTGRES_USER: garmincoach
+      POSTGRES_PASSWORD: garmincoach
+    volumes:
+      - postgres-stub:/var/lib/postgresql   # never shared with `postgres-data`: stub data stays apart from real data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garmincoach -d garmincoach"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend-stub:
+    profiles: [stub]
+    build: ./backend
+    depends_on:
+      postgres-stub:
+        condition: service_healthy
+      garmin-stub:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-stub:5432/garmincoach
+      OPENCOACH_GARMIN_BASEURL: http://garmin-stub:8090
+      GARMIN_PERSONAL_API_KEY: stub-key   # any non-empty key works against the stub
+      OPENCOACH_SYNC_ZONE: ${OPENCOACH_SYNC_ZONE:-UTC}
+      # ADR 0021 (week planner and coach), synthetic stand-ins only: the owner's language model is the deterministic `fake`
+      # (R16.2: the environment applies to the owner; any other user links their own model), the household Mealie is the
+      # stub's /mealie (any non-empty token works: PUT /api/integrations/mealie {"baseUrl":null,"token":"stub"}), and the
+      # stub's calendar feed is http://garmin-stub:8090/calendar/work.ics (plain http is allowed here only; add it with
+      # POST /api/integrations/calendar/feeds {"label":"Werk","url":"http://garmin-stub:8090/calendar/work.ics"}).
+      # OPENCOACH_SECRETS_KEY is a throw-away test key for the sealed integration secrets; real stacks never use it.
+      OPENCOACH_COACH_PROVIDER: fake
+      OPENCOACH_COACH_PROVIDERNAME: Demo coach
+      OPENCOACH_MEALIE_URL: http://garmin-stub:8090/mealie
+      OPENCOACH_INTEGRATIONS_ALLOWINSECUREFEEDS: "true"
+      OPENCOACH_SECRETS_KEY: Z2FybWluY29hY2gtc3R1Yi1zZWNyZXRzLWtleS0wMDA=
+      # ADR 0022 (food log): Open Food Facts is the stub's /off (product read) and /off-search (search); barcodes
+      # 8710000000011 (bread), 8710000000028 (milk), 8710000000073 (no calories); anything else is "not found".
+      OPENCOACH_FOOD_OFFBASEURL: http://garmin-stub:8090/off
+      OPENCOACH_FOOD_OFFSEARCHURL: http://garmin-stub:8090/off-search
+      # The frontend-stub proxies with Host `backend-stub` and the browser's Origin on the stub frontend port (ADR 0002 §6);
+      # app://garmincoach is the native app talking to the stub directly (ADR 0012 §3).
+      OPENCOACH_SECURITY_ALLOWEDHOSTS: localhost,127.0.0.1,[::1],backend-stub
+      OPENCOACH_SECURITY_ALLOWEDORIGINS: http://localhost:${STUB_FRONTEND_PORT:-13001},http://127.0.0.1:${STUB_FRONTEND_PORT:-13001},http://localhost:${STUB_BACKEND_PORT:-18081},http://127.0.0.1:${STUB_BACKEND_PORT:-18081},app://garmincoach
+    stop_grace_period: 40s
+    ports:
+      - "127.0.0.1:${STUB_BACKEND_PORT:-18081}:8080"   # no auth on the API: keep it off the LAN
+
+  frontend-stub:
+    profiles: [stub]
+    build: ./frontend
+    depends_on: [backend-stub]
+    environment:
+      BACKEND_URL: http://backend-stub:8080
+    ports:
+      - "127.0.0.1:${STUB_FRONTEND_PORT:-13001}:3000"   # host ports configurable: STUB_{GARMIN,BACKEND,FRONTEND}_PORT
+
+volumes:
+  postgres-data:
+  garmin-key:
+  postgres-stub:

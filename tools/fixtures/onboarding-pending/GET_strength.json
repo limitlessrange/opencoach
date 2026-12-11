@@ -1,0 +1,1 @@
+{ "$extends": "_base/GET_strength.json", "$merge": { "advice": [] } }

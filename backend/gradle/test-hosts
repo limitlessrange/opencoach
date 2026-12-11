@@ -1,0 +1,4 @@
+# Used by every test JVM via -Djdk.net.hosts.file (backend/build.gradle.kts): name resolution then ONLY knows these
+# entries, so no test can reach the real Garmin API (or anything else) by name. Loopback only.
+127.0.0.1 localhost
+::1 localhost

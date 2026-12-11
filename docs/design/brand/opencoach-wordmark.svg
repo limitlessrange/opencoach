@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 100" role="img" aria-label="OpenCoach">
+  <!-- OpenCoach horizontal wordmark: the mark (opencoach-mark.svg, 100 grid) + "OpenCoach" as a LIVE text element in the
+       app's UI face (Archivo, weight 720, width 90%, as the sidebar .ui-brand), not outlined: no outlining tool is vetted
+       here; outline it in a design tool before print or a third party. The 700 width leaves room for a wider fallback face;
+       trim the right edge to the outlined text. Light by default (ink); dark scheme: volt mark +
+       the dark `ink` text. Never volt on light. -->
+  <style>
+    .m { fill: #0A0B0A; }
+    .t { fill: #0A0B0A; font-family: Archivo, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 100px; font-weight: 720; font-stretch: 90%; }
+    @media (prefers-color-scheme: dark) { .m { fill: #CBFF33; } .t { fill: #F4F6F2; } }
+  </style>
+  <g class="m">
+    <path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/>
+    <path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/>
+  </g>
+  <text class="t" x="128" y="85">OpenCoach</text>
+</svg>

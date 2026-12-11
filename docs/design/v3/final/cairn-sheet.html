@@ -1,0 +1,11 @@
+<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Cairn mark sheet</title><link rel="stylesheet" href="v3.css">
+<style>.g{display:flex;gap:28px;align-items:end;flex-wrap:wrap;padding:24px}.g figure{margin:0;text-align:center;font-size:12px;color:var(--ink2)}
+.g img{display:block;margin:0 auto 6px}.c{color:var(--ink)}</style></head><body>
+<div class="g"><figure><img src="cairn-icon.svg" width="180" alt="app icon"><figcaption>app icon 180</figcaption></figure>
+<figure><img src="cairn-icon.svg" width="60" alt=""><figcaption>60</figcaption></figure>
+<figure><img src="cairn-icon.svg" width="29" alt=""><figcaption>29</figcaption></figure>
+<figure class="c"><svg width="48" height="48" viewBox="0 0 24 24" fill="currentColor"><use href="cairn.svg#x"/></svg></figure></div>
+<div class="g c" id="tabs"></div>
+<script>fetch('cairn.svg').then(r=>r.text()).then(t=>{const inner=t.replace(/[\s\S]*?<path/,'<path').replace('</svg>','').replace(/<!--[\s\S]*?-->/g,'');
+const f=(s,o)=>`<figure><svg width="${s}" height="${s}" viewBox="0 0 24 24" ${o?'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"':'fill="currentColor"'}>${inner}</svg><figcaption>${s}${o?' outline':''}</figcaption></figure>`;
+document.getElementById('tabs').innerHTML=[...[96,48,24,16].map(s=>f(s)),...[48,24].map(s=>f(s,1))].join('');document.querySelector('.g .c').remove();});</script></body></html>

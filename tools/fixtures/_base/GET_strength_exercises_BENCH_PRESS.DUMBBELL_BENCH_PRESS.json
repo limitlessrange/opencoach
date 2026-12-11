@@ -1,0 +1,196 @@
+{
+  "exerciseKey": "BENCH_PRESS.DUMBBELL_BENCH_PRESS",
+  "category": "BENCH_PRESS",
+  "exerciseName": "DUMBBELL_BENCH_PRESS",
+  "pinned": true,
+  "from": "2026-05-26",
+  "to": "2026-11-23",
+  "settings": {
+    "repLow": 8,
+    "repHigh": 12,
+    "sets": 3,
+    "stepKg": 2.0,
+    "source": "WORKOUT"
+  },
+  "sessions": [
+    {
+      "date": "2026-09-26",
+      "e1rmKg": 21.5,
+      "activityId": 24700000000,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 16.0,
+      "plannedKg": 16.0,
+      "volumeKg": 464.0,
+      "sets": 3,
+      "reps": 29,
+      "repsPerSet": [
+        10,
+        10,
+        9
+      ],
+      "targetReached": false
+    },
+    {
+      "date": "2026-10-03",
+      "e1rmKg": 22.5,
+      "activityId": 24700011111,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 16.0,
+      "plannedKg": 16.0,
+      "volumeKg": 528.0,
+      "sets": 3,
+      "reps": 33,
+      "repsPerSet": [
+        12,
+        11,
+        10
+      ],
+      "targetReached": false
+    },
+    {
+      "date": "2026-10-10",
+      "e1rmKg": 22.5,
+      "activityId": 24700022222,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 16.0,
+      "plannedKg": 16.0,
+      "volumeKg": 576.0,
+      "sets": 3,
+      "reps": 36,
+      "repsPerSet": [
+        12,
+        12,
+        12
+      ],
+      "targetReached": true
+    },
+    {
+      "date": "2026-10-17",
+      "e1rmKg": 22.5,
+      "activityId": 24700033333,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 16.0,
+      "plannedKg": 16.0,
+      "volumeKg": 576.0,
+      "sets": 3,
+      "reps": 36,
+      "repsPerSet": [
+        12,
+        12,
+        12
+      ],
+      "targetReached": true
+    },
+    {
+      "date": "2026-10-24",
+      "e1rmKg": 23.5,
+      "activityId": 24700044444,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 18.0,
+      "plannedKg": 18.0,
+      "volumeKg": 450.0,
+      "sets": 3,
+      "reps": 25,
+      "repsPerSet": [
+        9,
+        8,
+        8
+      ],
+      "targetReached": false
+    },
+    {
+      "date": "2026-10-31",
+      "e1rmKg": 24.0,
+      "activityId": 24700055555,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 18.0,
+      "plannedKg": 18.0,
+      "volumeKg": 522.0,
+      "sets": 3,
+      "reps": 29,
+      "repsPerSet": [
+        10,
+        10,
+        9
+      ],
+      "targetReached": false
+    },
+    {
+      "date": "2026-11-07",
+      "activityId": 24700066666,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 20.0,
+      "plannedKg": 18.0,
+      "volumeKg": 340.0,
+      "sets": 3,
+      "reps": 17,
+      "e1rmKg": 24.0,
+      "repsPerSet": [
+        6,
+        6,
+        5
+      ],
+      "targetReached": false
+    },
+    {
+      "date": "2026-11-14",
+      "e1rmKg": 25.0,
+      "activityId": 24700077777,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 18.0,
+      "plannedKg": 18.0,
+      "volumeKg": 630.0,
+      "sets": 3,
+      "reps": 35,
+      "repsPerSet": [
+        12,
+        12,
+        11
+      ],
+      "targetReached": false
+    },
+    {
+      "date": "2026-11-21",
+      "e1rmKg": 25.0,
+      "activityId": 24801123073,
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "topKg": 18.0,
+      "plannedKg": 18.0,
+      "volumeKg": 648.0,
+      "sets": 3,
+      "reps": 36,
+      "repsPerSet": [
+        12,
+        12,
+        12
+      ],
+      "targetReached": true
+    }
+  ],
+  "advice": [
+    {
+      "id": "UPDATE_WORKOUT:BENCH_PRESS.DUMBBELL_BENCH_PRESS:24801123073",
+      "kind": "UPDATE_WORKOUT",
+      "reason": "TARGET_REACHED",
+      "exerciseKey": "BENCH_PRESS.DUMBBELL_BENCH_PRESS",
+      "category": "BENCH_PRESS",
+      "exerciseName": "DUMBBELL_BENCH_PRESS",
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "sessionDate": "2026-11-21",
+      "activityId": 24801123073,
+      "fromKg": 18.0,
+      "toKg": 20.0,
+      "evidence": {
+        "sets": 3,
+        "repsPerSet": [
+          12,
+          12,
+          12
+        ],
+        "weightKg": 18.0,
+        "repHigh": 12
+      },
+      "part": null
+    }
+  ]
+}

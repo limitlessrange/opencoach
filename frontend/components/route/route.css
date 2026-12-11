@@ -1,0 +1,199 @@
+/* The route line (ADR 0009 section 6): a plain line on a plain ground, no tiles. Tokens only; light and dark follow
+   the tokens. Zones/pace take the ordered ramp (same steps as the zone bars); the harder, the heavier the ink AND
+   the thicker the line, so order never depends on colour alone. */
+.rl {
+  margin: 0;
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.rl-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 26rem;
+  background: var(--surface);
+  border: 1px solid var(--hair);
+}
+.rl-line {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rl-seg {
+  stroke: var(--ink2);
+  stroke-width: 2.5px;
+  vector-effect: non-scaling-stroke;
+}
+.rl-seg[data-tone="none"] {
+  stroke: var(--edge);
+  stroke-width: 2px;
+}
+.rl-seg[data-tone="0"] {
+  stroke: var(--edge);
+  stroke-width: 2px;
+}
+.rl-seg[data-tone="1"] {
+  stroke: var(--edge);
+  stroke-width: 2px;
+}
+.rl-seg[data-tone="2"] {
+  stroke: var(--ink3);
+  stroke-width: 2.5px;
+}
+.rl-seg[data-tone="3"] {
+  stroke: var(--ink2);
+  stroke-width: 3px;
+}
+.rl-seg[data-tone="4"] {
+  stroke: var(--ink);
+  stroke-width: 3.5px;
+}
+.rl-seg[data-tone="5"] {
+  stroke: var(--ink);
+  stroke-width: 4px;
+}
+
+/* Start = round dot, finish = square: shapes differ, so they do not rely on colour. A surface halo keeps them legible
+   over the line. Constant pixel size (non-scaling strokes on a zero-length path). */
+.rl-mark {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.rl-mark-halo {
+  stroke: var(--surface);
+  stroke-width: 20px;
+  stroke-linecap: square;
+}
+/* The start's ring is narrow: over the finish square it leaves a 2 px ink frame, so a loop shows both. */
+.rl-mark-halo.rl-mark-round {
+  stroke-width: 12px;
+  stroke-linecap: round;
+}
+.rl-mark-start {
+  stroke: var(--ink);
+  stroke-width: 8px;
+  stroke-linecap: round;
+}
+.rl-mark-finish {
+  stroke: var(--ink);
+  stroke-width: 16px;
+  stroke-linecap: square;
+}
+
+/* The direction hint (workout page only): ink chevrons with a surface halo, constant stroke width. */
+.rl-arrow, .rl-arrow-halo {
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rl-arrow {
+  stroke: var(--ink);
+  stroke-width: 2px;
+}
+.rl-arrow-halo {
+  stroke: var(--surface);
+  stroke-width: 5px;
+}
+
+.rl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-5);
+  font-size: var(--fs-footnote);
+  color: var(--ink2);
+}
+.rl-keys {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+}
+.rl-keys li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+.rl-pace-step {
+  gap: 0;
+}
+.rl-swatch {
+  display: inline-block;
+  flex: none;
+}
+.rl-swatch-start {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.rl-swatch-finish {
+  width: 0.75rem;
+  height: 0.75rem;
+  background: var(--ink);
+}
+.rl-swatch-arrow {
+  width: 0.75rem;
+  text-align: center;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rl-swatch-line {
+  width: 1.25rem;
+  height: 4px;
+  background: var(--ink2);
+}
+.rl-swatch-line[data-tone="0"] {
+  background: var(--edge);
+  height: 2px;
+}
+.rl-swatch-line[data-tone="1"] {
+  background: var(--edge);
+  height: 2px;
+}
+.rl-swatch-line[data-tone="2"] {
+  background: var(--ink3);
+  height: 2.5px;
+}
+.rl-swatch-line[data-tone="3"] {
+  background: var(--ink2);
+  height: 3px;
+}
+.rl-swatch-line[data-tone="4"] {
+  background: var(--ink);
+  height: 3.5px;
+}
+.rl-swatch-line[data-tone="5"] {
+  background: var(--ink);
+  height: 4px;
+}
+.rl-pace-step .rl-swatch-line {
+  width: 1.5rem;
+}
+
+/* Zone scale: the label once, then numbered steps, kept together on one line where it fits. */
+.rl-scale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+}
+.rl-scale .rl-keys {
+  gap: var(--sp-1) var(--sp-2);
+  font-variant-numeric: tabular-nums;
+}
+.rl-scale .rl-swatch-line {
+  width: 1rem;
+}
+.rl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

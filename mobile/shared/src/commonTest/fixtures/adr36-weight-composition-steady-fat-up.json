@@ -1,0 +1,105 @@
+{
+  "latestKg" : 80.1,
+  "latestDate" : "2026-12-06",
+  "avg7Kg" : null,
+  "changePerWeekKg" : -0.01,
+  "goalKg" : null,
+  "goalSource" : null,
+  "garminGoalKg" : null,
+  "points" : [ {
+    "date" : "2026-11-12",
+    "kg" : 80.15,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-16",
+    "kg" : 79.8,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-20",
+    "kg" : 80.05,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-24",
+    "kg" : 80.2,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-28",
+    "kg" : 79.9,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-12-02",
+    "kg" : 79.85,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-12-06",
+    "kg" : 80.1,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  } ],
+  "canEnter" : false,
+  "composition" : {
+    "latestDate" : "2026-12-06",
+    "fatKg" : 18.66,
+    "fatPct" : 23.3,
+    "muscleKg" : 34.59,
+    "fatChangePerWeekKg" : 0.19,
+    "muscleChangePerWeekKg" : -0.12,
+    "verdict" : "STEADY_FAT_UP",
+    "course" : "PARTLY",
+    "waterPct" : null,
+    "points" : [ {
+      "date" : "2026-11-12",
+      "fatKg" : 18.11,
+      "muscleKg" : 34.95,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-16",
+      "fatKg" : 18.03,
+      "muscleKg" : 34.98,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-20",
+      "fatKg" : 18.09,
+      "muscleKg" : 34.86,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-24",
+      "fatKg" : 18.37,
+      "muscleKg" : 34.74,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-28",
+      "fatKg" : 18.54,
+      "muscleKg" : 34.78,
+      "waterPct" : null
+    }, {
+      "date" : "2026-12-02",
+      "fatKg" : 18.53,
+      "muscleKg" : 34.66,
+      "waterPct" : null
+    }, {
+      "date" : "2026-12-06",
+      "fatKg" : 18.66,
+      "muscleKg" : 34.59,
+      "waterPct" : null
+    } ],
+    "fatLine" : {
+      "fromDate" : "2026-11-12",
+      "fromKg" : 18.03,
+      "toDate" : "2026-12-06",
+      "toKg" : 18.66
+    },
+    "muscleLine" : {
+      "fromDate" : "2026-11-12",
+      "fromKg" : 35.0,
+      "toDate" : "2026-12-06",
+      "toKg" : 34.59
+    }
+  }
+}

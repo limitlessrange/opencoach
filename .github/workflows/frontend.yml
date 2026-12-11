@@ -1,0 +1,132 @@
+# Frontend pipeline (ADR 0018 section 8, same pattern as ADR 0017): lint, typecheck, test and build, then publish
+# the image to ghcr.io. A server runs it with deploy/compose.yml and pulls :latest.
+# Every pushed branch and every pull request runs `verify`; only a push to main (or a manual run on main) publishes.
+#
+# No double work on main (Actions minutes, 2026-12-06; same as backend.yml): when this workflow already passed on an
+# integration branch for the exact SHA main was fast-forwarded to, `reuse` finds that run and main only publishes.
+# The image is built from the same SHA's source (not from a build output of that run), as it always was here.
+# No such run: main runs `verify` itself before publishing.
+#
+# Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
+# (label `homeserver`, deploy/runner/); a public repo always uses GitHub-hosted runners, so a fork's pull request can
+# never reach a self-hosted machine. Images go to the repo owner's ghcr.io namespace.
+name: frontend
+
+on:
+  push:
+    # Every pushed branch runs the gates (retro 023: test integration branches before main); publish stays main-only.
+    branches: ['**']
+    paths: &paths
+      - frontend/**
+      - .github/workflows/frontend.yml
+      # The web's word-parity tests read these (ADR tables and the app's dictionaries): a change there must re-run them.
+      - docs/adr/**
+      - mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/**
+  # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Push to main only. Output `run-id`: a successful push run of this workflow, on another branch, for this exact SHA.
+  # Empty = run `verify` here. A failing lookup also leaves it empty (never skips the gate).
+  reuse:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          run=$(gh api "repos/$REPO/actions/workflows/frontend.yml/runs?head_sha=$SHA&event=push&status=success" \
+            --jq '[.workflow_runs[] | select(.head_branch != "main")][0].id // empty') || run=""
+          if [ -n "$run" ]; then
+            echo "Green branch run for $SHA: $GITHUB_SERVER_URL/$REPO/actions/runs/$run. verify skipped."
+          else
+            echo "No green branch run for $SHA: verify runs here."
+          fi
+          echo "run-id=$run" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30   # GitHub's runner: 6 min at most; the capped self-hosted runner is slower
+    env:
+      NODE_OPTIONS: --max-old-space-size=1536   # stay well inside the self-hosted runner's 3 GB
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  publish:
+    needs: [reuse, verify]
+    # Published only when verify passed: in this run, or in the green branch run `reuse` found for this SHA.
+    # Never from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+          && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
+          && (needs.reuse.outputs.run-id != '' || needs.verify.result == 'success') }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-frontend
+      cancel-in-progress: false
+    steps:
+      # ADR 0039 §2: the image is named opencoach-frontend, in the repo owner's namespace (lowercase, as ghcr requires).
+      - name: Image name
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-frontend" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # :latest is what a server's updater follows; :<sha> lets a server pin a version (FRONTEND_TAG) to roll back.
+      - uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          platforms: linux/amd64
+          push: true
+          # ADR 0032 §2: the web's app version in a feedback issue is the build SHA.
+          build-args: |
+            BUILD_SHA=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend

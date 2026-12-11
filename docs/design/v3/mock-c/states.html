@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Het steenmannetje in vijf toestanden · concept C</title>
+<link rel="stylesheet" href="c.css">
+<style>
+  .app { padding: 16px 16px 40px; }
+  h1.t { font-size: 28px; font-weight: 750; line-height: 1.1; }
+  .intro { color: var(--ink2); font-size: 15px; margin: 6px 0 16px; max-width: 70ch; }
+  .cards { display: grid; gap: 12px; }
+  .card { background: var(--surface); border-radius: 14px; padding: 16px; }
+  .card .label { display: block; margin-bottom: 6px; }
+  .card .w { font-size: 26px; font-weight: 750; line-height: 1.08; }
+  .card .a { font-size: 15px; color: var(--ink2); margin: 4px 0 12px; }
+  .card .hero-cairn { margin-top: 4px; }
+  .gray { filter: grayscale(1); }
+  .sizes { display: flex; align-items: flex-end; gap: 22px; flex-wrap: wrap; }
+  .sizes figure { margin: 0; text-align: center; }
+  .sizes figcaption { font-size: 12px; color: var(--ink2); margin-top: 6px; }
+  .sizes .s1 svg { width: 120px; height: 147px; } .sizes .s2 svg { width: 48px; height: 58px; }
+  .sizes .s3 svg { width: 26px; height: 32px; } .sizes .s4 svg { width: 16px; height: 20px; }
+  .key { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; font-size: 14px; align-items: center; }
+  .key svg { width: 56px; height: 26px; }
+  .msg { border-left: 3px solid var(--ink); padding: 2px 0 2px 10px; font-size: 14px; margin-bottom: 12px; }
+  @media (min-width: 900px) { .app { padding: 28px 32px; } .cards { grid-template-columns: repeat(3, 1fr); gap: 16px; } }
+</style>
+<script src="cairn.js"></script>
+</head>
+<body>
+<main class="app">
+  <h1 class="t">Het steenmannetje</h1>
+  <p class="intro">Eén object voor hoe je er vandaag voor staat. Onder: slaap &amp; stress (je basis). Midden: herstel. Boven: presteren. Een brede, volle steen = op peil. Smaller en lichter = nog bezig. Smal en leeg = achter. Staat een steen breder dan zijn basis, dan hangt hij scheef: dat is het signaal om het rustig te doen. Synthetische data.</p>
+  <div class="cards" id="cards"></div>
+</main>
+<script>
+const SEV = '<svg class="sev" viewBox="0 0 12 12" aria-label="matig"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 1.4a4.6 4.6 0 0 0 0 9.2z" fill="currentColor"/></svg>';
+const L = (cls, name, word, ref) => `<p class="dn"><span class="glyph ${cls}"></span>${name}</p><p class="dw">${word}</p><p class="dr">${ref}</p>`;
+const cards = [
+  { tag: '1 · Goed hersteld', w: 'Goed om te gaan', a: 'Speel gerust voluit vanavond.', s: [{state:'full'},{state:'full'},{state:'full'}],
+    l: [L('d-sleep','Slaap &amp; stress','Goed','7 u 45 · stress laag'), L('d-rec','Herstel','Op peil','HRV en hart normaal'), L('d-perf','Presteren','Houdt vast','Zoals je 4 weken')] },
+  { tag: '2 · Vandaag (wankel)', w: 'Rustige dag', a: 'Beweeg, maar hou het licht.', s: [{state:'mid'},{state:'mid',spot:'matig'},{state:'full'}],
+    l: [L('mid d-sleep','Slaap &amp; stress','Kort','6 u 10 · normaal 7 u 20'), L('mid d-rec','Herstel','Nog bezig','HRV laag · '+SEV+' kuit'), L('d-perf','Presteren','Bouwt op ▲','Meer dan in oktober')] },
+  { tag: '3 · Na een toernooiweekend', w: 'Rustdag', a: 'Rust vandaag. Wandelen of rustige yoga mag.', s: [{state:'low'},{state:'low'},{state:'mid'}],
+    l: [L('low d-sleep','Slaap &amp; stress','Onrustig','5 u 20 · stress hoog'), L('low d-rec','Herstel','Achter','HRV ver onder normaal'), L('mid d-perf','Presteren','Veel meer dan normaal','7 dagen: 1,6× je 4 weken')] },
+  { tag: '4 · 06:48, nacht nog niet binnen', w: 'Je nacht is nog niet binnen', a: 'Presteren weten we al. Slaap en herstel volgen zodra je horloge synct, meestal rond 07:15.', s: [{state:'missing'},{state:'missing'},{state:'full'}],
+    l: [L('low d-sleep','Slaap &amp; stress','Nog niet binnen','gisteren: 7 u 05'), L('low d-rec','Herstel','Nog niet binnen','gisteren: op peil'), L('d-perf','Presteren','Bouwt op ▲','Meer dan in oktober')], msg: 'Gegevens van gisteren 22:10. Open Garmin Connect om te syncen.' },
+  { tag: '5 · Nieuw: dag 5', w: 'We leren je kennen', a: 'Je cijfers zie je al. Wat normaal is voor jou weten we over 9 nachten.', s: [{state:'learn',p:5/14},{state:'learn',p:5/21},{state:'learn',p:5/28}],
+    l: [L('low d-sleep','Slaap &amp; stress','5 van 14 nachten','vannacht 7 u 02'), L('low d-rec','Herstel','5 van 21 nachten','HRV vannacht 49 ms'), L('low d-perf','Presteren','5 van 28 dagen','2 trainingen gezien')] },
+  { tag: '6 · Zonder kleur (2 en 3)', gray: true },
+  { tag: '7 · Formaten', sizes: true },
+  { tag: '8 · Grammatica', key: true },
+];
+const el = document.getElementById('cards');
+cards.forEach((c, i) => {
+  const d = document.createElement('section'); d.className = 'card';
+  if (c.gray) {
+    d.innerHTML = `<span class="label">${c.tag}</span><div class="gray" style="display:flex;gap:10px;align-items:flex-end">${Cairn.svg(cards[1].s,{label:'Rustige dag'}).replace('<svg','<svg width="140" height="172"')}${Cairn.svg(cards[2].s,{label:'Rustdag'}).replace('<svg','<svg width="140" height="172"')}</div><p class="a" style="margin-top:10px">Breedte, vulling en de scheve stand dragen de toestand. Kleur is alleen de naam van de steen, en de plek staat vast.</p>`;
+  } else if (c.sizes) {
+    const s = cards[1].s;
+    d.innerHTML = `<span class="label">${c.tag}</span><div class="sizes">
+      <figure class="s1">${Cairn.svg(s,{label:'L'})}<figcaption>L · Vandaag</figcaption></figure>
+      <figure class="s2">${Cairn.svg(s,{small:true,label:'M'})}<figcaption>M · dag, sheet</figcaption></figure>
+      <figure class="s3">${Cairn.svg(s,{small:true,label:'S'})}<figcaption>S · lijsten</figcaption></figure>
+      <figure class="s4">${Cairn.svg(s,{small:true,label:'XS'})}<figcaption>XS · widget</figcaption></figure></div>
+      <p class="a" style="margin-top:10px">Onder M vallen de randen weg en blijft alleen breedte + vulling. De chip blijft zichtbaar vanaf S.</p>`;
+  } else if (c.key) {
+    d.innerHTML = `<span class="label">${c.tag}</span><div class="key">
+      ${['full','mid','low'].map((s,j)=>`<span style="display:inline-block;width:56px;height:26px">${Cairn.svg([{state:s}],{small:true}).replace('viewBox="0 0 160 192"','viewBox="0 124 160 70"')}</span><span>${['<b>Vol, breed</b> · op peil / goed','<b>Lichter, smaller</b> · nog bezig / kort','<b>Leeg, smal</b> · achter / onrustig / veel te veel'][j]}</span>`).join('')}
+      <span style="display:inline-block;width:56px;height:26px">${Cairn.svg([{state:'missing'}],{small:true}).replace('viewBox="0 0 160 192"','viewBox="0 124 160 70"')}</span><span><b>Gestreept</b> · nog niet binnen</span>
+      <span style="display:inline-block;width:56px;height:26px">${Cairn.svg([{state:'learn',p:.4}],{small:true}).replace('viewBox="0 0 160 192"','viewBox="0 124 160 70"')}</span><span><b>Gestippeld, vult van links</b> · we leren je normaal</span>
+      <span style="display:inline-block;width:56px;height:26px">${Cairn.svg([{state:'mid',spot:'matig'}],{small:true}).replace('viewBox="0 0 160 192"','viewBox="0 124 160 70"')}</span><span><b>Chip</b> · een plek heelt (lichaamslog)</span>
+      </div><p class="a" style="margin-top:10px">Scheef = een steen is breder dan wat hem draagt. Volgorde en kleur liggen vast: blauw onder, groenblauw midden, oker boven.</p>`;
+  } else {
+    d.innerHTML = `<span class="label">${c.tag}</span><p class="w">${c.w}</p><p class="a">${c.a}</p>${c.msg ? `<p class="msg">${c.msg}</p>` : ''}<div class="hw"></div>`;
+    el.appendChild(d);
+    Cairn.hero(d.querySelector('.hw'), c.s, c.l, { scale: 0.82, gapX: 8, label: c.w });
+    return;
+  }
+  el.appendChild(d);
+});
+</script>
+</body>
+</html>

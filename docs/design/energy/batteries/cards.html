@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lichaam, gevoel en hoofd: de kaart in al zijn standen (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="../../../../frontend/app/globals.css">
+<link rel="stylesheet" href="../../../../frontend/app/ui.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/energy.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/day.css">
+<link rel="stylesheet" href="batteries.css">
+<link rel="stylesheet" href="mock.css">
+<script src="bt.js"></script>
+</head>
+<body>
+<main class="ui-main ed-narrow" id="app" style="padding-top:24px"></main>
+<script>
+// Every state of block 4 in the day view's column. ?set=today|other (two runs keep each page readable)
+const SETS = {
+  today: [
+    ['Not started (today)', cardHTML('new'), 'No answer yet. "Beginnen" opens screen 1. One heavy outline verb: the page\'s one ink button stays "Wat deed je?".'],
+    ['Partial (today)', cardHTML('partial'), 'Three stored (squares 1, 2, 4), screen 3 skipped. "Verder" opens screen 3: the first without a stored answer.'],
+    ['Complete (today)', cardHTML('complete'), 'Three rows: name, a bar on a 0-100 track, the number. "Aanpassen" opens screen 1 with the answers selected.'],
+    ['Complete, "Wat is dit?" open', cardHTML('complete', { open: true }), 'The explanation opens in place, like "Wat is dit?" under the number (battery.explain.1-3).'],
+  ],
+  other: [
+    ['Not started (Gisteren)', cardHTML('new', { y: true }), 'The Gisteren view: battery.card.introYesterday.'],
+    ['Old day (Gisteren, the deploy day)', cardHTML('old'), 'A day with only the old answer: one line, the over-limit line, the note. No button: old answers are read-only.'],
+    ['A day with both', cardHTML('both'), 'The new rows first, then the old answer under a hairline (its own over-limit line is not repeated).'],
+    ['Midnight passed with the Gisteren flow open', cardHTML('dateError'), 'The save came back 400 (date): the flow closed, the day was read again (editable false), battery.error.date as an ink-rule alert at the top, the rows without a verb. Hoofd had one answer: "Te weinig antwoorden".'],
+    ['A past date (not linked in the web today)', cardHTML('past'), 'Answers, not editable: rows only, "Te weinig antwoorden" for a part with fewer than two answers.'],
+  ],
+};
+const set = SETS[Q.get('set') || 'today'];
+document.getElementById('app').innerHTML = set.map(([l, html, c]) => `<div><p class="mock-label">${l}</p>${html}${cap(c)}</div>`).join('');
+</script>
+</body>
+</html>

@@ -1,0 +1,478 @@
+/*
+ * Design v5 "Floodlight" (docs/design/v5/system.md §2, binding for the web from V5-1; delta on v4). Tokens exactly from §2:
+ * a cool slate neutral ramp (V5-3 Floodlight & Cobalt, docs/design/v5/v5-3-floodlight-cobalt.md), the accent (Volt: the only four tokens a theme swaps), the day ramp (Today hero
+ * only), seven domain hues with their tints. 42 colour tokens per mode, four modes: light, dark (prefers-color-scheme),
+ * increased contrast (prefers-contrast: more) for both. The mode follows the system; V5-2 adds `html[data-mode]` and
+ * `html[data-theme]` blocks AFTER the blocks below that set only the four `accent*` properties (system.md §3).
+ * Removed from v4: `band`, `band-bg`, `edge-bg` (neutral bands use `surface2` + `edge`; "je normaal" uses `<m>-tint`).
+ * Naming: the v4 names stay (`--bg`, `--ink`, `--sleep` ...), the new ones follow system.md §2 (`--accent`,
+ * `--day-rust-fill`, `--sleep-tint`).
+ * The font variable (--font-archivo) comes from app/fonts.ts via the class on <html>.
+ */
+:root {
+  color-scheme: light dark;
+
+  --font-text: var(--font-archivo), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* v4 §3 type roles (phone; the wide values are set from 900 px below). rem so browser zoom and text size carry them. */
+  --fs-verdict: 2.0625rem; /* 33 / 35 */
+  --lh-verdict: 1.0606; /* 35 */
+  --fs-lede: 1.75rem; /* 28 / 32 */
+  --lh-lede: 1.1429;
+  --fs-word: 1.5625rem; /* 25 / 29 */
+  --lh-word: 1.16;
+  --fs-title: 1.0625rem; /* 17 / 23 */
+  --fs-text: 1.0625rem; /* body 17 / 24 */
+  --lh-body: 1.4118;
+  --fs-sub: 0.9375rem; /* 15 / 21 */
+  --fs-foot: 0.8125rem; /* 13 / 18 */
+  --fs-cap: 0.75rem; /* chart text 12 / 14 */
+
+  /* v2 roles still used by the v2 screens (Trainingen, Wat werkt, Dagboek, Dag) */
+  --fs-caption: 0.75rem; /* 12 */
+  --fs-footnote: 0.8125rem; /* 13 */
+  --fs-subhead: 0.9375rem; /* 15 */
+  --fs-body: 1.0625rem; /* 17 */
+  --fs-takeaway: 1.0625rem; /* 17 */
+  --fs-tab: 0.6875rem; /* 11: the tab label (ui.css; 10 under 380 px) */
+  --fs-chart: 0.6875rem; /* 11: chart labels (ADR 0034 D1) */
+  --fs-title3: 1.375rem; /* 22 */
+  --fs-stat: 1.625rem; /* 26 */
+  --fs-call: 1.75rem; /* 28 */
+  --fs-large-title: 1.75rem; /* 28: the v4 lede size */
+  --fs-readout: 2.125rem; /* 34 */
+  --fs-score: 4rem; /* 64 */
+  --lh-text: 1.4;
+  /* The smallest target of the shared controls (ADR 0034 D1): 44 px, 56 px with large text. */
+  --tap-min: 44px;
+
+  /* Energie tokens (design E7 §2.1; used only by components/energy/** and the Energie settings pages): the L5 floors of
+     ADR 0034 §11.2. rem except the target and plot sizes, so browser zoom and the 3440 root scaling carry them. */
+  --en-text: 1.0625rem; /* 17, the app's body size (ADR 0035 B11); "Grote letters" below */
+  --en-lh: 1.4;
+  --en-small: 0.9375rem; /* 15 */
+  --en-head: 1.25rem; /* 20 */
+  --en-num: var(--fs-score);
+  --en-tap: 56px;
+  --en-tile: 88px;
+  --en-chart-h: 168px;
+
+  /* v4 §4 space (4 pt grid), shape, motion */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 48px;
+  --gutter: 20px;
+  /* V5-2 phone dock: the tab (52, or --tap-min at large text) + its 4 + 4 padding + 8 above the edge + 8 gap + the safe area; the page padding and the
+     bars that sit above the dock (.wk-bar, .ch-foot, .ob-tabcap) use it below 700 px */
+  --dock-h: calc(max(52px, var(--tap-min)) + 24px + env(safe-area-inset-bottom));
+  --r-panel: 20px;
+  --r-control: 12px;
+  --r-inner: 9px;
+  --r-sheet: 22px;
+  --motion: 100ms; /* press / hover (§7) */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --edge-w: 1px;
+  --edge-dash: 3 2;
+
+  /* v5 §2 colour, light. Neutrals (§2.1), accent (§2.2: the only four a theme swaps), day ramp (§2.3), domains (§2.4). */
+  --bg: #F2F5F8; --surface: #FFFFFF; --surface2: #E6EBF1; --hair: #D5DCE5; --edge: #74808F;
+  --ink: #0B0E14; --ink2: #444C5C; --ink3: #5A6374;
+  --accent: #0B0E14; --on-accent: #CBFF33; --accent-text: #3D5C00; --accent-tint: #EEF8D2;
+  --day-rust-fill: #E6EAF2; --day-rust-ink: #0B0E14; --day-rust-ink2: #3F424A; --day-rust-sig: #4C6294;
+  --day-rustig-fill: #DCEBFA; --day-rustig-ink: #0B0E14; --day-rustig-ink2: #3D434B; --day-rustig-sig: #175D9B;
+  --day-gewoon-fill: #D6F3F5; --day-gewoon-ink: #0B0E14; --day-gewoon-ink2: #3B444A; --day-gewoon-sig: #0E5C63;
+  --day-goed-fill: #E4FAAD; --day-goed-ink: #0B0E14; --day-goed-ink2: #3E463B; --day-goed-sig: #355202;
+  --sleep: #194BCE; --sleep-tint: #EEF3FD; --hrv: #077A87; --hrv-tint: #F0F5F6; --rhr: #4C7C00; --rhr-tint: #F2F6EF;
+  --bb: #194BCE; --bb-tint: #EEF3FD; --load: #4C7C00; --load-tint: #F2F6EF;
+  --food: #4C7C00; --food-tint: #F2F6EF; --weight: #194BCE; --weight-tint: #EEF3FD;
+  /* v5-3 §2.5 (Ink & volt): in the light modes the Primary and the selected tab / sidebar item are an `ink` fill with the
+     theme's hue as label (`--accent` is ink, `--on-accent` the hue), no edge in any mode. Pressed: light `#2A303C`; light IC
+     and the dark modes keep the fill, the 0.97 scale is the cue. The label while pressed is always `--on-accent` (ui.css reads
+     these two; they are rules, not colours, so the colour count stays 42). */
+  --accent-press: #2A303C; --on-accent-press: var(--on-accent);
+  --focus: var(--accent-text);
+
+  /* Segmented controls (v5 §2.1, §2.7): a `surface2` track, the chosen knob a `surface` pill with the 1.5 px `accent-text`
+     ring (ui.css). One pairing in every mode: the ring, not the lightness step of v4 D72, marks the choice. */
+  --seg-track: var(--surface2);
+  --seg-knob: var(--surface);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0B0E14; --surface: #131822; --surface2: #1C2230; --hair: #252C3B; --edge: #6E7A90;
+    --ink: #F2F5FA; --ink2: #B8C1D1; --ink3: #929CAE;
+    --accent: #CBFF33; --on-accent: #0B0E14; --accent-text: #CBFF33; --accent-tint: #262E0E;
+    --day-rust-fill: #161B26; --day-rust-ink: #F2F5FA; --day-rust-ink2: #ADB1B9; --day-rust-sig: #7E8BAE;
+    --day-rustig-fill: #112238; --day-rustig-ink: #F2F5FA; --day-rustig-ink2: #ACB4C0; --day-rustig-sig: #5CB8FF;
+    --day-gewoon-fill: #0E2930; --day-gewoon-ink: #F2F5FA; --day-gewoon-ink2: #ACB7BC; --day-gewoon-sig: #A6E6EE;
+    --day-goed-fill: #1D2E08; --day-goed-ink: #F2F5FA; --day-goed-ink2: #B0B9B0; --day-goed-sig: #CBFF33;
+    --sleep: #7099FF; --sleep-tint: #1D263B; --hrv: #23D4D4; --hrv-tint: #172F35; --rhr: #96DC2C; --rhr-tint: #223121;
+    --bb: #7099FF; --bb-tint: #1D263B; --load: #96DC2C; --load-tint: #223121;
+    --food: #96DC2C; --food-tint: #223121; --weight: #7099FF; --weight-tint: #1D263B;
+    --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+  }
+}
+
+/* Increase contrast (§2 IC columns): text 7:1, graphics 4.5:1, solid 2 px band edges. */
+@media (prefers-contrast: more) {
+  :root {
+    --bg: #EBEFF4; --surface: #FFFFFF; --surface2: #E0E6EE; --hair: #8A94A3; --edge: #454E5D;
+    --ink: #000000; --ink2: #2A303C; --ink3: #3A4250;
+    --accent: #000000; --on-accent: #CBFF33; --accent-text: #273A00; --accent-tint: #E6F3C2;
+    --day-rust-fill: #E6EAF2; --day-rust-ink: #000000; --day-rust-ink2: #131314; --day-rust-sig: #384A75;
+    --day-rustig-fill: #DCEBFA; --day-rustig-ink: #000000; --day-rustig-ink2: #111315; --day-rustig-sig: #07447C;
+    --day-gewoon-fill: #D6F3F5; --day-gewoon-ink: #000000; --day-gewoon-ink2: #101415; --day-gewoon-sig: #16434B;
+    --day-goed-fill: #E4FAAD; --day-goed-ink: #000000; --day-goed-ink2: #12150B; --day-goed-sig: #273D03;
+    --sleep: #0D37AB; --sleep-tint: #F4F7FC; --hrv: #005E66; --hrv-tint: #F5F8F8; --rhr: #2C5C0A; --rhr-tint: #F6F8F5;
+    --bb: #0D37AB; --bb-tint: #F4F7FC; --load: #2C5C0A; --load-tint: #F6F8F5;
+    --food: #2C5C0A; --food-tint: #F6F8F5; --weight: #0D37AB; --weight-tint: #F4F7FC;
+    --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+    --edge-w: 2px;
+    --edge-dash: none;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000; --surface: #0E1219; --surface2: #181E29; --hair: #66718A; --edge: #BFC8D6;
+    --ink: #FFFFFF; --ink2: #DCE2EC; --ink3: #C5CCD8;
+    --accent: #CBFF33; --on-accent: #000000; --accent-text: #D6FF5C; --accent-tint: #2B350C;
+    --day-rust-fill: #10151F; --day-rust-ink: #FFFFFF; --day-rust-ink2: #C9CACD; --day-rust-sig: #AFBEDF;
+    --day-rustig-fill: #0B1B2F; --day-rustig-ink: #FFFFFF; --day-rustig-ink2: #C8CCD2; --day-rustig-sig: #9CD4FC;
+    --day-gewoon-fill: #07222A; --day-gewoon-ink: #FFFFFF; --day-gewoon-ink2: #C8CED0; --day-gewoon-sig: #ABE6ED;
+    --day-goed-fill: #182806; --day-goed-ink: #FFFFFF; --day-goed-ink2: #CBD0C8; --day-goed-sig: #CBFF33;
+    --sleep: #87B1FD; --sleep-tint: #1C2533; --hrv: #2AC3BB; --hrv-tint: #16272C; --rhr: #96DC2C; --rhr-tint: #1E2A22;
+    --bb: #87B1FD; --bb-tint: #1C2533; --load: #96DC2C; --load-tint: #1E2A22;
+    --food: #96DC2C; --food-tint: #1E2A22; --weight: #87B1FD; --weight-tint: #1C2533;
+    --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+  }
+}
+
+/*
+ * "Grote letters en veel contrast" (ADR 0034 section 1.5 and ruling D1, design E7 §2.2): the server renders
+ * <html data-display="large"> from the `gc-display` cookie. TOKENS ONLY, never layouts: the type roles below, `--tap-min`
+ * 56 and the increased-contrast palette whatever the OS setting. The palette is the two prefers-contrast: more blocks above,
+ * declaration for declaration (CSS cannot join a media block and a plain selector); tests/largeText.test.ts fails when the
+ * two drift apart. The headline roles (verdict, lede, word, large title: 25-48 px) stay: they are already large. The
+ * attribute selector outranks the 900 px rule below, so no order matters.
+ */
+:root[data-display="large"] {
+  --fs-text: 1.3125rem; /* 21 */
+  --fs-body: 1.3125rem;
+  --fs-title: 1.3125rem;
+  --fs-takeaway: 1.3125rem;
+  --fs-sub: 1.1875rem; /* 19 */
+  --fs-subhead: 1.1875rem;
+  --fs-foot: 1.0625rem; /* 17 */
+  --fs-footnote: 1.0625rem;
+  --fs-cap: 1rem; /* 16 */
+  --fs-caption: 1rem;
+  --fs-tab: 1rem;
+  --fs-chart: 0.875rem; /* 14: 16 collides in the day-rail cells and the minis */
+  --fs-title3: 1.625rem; /* 26 */
+  --fs-readout: 2.5rem; /* 40 */
+  --fs-score: 6rem; /* 96 */
+  --tap-min: 56px;
+  --en-text: 1.5rem; /* 24 */
+  --en-small: 1.25rem; /* 20 */
+  --en-head: 1.625rem; /* 26 */
+  --en-tile: 100px;
+  --en-chart-h: 196px;
+}
+/* the increased-contrast palette, light (copy of the first prefers-contrast block) */
+:root[data-display="large"] {
+  --bg: #EBEFF4; --surface: #FFFFFF; --surface2: #E0E6EE; --hair: #8A94A3; --edge: #454E5D;
+  --ink: #000000; --ink2: #2A303C; --ink3: #3A4250;
+  --accent: #000000; --on-accent: #CBFF33; --accent-text: #273A00; --accent-tint: #E6F3C2;
+  --day-rust-fill: #E6EAF2; --day-rust-ink: #000000; --day-rust-ink2: #131314; --day-rust-sig: #384A75;
+  --day-rustig-fill: #DCEBFA; --day-rustig-ink: #000000; --day-rustig-ink2: #111315; --day-rustig-sig: #07447C;
+  --day-gewoon-fill: #D6F3F5; --day-gewoon-ink: #000000; --day-gewoon-ink2: #101415; --day-gewoon-sig: #16434B;
+  --day-goed-fill: #E4FAAD; --day-goed-ink: #000000; --day-goed-ink2: #12150B; --day-goed-sig: #273D03;
+  --sleep: #0D37AB; --sleep-tint: #F4F7FC; --hrv: #005E66; --hrv-tint: #F5F8F8; --rhr: #2C5C0A; --rhr-tint: #F6F8F5;
+  --bb: #0D37AB; --bb-tint: #F4F7FC; --load: #2C5C0A; --load-tint: #F6F8F5;
+  --food: #2C5C0A; --food-tint: #F6F8F5; --weight: #0D37AB; --weight-tint: #F4F7FC;
+  --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+  --edge-w: 2px;
+  --edge-dash: none;
+}
+@media (prefers-color-scheme: dark) {
+  /* ... and dark (copy of the second one). --edge-w and --edge-dash are not repeated: the second block does not set them
+     either, the light copy above (and, in the OS case, the first block) already gives dark the 2 px solid edges. */
+  :root[data-display="large"] {
+    --bg: #000000; --surface: #0E1219; --surface2: #181E29; --hair: #66718A; --edge: #BFC8D6;
+    --ink: #FFFFFF; --ink2: #DCE2EC; --ink3: #C5CCD8;
+    --accent: #CBFF33; --on-accent: #000000; --accent-text: #D6FF5C; --accent-tint: #2B350C;
+    --day-rust-fill: #10151F; --day-rust-ink: #FFFFFF; --day-rust-ink2: #C9CACD; --day-rust-sig: #AFBEDF;
+    --day-rustig-fill: #0B1B2F; --day-rustig-ink: #FFFFFF; --day-rustig-ink2: #C8CCD2; --day-rustig-sig: #9CD4FC;
+    --day-gewoon-fill: #07222A; --day-gewoon-ink: #FFFFFF; --day-gewoon-ink2: #C8CED0; --day-gewoon-sig: #ABE6ED;
+    --day-goed-fill: #182806; --day-goed-ink: #FFFFFF; --day-goed-ink2: #CBD0C8; --day-goed-sig: #CBFF33;
+    --sleep: #87B1FD; --sleep-tint: #1C2533; --hrv: #2AC3BB; --hrv-tint: #16272C; --rhr: #96DC2C; --rhr-tint: #1E2A22;
+    --bb: #87B1FD; --bb-tint: #1C2533; --load: #96DC2C; --load-tint: #1E2A22;
+    --food: #96DC2C; --food-tint: #1E2A22; --weight: #87B1FD; --weight-tint: #1C2533;
+    --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+  }
+}
+
+/*
+ * V5-2 colour mode (system.md §3, ADR 0034 section 17): the server renders <html data-mode="dark|light"> from the `gc-display`
+ * cookie; "same as your device" has no attribute and the prefers-color-scheme blocks above decide. `html[data-mode]` (0,1,1)
+ * outranks the `:root` blocks (0,1,0) whatever the OS says; the IC variant of each mode sits in a prefers-contrast block
+ * after it. "Grote letters" always means the increased-contrast palette of the forced mode, so the last two blocks match
+ * `:root[data-display="large"]` (0,2,0) and beat it with the extra attribute. Palettes: the same declarations as above.
+ */
+html[data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #0B0E14; --surface: #131822; --surface2: #1C2230; --hair: #252C3B; --edge: #6E7A90;
+  --ink: #F2F5FA; --ink2: #B8C1D1; --ink3: #929CAE;
+  --accent: #CBFF33; --on-accent: #0B0E14; --accent-text: #CBFF33; --accent-tint: #262E0E;
+  --day-rust-fill: #161B26; --day-rust-ink: #F2F5FA; --day-rust-ink2: #ADB1B9; --day-rust-sig: #7E8BAE;
+  --day-rustig-fill: #112238; --day-rustig-ink: #F2F5FA; --day-rustig-ink2: #ACB4C0; --day-rustig-sig: #5CB8FF;
+  --day-gewoon-fill: #0E2930; --day-gewoon-ink: #F2F5FA; --day-gewoon-ink2: #ACB7BC; --day-gewoon-sig: #A6E6EE;
+  --day-goed-fill: #1D2E08; --day-goed-ink: #F2F5FA; --day-goed-ink2: #B0B9B0; --day-goed-sig: #CBFF33;
+  --sleep: #7099FF; --sleep-tint: #1D263B; --hrv: #23D4D4; --hrv-tint: #172F35; --rhr: #96DC2C; --rhr-tint: #223121;
+  --bb: #7099FF; --bb-tint: #1D263B; --load: #96DC2C; --load-tint: #223121;
+  --food: #96DC2C; --food-tint: #223121; --weight: #7099FF; --weight-tint: #1D263B;
+  --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+}
+@media (prefers-contrast: more) {
+  html[data-mode="dark"] {
+    --bg: #000000; --surface: #0E1219; --surface2: #181E29; --hair: #66718A; --edge: #BFC8D6;
+    --ink: #FFFFFF; --ink2: #DCE2EC; --ink3: #C5CCD8;
+    --accent: #CBFF33; --on-accent: #000000; --accent-text: #D6FF5C; --accent-tint: #2B350C;
+    --day-rust-fill: #10151F; --day-rust-ink: #FFFFFF; --day-rust-ink2: #C9CACD; --day-rust-sig: #AFBEDF;
+    --day-rustig-fill: #0B1B2F; --day-rustig-ink: #FFFFFF; --day-rustig-ink2: #C8CCD2; --day-rustig-sig: #9CD4FC;
+    --day-gewoon-fill: #07222A; --day-gewoon-ink: #FFFFFF; --day-gewoon-ink2: #C8CED0; --day-gewoon-sig: #ABE6ED;
+    --day-goed-fill: #182806; --day-goed-ink: #FFFFFF; --day-goed-ink2: #CBD0C8; --day-goed-sig: #CBFF33;
+    --sleep: #87B1FD; --sleep-tint: #1C2533; --hrv: #2AC3BB; --hrv-tint: #16272C; --rhr: #96DC2C; --rhr-tint: #1E2A22;
+    --bb: #87B1FD; --bb-tint: #1C2533; --load: #96DC2C; --load-tint: #1E2A22;
+    --food: #96DC2C; --food-tint: #1E2A22; --weight: #87B1FD; --weight-tint: #1C2533;
+    --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+  }
+}
+html[data-mode="light"] {
+  color-scheme: light;
+  --bg: #F2F5F8; --surface: #FFFFFF; --surface2: #E6EBF1; --hair: #D5DCE5; --edge: #74808F;
+  --ink: #0B0E14; --ink2: #444C5C; --ink3: #5A6374;
+  --accent: #0B0E14; --on-accent: #CBFF33; --accent-text: #3D5C00; --accent-tint: #EEF8D2;
+  --day-rust-fill: #E6EAF2; --day-rust-ink: #0B0E14; --day-rust-ink2: #3F424A; --day-rust-sig: #4C6294;
+  --day-rustig-fill: #DCEBFA; --day-rustig-ink: #0B0E14; --day-rustig-ink2: #3D434B; --day-rustig-sig: #175D9B;
+  --day-gewoon-fill: #D6F3F5; --day-gewoon-ink: #0B0E14; --day-gewoon-ink2: #3B444A; --day-gewoon-sig: #0E5C63;
+  --day-goed-fill: #E4FAAD; --day-goed-ink: #0B0E14; --day-goed-ink2: #3E463B; --day-goed-sig: #355202;
+  --sleep: #194BCE; --sleep-tint: #EEF3FD; --hrv: #077A87; --hrv-tint: #F0F5F6; --rhr: #4C7C00; --rhr-tint: #F2F6EF;
+  --bb: #194BCE; --bb-tint: #EEF3FD; --load: #4C7C00; --load-tint: #F2F6EF;
+  --food: #4C7C00; --food-tint: #F2F6EF; --weight: #194BCE; --weight-tint: #EEF3FD;
+  --accent-press: #2A303C; --on-accent-press: var(--on-accent);
+}
+@media (prefers-contrast: more) {
+  html[data-mode="light"] {
+    --bg: #EBEFF4; --surface: #FFFFFF; --surface2: #E0E6EE; --hair: #8A94A3; --edge: #454E5D;
+    --ink: #000000; --ink2: #2A303C; --ink3: #3A4250;
+    --accent: #000000; --on-accent: #CBFF33; --accent-text: #273A00; --accent-tint: #E6F3C2;
+    --day-rust-fill: #E6EAF2; --day-rust-ink: #000000; --day-rust-ink2: #131314; --day-rust-sig: #384A75;
+    --day-rustig-fill: #DCEBFA; --day-rustig-ink: #000000; --day-rustig-ink2: #111315; --day-rustig-sig: #07447C;
+    --day-gewoon-fill: #D6F3F5; --day-gewoon-ink: #000000; --day-gewoon-ink2: #101415; --day-gewoon-sig: #16434B;
+    --day-goed-fill: #E4FAAD; --day-goed-ink: #000000; --day-goed-ink2: #12150B; --day-goed-sig: #273D03;
+    --sleep: #0D37AB; --sleep-tint: #F4F7FC; --hrv: #005E66; --hrv-tint: #F5F8F8; --rhr: #2C5C0A; --rhr-tint: #F6F8F5;
+    --bb: #0D37AB; --bb-tint: #F4F7FC; --load: #2C5C0A; --load-tint: #F6F8F5;
+    --food: #2C5C0A; --food-tint: #F6F8F5; --weight: #0D37AB; --weight-tint: #F4F7FC;
+    --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+  }
+}
+html[data-mode="dark"][data-display="large"] {
+  --bg: #000000; --surface: #0E1219; --surface2: #181E29; --hair: #66718A; --edge: #BFC8D6;
+  --ink: #FFFFFF; --ink2: #DCE2EC; --ink3: #C5CCD8;
+  --accent: #CBFF33; --on-accent: #000000; --accent-text: #D6FF5C; --accent-tint: #2B350C;
+  --day-rust-fill: #10151F; --day-rust-ink: #FFFFFF; --day-rust-ink2: #C9CACD; --day-rust-sig: #AFBEDF;
+  --day-rustig-fill: #0B1B2F; --day-rustig-ink: #FFFFFF; --day-rustig-ink2: #C8CCD2; --day-rustig-sig: #9CD4FC;
+  --day-gewoon-fill: #07222A; --day-gewoon-ink: #FFFFFF; --day-gewoon-ink2: #C8CED0; --day-gewoon-sig: #ABE6ED;
+  --day-goed-fill: #182806; --day-goed-ink: #FFFFFF; --day-goed-ink2: #CBD0C8; --day-goed-sig: #CBFF33;
+  --sleep: #87B1FD; --sleep-tint: #1C2533; --hrv: #2AC3BB; --hrv-tint: #16272C; --rhr: #96DC2C; --rhr-tint: #1E2A22;
+  --bb: #87B1FD; --bb-tint: #1C2533; --load: #96DC2C; --load-tint: #1E2A22;
+  --food: #96DC2C; --food-tint: #1E2A22; --weight: #87B1FD; --weight-tint: #1C2533;
+  --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+}
+html[data-mode="light"][data-display="large"] {
+  --bg: #EBEFF4; --surface: #FFFFFF; --surface2: #E0E6EE; --hair: #8A94A3; --edge: #454E5D;
+  --ink: #000000; --ink2: #2A303C; --ink3: #3A4250;
+  --accent: #000000; --on-accent: #CBFF33; --accent-text: #273A00; --accent-tint: #E6F3C2;
+  --day-rust-fill: #E6EAF2; --day-rust-ink: #000000; --day-rust-ink2: #131314; --day-rust-sig: #384A75;
+  --day-rustig-fill: #DCEBFA; --day-rustig-ink: #000000; --day-rustig-ink2: #111315; --day-rustig-sig: #07447C;
+  --day-gewoon-fill: #D6F3F5; --day-gewoon-ink: #000000; --day-gewoon-ink2: #101415; --day-gewoon-sig: #16434B;
+  --day-goed-fill: #E4FAAD; --day-goed-ink: #000000; --day-goed-ink2: #12150B; --day-goed-sig: #273D03;
+  --sleep: #0D37AB; --sleep-tint: #F4F7FC; --hrv: #005E66; --hrv-tint: #F5F8F8; --rhr: #2C5C0A; --rhr-tint: #F6F8F5;
+  --bb: #0D37AB; --bb-tint: #F4F7FC; --load: #2C5C0A; --load-tint: #F6F8F5;
+  --food: #2C5C0A; --food-tint: #F6F8F5; --weight: #0D37AB; --weight-tint: #F4F7FC;
+  --accent-press: var(--accent); --on-accent-press: var(--on-accent);
+}
+
+/*
+ * V5-2 accent theme (system.md §2.2, §3): `html[data-theme="flare|pulse"]` (absent = Volt) swaps ONLY the four accent
+ * properties, per mode and per increased contrast; nothing else may differ between themes (tests/look.test.ts asserts it).
+ * Same layering as the mode blocks: the OS-following blocks (0,1,1) come first, a forced mode adds [data-mode] (0,2,1),
+ * "Grote letters" (always the IC palette) adds [data-display="large"], and both together (0,4,1). They sit AFTER every
+ * mode block, so on an equal specificity they win.
+ */
+html[data-theme="flare"] { --accent: #0B0E14; --on-accent: #FF7A1A; --accent-text: #91380E; --accent-tint: #FDE9D9; }
+@media (prefers-color-scheme: dark) { html[data-theme="flare"] { --accent: #FF7A1A; --on-accent: #0B0E14; --accent-text: #F08944; --accent-tint: #33200F; } }
+@media (prefers-contrast: more) { html[data-theme="flare"] { --accent: #000000; --on-accent: #F08944; --accent-text: #5F2D16; --accent-tint: #FCE3CF; } }
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) { html[data-theme="flare"] { --accent: #F08944; --on-accent: #000000; --accent-text: #F2AF90; --accent-tint: #3A240F; } }
+html[data-theme="flare"][data-mode="dark"] { --accent: #FF7A1A; --on-accent: #0B0E14; --accent-text: #F08944; --accent-tint: #33200F; }
+@media (prefers-contrast: more) { html[data-theme="flare"][data-mode="dark"] { --accent: #F08944; --on-accent: #000000; --accent-text: #F2AF90; --accent-tint: #3A240F; } }
+html[data-theme="flare"][data-mode="light"] { --accent: #0B0E14; --on-accent: #FF7A1A; --accent-text: #91380E; --accent-tint: #FDE9D9; }
+@media (prefers-contrast: more) { html[data-theme="flare"][data-mode="light"] { --accent: #000000; --on-accent: #F08944; --accent-text: #5F2D16; --accent-tint: #FCE3CF; } }
+html[data-theme="flare"][data-display="large"] { --accent: #000000; --on-accent: #F08944; --accent-text: #5F2D16; --accent-tint: #FCE3CF; }
+@media (prefers-color-scheme: dark) { html[data-theme="flare"][data-display="large"] { --accent: #F08944; --on-accent: #000000; --accent-text: #F2AF90; --accent-tint: #3A240F; } }
+html[data-theme="flare"][data-mode="dark"][data-display="large"] { --accent: #F08944; --on-accent: #000000; --accent-text: #F2AF90; --accent-tint: #3A240F; }
+html[data-theme="flare"][data-mode="light"][data-display="large"] { --accent: #000000; --on-accent: #F08944; --accent-text: #5F2D16; --accent-tint: #FCE3CF; }
+html[data-theme="pulse"] { --accent: #0B0E14; --on-accent: #FD70A7; --accent-text: #C2185F; --accent-tint: #FCE4EF; }
+@media (prefers-color-scheme: dark) { html[data-theme="pulse"] { --accent: #FD70A7; --on-accent: #0B0E14; --accent-text: #FD70A7; --accent-tint: #36142A; } }
+@media (prefers-contrast: more) { html[data-theme="pulse"] { --accent: #000000; --on-accent: #FF5C89; --accent-text: #76183C; --accent-tint: #FADCE9; } }
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) { html[data-theme="pulse"] { --accent: #FF5C89; --on-accent: #000000; --accent-text: #FF9ACB; --accent-tint: #3D1630; } }
+html[data-theme="pulse"][data-mode="dark"] { --accent: #FD70A7; --on-accent: #0B0E14; --accent-text: #FD70A7; --accent-tint: #36142A; }
+@media (prefers-contrast: more) { html[data-theme="pulse"][data-mode="dark"] { --accent: #FF5C89; --on-accent: #000000; --accent-text: #FF9ACB; --accent-tint: #3D1630; } }
+html[data-theme="pulse"][data-mode="light"] { --accent: #0B0E14; --on-accent: #FD70A7; --accent-text: #C2185F; --accent-tint: #FCE4EF; }
+@media (prefers-contrast: more) { html[data-theme="pulse"][data-mode="light"] { --accent: #000000; --on-accent: #FF5C89; --accent-text: #76183C; --accent-tint: #FADCE9; } }
+html[data-theme="pulse"][data-display="large"] { --accent: #000000; --on-accent: #FF5C89; --accent-text: #76183C; --accent-tint: #FADCE9; }
+@media (prefers-color-scheme: dark) { html[data-theme="pulse"][data-display="large"] { --accent: #FF5C89; --on-accent: #000000; --accent-text: #FF9ACB; --accent-tint: #3D1630; } }
+html[data-theme="pulse"][data-mode="dark"][data-display="large"] { --accent: #FF5C89; --on-accent: #000000; --accent-text: #FF9ACB; --accent-tint: #3D1630; }
+html[data-theme="pulse"][data-mode="light"][data-display="large"] { --accent: #000000; --on-accent: #FF5C89; --accent-text: #76183C; --accent-tint: #FADCE9; }
+
+/*
+ * The three swatches of Instellingen › Weergave › Kleur: each theme's hue (its dark `accent`, in light its `on-accent`: §2.5).
+ * Mode-independent (Flare #FF7A1A / #FD70A7 Pulse, #F08944 / #FF5C89 in increased contrast), so only
+ * the contrast and "Grote letters" switch them. tests/look.test.ts keeps them equal to the theme blocks above.
+ */
+:root { --sw-volt: #CBFF33; --sw-flare: #FF7A1A; --sw-pulse: #FD70A7; }
+@media (prefers-contrast: more) { :root { --sw-flare: #F08944; --sw-pulse: #FF5C89; } }
+:root[data-display="large"] { --sw-flare: #F08944; --sw-pulse: #FF5C89; }
+
+/* §3 wide type (>= 900) and the wide gutter (§4: 40). */
+@media (min-width: 900px) {
+  :root {
+    --fs-verdict: 3rem; /* 48 / 50 */
+    --lh-verdict: 1.0417;
+    --fs-lede: 2.25rem; /* 36 / 40 */
+    --lh-lede: 1.1111;
+    --fs-word: 1.875rem; /* 30 / 34 */
+    --lh-word: 1.1333;
+    --fs-text: 1.125rem; /* 18 / 26 */
+    --lh-body: 1.4444;
+    --fs-large-title: 2.25rem;
+    --gutter: 40px;
+  }
+}
+
+/* Wide screens: from 120rem (1920 px) the root size grows with the viewport, 16 px at 1920 to a 20 px cap at 3440, so
+   every rem-based role and the content width scale together. Media queries in rem use the initial 16 px. */
+@media (min-width: 120rem) {
+  html {
+    font-size: clamp(100%, 0.684rem + 0.263vw, 125%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0ms;
+    scroll-behavior: auto;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: var(--fs-body);
+  font-weight: 400;
+  font-stretch: 100%;
+  line-height: var(--lh-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* v5 §2.7: the selection wash is the accent tint. */
+::selection {
+  background: var(--accent-tint);
+  color: var(--ink);
+}
+
+/* Numerals: width 84, tabular lining figures (§5). */
+.num {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-stretch: 84%;
+}
+
+/* Units: 0.52 em, weight 500, ink2, after a no-break space. */
+.unit {
+  font-size: 0.52em;
+  font-weight: 500;
+  color: var(--ink2);
+  font-stretch: 100%;
+  margin-left: 2px;
+}
+
+/* One focus ring for everything focusable; never removed (v5 §2.7: `accent-text`, 2 pt, offset 2). */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--sp-6) var(--gutter) var(--sp-7);
+  display: grid;
+  /* minmax(0, 1fr), not the implicit auto column: otherwise the column grows to the min-content width of the
+     nowrap tables on /settings and the whole page overflows at 360 px instead of .tableWrap scrolling. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+}
+
+/* --- Shared controls --- */
+button {
+  font: inherit;
+  font-weight: 600;
+  min-height: var(--tap-min);
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-control);
+  border: 0;
+  background: var(--surface2);
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--motion) ease-out;
+}
+button:disabled {
+  background: var(--surface2);
+  color: var(--ink2);
+  cursor: not-allowed;
+}
+
+a {
+  color: inherit;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: max(24px, var(--tap-min));
+}
+
+/* Error line shared by the pages that load data: an ink rule at the start, not a tinted box. */
+.answerError {
+  margin: 0;
+  padding-left: var(--sp-3);
+  border-left: 3px solid var(--ink);
+  max-width: 34rem;
+}

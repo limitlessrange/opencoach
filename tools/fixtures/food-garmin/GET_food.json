@@ -1,0 +1,15 @@
+{ "$extends": "_base/GET_food.json", "$merge": {
+  "totals": { "kcal": 1075, "proteinG": 44.5, "carbsG": 130, "fatG": 40.3 },
+  "remaining": { "kcal": 1175, "proteinG": 99.5 },
+  "intakeSource": "GARMIN",
+  "entries": [
+    { "id": 201, "date": "2026-12-01", "slot": "BREAKFAST", "source": "GARMIN", "name": "Yoghurt met muesli", "brand": null, "amount": 1, "unit": "serving", "kcal": 320, "proteinG": 14.0, "carbsG": 42.0, "fatG": 10.0,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false },
+    { "id": 202, "date": "2026-12-01", "slot": "LUNCH", "source": "GARMIN", "name": "Tosti kaas", "brand": null, "amount": 2, "unit": "serving", "kcal": 620, "proteinG": 28.0, "carbsG": 60.0, "fatG": 28.0,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false },
+    { "id": 203, "date": "2026-12-01", "slot": "SNACK", "source": "GARMIN", "name": "Appel", "brand": null, "amount": 1, "unit": "serving", "kcal": 95, "proteinG": 0.5, "carbsG": 25.0, "fatG": 0.3,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false },
+    { "id": 204, "date": "2026-12-01", "slot": "SNACK", "source": "GARMIN", "name": "Koffie met melk", "brand": null, "amount": 1, "unit": "serving", "kcal": 40, "proteinG": 2.0, "carbsG": 3.0, "fatG": 2.0,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false } ],
+  "plannedMeals": [],
+  "offAttribution": false } }

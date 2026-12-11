@@ -1,0 +1,90 @@
+{
+  "date" : "2026-12-06",
+  "state" : "OK",
+  "consentVersion" : "energie-2",
+  "threshold" : 25,
+  "now" : null,
+  "usual" : {
+    "low" : null,
+    "high" : null,
+    "days" : 0,
+    "valid" : false,
+    "comparison" : null
+  },
+  "wake" : {
+    "level" : 69,
+    "usualMean" : 70.1,
+    "days" : 19,
+    "comparison" : "WITHIN"
+  },
+  "lowest" : {
+    "level" : 22,
+    "at" : "2026-12-06T21:40:00Z"
+  },
+  "curve" : {
+    "source" : "MIXED",
+    "firstOwnAt" : "2026-12-06T08:15:00Z",
+    "points" : [ {
+      "at" : "2026-12-06T06:30:00Z",
+      "level" : 69
+    }, {
+      "at" : "2026-12-06T08:15:00Z",
+      "level" : 66
+    }, {
+      "at" : "2026-12-06T21:40:00Z",
+      "level" : 22
+    } ]
+  },
+  "moments" : [ {
+    "id" : "8f0c5a2e-3d41-4b7a-9c10-5d2e7a6b1f04",
+    "category" : null,
+    "ownCategory" : 2,
+    "at" : "2026-12-06T15:00:00Z",
+    "minutes" : 45,
+    "effect" : null
+  } ],
+  "ownCategories" : [ {
+    "id" : 2,
+    "name" : "Tuinieren",
+    "icon" : "PLANT",
+    "archived" : true
+  } ],
+  "garminEvents" : [ ],
+  "check" : {
+    "level" : 3,
+    "overLimit" : true,
+    "answeredAt" : "2026-12-06T13:00:00Z"
+  },
+  "rows" : {
+    "sleepMinutes" : 430,
+    "sleep" : "WITHIN",
+    "restingHr" : 56,
+    "restingHrCmp" : "WITHIN",
+    "hrv" : 39,
+    "hrvCmp" : "WITHIN",
+    "stressAvg" : 31,
+    "stress" : "WITHIN"
+  },
+  "heartRateMedication" : null,
+  "greyed" : [ ],
+  "outlook" : {
+    "state" : "READY",
+    "level" : "USUAL",
+    "signals" : [ {
+      "key" : "SLEEP",
+      "cmp" : "WITHIN"
+    }, {
+      "key" : "HRV",
+      "cmp" : "BELOW"
+    }, {
+      "key" : "RESTING_HR",
+      "cmp" : "WITHIN"
+    }, {
+      "key" : "BODY_BATTERY_AT_WAKE",
+      "cmp" : "BELOW"
+    } ],
+    "likeToday" : null,
+    "learningDays" : null
+  },
+  "batteries" : null
+}

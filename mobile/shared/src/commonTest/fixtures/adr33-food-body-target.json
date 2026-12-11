@@ -1,0 +1,45 @@
+{
+  "date" : "2026-12-05",
+  "target" : {
+    "kcal" : 2140,
+    "proteinG" : 144,
+    "source" : "BODY",
+    "expenditureKcal" : 2138,
+    "deficitKcal" : 0,
+    "trainingAdjustKcal" : 0,
+    "floorApplied" : false,
+    "trainingMinutes" : 0,
+    "longSpreadKcal" : 0,
+    "carbGuide" : "OFF",
+    "carbs" : null,
+    "carbsNone" : null,
+    "direction" : null,
+    "paceKgPerWeek" : 0.0,
+    "surplusKcal" : 0,
+    "paceCap" : null,
+    "weightGrip" : {
+      "state" : "SPARSE",
+      "weighIns" : 0
+    },
+    "floorBasis" : "BODY"
+  },
+  "totals" : {
+    "kcal" : 0.0,
+    "proteinG" : null,
+    "carbsG" : null,
+    "fatG" : null,
+    "alcoholG" : null
+  },
+  "remaining" : {
+    "kcal" : 2140.0,
+    "proteinG" : 144.0,
+    "carbsG" : null
+  },
+  "intakeSource" : "NONE",
+  "incomplete" : false,
+  "entries" : [ ],
+  "plannedMeals" : [ ],
+  "offAttribution" : false,
+  "weekBalance" : null,
+  "targetNeeds" : null
+}

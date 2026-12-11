@@ -1,0 +1,463 @@
+package dev.garmincoach.core.food
+
+import dev.garmincoach.core.OTHER_USER
+import dev.garmincoach.core.TEST_USER
+import dev.garmincoach.core.coach.FakeLanguageModel
+import dev.garmincoach.core.coach.FakeLanguageModels
+import dev.garmincoach.core.coach.port.ModelException
+import dev.garmincoach.core.coach.port.ModelMessage
+import dev.garmincoach.core.coach.port.ModelPurpose
+import dev.garmincoach.core.coach.port.ModelReply
+import dev.garmincoach.core.coach.port.ModelStatus
+import dev.garmincoach.core.coach.port.ModelStop
+import dev.garmincoach.core.planner.CoachProfile
+import dev.garmincoach.core.planner.FakeProfiles
+import dev.garmincoach.core.planner.MutableTestClock
+import dev.garmincoach.core.planner.ZONE
+import dev.garmincoach.core.planner.clockAt
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.Test
+import java.time.Duration
+
+/** ADR 0022 F4: `FoodEstimateService`, with an in-memory model. The outcomes asserted are the ADR's section 7 table. */
+class FoodEstimateServiceTest {
+    private fun item(name: String = "Brood", amount: String = "70", unit: String = "g", kcal: String = "170", protein: String = "7", carbs: String = "30", fat: String = "2") =
+        """{"name":${quote(name)},"amount":$amount,"unit":"$unit","kcal":$kcal,"protein":$protein,"carbs":$carbs,"fat":$fat}"""
+
+    private fun quote(s: String) = dev.garmincoach.core.json.MiniJson.quote(s)
+
+    private fun reply(vararg items: String) = """{"items":[${items.joinToString(",")}]}"""
+
+    private class World(
+        val model: FakeLanguageModel,
+        val clock: MutableTestClock = clockAt(),
+        limit: Int = 30,
+        enabled: Boolean = true,
+        otherModel: FakeLanguageModel? = null,
+    ) {
+        val profiles = FakeProfiles().also {
+            it.rows[TEST_USER] = CoachProfile(enabled = enabled)
+            it.rows[OTHER_USER] = CoachProfile(enabled = true)
+        }
+        val service = FoodEstimateService(
+            profiles, FakeLanguageModels(model, perUser = otherModel?.let { m -> mapOf(OTHER_USER to m) } ?: emptyMap()), EstimateLimits(), clock, ZONE, limit,
+        )
+    }
+
+    private fun answering(text: String) = FakeLanguageModel.replying(text)
+
+    private fun failsWith(error: EstimateError, block: () -> Unit) {
+        assertThatThrownBy(block).isInstanceOf(EstimateException::class.java).extracting { (it as EstimateException).error }.isEqualTo(error)
+    }
+
+    // ------------------------------------------------------------------------------------------------ the reply
+
+    @Test
+    fun `a valid reply becomes items with their units and nothing dropped`() {
+        val world = World(answering(reply(item(), item(name = "Melk", amount = "200", unit = "ml", kcal = "100", protein = "7", carbs = "10", fat = "4"), item(name = "Appel", amount = "1", unit = "serving", kcal = "52", protein = "null", carbs = "null", fat = "null"))))
+
+        val estimate = world.service.estimate(TEST_USER, "  twee boterhammen, melk en een appel ", "nl")
+
+        assertThat(estimate.dropped).isZero()
+        assertThat(estimate.items).containsExactly(
+            EstimatedItem("Brood", 70.0, FoodUnit.GRAM, 170.0, 7.0, 30.0, 2.0),
+            EstimatedItem("Melk", 200.0, FoodUnit.MILLILITRE, 100.0, 7.0, 10.0, 4.0),
+            EstimatedItem("Appel", 1.0, FoodUnit.SERVING, 52.0, null, null, null),
+        )
+    }
+
+    @Test
+    fun `every schema and shape names alcohol`() {
+        // F27.4: both schemas require it (nullable) and both spelled-out shapes show it after fat, so a model without structured output still gets the key.
+        for (schema in listOf(EstimatePrompts.SCHEMA, EstimatePrompts.PHOTO_SCHEMA)) {
+            val root = dev.garmincoach.core.json.MiniJson.parse(schema) as Map<*, *>
+            val items = ((root["properties"] as Map<*, *>)["items"] as Map<*, *>)["items"] as Map<*, *>
+            assertThat(items["required"] as List<*>).contains("alcohol")
+            assertThat(((items["properties"] as Map<*, *>)["alcohol"] as Map<*, *>)["type"]).isEqualTo(listOf("number", "null"))
+        }
+        for (prompt in listOf(EstimatePrompts.system("nl"), EstimatePrompts.system("en"), EstimatePrompts.photoSystem("nl"), EstimatePrompts.photoSystem("en"))) {
+            assertThat(prompt).contains("\"fat\": number or null, \"alcohol\": number or null")
+        }
+    }
+
+    @Test
+    fun `every prompt asks for alcohol grams`() {
+        for (prompt in listOf(EstimatePrompts.system("nl"), EstimatePrompts.photoSystem("nl"))) assertThat(prompt).contains(EstimatePrompts.ALCOHOL_NL)
+        for (prompt in listOf(EstimatePrompts.system("en"), EstimatePrompts.photoSystem("en"))) assertThat(prompt).contains(EstimatePrompts.ALCOHOL_EN)
+        assertThat(EstimatePrompts.ALCOHOL_NL).startsWith("Bij een drank met alcohol geef je bij alcohol de grammen alcohol (een halve liter bier van 5 % is ongeveer 20 g)")
+        assertThat(EstimatePrompts.ALCOHOL_EN).startsWith("For a drink with alcohol, put the grams of alcohol in alcohol (half a litre of 5 % beer is about 20 g)")
+    }
+
+    @Test
+    fun `a beer keeps its carbs and its alcohol, a reply without the alcohol key still reads`() {
+        val beer = """{"name":"Pils","amount":500,"unit":"ml","kcal":215,"protein":2.5,"carbs":18,"fat":0,"alcohol":19.7}"""
+        val legacy = """{"name":"Pils","amount":500,"unit":"ml","kcal":215,"protein":2.5,"carbs":18,"fat":0}"""
+        val kcalOnly = """{"name":"Pils","amount":500,"unit":"ml","kcal":215,"protein":2.5,"carbs":18,"fat":0,"alcohol":null}"""
+
+        val estimate = World(answering(reply(beer, legacy, kcalOnly))).service.estimate(TEST_USER, "een pils", "nl")
+
+        assertThat(estimate.items.first()).isEqualTo(EstimatedItem("Pils", 500.0, FoodUnit.MILLILITRE, 215.0, 2.5, 18.0, 0.0, alcoholG = 19.7))
+        // Without any alcohol the macros do not balance (F16): kcal stays, macros and alcohol are unknown.
+        assertThat(estimate.items.drop(1)).containsOnly(EstimatedItem("Pils", 500.0, FoodUnit.MILLILITRE, 215.0, null, null, null))
+    }
+
+    @Test
+    fun `an item that breaks S1 is dropped and counted while the others stay`() {
+        val world = World(
+            answering(
+                reply(
+                    item(),
+                    item(name = "Raar", kcal = "100", protein = "50", carbs = "50", fat = "50"), // 850 kcal of macros against 100
+                    item(name = "Te veel", kcal = "3001", protein = "0", carbs = "0", fat = "0"),
+                    item(name = "Niets", amount = "0"),
+                    item(name = "Te groot", amount = "3001"),
+                    item(name = "Te veel porties", amount = "21", unit = "serving"),
+                    item(name = "Negatief", protein = "-1"),
+                    item(name = "x".repeat(121)),
+                ),
+            ),
+        )
+
+        val estimate = world.service.estimate(TEST_USER, "een heleboel", "nl")
+
+        assertThat(estimate.items.map { it.name }).containsExactly("Brood")
+        assertThat(estimate.dropped).isEqualTo(7)
+    }
+
+    @Test
+    fun `an item named wijn that fails S1 is dropped once and named (ADR 0022 F17 1)`() {
+        val world = World(answering(reply(item(), item(name = "wijn", kcal = "100", protein = "50", carbs = "50", fat = "50"))))
+
+        val estimate = world.service.estimate(TEST_USER, "brood en wijn", "nl")
+
+        assertThat(estimate.dropped).isEqualTo(1)
+        assertThat(estimate.droppedNames).containsExactly("wijn")
+    }
+
+    @Test
+    fun `dropped names are cleaned, at most 60 characters and 10, and an unreadable name is counted but not named`() {
+        val bad = { name: String -> item(name = name, amount = "0") }
+        val world = World(
+            answering(
+                reply(
+                    bad("  Rode\u0001wijn  "), bad("x".repeat(100)), bad(" "), """{"amount":1}""",
+                    bad("a"), bad("b"), bad("c"), bad("d"), bad("e"), bad("f"), // the 10th item is the last that is read
+                ),
+            ),
+        )
+
+        val estimate = world.service.estimate(TEST_USER, "veel", "nl")
+
+        assertThat(estimate.items).isEmpty()
+        assertThat(estimate.dropped).isEqualTo(10)
+        assertThat(estimate.droppedNames).hasSize(8).startsWith("Rode wijn", "x".repeat(60)).doesNotContain("")
+    }
+
+    @Test
+    fun `a dropped name cut at 60 characters never ends in half an emoji`() {
+        // 59 letters and a beer emoji (two chars, a surrogate pair): a plain cut at 60 would keep only its first half.
+        val name = "b".repeat(59) + "🍺"
+        val estimate = World(answering(reply(item(name = name, amount = "0")))).service.estimate(TEST_USER, "bier", "nl")
+
+        assertThat(estimate.droppedNames).containsExactly("b".repeat(59))
+        assertThat("ab🍺".takeWhole(3)).isEqualTo("ab")
+        assertThat("ab🍺".takeWhole(4)).isEqualTo("ab🍺")
+    }
+
+    @Test
+    fun `a reply without dropped items has no dropped names`() {
+        val estimate = World(answering(reply(item()))).service.estimate(TEST_USER, "brood", "nl")
+
+        assertThat(estimate.droppedNames).isEmpty()
+    }
+
+    @Test
+    fun `all four estimate prompts say that a named item is never left out and that unknown macros are null (ADR 0022 F17 1)`() {
+        for (language in listOf("nl", "en")) {
+            val sentence = if (language == "nl") EstimatePrompts.NEVER_LEAVE_OUT_NL else EstimatePrompts.NEVER_LEAVE_OUT_EN
+            for (prompt in listOf(EstimatePrompts.system(language), EstimatePrompts.photoSystem(language))) {
+                assertThat(prompt).contains(sentence).doesNotContainIgnoringCase("laat het weg").doesNotContainIgnoringCase("leave it out")
+            }
+        }
+        assertThat(EstimatePrompts.NEVER_LEAVE_OUT_NL).isEqualTo("Laat nooit eten of drinken weg dat de gebruiker noemt: geef je beste schatting van de kcal; weet je eiwit, koolhydraten of vet niet, zet die dan op null.")
+        assertThat(EstimatePrompts.NEVER_LEAVE_OUT_EN).isEqualTo("Never leave out food or drink the user names: give your best estimate of the kcal; when you do not know protein, carbs or fat, put null.")
+    }
+
+    @Test
+    fun `a drink whose kcal come largely from alcohol is kept with its kcal and unknown macros (ADR 0022 F16)`() {
+        // "3 halve liter bud bier" (2026-12-01): 615 kcal against 240 kcal of protein and carbs; the rest is alcohol.
+        val world = World(answering(reply(item(name = "Bud bier", amount = "1500", unit = "ml", kcal = "615", protein = "6", carbs = "54", fat = "0"))))
+
+        val estimate = world.service.estimate(TEST_USER, "3 halve liter bud bier", "nl")
+
+        assertThat(estimate.dropped).isZero()
+        assertThat(estimate.items).containsExactly(EstimatedItem("Bud bier", 1500.0, FoodUnit.MILLILITRE, 615.0, null, null, null))
+    }
+
+    @Test
+    fun `an unknown unit, a missing field or a field of the wrong type drops the item`() {
+        val world = World(
+            answering(
+                reply(
+                    item(unit = "cup"),
+                    """{"name":"Zonder kcal","amount":1,"unit":"g","protein":1,"carbs":1,"fat":1}""",
+                    """{"name":"Tekst","amount":"70","unit":"g","kcal":170,"protein":7,"carbs":30,"fat":2}""",
+                    """{"name":"Macro tekst","amount":70,"unit":"g","kcal":170,"protein":"7","carbs":30,"fat":2}""",
+                    """"just a string"""",
+                    """{"amount":70,"unit":"g","kcal":170,"protein":7,"carbs":30,"fat":2}""",
+                    item(),
+                ),
+            ),
+        )
+
+        val estimate = world.service.estimate(TEST_USER, "iets", "nl")
+
+        assertThat(estimate.items).hasSize(1)
+        assertThat(estimate.dropped).isEqualTo(6)
+    }
+
+    @Test
+    fun `a name with a control character is not repaired, S1 drops the item and it is counted`() {
+        val world = World(answering(reply(item(name = "Bro\u0000od"), item(name = "Brood\nmet kaas"), item(name = "\u0001\u0002"), item(name = "Kaas"))))
+
+        val estimate = world.service.estimate(TEST_USER, "brood", "nl")
+
+        assertThat(estimate.items.map { it.name }).containsExactly("Kaas")
+        assertThat(estimate.dropped).isEqualTo(3)
+    }
+
+    @Test
+    fun `both prompts spell out every key of the schema, so a connection without structured output still gets the shape`() {
+        fun keys(node: Any?): Set<String> = when (node) {
+            is Map<*, *> -> node.entries.flatMap { (k, v) -> (if (k == "properties") (v as Map<*, *>).keys.map { it as String } else emptyList()) + keys(v) }.toSet()
+            is List<*> -> node.flatMap { keys(it) }.toSet()
+            else -> emptySet()
+        }
+        val schemaKeys = keys(dev.garmincoach.core.json.MiniJson.parse(EstimatePrompts.SCHEMA))
+
+        assertThat(schemaKeys).containsExactlyInAnyOrder("items", "name", "amount", "unit", "kcal", "protein", "carbs", "fat", "alcohol", "portion", "count", "grams", "ml") // ADR 0030: portion {name, grams, ml} and count
+        for (language in listOf("nl", "en")) {
+            val prompt = EstimatePrompts.system(language)
+            for (key in schemaKeys) assertThat(prompt).describedAs("the $language prompt names the key $key").contains("\"$key\"")
+            assertThat(prompt).contains("\"g\"", "\"ml\"", "\"serving\"")
+        }
+    }
+
+    @Test
+    fun `the daily limit is per local day of the zone, not of UTC`() {
+        val amsterdam = java.time.ZoneId.of("Europe/Amsterdam")
+        fun service(model: FakeLanguageModel, clock: MutableTestClock) = FoodEstimateService(
+            FakeProfiles().also { it.rows[TEST_USER] = CoachProfile(enabled = true) }, FakeLanguageModels(model), EstimateLimits(), clock, amsterdam, 1,
+        )
+
+        // 22:30Z is 23:30 on the 29th in Amsterdam; 23:30Z is 00:30 on the 30th: a new local day.
+        val across = clockAt(time = "22:30")
+        val first = service(answering(reply(item())), across)
+        first.estimate(TEST_USER, "brood", "nl")
+        across.now = dev.garmincoach.core.planner.instantAt(dev.garmincoach.core.planner.SUNDAY, "23:30")
+        assertThat(first.estimate(TEST_USER, "brood", "nl").items).hasSize(1)
+
+        // 21:00Z and 22:30Z are both on the 29th in Amsterdam: the second is refused.
+        val same = clockAt(time = "21:00")
+        val second = service(answering(reply(item())), same)
+        second.estimate(TEST_USER, "brood", "nl")
+        same.now = dev.garmincoach.core.planner.instantAt(dev.garmincoach.core.planner.SUNDAY, "22:30")
+        failsWith(EstimateError.ESTIMATE_DAILY_LIMIT) { second.estimate(TEST_USER, "brood", "nl") }
+    }
+
+    @Test
+    fun `a model that throws something unexpected gives the slot back`() {
+        var boom = true
+        val world = World(FakeLanguageModel { _, _ -> if (boom) throw IllegalStateException("x") else ModelReply(reply(item()), emptyList(), ModelStop.END) }, limit = 1)
+
+        assertThatThrownBy { world.service.estimate(TEST_USER, "brood", "nl") }.isInstanceOf(IllegalStateException::class.java)
+        boom = false
+        assertThat(world.service.estimate(TEST_USER, "brood", "nl").items).hasSize(1)
+    }
+
+    @Test
+    fun `parallel requests at the limit let exactly the limit through`() {
+        val model = answering(reply(item()))
+        val world = World(model, limit = 5)
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(16)
+        try {
+            val results = (1..40).map { pool.submit<Boolean> { runCatching { world.service.estimate(TEST_USER, "brood", "nl") }.isSuccess } }.map { it.get() }
+            assertThat(results.count { it }).isEqualTo(5)
+            assertThat(model.requests).hasSize(5)
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `an oversized reply keeps the first ten items and counts the rest as dropped`() {
+        val world = World(answering(reply(*Array(12) { item(name = "Item $it") })))
+
+        val estimate = world.service.estimate(TEST_USER, "veel", "nl")
+
+        assertThat(estimate.items).hasSize(FoodEstimateService.MAX_ITEMS)
+        assertThat(estimate.items.first().name).isEqualTo("Item 0")
+        assertThat(estimate.dropped).isEqualTo(2)
+    }
+
+    @Test
+    fun `a reply with every item invalid is an answer with no items and the count, not a failure`() {
+        val world = World(answering(reply(item(amount = "0"), item(unit = "cup"))))
+
+        val estimate = world.service.estimate(TEST_USER, "iets", "en")
+
+        assertThat(estimate.items).isEmpty()
+        assertThat(estimate.dropped).isEqualTo(2)
+    }
+
+    @Test
+    fun `a reply in a code fence is read`() {
+        val world = World(answering("```json\n${reply(item())}\n```"))
+
+        assertThat(world.service.estimate(TEST_USER, "brood", "nl").items).hasSize(1)
+    }
+
+    @Test
+    fun `an unreadable, empty, cut-off or refused reply is ESTIMATE_FAILED`() {
+        val replies = listOf(
+            ModelReply("not json at all", emptyList(), ModelStop.END),
+            ModelReply("""{"items":"brood"}""", emptyList(), ModelStop.END),
+            ModelReply("""{"foods":[]}""", emptyList(), ModelStop.END),
+            ModelReply("""{"items":[]}""", emptyList(), ModelStop.END),
+            ModelReply(null, emptyList(), ModelStop.END),
+            ModelReply(reply(item()), emptyList(), ModelStop.LENGTH),
+            ModelReply(reply(item()), emptyList(), ModelStop.REFUSED),
+        )
+        for (r in replies) {
+            val world = World(FakeLanguageModel { _, _ -> r })
+            failsWith(EstimateError.ESTIMATE_FAILED) { world.service.estimate(TEST_USER, "brood", "nl") }
+        }
+    }
+
+    @Test
+    fun `every model error is ESTIMATE_FAILED`() {
+        val errors = listOf(ModelException.Unavailable("x"), ModelException.RateLimited("x"), ModelException.Rejected("x"))
+        for (e in errors) {
+            val world = World(FakeLanguageModel { _, _ -> throw e })
+            failsWith(EstimateError.ESTIMATE_FAILED) { world.service.estimate(TEST_USER, "brood", "nl") }
+        }
+    }
+
+    @Test
+    fun `a call that takes longer than its timeout is ESTIMATE_FAILED even when it answered`() {
+        val model = FakeLanguageModel { _, _ -> Thread.sleep(60); ModelReply(reply(item()), emptyList(), ModelStop.END) }
+        val service = FoodEstimateService(FakeProfiles().also { it.rows[TEST_USER] = CoachProfile(enabled = true) }, FakeLanguageModels(model), EstimateLimits(), clockAt(), ZONE, 30, Duration.ofMillis(20))
+
+        failsWith(EstimateError.ESTIMATE_FAILED) { service.estimate(TEST_USER, "brood", "nl") }
+    }
+
+    // ------------------------------------------------------------------------------------------------ the request
+
+    @Test
+    fun `the model gets only the prompt in the requested language and the trimmed text, with the 30 s timeout and the strict schema`() {
+        val model = answering(reply(item()))
+        val world = World(model)
+
+        world.service.estimate(TEST_USER, "  brood met kaas  ", "nl")
+        world.service.estimate(TEST_USER, "bread with cheese", "en")
+
+        val (nl, en) = model.requests
+        assertThat(nl.purpose).isEqualTo(ModelPurpose.ESTIMATE_FOOD)
+        assertThat(nl.messages).containsExactly(ModelMessage.User("brood met kaas"))
+        assertThat(nl.tools).isEmpty()
+        assertThat(nl.timeout).isEqualTo(Duration.ofSeconds(30))
+        assertThat(nl.system).contains("Nederlands", "realistische Nederlandse porties")
+        assertThat(en.system).contains("in English", "realistic Dutch portions")
+        assertThat(nl.responseSchema).contains(""""additionalProperties":false""", """"enum":["g","ml","serving"]""")
+        assertThat(nl.responseSchema).doesNotContain("maxItems")
+        assertThat(en.messages).containsExactly(ModelMessage.User("bread with cheese"))
+    }
+
+    // ------------------------------------------------------------------------------------------------ the errors
+
+    @Test
+    fun `text outside 3 to 500 characters after trimming or a language other than nl and en is INVALID_PARAMETER and the model is not called`() {
+        val model = answering(reply(item()))
+        val world = World(model)
+
+        for ((text, language) in listOf("  ab  " to "nl", "" to "nl", "x".repeat(501) to "nl", "brood" to "fr", "brood" to null, "brood" to "NL")) {
+            failsWith(EstimateError.INVALID_PARAMETER) { world.service.estimate(TEST_USER, text, language) }
+        }
+        assertThat(model.requests).isEmpty()
+        assertThat(world.service.estimate(TEST_USER, "abc", "nl").items).hasSize(1)
+        assertThat(world.service.estimate(TEST_USER, "x".repeat(500), "nl").items).hasSize(1)
+    }
+
+    @Test
+    fun `with the coach off it is COACH_DISABLED and the model is not called`() {
+        val model = answering(reply(item()))
+        val world = World(model, enabled = false)
+
+        failsWith(EstimateError.COACH_DISABLED) { world.service.estimate(TEST_USER, "brood", "nl") }
+        assertThat(model.requests).isEmpty()
+    }
+
+    @Test
+    fun `without a usable connection it is COACH_UNAVAILABLE and nothing counts against the limit`() {
+        val model = FakeLanguageModel(ModelStatus.NOT_CONFIGURED) { _, _ -> error("never called") }
+        val world = World(model, limit = 1)
+        failsWith(EstimateError.COACH_UNAVAILABLE) { world.service.estimate(TEST_USER, "brood", "nl") }
+
+        model.status = ModelStatus.AVAILABLE
+        val ok = World(answering(reply(item())), limit = 1)
+        assertThat(ok.service.estimate(TEST_USER, "brood", "nl").items).hasSize(1)
+    }
+
+    // ------------------------------------------------------------------------------------------------ the limit
+
+    @Test
+    fun `the daily limit is checked before the model call and the call after it is never made`() {
+        val model = answering(reply(item()))
+        val world = World(model, limit = 2)
+
+        world.service.estimate(TEST_USER, "een", "nl")
+        world.service.estimate(TEST_USER, "twee", "nl")
+        failsWith(EstimateError.ESTIMATE_DAILY_LIMIT) { world.service.estimate(TEST_USER, "drie", "nl") }
+
+        assertThat(model.requests).hasSize(2)
+    }
+
+    @Test
+    fun `a failed call does not use up the limit, a successful one does, and the next local day starts again`() {
+        var fail = true
+        val model = FakeLanguageModel { _, _ -> if (fail) throw ModelException.Unavailable("x") else ModelReply(reply(item()), emptyList(), ModelStop.END) }
+        val world = World(model, limit = 1)
+
+        failsWith(EstimateError.ESTIMATE_FAILED) { world.service.estimate(TEST_USER, "brood", "nl") }
+        failsWith(EstimateError.ESTIMATE_FAILED) { world.service.estimate(TEST_USER, "brood", "nl") }
+        fail = false
+        world.service.estimate(TEST_USER, "brood", "nl")
+        failsWith(EstimateError.ESTIMATE_DAILY_LIMIT) { world.service.estimate(TEST_USER, "brood", "nl") }
+
+        world.clock.now = world.clock.now.plus(Duration.ofDays(1))
+        world.service.estimate(TEST_USER, "brood", "nl")
+    }
+
+    @Test
+    fun `an unreadable reply does not use up the limit either`() {
+        val replies = ArrayDeque(listOf("rubbish", reply(item())))
+        val world = World(FakeLanguageModel { _, _ -> ModelReply(replies.removeFirst(), emptyList(), ModelStop.END) }, limit = 1)
+
+        failsWith(EstimateError.ESTIMATE_FAILED) { world.service.estimate(TEST_USER, "brood", "nl") }
+        assertThat(world.service.estimate(TEST_USER, "brood", "nl").items).hasSize(1)
+    }
+
+    @Test
+    fun `the limit is per user and each user's own model answers`() {
+        val mine = answering(reply(item(name = "Van mij")))
+        val theirs = answering(reply(item(name = "Van hen")))
+        val world = World(mine, limit = 1, otherModel = theirs)
+
+        assertThat(world.service.estimate(TEST_USER, "brood", "nl").items.single().name).isEqualTo("Van mij")
+        failsWith(EstimateError.ESTIMATE_DAILY_LIMIT) { world.service.estimate(TEST_USER, "brood", "nl") }
+        assertThat(world.service.estimate(OTHER_USER, "brood", "nl").items.single().name).isEqualTo("Van hen")
+        assertThat(mine.requests).hasSize(1)
+        assertThat(theirs.requests).hasSize(1)
+    }
+}

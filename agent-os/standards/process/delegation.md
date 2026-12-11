@@ -1,0 +1,310 @@
+# Delegation
+
+The lead that owns the area decides (see Three-lead setup); implementers implement; reviewer and agentic-specialist only read.
+
+## Brief template (all seven sections, every time; point to files, paste only the fixed contract, ≤ 800 words (more means two tasks: split; retro 026); one ADR task or one client screen group per brief, never a fix round plus a new task (retro 022); `Agent` calls without a `name` parameter, track by the returned agent ID)
+```
+Goal:            one paragraph, the outcome
+Read first:      exact files (ADR sections, ports, standards from index.yml)
+Contract:        signatures / schema / endpoints that are FIXED; what the agent may add or change internally;
+                 rulings on edge cases the ADR leaves open (precedence, boundaries, error-check order, UI wording,
+                 what "once"/"per day" counts and in which zone);
+                 a guarantee the code must keep (guardrail, limit, isolation) as in test-levels.md "Safety invariants";
+                 also in ADR rulings and resume messages: a ruling or claim that rests on a fact (what the spec or the
+                 CURRENT CODE says or draws: a pool size, a guard, a row's existing hairline; what a tool can do; live
+                 state such as a DB's schema version or a running process) cites the file:line or spec line read or
+                 the command run (live state: run now, not remembered), else "verify X; if so do Y, else report"
+                 (retro 023: ADR 0001 "pool of 1" vs SchedulerPoolConfigTest's 4; batch 6 added a Hairline to rows
+                 that had one)
+Acceptance:      observable criteria, incl. failure modes to test (4xx/5xx, timeouts, interrupts, empty pages),
+                 each citing the http-failure-modes.md row or ADR line its test must assert
+Verify with:     an implementer in its own module gets "your agent file's Verification" plus the class and file
+                 names only, never retyped commands or module names, and never narrower than that file (retro 029:
+                 `:ui` again; retro 034: a retyped Gradle line left `:shared:jvmTest` UP-TO-DATE, a "no full suite"
+                 skipped the CSS-reading tests after two `.css` changes). An agent outside its
+                 agent file's modules (designer, test-writer) gets the agent file's targeted commands of EVERY
+                 module it may write, COPIED (only `--tests`
+                 and file arguments change; module paths, `--rerun`, fast gates stay), in the file form
+                 `(set -x; <cmd>) > <scratch>/<log> 2>&1; echo exit=$?` (the log starts with the exact command;
+                 never `| tee`; retro 028; retro 027: `:ui:` for `:mobile-ui`,
+                 a `*SnapshotTest` under `jvmTest`); which heavy job, if any, the agent may run (e.g.
+                 one xcodebuild); who walks the flow (retro 017: a designer allowed in mobile/ got only
+                 `:shared:jvmTest`; iOS compile broke; retro 025). A design review names the PNG folder per
+                 item and the run log they come from (`find <dir> -newer <log>`), never a clock cut-off (retro
+                 032: a "15:30" cut-off after the check itself; `days/` named for `v3-cijfers/`)
+Out of scope:    paths/modules not to touch; decisions reserved for the lead. If shared fixtures or a REST response body must change (a new nullable field counts; retro 029), say so
+                 and name every copy and every test class that reads them or hard-codes a list they change
+                 (`grep -rl <fixture dir or table>`; a NEW key matches nothing, so grep a sibling key of the same
+                 body across `docs/adr/*-fixtures tools/fixtures mobile frontend/tests`; retro 033: 17
+                 `tools/fixtures/*/GET_weight.json` unnamed; retro 026: `O5ClientFixturesTest`, `MultiUserSchemaTest`, the
+                 exact `hidden` lists). A rule that changes which input wins (ADR 0037 G1: the app's goal over
+                 Garmin's) lists the test classes and `tools/stub/*.sql` seeds that set that input
+                 (`grep -rlE '<column>|<field>'`) and which of them the builder runs; the review brief repeats the
+                 list (retro 030: the W1 reviewer's sweep). A changed user-visible string or env/config name lists
+                 every test asserting the OLD text: `grep -rn '<old text>' <test dirs> docs/adr`; an ADR hit adds the
+                 tests reading that ADR file (`grep -rl '<adr file>' frontend/tests mobile backend`; e.g.
+                 `weekWordsParity` reads ADR 0021 §10), and the ADR row edit is the lead's, before the brief. A ruling
+                 calling a test "untouched" cites that grep (retro 036: `AuthStartupTest`). A build-input change
+                 (`buildSrc`, settings, version catalog, wrapper, plugins) names every file that runs that build
+                 (`git ls-files '*Dockerfile' .github/workflows`); a ruling that moves, hides or export-ignores a
+                 file cites its referrers (`git grep -l <name>`) (retro 037: `garmin-stub/Dockerfile`, `run-local.sh`)
+Lead:            your name for the fallback SendMessage (e.g. `architect`), never `main`
+```
+
+## Hand-back = `SubagentHandback`
+- The subagent's last call is `SubagentHandback({message: <hand-back>})`. Plain closing text is not delivered.
+- `.claude/hooks/save-handback.sh` (PreToolUse) writes the message to `.claude/handbacks/<agent_type>-<agent_id>.md`
+  before delivery; `require-handback.sh` (SubagentStop) blocks a project agent that stops without one.
+- For a TEAMMATE lead, delivery never reaches the lead (confirmed in retro 002): it goes to the main session or
+  fails ("the agent that spawned you is no longer running"). The saved file is the delivery channel. Main may get
+  copies; it only relays one if the file is missing. A spawn result saying "ended without SubagentHandback" or "no
+  longer running" is this quirk, not a missing hand-back: first `ls .claude/handbacks/*-<agent_id>*.md`; nudge or
+  resume only if that finds nothing (retro 007: 5 needless nudges). A spawn that ended on an API or network error
+  (ENOTFOUND, overloaded) and left no file: resume it by agent ID with one line, "continue from your last step; end
+  with SubagentHandback", never a fresh spawn (retro 034: a mobile builder).
+- Every brief names the lead: "Lead: <name>". If the call errors, the subagent `SendMessage`s that name (never `main`,
+  which is the team-lead) one line: "hand-back saved in .claude/handbacks/ (<agent type>)", then stops. On a re-prompt it resends the same full report; the save hook keeps the longest copy per run.
+- Lead: run blocking steps (review) in the foreground. When any spawn completes, read `.claude/handbacks/*-<agent_id>.md`
+  using the returned agent ID; a resumed agent's earlier reports are `*-<agent_id>.<epoch>.prev.md` (`ls -tr`). A review
+  brief lists EVERY hand-back path of the reviewed work and quotes the implementer's Open issues/risks for the reviewer
+  to judge one by one (retro 021 F1; retro 022: the real A2/A3 bugs were there; the A4 reviewer missed the `.prev.md`).
+  It also names the reviewer's detached worktree (made by the lead), the builder worktree, and each run log path and
+  result-XML dir copied from the builders' Verification lines (vitest writes no XML); without them the review brief is
+  not sent (retro 023: three reviews had neither; retro 034: three of four code reviews, the lead re-ran the web tests). Swift changed and not compiled by the builder: the lead runs the
+  xcodebuild app build + ShellLogic BEFORE the review brief and names both logs in it (retro 025: the O4 fix round
+  skipped it and lost a review).
+  The prefix is the recorded type. `Explore` writes no file: its answer is the Agent tool result.
+- Project agent types are not offered to a teammate lead: spawn `general-purpose` with the agent's `model`, first
+  brief line "Act as `<agent>` (`.claude/agents/<agent>.md`). Follow that file, incl. Read first and Hand-back."
+  Frontmatter `tools` then don't apply: after a read-only role, the lead checks `git status` is unchanged.
+  Recover from worktrees or git status only if no file exists.
+- A teammate lead's `Agent` call blocks until the agent ends: read its file right after. Resumed agent:
+  `touch .claude/handbacks/.req-<agent_id>`. Any wait (hand-back, background job, stub start, flake loop, reply)
+  happens in the FOREGROUND; never end the turn on a background event (retro 007: 2 stalls of about 25 min). Repeat
+  `timeout 590 bash -c 'until <condition>; do sleep 30; done'` (resumed agent: `[ <file>.md -nt .req-<id> ]`). After
+  50 min, check the job or agent, then continue or report to your lead.
+```
+Summary:           what was done, 3-6 lines
+Files changed:     path - one line why
+Verification:      command -> real outcome, counts per changed test class with its result-XML time, anything not
+                   run and why;
+                   per fix/failure-mode test: "reverted X -> test Y failed";
+                   when the brief lets you commit: commit, then the ONE final run in a call that starts with
+                   `git rev-parse --short HEAD; git status --short --untracked-files=no` (empty = the run tested
+                   that SHA); name that log
+Open issues/risks: incl. proposed contract/ADR changes (not applied)
+Self-assessment:   what slowed me down; what the brief lacked; what I'd change
+```
+
+## Three-lead setup (since Level 2)
+- architect: ADR + exact REST contract first (with example payloads), commits it, then messages `backend-lead` and
+  `frontend-lead` by name with the ADR path and their scope. Answers contract questions; any contract change is made
+  in the ADR by the architect and announced to both leads in one message.
+- backend-lead / frontend-lead: own their module; brief their own implementers with this template (`Lead: <their
+  name>`), run a reviewer on their diff, verify, merge their own work into `main` (`--no-ff`, only their paths), and
+  hand off to the architect in `.claude/handbacks/<lead>-<deliverable>.md` (commit, verification commands + counts,
+  open issues); merge acks and blocking questions go to `.claude/handbacks/<lead>-merging.md` / `<lead>-Q<n>.md`,
+  with a one-line SendMessage pointer; the architect's wait loops include `ls .claude/handbacks/<lead>-*` (E15). Cross-module or
+  cross-cutting files (`CLAUDE.md`, `agent-os/`, `.claude/`, `docker-compose.yml`, `tools/`, ADRs) are the architect's.
+- Own worktree per lead: backend-lead and frontend-lead do ALL their edits, builds and tests (and their implementers')
+  in their own worktree (`.claude/worktrees/<lead>/` on branch `lead/<lead>`, or sub-worktrees). Agent cwd resets
+  between Bash calls: use `git -C <worktree>` and explicit SHAs, never a bare `HEAD` (retro 005: `worktree add ...
+  HEAD` resolved to main's HEAD). Worktrees see only committed files: `git show --stat <sha>` must list every file a
+  brief says to read (gitignore can drop one silently).
+- Preflight, by the lead (each check in its own call): before EVERY brief whose classes include Testcontainers, `docker
+  info >/dev/null 2>&1; echo $?` (Docker Desktop can stop mid-session, retro 037) (non-zero: start Docker Desktop, `open -a
+  Docker`, and re-check; never brief "app tests" into a down daemon); and `npm ci` in `<worktree>/frontend` when a
+  frontend brief or build will run there (never a symlinked `node_modules`: Turbopack refuses one outside the root).
+  The brief states both as done (retro 033: W1's 5 Testcontainers classes unrun; a frontend builder's first typecheck
+  exited 127; the lead built with `--webpack`).
+- Merge checklist (each step's output goes in the hand-off to the architect):
+  1. `git log --oneline <last-seen-sha>.. -- docs/adr docs/design`; apply every new ruling; write `.claude/handbacks/<lead>-merging.md`
+     "merging <branch>, rulings seen to <sha>" (+ one-line SendMessage pointer), then merge. A ruling committed after that ack is a follow-up
+     (retro 007: W1 sat in the ADR 1 h before ba3042f merged without it). Re-run the same `git log` as the last
+     command before `git merge`; a new ruling = apply it first (retro 008: I10 landed between check and merge).
+  2. `git merge --no-ff lead/<lead>` in the main dir.
+  3. Verify in a detached worktree AT the merge SHA, never the branch tree; the hand-off quotes
+     `git -C <wt> rev-parse HEAD`. Never build in the main copy: the user's `next dev` runs from it, and `next build`
+     clobbers `.next`. Then remove merged worktrees and branches.
+  4. Map each plan task's acceptance item to its test file (retro 007: the planned e2e test was missing).
+- Time-sensitive merge, lead blocked: when a reviewed change (no open must-fix) is waiting on a lead that is blocked in
+  its own agent calls and delay costs something real (e.g. unrecoverable data), the architect merges it as integrator:
+  merge in a detached worktree, full verification there, then `git merge --ff-only <sha>` in main; tell the lead,
+  which delivers should-fixes as a follow-up (retro 006: ADR 0005 phase 1, ada3700).
+- Every commit, a lead's or a builder's, uses EXPLICIT paths (`git add <paths>`,
+  `git commit -- <paths>`), never `-A`, `.` or `-a` (retro 005: 730372e swept up frontend-lead's `lib/api.ts`; retro
+  028: a4ddf7d3 deleted the web builder's `CheckCard.tsx`).
+- UI/UX: frontend-lead involves `ui-ux-designer` for every visual or UX change; a UI change is accepted only after BOTH the designer's design review and the code `reviewer`
+  (sonnet). Run the design review on the same commit as the code review (as soon as a stack can serve it) and send the
+  implementer ONE combined fix list (retro 019: the app took 3 rounds); a code and a design finding on the same element
+  become one fix that quotes the design doc line (retro 028: "a separate, non-check look" beat "the stored look without
+  the check"). Under the two-agent cap, a design review after
+  the code fix round is acceptable when the implementer is resumed for it (retro 026: 8-11 min per extra round, versus
+  holding the backend builder). A fix round re-reviews only the routes/widths of its findings; a non-visual change needs no design review. The designer edits only `frontend/` styles/tokens/markup and `docs/design/`, in the lead's worktree.
+  A UI step for both clients is built on both before the next step (web k, app k, then ONE design review of both side
+  by side at 393 and 1440 / iPhone and iPad); every designer "Other client: differs" row gets a lead ruling for both
+  clients before the next brief (retro 032: web steps 1-3 before app 1-2b; two parity rounds before main).
+- architect integrates: real frontend against real backend on the merged `main` (own ports/containers), final review,
+  retro.
+- main (team-lead): user decisions, the hand-back stall guard, the browser check on the user's real stack. Main sends
+  FINDINGS (observation + evidence, no fixes or wording) only to the architect; the architect FIRST commits numbered rulings to the ADR (§ "Rulings") or docs/design, then sends the lead one line:
+  "R<n>-R<m> in <file>@<sha>". Only the architect numbers rulings; leads number their questions Q<n>.
+  A ruling still being drafted for a lead that may merge: the architect first sends "hold merge of <branch>". Before
+  each brief the lead runs `git log --oneline <last-seen-sha>.. -- docs/adr docs/design` and applies new rulings;
+  before a merge see the Merge checklist step 1. Module leads act on rulings, not on main's suggestions
+  (retro 005: two voices changed the 28-day label 3 times). A point a standard already settles (e.g. flaky = fix) main
+  may state directly.
+- Parallel implementers (E4, graduated in retro 005: 0 conflicts, 0 lost hand-backs): the lead first commits a
+  foundation (contract types, fixtures, seam stubs, shared helpers); each implementer owns disjoint files (CSS class
+  prefix per component); at most two agents at once (CLAUDE.md "Machine resources"): review commit N in a detached
+  worktree while N+1 is built, never more builders (retro 024: six in parallel, load 80-230, the Mac rebooted). Fixtures whose content is a rule outcome (what is held, picked, ranked) are produced by the backend's STRICT
+  shape test, never by a hand re-implementation of the rules; client briefs treat them as shape-only until then. Before a client batch's first brief the lead lists every state each
+  screen and acceptance shot needs, every write response (PUT/POST 200 bodies) and every other read shown with it (the
+  profile behind a goal or direction), and checks a contract fixture exists for each in the ADR's fixture dir; web, app
+  and `tools/fixtures` byte-copy that file, `cmp` per copy in the commit message, never a hand-edited copy (retro 030:
+  3dab79c2 gave no-water food-capped's LOSE where ADR §5 said food-hold; retro 029 had the same HOLD mismatch); missing ones come from the backend shape test first, in one test-writer run; clients never derive fixtures
+  with `$merge` or hand-made echoes (retro 025: three fixture runs after client round 1, 28 hand-derived PUT files). A
+  fixture change reaches the clients in ONE batched re-copy round, after the backend shape test is green against it
+  under all new rulings. An open real-data calibration (e.g. ADR 0020 W6) is an open ruling: it runs before the
+  clients start (retro 018: 3 rounds, 2 ran ahead of that check; retro 020: W15 after client start cost a web round
+  and a mobile rebuild).
+
+## Teammate names (retro 009)
+- Each level's teammates get UNIQUE names with the level in them (`architect-l6`, `backend-lead-l6`,
+  `frontend-lead-l6`); main lists the exact names in every teammate brief. A SendMessage to an ended teammate's name
+  WAKES it (retro 009: five wakes, one duplicate backend build, one fix merge by an ended lead).
+- Parallel work: every session and worktree shares this repo's refs. Before picking a `docs/next-levels.md` item
+  (read it from `git show origin/main:docs/next-levels.md`, never the branch copy) and before each brief, run in
+  separate calls: `git fetch -q origin; git log --oneline HEAD..origin/main` (non-empty: merge first) and
+  `git log --exclude='refs/t3/*' --all --not HEAD --since=3.days --format='%h %ad %D %s' --date=format:'%m-%d %H:%M'
+  -- <every path the brief names>`. Any line = another session works there: stop and ask the owner. `git worktree
+  list` and `git branch -r` do not show it (sessions' branches are local) (retro 036: the app login built twice, 4
+  agent runs). A teammate lead also runs `git log --oneline -5 lead/<own-branch>`.
+
+## Usage efficiency (user priority, retro 006; measured with `tools/usage-report.py`)
+- Teammates live for ONE deliverable (an ADR phase, a design step, a level). At its end the lead writes state to files
+  (ADR, `docs/next-levels.md` "Now", hand-backs) and ends; main spawns fresh teammates for the next one. Retro 006:
+  the 19 h architect reached 817k context, 37% of all usage.
+- Idle: `subagentPromptCacheTtl: "1h"` keeps teammate caches for 1 h (retro 007, E10: 100% 1 h writes, idle
+  re-writes 1.6M vs 33M). Batch messages; never sit idle with work queued.
+- Only the architect reports to main: ≤ 10 lines, milestones only. Leads report to the architect. Messages are
+  outcome + commit + counts. Fix rounds cite findings by reference (`<hand-back path> items 1–9, skip 10`;
+  `W17–W18 in <ADR>@<sha>`) plus only the lead's changes; never re-paste a hand-back. Main runs one session per
+  deliverable and leaves code reading during shaping to `Explore` (file:line answers) (retro 020: 318k, ~25k of it
+  main reading ADRs and Kotlin itself).
+- Only the designer and reviewer Read PNGs. Leads, architect and main use the hand-back's overflow result and paths;
+  at most 1 PNG, only on a dispute.
+- The batch architect is resumed at most 3 times; a later round goes to a fresh architect briefed by ADR SHA + finding
+  paths, and a one-fact fix (a count, a rename) is the lead's own ADR edit (retro 024: 8 resumes, 553k, 27% of $eq).
+- Owner time: before the first brief, main gives the owner the step plan with an ETA from measured times (retro 032:
+  full mobile build 13 min, snapshot re-record 8-11 min, an app step 30-130 min) and one line per step commit, "step
+  k/n done, ETA hh:mm". An app brief covers one screen group (retro 032: M2a carried Today order, controls, charts and
+  empty pages; 14 red tests, 267k context; the owner asked whether this would take hours again).
+- Main never loads the `update-config` skill: a settings change is one exact JSON snippet for the user to paste (retro
+  019: one call added ~96k tokens to main for its remaining ~400 turns).
+
+## Rules
+- Contract-first, pipelined: a client batch starts once the backend batch it reads is reviewed and its rulings are in
+  the ADR and in fixtures from the strict shape test (the inventory above); meanwhile the backend builds the next
+  batch. Never brief a client on a backend batch whose review is open (retro 026: E8a, E8b and E10 started before or
+  with their fixtures; the cookie format, `firstOwnAt` and D15 arrived mid-task; day fixtures regenerated 4 times).
+  After both merge, the lead runs an integration check of the real frontend against the real backend.
+- Implementers never edit ADRs, port signatures or applied migrations unless the brief says so: stop and report.
+- A new value in an existing code set (call/advice reason, verdict, push), a restyled shared class/token/helper, or a
+  field newly drawn or spoken that existing fixtures already carry: the foundation greps every consumer of that
+  type (backend, web, app) and the ADR says how each treats the value (counts, ledes, movers, receipts). Client and
+  reviewer briefs list those files even when the diff does not touch them (retro 020: WEEK_CAREFUL reached the Alle
+  cijfers receipt (W17, must-fix), the Kracht lede (W18) and the after-session because-line; the diff-scoped web
+  review missed W17). The ADR lists the screens a shared class reaches (`grep -rn '<class>' frontend mobile`) and the
+  fixtures carrying the field (`grep -rl '<field>' <fixture dirs>`) with the test classes whose expected output changes;
+  builders pin those from the ADR, never from code output (retro 031: `.wk-avg` also drew the Eten chart; the ADR 0036
+  fixtures' composition points changed their spoken strings, one extra round per builder). A change to what a token or
+  role draws (accent turns volt, Primary turns ink) greps the readers of the token, never a role list: web
+  `grep -rnE 'var\(--(accent|ink)[a-z-]*\)' frontend/app frontend/components`, app the `GcColors` field (retro 034: the
+  §2.5 table copied D71's four Primary classes and missed `.en-primary`; 8cd09dc9 the OpenCoach mark on `--accent`).
+  For a token or palette change the foundation also lists, in the brief, the guard tests that read the token files and
+  what each pins (count, literal, block list; `grep -rlE 'globals\.css|ui\.css' frontend/tests`, app tests that read
+  `GcColors`), and every acceptance state no fixture renders (an Explore call; retro 034: the 42-token count, the hex
+  guard, the 2/2/4/4 block split, the tab edge tests; no unclear Wat werkt TYPE card, no missing-BB factor).
+- Numbers both clients derive (chart geometry, scales, rounding): the ADR's fixture section gives hand-derived reference
+  values per fixture (domains, a few coordinates, captions), plus one case per domain ruling where the readings differ
+  (a composition date outside the weight range for C10) and per rounding rule its half-way input from both signs (0.05
+  and -0.05 for HALF_UP; retro 031: unpinned in both clients' reviews); both clients' tests pin them (tolerance 1e-3). Property
+  checks (inside bounds, equal spans) come on top, never alone (retro 030: PAD_SHARE 0.12 -> 0.10 and INSET_Y 6 -> 4
+  passed every web test; the app's x domain broke C10; each fixed only after review).
+- A new model-facing name (tool parameter, context key, prompt field) is grepped in the ruling against the forbidden
+  words of `BodyDataPrivacyEndToEndTest`, `DataMinimisationEndToEndTest` and `ManualEntriesLogPrivacyEndToEndTest`, and
+  the ruling cites the result (retro 024: activityId, then activity, then doneWorkout; typeKey).
+- Words (UI deliverables): the foundation ADR has a words table with every new NL/EN string AND every composed or
+  spoken template with its separators and case (e.g. `{name}: {text}. {Push}.`, `{title} · {sub}`), and per placeholder
+  each client's formatter with one NL and one EN sample, no-break joins written as `<NBSP>` (retro 031: the visible
+  `{date}` was 14<NBSP>sep on web and a plain space on the app; the ADR said "Sep", both clients "Sept"). The designer
+  signs it off, including any ruling that a new visual element has NO words, and a focus table: every way a focused
+  control goes away or turns busy (success, each error group, a silent removal, its item removed, the editor closed, the day rolling over while it is open)
+  with its focus target (design-anti-patterns.md "focus falls to the page top"), before the clients start (retro 027:
+  F34.6e lacked the silent removal; three reviews found it after both clients were built). The foundation
+  commits `node tools/words.mjs` for ALL new rows in both clients, so every builder starts with green parity; the words
+  brief names each client's code-to-words function per code (retro 024: two cross-builder parity reds; M3/M4 found only
+  in code). Each client has a parity test that parses it, keeps every data row and fails
+  (never skips) when the file is missing (retro 020: §7 said "telt niet mee", D28 "Telt niet mee.").
+  After the clients start, a words change (incl. words for a new error code or reason from a backend review) reaches
+  both clients in ONE batched re-copy per review round (`node tools/words.mjs`, then both parity tests), announced as "§10 keys <list> @<sha>". No client-only "extra"
+  strings: a missing string is a question to the lead (retro 022: R20.4 allowed extras, R24.8 moved them; R21/R22
+  codes arrived after client start; parity red 3x).
+- Before the first brief, main asks the user once, in one explicit question and before the owner leaves, whether it may
+  spawn builders, commit on the deliverable branch and push it for CI, and whether the build folders of finished
+  worktrees (listed with `du -sh`) may be deleted (retro 032: disk full at 709 MB mid-run, 19 GB in them) (retro 026: the first spawn was denied twice on a
+  relayed "build it"; CLAUDE.md "Commit
+  only when asked" is enforced by the auto-mode classifier; retro 022: blocked until "You can do mainline
+  development"). Then in every setup: rulings and words edits are committed BEFORE they are announced; never leave an
+  ADR edit uncommitted while agents run; each brief and review brief names the ADR SHA; a reviewer reviews a committed
+  SHA in a detached worktree, never the live tree (retro 022: three reviewers saw the ADR change under them; one saw
+  grams and kg at once). Two agents writing the same module (a test-writer included) get separate worktrees.
+- A ruling that replaces an earlier ruling or ADR prose rewrites that text in place and keeps one line "R<n> replaces
+  R<m>"; the ADR states each current rule once (retro 022: the validator rule spread over R24.1, R25.3-4, R26, R27).
+- Every code change gets a `reviewer` pass before it is accepted, the lead's own fixes too; prefer an implementer
+  over fixing code yourself. Resume an implementer for the fix rounds of its own task (`autoCompactWindow` caps it at
+  ~270k; revert.log keeps the evidence, retro 025); another task (A2 -> A3) goes to a fresh agent briefed by reference
+  (retro 022: one agent ran A3 and the A2 fixes, 759k). A lead fix is limited to ≤ 10 lines from a review finding, with its revert line in `revert.log`; its SHA goes into the next review brief of that module before any push to main (retro 019: d11d880; retro 026: `45027261` reached main unreviewed). Spawn the reviewer with `model: opus` only when
+  the diff touches an ADR/REST contract, a migration, key/secret handling, sync scheduling, or > 400 changed lines
+  incl. tests (`git diff --shortstat`); otherwise sonnet (retro 008: a 1,080-line core diff got sonnet; I11 passed as a
+  should-fix). The final cross-module review of a level is opus. Implementers, fix rounds included, run on their agent
+  file's model (retro 025: opus implementers were 25 % of $eq; the opus O3 fix rounds still needed a third round).
+- A must-fix of a CLASS (leak, injection, missing check) is fixed repo-wide: fixer and reviewer both grep for the
+  pattern, not just the spot named (retro 003: the same value leak sat in 3 places). A behaviour, test-gap or design-review
+  (ADR sign-off included) finding in one client is a class (retro 029: the web's position-test and explicit-code-set
+  findings came back in the app review; retro 031: F7 web-only left the app's 8-week line ink until the build review): its ruling (numbered, also when it only amends the design doc; a client not yet built gets
+  the number in its brief) names the other client's code (file:line) and fixes it there with a test, or says "not
+  affected because …" (retro 023: the barcode erase was in web and app; B5 fixed sessions; retro 028: web S1 amended
+  design §2.2 unnumbered and the app drew the pending answer wrong twice, numbered B7 was right first time).
+- An item from the owner's real use gets, before its rulings are final, a fixture scenario that reproduces the reported
+  state (shape from the owner's data with consent, counts only, never values). Acceptance and the design review include
+  it: the symptom is visible before and gone after (retro 023: B24 was judged on `_base`; the owner's empty picked-meal
+  group stayed unchanged until 51df9668).
+- To main: push the integration branch and watch its backend and frontend runs in the FOREGROUND (`gh run list
+  --branch <b> --limit 4`; repeat `timeout 590 gh run watch <id> --exit-status`; no run for the SHA after 2 min = paths
+  filter or `gh workflow run <wf> --ref <b>`; a push of an existing branch is filtered on the diff to its previous
+  push, so a merge of main that brings only mobile/ or docs changes starts nothing: then `gh workflow run <wf> --ref
+  <b>` for both at once, no 2-min wait (retro 033); a watch that exits on a connection error is not a result: re-read
+  `gh run view <id> --json status,conclusion`; a job still `queued` after 5 min: `gh api
+  repos/{owner}/{repo}/actions/runners --jq '.runners[]|"\(.name) \(.status) busy=\(.busy)"'`, and `offline`
+  is a dead runner, not a slow queue: tell the owner at once with deploy/README.md "CI runner" commands. A background
+  wait loop (where the harness blocks a foreground wait) checks the runner the same way and exits on `offline`, not
+  only on the run's status (retro 036: 40 min queued, 42 runner restarts, the owner asked for the status)). ff main only when EVERY job of that branch run is green (`gh run watch --exit-status` exit 0), push, watch main
+  through `publish` (`reuse` sees only a finished green run; retro 028: pushed 3.5 min early, main re-ran every backend
+  gate and the web publish queued behind them; "backend unchanged" missed the `docs/adr/**` test input), and report the
+  result with the run URLs before the owner can ask; delete the remote branch after the merge. Build/CI config changes
+  (heap, timeouts, workflows) take the same branch run and a reviewer, never trial and error on main (retro 023:
+  58a3af9b, 99544565, d1b54c27; the owner saw "CI fails" first, twice).
+- Actions minutes (private repo, 2,000 per month; 2026-12-06: 1,884 used in five days, 1,664 of them from 46 pushes
+  to main): each push that touches `backend/**`, `frontend/**` or `docs/adr/**` costs ~36 min of gates, and GitHub tests
+  only the LAST commit of a push. So push main ONCE per batch, at its end, through the integration branch above; ADR,
+  `next-levels` and retro commits wait locally and ride along with that push or the next one, never a push of their
+  own. On main, the `reuse` job finds the green branch run for the same SHA and main only publishes its tested jar
+  (~5 min instead of ~36). A direct push to main gets no reuse and runs every gate (a SHA is never published
+  untested), so it pays full price: use it only when there is no branch to push. Keep test pushes to a branch few:
+  run the verification commands locally first, so that one branch run is enough.
+- Server config (`backend.env`, `up -d` on the owner's server) is the owner's: give the exact commands, don't attempt them
+  (retro 024: the auto-mode classifier denied the U8 flag change).
+- Must fix: fixed, then re-reviewed or re-verified by the lead. Should fix: fixed or deferred in
+  `docs/next-levels.md` with the reason.

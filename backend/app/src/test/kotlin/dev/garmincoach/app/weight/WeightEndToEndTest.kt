@@ -1,0 +1,206 @@
+package dev.garmincoach.app.weight
+
+import com.jayway.jsonpath.JsonPath
+import dev.garmincoach.app.persistence.JdbcWellnessRepository
+import dev.garmincoach.app.support.OwnerScopeExtension
+import dev.garmincoach.app.support.PostgresTestContainer
+import dev.garmincoach.app.support.TestDatabase
+import dev.garmincoach.app.support.rawJson
+import dev.garmincoach.app.support.testUser
+import dev.garmincoach.core.model.WeightEntry
+import dev.garmincoach.core.model.WeightGoal
+import dev.garmincoach.garmin.EnvironmentOrFileApiKeySupplier
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import java.nio.file.Files
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
+
+/** "Today" is 2026-11-29 (UTC zone). */
+private val NOW: Instant = Instant.parse("2026-11-29T10:00:00Z")
+private val TODAY: LocalDate = LocalDate.parse("2026-11-29")
+
+/** ADR 0021 section 9, `GET /api/weight`, end to end on Postgres. */
+@SpringBootTest(
+    properties = [
+        "garmincoach.sync.zone=UTC",
+        "garmincoach.sync.run-on-startup=false",
+        "garmincoach.scheduling.enabled=false",
+        "garmincoach.garmin.min-request-interval=0ms",
+    ],
+)
+@AutoConfigureMockMvc
+@ExtendWith(OwnerScopeExtension::class)
+@Import(PostgresTestContainer::class, WeightEndToEndTest.TestConfig::class)
+class WeightEndToEndTest {
+
+    @TestConfiguration(proxyBeanMethods = false)
+    class TestConfig {
+        /**
+         * The owner's key sources point at an empty temp directory, so no key file another test of this JVM wrote (`build/no-garmin-key`)
+         * can make this context CONNECTED: the mode is PENDING and `canEnter` is true (ADR 0033 section 5.3). No test here syncs.
+         */
+        @Bean
+        @Primary
+        fun noKeySupplier() = EnvironmentOrFileApiKeySupplier(emptyMap(), Files.createTempDirectory("garmincoach-weight-e2e").resolve("absent"))
+
+        @Bean
+        @Primary
+        fun fixedClock(): Clock = Clock.fixed(NOW, ZoneOffset.UTC)
+    }
+
+    @Autowired lateinit var postgres: TestDatabase
+    @Autowired lateinit var mvc: MockMvc
+    @Autowired lateinit var wellness: JdbcWellnessRepository
+
+    @BeforeEach
+    fun clean() {
+        postgres.owner.execute("TRUNCATE weight_entry, weight_goal")
+    }
+
+    private fun entry(daysBack: Long, kg: Double, time: LocalTime = LocalTime.of(7, 0)): WeightEntry {
+        val date = TODAY.minusDays(daysBack)
+        return WeightEntry(date.atTime(time).toInstant(ZoneOffset.UTC), date, kg, null, null, null, rawJson("weight" to kg))
+    }
+
+    private fun get(): String = mvc.get("/api/weight").andReturn().response.contentAsString
+
+    @Test
+    fun `without any weight data every scalar is null and the points are empty`() {
+        val response = mvc.get("/api/weight").andReturn().response
+
+        assertThat(response.status).isEqualTo(200)
+        val json = JsonPath.parse(response.contentAsString).read<Map<String, Any?>>("$")
+        // `canEnter` (ADR 0033 section 5.3, additive): this context has no key, so the mode is PENDING and the person may enter a weight.
+        assertThat(json).containsExactlyInAnyOrderEntriesOf(
+            mapOf(
+                "latestKg" to null, "latestDate" to null, "avg7Kg" to null, "changePerWeekKg" to null,
+                "goalKg" to null, "goalSource" to null, "garminGoalKg" to null, "points" to emptyList<Any>(), "canEnter" to true,
+                // ADR 0036 §5: `composition` is always present, null without Garmin fat and muscle readings.
+                "composition" to null,
+            ),
+        )
+    }
+
+    @Test
+    fun `the weight page has the latest value, the weekly average, the change per week, the Garmin goal and the points oldest first`() {
+        wellness.upsertWeight(
+            testUser(),
+            listOf(
+                entry(0, 90.0, LocalTime.of(6, 0)), // earlier the same day: the later entry is the daily value
+                entry(0, 84.0, LocalTime.of(18, 0)),
+                entry(1, 84.05),
+                entry(2, 84.1),
+                entry(25, 85.25),
+                entry(26, 85.3),
+                entry(27, 85.35),
+                entry(100, 99.0), // older than 90 days: not a point
+            ),
+        )
+        wellness.replaceWeightGoal(testUser(), WeightGoal(80000.0, null, null, "MANUAL", rawJson("goalValue" to 80000.0)))
+
+        val body = get()
+
+        assertThat(JsonPath.read<Double>(body, "$.latestKg")).isEqualTo(84.0)
+        assertThat(JsonPath.read<String>(body, "$.latestDate")).isEqualTo("2026-11-29")
+        assertThat(JsonPath.read<Double>(body, "$.avg7Kg")).isEqualTo(84.05)
+        // ADR 0022 F24.4: the Theil-Sen slope of the last 28 days (today included) times 7; the weigh-ins lie on -0.05 kg a day
+        assertThat(JsonPath.read<Double>(body, "$.changePerWeekKg")).isEqualTo(-0.35)
+        assertThat(JsonPath.read<Double>(body, "$.goalKg")).isEqualTo(80.0)
+        assertThat(JsonPath.read<String>(body, "$.goalSource")).isEqualTo("GARMIN")
+        assertThat(JsonPath.read<List<String>>(body, "$.points[*].date"))
+            .containsExactly("2026-11-02", "2026-11-03", "2026-11-04", "2026-11-27", "2026-11-28", "2026-11-29")
+        assertThat(JsonPath.read<List<Double>>(body, "$.points[*].kg")).containsExactly(85.35, 85.3, 85.25, 84.1, 84.05, 84.0)
+        // Fewer than three values in the week: no average; the third value of a week gives one.
+        assertThat(JsonPath.read<List<Double?>>(body, "$.points[*].avg7Kg")).containsExactly(null, null, 85.3, null, null, 84.05)
+        assertThat(JsonPath.parse(body).read<Map<String, Any?>>("$.points[0]").keys).containsExactlyInAnyOrder("date", "kg", "avg7Kg", "source")
+        assertThat(JsonPath.read<List<String>>(body, "$.points[*].source").distinct()).describedAs("only Garmin weigh-ins here").containsExactly("GARMIN")
+    }
+
+    @Test
+    fun `composition days from the database carry body water, points and the 28-day lines through the real stack (ADR 0037)`() {
+        wellness.upsertWeight(
+            testUser(),
+            (0L..26L step 2).map { back ->
+                val kg = 84.0 + 0.1 * back // losing: the weight, fat and muscle slopes all agree
+                entry(back, kg).copy(
+                    bodyFatPct = 20.0 + 0.05 * back, muscleMass = 38000.0 + 10.0 * back,
+                    bodyWaterPct = if (back == 4L) null else 56.0 + 0.01 * back,
+                )
+            },
+        )
+
+        val body = get()
+
+        assertThat(JsonPath.read<Double>(body, "$.composition.waterPct")).isEqualTo(56.0)
+        assertThat(JsonPath.read<List<Any?>>(body, "$.composition.points")).hasSize(14)
+        assertThat(JsonPath.read<String>(body, "$.composition.points[0].date")).isEqualTo("2026-11-03")
+        assertThat(JsonPath.read<Double?>(body, "$.composition.points[11].waterPct")).describedAs("2026-11-25: back 4 had no water").isNull()
+        assertThat(JsonPath.read<Double>(body, "$.composition.points[0].waterPct")).isEqualTo(56.26)
+        assertThat(JsonPath.read<String>(body, "$.composition.verdict")).isNotEqualTo("UNCLEAR")
+        assertThat(JsonPath.read<String>(body, "$.composition.fatLine.fromDate")).isEqualTo("2026-11-03")
+        assertThat(JsonPath.read<String>(body, "$.composition.fatLine.toDate")).isEqualTo("2026-11-29")
+        assertThat(JsonPath.read<Any?>(body, "$.composition.muscleLine")).isNotNull()
+    }
+
+    @Test
+    fun `a weekly weigher has a change per week without a 7-day average (ADR 0022 F24 4)`() {
+        wellness.upsertWeight(testUser(), listOf(entry(0, 84.0), entry(7, 84.3), entry(14, 84.6), entry(21, 84.9)))
+
+        val body = get()
+
+        assertThat(JsonPath.read<Any?>(body, "$.avg7Kg")).isNull()
+        assertThat(JsonPath.read<Double>(body, "$.changePerWeekKg")).isEqualTo(-0.3)
+    }
+
+    @Test
+    fun `without a goal at Garmin the goal is null with no source`() {
+        wellness.upsertWeight(testUser(), listOf(entry(0, 84.0)))
+
+        val body = get()
+
+        assertThat(JsonPath.read<Double>(body, "$.latestKg")).isEqualTo(84.0)
+        assertThat(JsonPath.read<Any?>(body, "$.goalKg")).isNull()
+        assertThat(JsonPath.read<Any?>(body, "$.goalSource")).isNull()
+        assertThat(JsonPath.read<Any?>(body, "$.avg7Kg")).isNull()
+        assertThat(JsonPath.read<Any?>(body, "$.changePerWeekKg")).isNull()
+    }
+
+    @Test
+    fun `a weigh-in older than the 90 days is still the latest one, with no points and no average or change (R13)`() {
+        wellness.upsertWeight(testUser(), listOf(entry(100, 91.3), entry(101, 91.5), entry(102, 91.7)))
+
+        val body = get()
+
+        assertThat(JsonPath.read<Double>(body, "$.latestKg")).isEqualTo(91.3)
+        assertThat(JsonPath.read<String>(body, "$.latestDate")).isEqualTo(TODAY.minusDays(100).toString())
+        assertThat(JsonPath.read<List<Any>>(body, "$.points")).isEmpty()
+        assertThat(JsonPath.read<Any?>(body, "$.avg7Kg")).isNull()
+        assertThat(JsonPath.read<Any?>(body, "$.changePerWeekKg")).isNull()
+    }
+
+    @Test
+    fun `a goal alone, without any weigh-in, is still reported`() {
+        wellness.replaceWeightGoal(testUser(), WeightGoal(80000.0, null, null, null, rawJson("goalValue" to 80000.0)))
+
+        val body = get()
+
+        assertThat(JsonPath.read<Any?>(body, "$.latestKg")).isNull()
+        assertThat(JsonPath.read<Double>(body, "$.goalKg")).isEqualTo(80.0)
+        assertThat(JsonPath.read<List<Any>>(body, "$.points")).isEmpty()
+    }
+}

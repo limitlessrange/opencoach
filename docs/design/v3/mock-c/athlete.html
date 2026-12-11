@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alle cijfers (atletenlaag) · concept C</title>
+<link rel="stylesheet" href="c.css">
+<style>
+  .back { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink2); font-weight: 500; }
+  .hd { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; margin: 4px 0 6px; }
+  .hd svg { width: 64px; height: 78px; display: block; }
+  .hd .k { font-size: 13px; font-weight: 650; color: var(--ink2); display: flex; gap: 6px; align-items: center; }
+  .hd h1 { font-size: 30px; font-weight: 750; line-height: 1.05; }
+  .seg { display: flex; background: var(--surface2); border-radius: 10px; padding: 3px; margin: 12px 0 4px; }
+  .seg a { flex: 1; text-align: center; min-height: 40px; display: grid; place-items: center; border-radius: 7px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+  .seg a[aria-current] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 0 0 1px var(--hair); }
+  .tk { font-size: 17px; font-weight: 600; line-height: 1.3; margin-bottom: 10px; }
+  .sum { font-size: 13px; color: var(--ink2); margin-top: 8px; }
+  .slots { display: flex; gap: 2px; height: 22px; margin-top: 10px; }
+  .slots .s { position: relative; background: var(--band); box-shadow: inset 0 0 0 1px var(--hair); }
+  .slots .s i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--m); }
+  .slotl { display: flex; gap: 2px; font-size: 11px; color: var(--ink2); margin-top: 4px; font-weight: 600; }
+  .slotl span { display: flex; gap: 4px; align-items: center; }
+  .mk { display: inline-block; width: 9px; height: 9px; background: var(--m); flex: none; }
+  .mk.ci { border-radius: 50%; } .mk.sq { border-radius: 2px; } .mk.di { transform: rotate(45deg) scale(.84); }
+  .mk.tr { clip-path: polygon(50% 0, 100% 100%, 0 100%); } .mk.ba { width: 4px; height: 11px; }
+  .m-sleep { --m: var(--sleep); } .m-hrv { --m: var(--hrv); } .m-rhr { --m: var(--rhr); } .m-bb { --m: var(--bb); } .m-load { --m: var(--load); }
+  .br { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 0; border-top: 1px solid var(--hair); }
+  .br:first-of-type { border-top: 0; }
+  .br .n { font-size: 15px; font-weight: 600; display: flex; gap: 6px; align-items: center; }
+  .br .v { font-size: 22px; font-weight: 700; text-align: right; }
+  .br .w { font-size: 13px; color: var(--ink2); }
+  .br .pts { font-size: 13px; color: var(--ink2); text-align: right; }
+  .br svg { grid-column: 1 / -1; width: 100%; height: auto; max-height: 30px; }
+  .chart svg { width: 100%; display: block; }
+  .meth { font-size: 13px; color: var(--ink2); line-height: 1.45; }
+  .meth b { color: var(--ink); font-weight: 650; }
+  @media (min-width: 1100px) { .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; max-width: 1240px; align-items: start; } .seg { display: none; } .cols > div > .sec:first-child { margin-top: 0; } }
+</style>
+<script src="nav.js"></script><script src="cairn.js"></script>
+</head>
+<body class="wide" data-tab="vandaag">
+<main class="app">
+  <a class="back" href="#">‹ Vandaag</a>
+  <div class="seg" role="tablist"><a aria-current="page">Herstel</a><a>Presteren</a><a>Slaap &amp; stress</a></div>
+  <div class="cols">
+  <div>
+    <div class="hd"><span data-cairn="mid,mid*,full" data-small data-focus="1" data-label="Herstel uitgelicht"></span>
+      <div><p class="k"><span class="glyph mid d-rec"></span>Herstel · alle cijfers</p><h1>Nog bezig</h1></div></div>
+    <p class="because" style="margin:0 0 4px">Twee ochtenden na zwaar basketbal is dit normaal voor jou. Je kuit heelt op schema.</p>
+
+    <section class="sec"><div class="sech"><h2>Gereedheid · onze score, niet die van Garmin</h2></div>
+      <div class="panel">
+        <p class="tk"><span class="num" style="font-size:40px;font-weight:700">66</span> <span class="ink2">van 100 · Matig (50–74)</span></p>
+        <div class="slots"><div class="s m-sleep" style="flex:30"><i style="width:64%"></i></div><div class="s m-hrv" style="flex:25"><i style="width:66%"></i></div><div class="s m-rhr" style="flex:20"><i style="width:62%"></i></div><div class="s m-bb" style="flex:15"><i style="width:52%"></i></div><div class="s m-load" style="flex:10"><i style="width:100%"></i></div></div>
+        <div class="slotl"><span style="flex:30" class="m-sleep"><i class="mk sq"></i>19,2</span><span style="flex:25" class="m-hrv"><i class="mk ci"></i>16,4</span><span style="flex:20" class="m-rhr"><i class="mk di"></i>12,4</span><span style="flex:15" class="m-bb"><i class="mk tr"></i>7,8</span><span style="flex:10" class="m-load"><i class="mk ba"></i>10</span></div>
+        <p class="sum num">66 = slaap 19,2 + HRV 16,4 + rusthartslag 12,4 + Body Battery 7,8 + belasting 10 (65,8, afgerond)</p>
+      </div></section>
+
+    <section class="sec"><div class="sech"><h2>Vannacht · tegen je normaal (28 nachten)</h2></div>
+      <div class="panel">
+        <div class="br"><p class="n m-hrv"><i class="mk ci"></i>HRV</p><p class="v num">46<span class="u"> ms</span></p><p class="w">onder je normaal (52–71)</p><p class="pts num">16,4 van 25</p>
+          <svg viewBox="0 0 300 22"><rect x="90" y="5" width="120" height="12" fill="var(--band)"/><line x1="90" x2="90" y1="3" y2="19" stroke="var(--edge)" stroke-dasharray="2 2"/><line x1="210" x2="210" y1="3" y2="19" stroke="var(--edge)" stroke-dasharray="2 2"/><circle cx="52" cy="11" r="6" fill="var(--hrv)" stroke="var(--surface)" stroke-width="2"/></svg></div>
+        <div class="br"><p class="n m-rhr"><i class="mk di"></i>Rusthartslag</p><p class="v num">55<span class="u"> bpm</span></p><p class="w">iets boven normaal (49–55)</p><p class="pts num">12,4 van 20</p>
+          <svg viewBox="0 0 300 22"><rect x="90" y="5" width="120" height="12" fill="var(--band)"/><line x1="90" x2="90" y1="3" y2="19" stroke="var(--edge)" stroke-dasharray="2 2"/><line x1="210" x2="210" y1="3" y2="19" stroke="var(--edge)" stroke-dasharray="2 2"/><rect x="204" y="5" width="12" height="12" transform="rotate(45 210 11)" fill="var(--rhr)" stroke="var(--surface)" stroke-width="2"/></svg></div>
+        <div class="br"><p class="n m-bb"><i class="mk tr"></i>Body Battery bij wakker</p><p class="v num">52</p><p class="w">onder normaal (60–85)</p><p class="pts num">7,8 van 15</p>
+          <svg viewBox="0 0 300 22"><rect x="90" y="5" width="120" height="12" fill="var(--band)"/><line x1="90" x2="90" y1="3" y2="19" stroke="var(--edge)" stroke-dasharray="2 2"/><line x1="210" x2="210" y1="3" y2="19" stroke="var(--edge)" stroke-dasharray="2 2"/><polygon points="66,4 73,17 59,17" fill="var(--bb)" stroke="var(--surface)" stroke-width="2"/></svg></div>
+      </div></section>
+
+    <section class="sec"><div class="sech"><h2>Rechterkuit · hoe hij heelt</h2><a href="#">Lichaam ›</a></div>
+      <div class="panel chart">
+        <p class="tk">Dag 4. Zelfde verloop als je vorige drie keer (5, 6 en 7 dagen).</p>
+        <svg viewBox="0 0 320 130" aria-label="Ernst per dag: dag 1 ernstig, dag 2 en 3 matig, dag 4 nog niet ingevuld. Eerdere keren weg na 5, 6 en 7 dagen.">
+          <g font-size="10" fill="var(--ink2)" font-weight="600"><text x="0" y="18">ernstig</text><text x="0" y="48">matig</text><text x="0" y="78">licht</text><text x="0" y="108">weg</text></g>
+          <g stroke="var(--hair)"><line x1="50" x2="316" y1="15" y2="15"/><line x1="50" x2="316" y1="45" y2="45"/><line x1="50" x2="316" y1="75" y2="75"/><line x1="50" x2="316" y1="105" y2="105"/></g>
+          <g fill="none" stroke="var(--ink3)" stroke-width="1.3" opacity=".7"><polyline points="60,45 93,45 126,75 159,75 192,105"/><polyline points="60,15 93,45 126,45 159,75 192,75 225,105"/><polyline points="60,15 93,15 126,45 159,75 192,75 225,75 258,105"/></g>
+          <polyline points="60,15 93,45 126,45" fill="none" stroke="var(--ink)" stroke-width="2.5"/>
+          <circle cx="60" cy="15" r="6" fill="var(--ink)"/><circle cx="93" cy="45" r="6" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/><path d="M93 39a6 6 0 0 0 0 12z" fill="var(--ink)"/><circle cx="126" cy="45" r="6" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/><path d="M126 39a6 6 0 0 0 0 12z" fill="var(--ink)"/>
+          <circle cx="159" cy="60" r="6" fill="none" stroke="var(--ink3)" stroke-width="1.5" stroke-dasharray="2.5 2.5"/><text x="168" y="56" font-size="10" fill="var(--ink2)">vandaag?</text>
+          <g font-size="10" fill="var(--ink2)" text-anchor="middle"><text x="60" y="124">dag 1</text><text x="126" y="124">3</text><text x="192" y="124">5</text><text x="258" y="124">7</text></g>
+        </svg>
+        <p class="sum">Zwart = deze keer (sinds vr 20 nov). Grijs = je eerdere keren met de kuit. Wat jij invult in je check-in; geen diagnose.</p>
+      </div></section>
+  </div>
+
+  <div>
+    <section class="sec"><div class="sech"><h2><span class="glyph d-perf"></span> Presteren · belasting 7 dagen tegen 4 weken</h2></div>
+      <div class="panel chart">
+        <p class="tk">Je 7 dagen liggen iets boven je 4 weken: je bouwt op, niet te snel.</p>
+        <svg viewBox="0 0 320 150" aria-label="Zes weken: dagelijkse belasting als staafjes, 7-daags gemiddelde boven het 28-daagse sinds 9 november.">
+          <g fill="var(--load)" opacity=".35">
+            <rect x="8" y="98" width="5" height="32"/><rect x="22" y="84" width="5" height="46"/><rect x="43" y="92" width="5" height="38"/><rect x="64" y="70" width="5" height="60"/><rect x="78" y="88" width="5" height="42"/><rect x="99" y="40" width="5" height="90"/><rect x="106" y="34" width="5" height="96"/><rect x="134" y="96" width="5" height="34"/><rect x="155" y="90" width="5" height="40"/><rect x="176" y="80" width="5" height="50"/><rect x="197" y="86" width="5" height="44"/><rect x="218" y="72" width="5" height="58"/><rect x="246" y="82" width="5" height="48"/><rect x="267" y="92" width="5" height="38"/><rect x="281" y="58" width="5" height="72"/></g>
+          <rect x="302" y="96" width="5" height="34" fill="var(--load)"/>
+          <polyline points="8,96 50,92 92,86 120,70 150,82 190,88 230,84 270,80 306,78" fill="none" stroke="var(--ink3)" stroke-width="2" stroke-dasharray="5 3"/>
+          <polyline points="8,100 50,96 92,82 112,54 140,78 170,98 200,92 240,80 270,76 306,68" fill="none" stroke="var(--load)" stroke-width="2.5"/>
+          <line x1="0" x2="320" y1="130" y2="130" stroke="var(--edge)"/>
+          <g font-size="10" font-weight="650"><text x="240" y="60" fill="var(--load)">7 dagen</text><text x="200" y="110" fill="var(--ink2)">4 weken</text></g>
+          <g font-size="10" fill="var(--ink2)"><text x="0" y="146">12 okt</text><text x="98" y="146">toernooi</text><text x="280" y="146">vandaag</text></g>
+        </svg>
+        <p class="sum">Twee lijnen, geen verhouding met een "gevarenzone": die voorspelt blessures niet. Basketbal en yoga meet je horloge via hartslag; sprongen tellen te weinig mee.</p>
+      </div></section>
+
+    <section class="sec"><div class="sech"><h2>VO2 max · 12 weken (Garmin)</h2></div>
+      <div class="panel chart">
+        <p class="tk">Van 47 naar 48 sinds oktober. Langzaam: kijk per maand, niet per dag.</p>
+        <svg viewBox="0 0 320 70" aria-label="VO2 max 12 weken, van 47 naar 48">
+          <line x1="0" x2="320" y1="50" y2="50" stroke="var(--hair)"/><line x1="0" x2="320" y1="20" y2="20" stroke="var(--hair)"/>
+          <g font-size="10" fill="var(--ink2)"><text x="300" y="47">47</text><text x="300" y="17">48</text></g>
+          <g fill="var(--load)" opacity=".55"><circle cx="10" cy="50" r="3.5"/><circle cx="35" cy="50" r="3.5"/><circle cx="60" cy="50" r="3.5"/><circle cx="85" cy="50" r="3.5"/><circle cx="110" cy="50" r="3.5"/><circle cx="135" cy="50" r="3.5"/><circle cx="160" cy="35" r="3.5"/><circle cx="185" cy="50" r="3.5"/><circle cx="210" cy="20" r="3.5"/><circle cx="235" cy="20" r="3.5"/><circle cx="260" cy="20" r="3.5"/></g><circle cx="284" cy="20" r="6" fill="var(--load)" stroke="var(--surface)" stroke-width="2"/>
+        </svg>
+        <p class="sum">Fitheidsleeftijd 31 (je bent 34): gelijk sinds september.</p>
+      </div></section>
+
+    <section class="sec"><div class="sech"><h2>Methode</h2></div>
+      <div class="panel meth">
+        <p><b>Herstel-steen</b> = HRV, rusthartslag en Body Battery tegen je 28-nachten-band (Garmin-metingen, onze vergelijking). Vol: alle drie binnen of beter. Nog bezig: één of twee eronder. Achter: alle drie eronder of één duidelijk.</p>
+        <p style="margin-top:8px"><b>Chip</b> = een open plek in je lichaamslog (jouw invoer). <b>Presteren</b> = 7 dagen tegen 28 dagen belasting + VO2 max-richting over 4 weken. <b>Slaap &amp; stress</b> = slaapduur tegen jouw slaapbehoefte (Garmin) + stress van gisteren. Een verband, geen diagnose.</p>
+      </div></section>
+  </div>
+  </div>
+</main>
+</body>
+</html>

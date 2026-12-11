@@ -1,0 +1,10 @@
+{ "products": [
+  { "code": "8710400000035", "name": "Griekse yoghurt 10%", "brand": "Huismerk", "per100": { "kcal": 120, "proteinG": 8.7, "carbsG": 4.0, "fatG": 8.0 }, "servingG": 150, "servingLabel": "1 bakje (150 g)", "unit": "g" },
+  { "code": "8710400000102", "name": "Yoghurt Grieks met honing", "brand": "Zuivelhoeve", "per100": { "kcal": null, "proteinG": 4.5, "carbsG": 11.0, "fatG": 5.0 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000119", "name": "Magere yoghurt", "brand": "Huismerk", "per100": { "kcal": 38, "proteinG": 4.2, "carbsG": 4.5, "fatG": 0.1 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000126", "name": "Yoghurtdrink aardbei", "brand": "Zuivelhoeve", "per100": { "kcal": 62, "proteinG": 2.8, "carbsG": 11.0, "fatG": 0.8 }, "servingG": 250, "servingLabel": "1 glas (250 ml)", "unit": "ml" },
+  { "code": "8710400000133", "name": "Skyr naturel", "brand": "Delicata", "per100": { "kcal": 63, "proteinG": 11.0, "carbsG": 4.0, "fatG": 0.2 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000140", "name": "Kwark mager", "brand": null, "per100": { "kcal": 56, "proteinG": 10.0, "carbsG": 3.5, "fatG": 0.2 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000157", "name": "Volle yoghurt", "brand": "Huismerk", "per100": { "kcal": 66, "proteinG": 3.4, "carbsG": 4.6, "fatG": 3.5 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000164", "name": "Sojayoghurt", "brand": "Biologisch", "per100": { "kcal": 50, "proteinG": 3.6, "carbsG": 2.0, "fatG": 2.4 }, "servingG": null, "servingLabel": null, "unit": "g" }
+] }

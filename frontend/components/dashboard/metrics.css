@@ -1,0 +1,61 @@
+/* Metric rows and their drawings (Level 6, docs/design/system.md 4.4 and 4.8). A row is one line of a ruled list
+   (.ui-list): label + the one sentence, the value at the right; the trend and the extras sit behind its disclosure.
+   Tokens only. The verdict is in the words ("a strain sign"), never in colour (system.md section 3). */
+.mrow-name { display: grid; min-width: 0; gap: 0; }
+.mrow-label { font-weight: 600; }
+.mrow-note { font-weight: 400; }
+.mrow-value { flex: none; font-weight: 600; white-space: nowrap; text-align: right; }
+.mrow > details > summary { gap: var(--sp-3); }
+.mrow > details > summary .mrow-value { margin-left: auto; }
+.mrow > details > summary::after { flex: none; }
+.mrow-plain, .mrow-more { display: flex; }
+.mrow-more { display: block; }
+.mrow-more > details { border-top: 0; }
+.mrow-body { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-3); min-width: 0; }
+.mrow-body > * { min-width: 0; }
+.mrow-body .ui-sub { margin: 0; }
+.mrow-body .spark { margin: 0; }
+.mrow-body .sparkSvg { max-width: 15rem; }
+.mrow-body .sparkAxis { max-width: 15rem; }
+
+.metricFacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--sp-1) var(--sp-4); margin: 0; font-size: var(--fs-subhead); }
+.metricFacts dt { color: var(--ink2); }
+.metricFacts dd { margin: 0; font-weight: 600; }
+.mrow-more .metricFacts { grid-template-columns: minmax(0, 1fr); padding-bottom: var(--sp-3); }
+.metricNote { margin: 0; font-size: var(--fs-subhead); color: var(--ink2); }
+
+/* Building baseline: a small dot counter after the "n of 4 days" text; aria-hidden, the text carries it. */
+.baselineDots { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: var(--sp-2); vertical-align: middle; }
+.baselineDot { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--edge); }
+.baselineDot[data-filled="true"] { background: var(--ink2); border-color: var(--ink2); }
+
+/* Sparklines: ink, a dashed reference, an optional band, today's partial point hollow. */
+.spark { margin-top: var(--sp-1); }
+.sparkSvg { display: block; width: 100%; max-width: 7.5rem; height: auto; aspect-ratio: 120 / 36; color: var(--ink); }
+.sparkLine, .sparkPartialLine { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.sparkPartialLine { stroke-dasharray: 1 3; }
+.sparkRef { stroke: var(--edge); stroke-width: 1; stroke-dasharray: 3 3; }
+.sparkBand { fill: var(--surface2); }
+.sparkDot, .sparkLast { fill: var(--ink); }
+.sparkPartial { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; }
+.sparkAxis { display: flex; justify-content: space-between; max-width: 7.5rem; margin: 0; font-size: var(--fs-footnote); color: var(--ink2); }
+.sparkEmpty { margin: var(--sp-1) 0 0; font-size: var(--fs-subhead); color: var(--ink2); }
+
+/* Stacked bars: one ordered ramp (rank 1 darkest), 2 px gaps, direct labels. */
+.stack { display: grid; gap: var(--sp-1); }
+.stackBar, .goalTrack { display: flex; gap: 2px; height: 0.75rem; }
+.stackSeg, .stackKey { display: block; }
+.stackSeg { min-width: 2px; }
+.stackSeg[data-rank="1"], .stackKey[data-rank="1"] { background: var(--ink); }
+.stackSeg[data-rank="2"], .stackKey[data-rank="2"] { background: var(--ink2); }
+.stackSeg[data-rank="3"], .stackKey[data-rank="3"] { background: var(--ink3); }
+.stackSeg[data-rank="4"], .stackKey[data-rank="4"] { background: var(--edge); }
+.stackCaption { margin: var(--sp-1) 0 0; font-size: var(--fs-subhead); color: var(--ink2); }
+.stackLabels { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); list-style: none; margin: 0; padding: 0; font-size: var(--fs-subhead); }
+.stackLabels li { display: flex; align-items: center; gap: var(--sp-1); }
+.stackKey { width: 0.625rem; height: 0.625rem; }
+.stackName { color: var(--ink2); }
+.goal { display: grid; gap: var(--sp-1); }
+.goalTrack { background: var(--surface2); outline: 1px solid var(--edge); outline-offset: -1px; }
+.goalFill { display: block; height: 100%; background: var(--ink); }
+.goalText { margin: 0; font-size: var(--fs-subhead); font-weight: 600; }

@@ -1,0 +1,232 @@
+# Backend pipeline (ADR 0017): test, then publish the image to ghcr.io. A server runs it with deploy/compose.yml
+# and pulls :latest. GitHub never connects to a server.
+# Every pushed branch and every pull request runs the test jobs; only a push to main (or a manual run on main) publishes.
+#
+# Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
+# (label `homeserver`, deploy/runner/), capped hard at 3 GB RAM, no swap, 2 cores; a public repo always uses
+# GitHub-hosted runners, so a fork's pull request can never reach a self-hosted machine. To fit the 3 GB, each test job
+# compiles first with a big Gradle heap, stops that daemon, then tests with a small daemon next to the 1.5 GB test JVM.
+#
+# Two test jobs, and BOTH must pass before anything is published:
+#   verify     compile (warnings = errors) + every test that is not tagged `scenario`; builds the jar that is published
+#   scenarios  every module's scenarioTest: the Spring + Postgres scenario/seed gates (StatusScenarios, *SeedScenarios)
+#              and the garmin-stub scenarios and determinism. One job, so the code compiles once (Actions minutes);
+#              it stays shorter than verify, so the wall clock does not grow.
+# `./gradlew build` locally still runs all of it: `check` depends on `scenarioTest` (backend/build.gradle.kts).
+# Publish does not compile again: it puts the jar that `verify` built and tested into the image (Dockerfile, JAR_STAGE).
+#
+# No double work on main (Actions minutes, 2026-12-06): main is fast-forwarded to a SHA that was already green on its
+# integration branch (delegation.md "To main"). `reuse` finds that green branch run of this workflow for the same SHA;
+# then main skips verify/scenarios and publishes the jar that branch run built and tested. No such run (a direct push
+# to main, a red or cancelled branch run, an expired jar): main runs every gate itself. Either way only a SHA whose
+# gates passed is published.
+name: backend
+
+on:
+  push:
+    # Every pushed branch runs the gates (retro 023: test integration branches before main); publish stays main-only.
+    branches: ['**']
+    paths: &paths
+      - backend/**
+      - docs/adr/**   # core/app tests load the shared case files there
+      - .github/workflows/backend.yml
+  # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Fit the 3 GB runner: no parallel modules, one worker, the Kotlin compiler inside the Gradle daemon (no second JVM).
+  GRADLE_CI: --console=plain --max-workers=1 -Dorg.gradle.parallel=false -Pkotlin.compiler.execution.strategy=in-process
+  COMPILE_HEAP: -Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8
+  TEST_HEAP: -Dorg.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8
+  # The test JVM and its Postgres (app/build.gradle.kts): with a 1.5 GB heap, 32 cached contexts of 10 connections each
+  # and every test database in tmpfs, the job was killed at the cap (exit 137, twice on 2026-12-06). Here: 1 GB heap,
+  # 6 cached contexts, 3 connections per pool, Postgres data on disk.
+  TEST_JVM: -Pgc.testHeap=1g -Pgc.testContextCache=6 -Pgc.testDbPool=3 -Pgc.testPgTmpfs=false
+
+jobs:
+  # Push to main only. Output `run-id`: a successful push run of this workflow, on another branch, for this exact SHA,
+  # whose jar has not expired. Empty = run the gates here. A failing lookup also leaves it empty (never skips a gate).
+  reuse:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run-id: ${{ steps.find.outputs.run-id }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          run=$(gh api "repos/$REPO/actions/workflows/backend.yml/runs?head_sha=$SHA&event=push&status=success" \
+            --jq '[.workflow_runs[] | select(.head_branch != "main")][0].id // empty') || run=""
+          if [ -n "$run" ]; then
+            jars=$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=backend-jar" \
+              --jq '[.artifacts[] | select(.expired == false)] | length') || jars=0
+            [ "$jars" -gt 0 ] || run=""
+          fi
+          if [ -n "$run" ]; then
+            echo "Green branch run for $SHA: $GITHUB_SERVER_URL/$REPO/actions/runs/$run. Gates skipped, its jar is published."
+          else
+            echo "No green branch run with a jar for $SHA: the gates run here."
+          fi
+          echo "run-id=$run" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 70   # GitHub's 2-core runner: 23 min at most; the capped home runner is slower (first runs: measure)
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      # Garmin's spec is fetched from its public docs site and pinned by the .sha256 (ADR 0039 phase 3 P1): CI only
+      # contacts that site when the pin changes.
+      - name: Cache the fetched Garmin spec
+        uses: actions/cache@v4
+        with:
+          path: backend/garmin-client/build/openapi/garmin-personal-api.upstream.json
+          key: garmin-spec-${{ hashFiles('backend/garmin-client/src/main/openapi/garmin-personal-api.sha256') }}
+      # Compile (warnings = errors) with a big heap, then stop that daemon so the tests get the memory.
+      - name: Compile
+        working-directory: backend
+        run: ./gradlew assemble testClasses $GRADLE_CI "$COMPILE_HEAP" && ./gradlew --stop
+      # All tests except the `scenario` ones, which the scenarios job runs. app tests use Testcontainers: the runner has
+      # its own Docker engine inside its capped container.
+      - name: Build and test
+        working-directory: backend
+        run: ./gradlew build -x scenarioTest $GRADLE_CI "$TEST_HEAP" $TEST_JVM
+      # Always kept: the XML has the time per test class, to see what makes this job slow on the runner.
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: backend-test-reports
+          path: |
+            backend/*/build/reports/tests/
+            backend/*/build/test-results/*/*.xml
+          retention-days: 7
+      # The jar that publish puts in the image: built here, by the build whose tests just passed. Branch runs keep it
+      # too, so main can publish it after the fast-forward (`reuse`). 1 day (45 MB each, artifact storage quota): main
+      # follows its branch within the hour; an expired jar only means main runs the gates itself.
+      - name: Upload the jar
+        uses: actions/upload-artifact@v5
+        with:
+          name: backend-jar
+          path: backend/app/build/libs/garmincoach.jar
+          if-no-files-found: error
+          retention-days: 1
+
+  scenarios:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60   # GitHub: app 11.7 + stub 6.4 min at most; the capped home runner is slower
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Cache the fetched Garmin spec
+        uses: actions/cache@v4
+        with:
+          path: backend/garmin-client/build/openapi/garmin-personal-api.upstream.json
+          key: garmin-spec-${{ hashFiles('backend/garmin-client/src/main/openapi/garmin-personal-api.sha256') }}
+      - name: Compile
+        working-directory: backend
+        run: ./gradlew testClasses $GRADLE_CI "$COMPILE_HEAP" && ./gradlew --stop
+      - name: Scenario tests
+        working-directory: backend
+        # --continue: a red module still lets the other modules' scenarios run, as the two former jobs did.
+        run: ./gradlew scenarioTest --continue $GRADLE_CI "$TEST_HEAP" -Pgc.testDbPool=3 -Pgc.testPgTmpfs=false
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: backend-scenarios-reports
+          path: |
+            backend/*/build/reports/tests/
+            backend/*/build/test-results/*/*.xml
+          retention-days: 7
+
+  publish:
+    needs: [reuse, verify, scenarios]
+    # Published only when the gates passed: in this run, or in the green branch run `reuse` found for this SHA.
+    # Never from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+          && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
+          && (needs.reuse.outputs.run-id != ''
+              || (needs.verify.result == 'success' && needs.scenarios.result == 'success')) }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      actions: read   # download the jar of the branch run
+    concurrency:
+      group: publish-backend
+      cancel-in-progress: false
+    steps:
+      # ADR 0039 §2: the image is named opencoach-backend, in the repo owner's namespace (lowercase, as ghcr requires).
+      - name: Image name
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-backend" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+      - name: Jar of this run
+        if: needs.reuse.outputs.run-id == ''
+        uses: actions/download-artifact@v5
+        with:
+          name: backend-jar
+          path: backend/ci-jar
+      - name: Jar of the green branch run
+        if: needs.reuse.outputs.run-id != ''
+        uses: actions/download-artifact@v5
+        with:
+          name: backend-jar
+          path: backend/ci-jar
+          run-id: ${{ needs.reuse.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # :latest is what a server's updater follows; :<sha> lets a server pin a version (BACKEND_TAG) to roll back.
+      # JAR_STAGE=prebuilt: the runtime image is made from the verified jar, Gradle does not run again.
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            JAR_STAGE=prebuilt
+            BUILD_SHA=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

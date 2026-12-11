@@ -1,0 +1,7 @@
+{
+  "detail" : "The daily check has been replaced",
+  "instance" : "/api/energy/check/2026-12-07",
+  "status" : 410,
+  "title" : "Gone",
+  "code" : "CHECK_RETIRED"
+}

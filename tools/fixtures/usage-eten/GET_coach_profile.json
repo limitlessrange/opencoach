@@ -1,0 +1,3 @@
+{ "$extends": "_base/GET_coach_profile.json", "$merge": { "fixedMeals": [
+  { "id": "6f1c0a52-0000-4000-8000-0000000000a1", "slot": "BREAKFAST", "name": "Havermout, melk en banaan", "weekdays": ["MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY","SUNDAY"], "since": "2026-11-30", "madeFrom": null,
+    "items": [ { "name": "Havermout", "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8, "carbsG": 38, "fatG": 4 }, { "name": "Halfvolle melk", "amount": 200, "unit": "ml", "kcal": 92, "proteinG": 6.8, "carbsG": 9.6, "fatG": 3 }, { "name": "Banaan", "amount": 1, "unit": "serving", "kcal": 105, "proteinG": 1.3, "carbsG": 27, "fatG": 0.4 } ] } ] } }

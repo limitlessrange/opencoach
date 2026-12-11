@@ -1,0 +1,95 @@
+{
+  "latestKg" : 80.0,
+  "latestDate" : "2026-12-03",
+  "avg7Kg" : null,
+  "changePerWeekKg" : -0.02,
+  "goalKg" : null,
+  "goalSource" : null,
+  "garminGoalKg" : null,
+  "points" : [ {
+    "date" : "2026-10-20",
+    "kg" : 80.1,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-03",
+    "kg" : 79.9,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-12",
+    "kg" : 80.0,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-19",
+    "kg" : 80.2,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-26",
+    "kg" : 79.9,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-12-03",
+    "kg" : 80.0,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  } ],
+  "canEnter" : false,
+  "composition" : {
+    "latestDate" : "2026-12-03",
+    "fatKg" : 17.92,
+    "fatPct" : 22.4,
+    "muscleKg" : 34.89,
+    "fatChangePerWeekKg" : -0.03,
+    "muscleChangePerWeekKg" : 0.01,
+    "verdict" : "STEADY",
+    "course" : "FITS",
+    "waterPct" : null,
+    "points" : [ {
+      "date" : "2026-10-20",
+      "fatKg" : 17.94,
+      "muscleKg" : 34.85,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-03",
+      "fatKg" : 17.82,
+      "muscleKg" : 34.9,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-12",
+      "fatKg" : 17.92,
+      "muscleKg" : 34.88,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-19",
+      "fatKg" : 18.05,
+      "muscleKg" : 34.86,
+      "waterPct" : null
+    }, {
+      "date" : "2026-11-26",
+      "fatKg" : 17.82,
+      "muscleKg" : 34.91,
+      "waterPct" : null
+    }, {
+      "date" : "2026-12-03",
+      "fatKg" : 17.92,
+      "muscleKg" : 34.89,
+      "waterPct" : null
+    } ],
+    "fatLine" : {
+      "fromDate" : "2026-11-12",
+      "fromKg" : 17.96,
+      "toDate" : "2026-12-03",
+      "toKg" : 17.88
+    },
+    "muscleLine" : {
+      "fromDate" : "2026-11-12",
+      "fromKg" : 34.87,
+      "toDate" : "2026-12-03",
+      "toKg" : 34.9
+    }
+  }
+}

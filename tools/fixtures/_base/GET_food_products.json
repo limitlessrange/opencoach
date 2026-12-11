@@ -1,0 +1,9 @@
+{ "products": [
+  { "code": "8710400000005", "name": "Griekse yoghurt 10%", "brand": "Huismerk", "per100": { "kcal": 120, "proteinG": 6.0, "carbsG": 4.0, "fatG": 10.0 }, "servingG": 150, "servingLabel": "1 bakje (150 g)", "unit": "g" },
+  { "code": "8710400000011", "name": "Yoghurt Grieks met honing", "brand": "Boni", "per100": { "kcal": null, "proteinG": null, "carbsG": null, "fatG": null }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000012", "name": "Griekse yoghurt 0%", "brand": "Fage", "per100": { "kcal": 54, "proteinG": 10.3, "carbsG": 3.5, "fatG": 0.2 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000013", "name": "Yoghurt drink aardbei", "brand": "Optimel", "per100": { "kcal": 33, "proteinG": 3.2, "carbsG": 3.9, "fatG": 0.1 }, "servingG": 330, "servingLabel": "1 flesje (330 ml)", "unit": "ml" },
+  { "code": "8710400000014", "name": "Skyr naturel", "brand": "Arla", "per100": { "kcal": 63, "proteinG": 11.0, "carbsG": 4.0, "fatG": 0.2 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000015", "name": "Volle yoghurt", "brand": "Campina", "per100": { "kcal": 62, "proteinG": 3.5, "carbsG": 4.6, "fatG": 3.5 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000016", "name": "Yoghurt vanille", "brand": "Huismerk", "per100": { "kcal": 68, "proteinG": 3.3, "carbsG": 10.9, "fatG": 1.3 }, "servingG": null, "servingLabel": null, "unit": "g" },
+  { "code": "8710400000017", "name": "Kwark Hüttenkäse", "brand": "Almarin", "per100": { "kcal": 91, "proteinG": 11.0, "carbsG": 2.8, "fatG": 4.0 }, "servingG": null, "servingLabel": null, "unit": "g" } ] }

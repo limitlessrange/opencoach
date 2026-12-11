@@ -1,0 +1,179 @@
+/*
+ * The Energie day (ADR 0034, design docs/design/energy/proposal.md section 3 and 4; E8b). Prefix `ed-`; the shared pieces
+ * (sheet, buttons, `en-p`, `en-rule`, `en-opt`) are energy.css. Tokens only (--en-*): text >= 20 px (24 large), the number 64 (96),
+ * targets >= 56, ink and ink2 for text, one line colour (--bb), no motion, no colour that carries meaning. The SVG holds only
+ * lines (non-scaling strokes); every text and marker is HTML, so nothing scales with the viewBox.
+ */
+
+/* ------------------------------------------------------------ page frame: one column; two from 1100 px (7 : 5) */
+.ed-main { gap: var(--sp-6); padding-bottom: var(--sp-7); }
+.ed-col { display: contents; }
+@media (min-width: 1100px) {
+  .ed-main { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--sp-6) var(--sp-8); align-items: start; }
+  .ed-main > .ed-col { display: flex; flex-direction: column; gap: var(--sp-6); min-width: 0; }
+}
+.ed-narrow { max-width: 38rem; }
+@media (min-width: 1100px) { :root { --en-chart-h: 220px; } :root[data-display="large"] { --en-chart-h: 240px; } }
+/* the back link of Gisteren is a 56 px target on Energie */
+.ui-head .ui-back.ed-back { min-height: var(--en-tap); font-size: var(--en-text); }
+/* the header's Instellingen button on Energie is a 56 px target in both text modes (the + is not drawn here) */
+.ui-actions.ed-actions .ui-setbtn { width: var(--en-tap); height: var(--en-tap); }
+
+.ed-strong { font-weight: 640; }
+/* the outlook detail's level sentence is one 640 line (design 9.1); the lead word's <b> would otherwise go "bolder" (~900, wider) */
+.ed-strong b { font-weight: inherit; }
+.ed-h2 { margin: 0; font-size: var(--en-head); line-height: 1.25; font-weight: 680; }
+.ed-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-ico { width: 24px; height: 24px; flex: none; }
+
+/* ------------------------------------------------------------ block 1: the number */
+.ed-now { display: grid; gap: var(--sp-2); min-width: 0; }
+.ed-date { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-3); }
+.ed-date > span { font-size: var(--en-small); color: var(--ink2); }
+.ed-link { display: inline-flex; align-items: center; gap: 4px; min-height: var(--en-tap); padding: 0 var(--sp-2); margin-right: calc(-1 * var(--sp-2)); border: 0; background: transparent; color: var(--ink); font-size: var(--en-text); font-weight: 600; }
+.ed-link .ed-ico { width: 20px; height: 20px; }
+/* the full-grid line is a sentence that leads to Instellingen > Energie: a block link, left aligned, wrapping */
+.ed-limit-line .ed-link { display: block; min-height: var(--en-tap); padding: var(--sp-2) 0; margin: 0; font-size: var(--en-small); font-weight: 500; line-height: 1.4; text-decoration: underline; }
+.ed-read { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-1) var(--sp-5); }
+.ed-num { margin: 0; display: flex; align-items: baseline; gap: var(--sp-2); }
+.ed-num b { font-size: var(--en-num); line-height: 0.9; font-weight: 640; font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; letter-spacing: -0.01em; }
+/* the bb triangle ties the number to the line's colour by shape and hue (design 3.2, v4 2.2); decoration, no meaning of its own */
+.ed-num::before { content: ""; flex: none; align-self: baseline; width: 14px; height: 13px; background: var(--bb); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.ed-num > span { font-size: var(--en-small); color: var(--ink2); font-weight: 500; }
+.ed-when { margin: 0; display: grid; padding-bottom: 4px; }
+.ed-when span { font-size: var(--en-text); line-height: 1.3; }
+.ed-when span + span { color: var(--ink2); }
+.ed-when.ed-stale span { color: var(--ink); font-weight: 640; }
+.ed-sentences { display: grid; gap: var(--sp-1); }
+.ed-sentences .en-p { margin: 0; }
+.ed-explain > summary { min-height: var(--en-tap); font-size: var(--en-small); font-weight: 600; }
+.ed-explain .ui-explain-body { display: grid; gap: var(--sp-2); max-width: 34rem; }
+.ed-explain .ui-explain-body p { margin: 0; font-size: var(--en-small); line-height: 1.45; color: var(--ink); }
+
+/* ------------------------------------------------------------ block 2: the chart and the day's list (one panel) */
+.ed-panel { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4); min-width: 0; }
+.ed-panel > h2 { margin: 0; }
+.ed-limitkey { margin: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--en-small); line-height: 1.3; font-weight: 600; color: var(--ink2); }
+.ed-limitkey svg { width: 30px; height: 4px; flex: none; overflow: visible; }
+.ed-limitkey line { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.ed-chart { position: relative; height: var(--en-chart-h); margin: var(--sp-7) 0 0; }
+.ed-chart svg.ed-plot { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ed-line { fill: none; stroke: var(--bb); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ed-limit { stroke: var(--ink2); stroke-width: 1.5; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
+.ed-base { stroke: var(--edge); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ed-dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--bb); } /* a point with no line to its neighbours is still seen */
+.ed-stem { position: absolute; width: 1.5px; background: var(--ink2); }
+.ed-nowdot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 3px var(--surface); }
+.ed-nowdot.ed-hollow { box-sizing: border-box; background: var(--surface); border: 2.5px solid var(--ink); box-shadow: none; } /* a stale value is not "now": a ring, not a filled dot */
+.ed-marker.ed-count { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.ed-marker { position: absolute; width: 36px; height: 36px; min-height: 0; margin: -18px 0 0 -18px; padding: 0; border-radius: 50%; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); display: grid; place-items: center; z-index: 1; cursor: pointer; }
+.ed-marker::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; } /* the 56 px hit area */
+.ed-marker svg { width: 22px; height: 22px; stroke-width: 2; }
+.ed-axis { position: relative; height: 1.6em; margin-top: var(--sp-2); font-size: var(--en-small); color: var(--ink2); }
+.ed-axis span { position: absolute; top: 0; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.ed-done { margin-top: var(--sp-4); border-top: 1px solid var(--hair); padding-top: var(--sp-3); }
+.ed-done.ed-first { margin-top: 0; border-top: 0; padding-top: 0; }
+.ed-done h2 { margin: 0 0 var(--sp-1); font-size: var(--en-small); font-weight: 600; color: var(--ink2); }
+.ed-mrow { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto 22px; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--en-tap); padding: var(--sp-2) 0; border: 0; border-radius: 0; background: transparent; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+.ed-mrow + .ed-mrow { border-top: 1px solid var(--hair); }
+.ed-mrow .ed-ic { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--ink); display: grid; place-items: center; }
+.ed-mrow .ed-ic svg { width: 22px; height: 22px; stroke-width: 2; }
+.ed-mrow .ed-nm { display: grid; min-width: 0; }
+.ed-mrow .ed-nm b { font-size: var(--en-text); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.ed-mrow .ed-nm span { font-size: var(--en-small); color: var(--ink2); }
+.ed-mrow .ed-tm { font-size: var(--en-text); font-variant-numeric: tabular-nums; }
+.ed-mrow .ui-chev { width: 22px; height: 22px; color: var(--ink2); }
+.ed-none { margin: 0; font-size: var(--en-text); color: var(--ink2); padding: var(--sp-2) 0; }
+.ed-morebtn { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--en-tap); padding: var(--sp-2) 0; border: 0; border-top: 1px solid var(--hair); border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--en-text); font-weight: 600; cursor: pointer; }
+
+/* ------------------------------------------------------------ block 3: the one primary and its result line */
+.ed-log { display: grid; min-width: 0; }
+.ed-ask svg { width: 24px; height: 24px; stroke-width: 2.25; margin-right: var(--sp-2); }
+.ed-result { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); margin: var(--sp-2) 0 0; font-size: var(--en-text); line-height: 1.3; }
+.ed-result:empty { margin: 0; }
+.ed-result .en-textbtn { margin: 0; padding: 0; }
+
+/* ------------------------------------------------------------ block 4: the check */
+.ed-opts { display: grid; gap: var(--sp-2); }
+.ed-opts.ed-two { grid-template-columns: 1fr 1fr; }
+.ed-opt { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: var(--en-tap); padding: var(--sp-2) var(--sp-4); border: 0; border-radius: var(--r-control); background: var(--surface2); box-shadow: inset 0 0 0 var(--edge-w) var(--edge); font: inherit; font-size: var(--en-text); line-height: 1.2; color: var(--ink); text-align: left; cursor: pointer; }
+.ed-opt[aria-checked="true"] { background: var(--surface); box-shadow: inset 0 0 0 2.5px var(--ink); font-weight: 680; }
+.ed-opt svg { width: 24px; height: 24px; stroke-width: 2.5; }
+.ed-opts.ed-two .ed-opt { justify-content: center; }
+
+/* ------------------------------------------------------------ block 5: today's numbers */
+.ed-sec { display: grid; gap: var(--sp-1); min-width: 0; }
+.ed-sec > h2 { margin: 0 0 var(--sp-1); }
+.ed-rows { margin: 0; border-top: 1px solid var(--hair); }
+.ed-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px var(--sp-3); min-height: var(--en-tap); padding: var(--sp-3) 0; border-bottom: 1px solid var(--hair); }
+.ed-row dt { font-size: var(--en-text); line-height: 1.3; }
+.ed-row dd { margin: 0; font-size: var(--en-text); line-height: 1.3; font-weight: 640; text-align: right; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.ed-row dd small { font-size: var(--en-small); font-weight: 500; color: var(--ink2); }
+.ed-row .ed-w { grid-column: 1 / -1; margin: 0; font-size: var(--en-small); color: var(--ink2); line-height: 1.35; }
+.ed-row.ed-greyed dt, .ed-row.ed-greyed dd { color: var(--ink2); font-weight: 400; }
+.ed-note { margin: var(--sp-3) 0 var(--sp-1); padding: var(--sp-3) 0 var(--sp-3) var(--sp-3); border-left: 3px solid var(--ink2); font-size: var(--en-small); line-height: 1.45; color: var(--ink); max-width: 34rem; }
+
+/* ------------------------------------------------------------ block 6: doors */
+.ed-doors { border-top: 1px solid var(--hair); }
+.ed-doors .en-door { border-top: 0; }
+.ed-doors .en-door + .en-door { border-top: 1px solid var(--hair); }
+
+/* ------------------------------------------------------------ insights (E10; design section 9): outlook line + detail, moment effect, "Wat je ziet in je gegevens" */
+.ed-outlook { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: var(--en-tap); margin: 0; padding: var(--sp-2) 0; border: 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); border-radius: 0; background: transparent; text-align: left; font: inherit; font-size: var(--en-text); line-height: 1.3; color: var(--ink); cursor: pointer; }
+.ed-outlook b { font-weight: 640; }
+.ed-outlook .ui-chev { width: 22px; height: 22px; flex: none; color: var(--ink2); }
+.ed-outlook.ed-quiet { cursor: default; color: var(--ink2); }
+.ed-sigs { border-top: 1px solid var(--hair); }
+.ed-sig { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3); align-items: baseline; min-height: var(--en-tap); padding: var(--sp-3) 0; border-bottom: 1px solid var(--hair); font-size: var(--en-text); }
+.ed-sig b { font-weight: 640; text-align: right; }
+.ed-sig.ed-ex b { font-weight: 400; color: var(--ink2); }
+/* the effect is something to read, the fields under it are something to change: a hairline keeps the two apart (design 9.2) */
+.ed-fx { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-4); border-bottom: 1px solid var(--hair); }
+.ed-fx .en-p { margin: 0; }
+.ed-pnote { margin: 0; padding: var(--sp-3) 0 var(--sp-3) var(--sp-3); border-left: 3px solid var(--ink); font-size: var(--en-text); line-height: 1.35; font-weight: 560; max-width: 34rem; grid-column: 1 / -1; }
+.ed-finds, .ed-progs { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
+.ed-find { display: grid; gap: var(--sp-1); padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair); }
+.ed-find .ed-lab { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--en-small); font-weight: 600; color: var(--ink2); }
+.ed-find .ed-lab svg { width: 20px; height: 20px; stroke-width: 2; color: var(--ink); }
+.ed-find p { margin: 0; font-size: var(--en-text); line-height: 1.35; }
+.ed-find .ed-n { font-size: var(--en-small); color: var(--ink2); }
+.ed-prog { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-3); min-height: var(--en-tap); border-bottom: 1px solid var(--hair); font-size: var(--en-text); }
+.ed-tally { display: inline-flex; gap: 3px; }
+.ed-tally i { width: 14px; height: 14px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.ed-tally i[data-on] { background: var(--ink); box-shadow: none; }
+.ed-prog .ed-c { font-size: var(--en-small); color: var(--ink2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ------------------------------------------------------------ states: loading, error, consent missing */
+.ed-skel { background: var(--surface2); border-radius: var(--r-panel); }
+.ed-error-box { display: grid; gap: var(--sp-3); justify-items: start; }
+.ed-error-box .en-secondary { width: auto; }
+
+/* ------------------------------------------------------------ the sheets */
+.ed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.ed-tile { position: relative; display: grid; align-content: center; justify-items: start; gap: 6px; min-height: var(--en-tile); min-width: 0; padding: var(--sp-3); border: 0; border-radius: var(--r-panel); background: var(--surface); box-shadow: inset 0 0 0 var(--edge-w) var(--edge); color: var(--ink); text-align: left; font: inherit; cursor: pointer; container-type: inline-size; }
+.ed-tile svg { width: 30px; height: 30px; stroke-width: 2; }
+.ed-tile b { font-size: var(--en-text); line-height: 1.15; font-weight: 640; font-stretch: 86%; hyphens: auto; overflow-wrap: break-word; max-width: 100%; }
+/* large text at 390: a 171 px tile holds "Boodschappen" at 22 px, not 24 (proposal section 4.1: the one place under the 24 floor) */
+:root[data-display="large"] .ed-tile b { font-size: min(var(--en-text), 14.6cqi); }
+.ed-tile.ed-add { box-shadow: none; border: 2px dashed var(--edge); background: transparent; }
+.ed-tile.ed-add b { font-weight: 600; }
+.ed-tile.ed-span { grid-column: 1 / -1; }
+@media (min-width: 700px) { .en-sheet-in .ed-tile, .en-sheet-in .ed-opt, .en-sheet-in .ed-input, .en-sheet-in .ed-pick label { background: var(--surface2); } }
+.ed-limit-line { grid-column: 1 / -1; margin: 0; }
+.ed-field { display: grid; gap: var(--sp-2); border: 0; margin: 0; padding: 0; min-width: 0; }
+.ed-field > label, .ed-field > legend, .ed-field .ed-lab { font-size: var(--en-small); font-weight: 600; color: var(--ink2); padding: 0; }
+.ed-field legend { margin-bottom: var(--sp-2); }
+.ed-input { min-height: var(--en-tap); padding: 12px 16px; font: inherit; font-size: var(--en-text); color: var(--ink); background: var(--surface2); border: var(--edge-w) solid var(--edge); border-radius: var(--r-control); width: 100%; }
+.ed-input[aria-invalid="true"] { border: 2.5px solid var(--ink); }
+.ed-input.ed-time { max-width: 12rem; }
+.ed-hint { margin: 0; font-size: var(--en-small); color: var(--ink2); }
+.ed-fielderror { margin: 0; font-size: var(--en-small); font-weight: 600; color: var(--ink); padding-left: var(--sp-3); border-left: 3px solid var(--ink); }
+.ed-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.ed-pick button { position: relative; display: grid; place-items: center; min-height: var(--en-tap); aspect-ratio: 1.15; border: 0; border-radius: var(--r-control); background: var(--surface); box-shadow: inset 0 0 0 var(--edge-w) var(--edge); color: var(--ink); cursor: pointer; padding: 0; }
+.ed-pick button svg { width: 28px; height: 28px; }
+.ed-pick button[aria-checked="true"] { box-shadow: inset 0 0 0 2.5px var(--ink); }
+.ed-pick button[aria-checked="true"]::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+.ed-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
+.ed-chips .ed-opt { justify-content: center; padding: var(--sp-2); text-align: center; text-wrap: balance; } /* "1 uur / 30 min", never "1 uur 30 / min" (a number split from its unit) */
+.ed-danger { margin-top: var(--sp-3); padding-top: var(--sp-6); border-top: 1px solid var(--hair); display: grid; gap: var(--sp-3); }
+.ed-verb { display: flex; align-items: center; min-height: var(--en-tap); width: 100%; padding: 0 var(--sp-4); border: 0; border-radius: var(--r-panel); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--en-text); font-weight: 640; text-align: left; cursor: pointer; }

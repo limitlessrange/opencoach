@@ -1,0 +1,155 @@
+[
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailySleepDTO/properties/sleepStartTimestampGMT",
+    "value": {
+      "type": "integer",
+      "format": "int64",
+      "description": "Start of the confirmed/final sleep window, in UTC, in ms."
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailySleepDTO/properties/sleepEndTimestampGMT",
+    "value": {
+      "type": "integer",
+      "format": "int64",
+      "description": "End of the confirmed/final sleep window, in UTC, in ms."
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailySleepDTO/properties/sleepStartTimestampLocal",
+    "value": {
+      "type": "integer",
+      "format": "int64",
+      "description": "Start of the confirmed/final sleep window, in user's local timezone offset, in ms."
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailySleepDTO/properties/sleepEndTimestampLocal",
+    "value": {
+      "type": "integer",
+      "format": "int64",
+      "description": "End of the confirmed/final sleep window, in user's local timezone offset, in ms."
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailyHeartRateDTO/properties/calendarDate",
+    "value": {
+      "type": "string",
+      "format": "date"
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailyHeartRateDTO/properties/startTimestampGMT",
+    "value": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailyHeartRateDTO/properties/endTimestampGMT",
+    "value": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailyHeartRateDTO/properties/startTimestampLocal",
+    "value": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailyHeartRateDTO/properties/endTimestampLocal",
+    "value": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  {
+    "op": "add",
+    "path": "/components/schemas/DailyHeartRateDTO/properties/heartRateValues/items/items/nullable",
+    "value": true
+  },
+  {
+    "op": "add",
+    "path": "/components/schemas/DailyHeartRateDTO/properties/heartRateValues/items/nullable",
+    "value": true
+  },
+  {
+    "op": "add",
+    "path": "/components/schemas/BodyBatteryDailyReportDTO/properties/bodyBatteryValuesArray/items/items/nullable",
+    "value": true
+  },
+  {
+    "op": "add",
+    "path": "/components/schemas/BodyBatteryDailyReportDTO/properties/bodyBatteryValuesArray/items/nullable",
+    "value": true
+  },
+  {
+    "op": "add",
+    "path": "/components/schemas/MultiValueWellnessChartItemDTO/properties/values/additionalProperties/nullable",
+    "value": true
+  },
+  {
+    "op": "replace",
+    "path": "/paths/~1fitnessage-service~1fitnessage~1v2~1{calendarDate}/get/responses/200/content/application~1json/schema",
+    "value": {
+      "$ref": "#/components/schemas/FitnessAgeDTO"
+    }
+  },
+  {
+    "op": "move",
+    "from": "/components/schemas/UUID",
+    "path": "/components/schemas/ConnectUuid"
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/ActivitySummaryDTO/properties/activityUUID/allOf/0/$ref",
+    "value": "#/components/schemas/ConnectUuid"
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DateWeightDTO/properties/weight/description",
+    "value": "Weight measurement in GRAMS (D8: the official spec says kilograms, real responses are grams; the adapter converts)."
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/UserGoalDTO/properties/startDate",
+    "value": {"type": "string", "description": "D9: observed as a string (ISO date, ISO date-time or epoch ms); the adapter parses it leniently."}
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/UserGoalDTO/properties/endDate",
+    "value": {"type": "string", "description": "D9: observed as a string (null when open-ended); parsed leniently by the adapter."}
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/UserGoalDTO/properties/updateDate",
+    "value": {"type": "string", "description": "D9: observed as a string; parsed leniently by the adapter."}
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/UserGoalDTO/properties/createDate",
+    "value": {"type": "string", "description": "D9: observed as a string; parsed leniently by the adapter."}
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailyNutritionSummaryDTO/properties/dayStartTime",
+    "value": {"type": "string", "description": "D10: observed as a string (spec: a LocalTime object); the adapter does not use it."}
+  },
+  {
+    "op": "replace",
+    "path": "/components/schemas/DailyNutritionSummaryDTO/properties/dayEndTime",
+    "value": {"type": "string", "description": "D10: observed as a string (spec: a LocalTime object); the adapter does not use it."}
+  }
+]

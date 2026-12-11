@@ -1,0 +1,2 @@
+{ "steps": [ { "id": "GARMIN_KEY", "done": true }, { "id": "GOAL", "done": false }, { "id": "MEALIE_TOKEN", "done": true },
+              { "id": "CALENDAR", "done": false }, { "id": "COACH_MODEL", "done": true }, { "id": "COACH_ON", "done": false } ], "show": true }

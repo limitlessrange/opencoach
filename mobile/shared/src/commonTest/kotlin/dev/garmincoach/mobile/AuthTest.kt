@@ -1,0 +1,939 @@
+package dev.garmincoach.mobile
+
+import dev.garmincoach.mobile.api.APP_ORIGIN
+import dev.garmincoach.mobile.api.ApiException
+import dev.garmincoach.mobile.api.ApiJson
+import dev.garmincoach.mobile.api.AuthSession
+import dev.garmincoach.mobile.api.GarminCoachApi
+import dev.garmincoach.mobile.auth.InMemoryTokenStore
+import dev.garmincoach.mobile.auth.TokenVault
+import dev.garmincoach.mobile.auth.VaultRead
+import dev.garmincoach.mobile.auth.VaultTokenStore
+import dev.garmincoach.mobile.i18n.Lang
+import dev.garmincoach.mobile.i18n.auth
+import dev.garmincoach.mobile.settings.AppSettings
+import dev.garmincoach.mobile.settings.InMemoryStore
+import dev.garmincoach.mobile.state.AuthState
+import dev.garmincoach.mobile.state.AuthStore
+import dev.garmincoach.mobile.state.LoginError
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.request.HttpRequestData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** ADR 0018 section 3 and 7 on the app: the contract examples, the startup branches, the token rules. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class AuthTest {
+    private val URL = "https://garmin.example.com"
+    private val json = headersOf(HttpHeaders.ContentType, "application/problem+json")
+    private val ok = headersOf(HttpHeaders.ContentType, "application/json")
+
+    private val sessionOff = """{"authEnabled":false,"authenticated":true,"user":null}"""
+    private val sessionOnAnonymous = """{"authEnabled":true,"authenticated":false,"user":null}"""
+    private val sessionOnUser = """{"authEnabled":true,"authenticated":true,"user":{"username":"alex","role":"ADMIN"}}"""
+    private val unauthenticated = """{"type":"about:blank","title":"Unauthorized","status":401,"code":"UNAUTHENTICATED"}"""
+    private val invalidCredentials = """{"type":"about:blank","title":"Unauthorized","status":401,"code":"INVALID_CREDENTIALS"}"""
+    private val tooMany = """{"type":"about:blank","title":"Too Many Requests","status":429,"code":"TOO_MANY_ATTEMPTS"}"""
+
+    private class Server(val respond: (HttpRequestData) -> Triple<HttpStatusCode, String, io.ktor.http.Headers>) {
+        val requests = ConcurrentLog<HttpRequestData>()
+        val bodies = ConcurrentLog<String>()
+        var hang = false
+        /** Holds a request until the lambda returns (a test's gate). */
+        var hold: (suspend (HttpRequestData) -> Unit)? = null
+    }
+
+    private fun tokenStore(initial: String?, server: String = URL): InMemoryTokenStore =
+        InMemoryTokenStore().also { it.useServer(server); if (initial != null) it.set(initial) }
+
+    private fun server(respond: (HttpRequestData) -> Triple<HttpStatusCode, String, io.ktor.http.Headers>) = Server(respond)
+
+    private fun Server.client() = HttpClient(MockEngine { req ->
+        requests += req
+        bodies += req.body.toByteArray().decodeToString()
+        if (hang) awaitCancellation()
+        hold?.invoke(req)
+        val (status, body, headers) = respond(req)
+        respond(body, status, headers)
+    })
+
+    private class Fixture(val server: Server, val tokens: InMemoryTokenStore, val settings: AppSettings, val auth: AuthStore, val api: () -> GarminCoachApi)
+
+    private fun TestScopeHolder.fixture(
+        initialToken: String?,
+        server: Server,
+        lastAuthEnabled: Boolean? = null,
+        tokens: InMemoryTokenStore = tokenStore(initialToken),
+    ): Fixture {
+        val initial = mutableMapOf(AppSettings.SERVER_URL to URL)
+        if (lastAuthEnabled != null) initial["${AppSettings.AUTH_ENABLED}:$URL"] = lastAuthEnabled.toString()
+        val settings = AppSettings(InMemoryStore(initial), tokens)
+        lateinit var store: AuthStore
+        val apiFor = { url: String -> GarminCoachApi(url, server.client(), tokens, onUnauthenticated = { store.onUnauthenticated() }, onPasswordChangeRequired = { store.onPasswordChangeRequired() }) }
+        store = AuthStore(scope, settings, tokens, apiFor, label = { "iPhone" },
+            // Virtual time jumps ahead while the mock engine works on a real thread, so a limit would fire at once: only the hanging server gets the 8 s limit.
+            sessionTimeoutMs = if (server.hang) 8_000 else null)
+        return Fixture(server, tokens, settings, store) { apiFor(URL) }
+    }
+
+    private class TestScopeHolder(val scope: CoroutineScope)
+
+    private fun runAuth(block: suspend TestScopeHolder.() -> Unit) = runTest {
+        block(TestScopeHolder(CoroutineScope(UnconfinedTestDispatcher(testScheduler))))
+    }
+
+    private fun sessionServer(body: String) = server { Triple(HttpStatusCode.OK, body, ok) }
+
+    // ---- startup branches
+
+    @Test
+    fun `auth off goes straight to the app and ignores a stored token`() = runAuth {
+        val f = fixture("stale", sessionServer(sessionOff))
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals("stale", f.tokens.get())
+        assertEquals(false, f.auth.canLogOut.value)
+        assertEquals("https://garmin.example.com/api/auth/session", f.server.requests.single().url.toString())
+    }
+
+    @Test
+    fun `auth on without a token shows the login screen`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous))
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+    }
+
+    @Test
+    fun `auth on with a valid token goes to the app and offers logout`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionOnUser))
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals("Bearer tok", f.server.requests.single().headers[HttpHeaders.Authorization])
+        assertTrue(f.auth.canLogOut.value)
+    }
+
+    @Test
+    fun `the identity names the logged in user and is nobody on the login screen`() = runAuth {
+        // ADR 0023: what belongs to one user on one server (the phone's calendars) is keyed by this.
+        val anon = fixture(null, sessionServer(sessionOnAnonymous))
+        assertNull(anon.auth.identity(), "before the session is read nobody is known")
+        anon.auth.start().join()
+        assertNull(anon.auth.identity(), "the login screen: nobody")
+        val user = fixture("tok", sessionServer(sessionOnUser))
+        user.auth.start().join()
+        assertEquals("user:alex", user.auth.identity())
+        user.auth.logout().join()
+        assertNull(user.auth.identity(), "after logout nobody")
+        val off = fixture("x", sessionServer(sessionOff))
+        off.auth.start().join()
+        assertEquals("open", off.auth.identity(), "a server without logins has one anonymous scope")
+    }
+
+    @Test
+    fun `auth on with a rejected token deletes it and shows the login screen`() = runAuth {
+        val f = fixture("old", sessionServer(sessionOnAnonymous))
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertNull(f.tokens.get())
+    }
+
+    @Test
+    fun `an unreachable server keeps a stored token and the app open`() = runAuth {
+        val f = fixture("tok", server { throw IllegalStateException("offline") })
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals("tok", f.tokens.get())
+    }
+
+    @Test
+    fun `an unreachable server without a token shows the unreachable frame`() = runAuth {
+        val f = fixture(null, server { throw IllegalStateException("offline") })
+        f.auth.start().join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+    }
+
+    @Test
+    fun `the first session check carries a 4 s connect and an 8 s total timeout and other calls none`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous))
+        f.auth.start().join()
+        assertFailsWith<ApiException> { f.api().home() } // the answer is a session body: only the request matters here
+        val timeouts = f.server.requests.toList().associate { it.url.encodedPath to it.getCapabilityOrNull(HttpTimeoutCapability) }
+        val session = timeouts.getValue("/api/auth/session")
+        assertEquals(4_000L, session?.connectTimeoutMillis)
+        assertEquals(8_000L, session?.requestTimeoutMillis)
+        assertEquals(8_000L, session?.socketTimeoutMillis)
+        assertNull(timeouts["/api/home"])
+    }
+
+    @Test
+    fun `a recheck asks the session again and leaves the unreachable frame when the server answers`() = runAuth {
+        var online = false
+        val f = fixture(null, server { if (!online) throw IllegalStateException("offline"); Triple(HttpStatusCode.OK, sessionOff, ok) })
+        f.auth.start().join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+        assertEquals(1, f.server.requests.size)
+        online = true
+        f.auth.recheck().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals(2, f.server.requests.size)
+    }
+
+    @Test
+    fun `another address from the unreachable frame is saved and checked at once`() = runAuth {
+        val f = fixture(null, server { req ->
+            if (req.url.host == "other.example.com") Triple(HttpStatusCode.OK, sessionOnAnonymous, ok) else throw IllegalStateException("offline")
+        })
+        f.auth.start().join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+        f.auth.useServer("https://other.example.com").join()
+        assertEquals("https://other.example.com", f.settings.serverUrl.value)
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertEquals("other.example.com", f.server.requests.last().url.host)
+    }
+
+    @Test
+    fun `another address that is no address stays on the unreachable frame and asks nothing`() = runAuth {
+        val f = fixture(null, server { throw IllegalStateException("offline") })
+        f.auth.start().join()
+        f.auth.useServer("not a url").join()
+        assertEquals(AuthState.Unreachable(invalidUrl = true), f.auth.state.value)
+        assertEquals(1, f.server.requests.size)
+        assertEquals(URL, f.settings.serverUrl.value)
+    }
+
+    @Test
+    fun `another address without logins opens the app straight away`() = runAuth {
+        val f = fixture(null, server { req ->
+            if (req.url.host == "other.example.com") Triple(HttpStatusCode.OK, sessionOff, ok) else throw IllegalStateException("offline")
+        })
+        f.auth.start().join()
+        f.auth.useServer("https://other.example.com").join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals(false, f.auth.canLogOut.value)
+    }
+
+    @Test
+    fun `a new address typed on the login screen asks the session before any password is sent`() = runAuth {
+        val f = fixture(null, server { req ->
+            if (req.url.host == "other.example.com") Triple(HttpStatusCode.OK, sessionOff, ok) else Triple(HttpStatusCode.OK, sessionOnAnonymous, ok)
+        })
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        f.auth.login("https://other.example.com", "alex", "pw").join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals("https://other.example.com", f.settings.serverUrl.value)
+        assertTrue(f.server.requests.none { it.url.encodedPath == "/api/auth/login" })
+    }
+
+    @Test
+    fun `a login answered with a bare 404 re-checks the session and opens the app`() = runAuth {
+        val f = fixture(null, server { req ->
+            if (req.url.encodedPath == "/api/auth/login") Triple(HttpStatusCode.NotFound, "", ok) else Triple(HttpStatusCode.OK, sessionOff, ok)
+        })
+        f.auth.login(URL, "alex", "pw").join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+    }
+
+    // ---- login
+
+    private fun loginServer(status: HttpStatusCode, body: String, headers: io.ktor.http.Headers = ok) = server { req ->
+        if (req.url.encodedPath == "/api/auth/login") Triple(status, body, headers) else Triple(HttpStatusCode.OK, "{}", ok)
+    }
+
+    @Test
+    fun `login posts the contract body with the app Origin and stores the token`() = runAuth {
+        val f = fixture(null, loginServer(HttpStatusCode.OK, """{"token":"q3Ftoken"}"""))
+        f.auth.login("https://garmin.example.com", " alex ", "correct horse battery").join()
+        // The login, then one session read for the ADR 0019 password flag.
+        assertEquals(2, f.server.requests.size)
+        val (req, sessionReq) = f.server.requests
+        assertEquals("https://garmin.example.com/api/auth/session", sessionReq.url.toString())
+        assertEquals(HttpMethod.Post, req.method)
+        assertEquals("https://garmin.example.com/api/auth/login", req.url.toString())
+        assertEquals(APP_ORIGIN, req.headers[HttpHeaders.Origin])
+        assertNull(req.headers[HttpHeaders.Authorization])
+        assertEquals("""{"username":"alex","password":"correct horse battery","client":"APP","label":"iPhone"}""", f.server.bodies.first())
+        assertEquals("q3Ftoken", f.tokens.get())
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertTrue(f.auth.canLogOut.value)
+    }
+
+    @Test
+    fun `the device label is cut to 60 characters`() = runTest {
+        val s = loginServer(HttpStatusCode.OK, """{"token":"t"}""")
+        GarminCoachApi("https://x", s.client()).login("a", "b", "n".repeat(80))
+        assertEquals("n".repeat(60), Regex("\"label\":\"(n+)\"").find(s.bodies.single())?.groupValues?.get(1))
+    }
+
+    @Test
+    fun `later requests carry the bearer token on reads and writes but Origin only on writes`() = runAuth {
+        val s = server { Triple(HttpStatusCode.OK, """{"result":"STARTED"}""", ok) }
+        val f = fixture(null, loginServer(HttpStatusCode.OK, """{"token":"tok1"}"""))
+        f.auth.login("https://garmin.example.com", "alex", "pw").join()
+        val api = GarminCoachApi("https://garmin.example.com", s.client(), f.tokens)
+        api.requestSync()
+        runCatching { api.syncStatus() }
+        val (post, get) = s.requests
+        assertEquals("Bearer tok1", post.headers[HttpHeaders.Authorization])
+        assertEquals(APP_ORIGIN, post.headers[HttpHeaders.Origin])
+        assertEquals("Bearer tok1", get.headers[HttpHeaders.Authorization])
+        assertNull(get.headers[HttpHeaders.Origin])
+    }
+
+    @Test
+    fun `no token means no Authorization header`() = runTest {
+        val s = server { Triple(HttpStatusCode.OK, "{}", ok) }
+        runCatching { GarminCoachApi("https://x", s.client(), tokenStore(null, "https://x")).syncStatus() }
+        assertNull(s.requests.single().headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun `wrong credentials show one message and store nothing`() = runAuth {
+        val f = fixture(null, loginServer(HttpStatusCode.Unauthorized, invalidCredentials, json))
+        f.auth.login("https://garmin.example.com", "alex", "wrong").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_CREDENTIALS)), f.auth.state.value)
+        assertNull(f.tokens.get())
+    }
+
+    @Test
+    fun `too many attempts reads the minutes from Retry-After`() = runAuth {
+        val retry = headersOf(HttpHeaders.ContentType to listOf("application/problem+json"), HttpHeaders.RetryAfter to listOf("540"))
+        val f = fixture(null, loginServer(HttpStatusCode.TooManyRequests, tooMany, retry))
+        f.auth.login("https://garmin.example.com", "alex", "wrong").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.TOO_MANY_ATTEMPTS, minutes = 9)), f.auth.state.value)
+    }
+
+    @Test
+    fun `a network failure on login is its own message`() = runAuth {
+        val f = fixture(null, server { throw IllegalStateException("offline") })
+        f.auth.login("https://garmin.example.com", "alex", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.NETWORK), canRetry = true), f.auth.state.value)
+    }
+
+    @Test
+    fun `an invalid address and empty fields are caught before any request`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous))
+        f.auth.login("not a url", "alex", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_URL)), f.auth.state.value)
+        f.auth.login("https://garmin.example.com", "  ", "").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.EMPTY)), f.auth.state.value)
+        assertTrue(f.server.requests.isEmpty())
+    }
+
+    @Test
+    fun `an unexpected login error is a generic message`() = runAuth {
+        val f = fixture(null, loginServer(HttpStatusCode.InternalServerError, "{}", json))
+        f.auth.login("https://garmin.example.com", "alex", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED)), f.auth.state.value)
+    }
+
+    // ---- 401, logout, server address
+
+    @Test
+    fun `a 401 UNAUTHENTICATED deletes the token and returns to login`() = runAuth {
+        val f = fixture("tok", server { req ->
+            if (req.url.encodedPath == "/api/auth/session") Triple(HttpStatusCode.OK, sessionOnUser, ok) else Triple(HttpStatusCode.Unauthorized, unauthenticated, json)
+        })
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        val before = f.auth.generation.value
+        val e = assertFailsWith<ApiException> { f.api().home() }
+        assertEquals("UNAUTHENTICATED", e.code)
+        assertNull(f.tokens.get())
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertTrue(f.auth.generation.value > before)
+        assertEquals(false, f.auth.canLogOut.value)
+    }
+
+    @Test
+    fun `a 401 with another code is a normal error`() = runAuth {
+        val f = fixture("tok", server { req ->
+            if (req.url.encodedPath == "/api/auth/session") Triple(HttpStatusCode.OK, sessionOnUser, ok) else Triple(HttpStatusCode.Unauthorized, invalidCredentials, json)
+        })
+        f.auth.start().join()
+        assertFailsWith<ApiException> { f.api().home() }
+        assertEquals("tok", f.tokens.get())
+        assertEquals(AuthState.Ready, f.auth.state.value)
+    }
+
+    @Test
+    fun `a late 401 for an old token does not end a newer session`() = runTest {
+        val tokens = tokenStore("old", "https://x")
+        var ended = false
+        val s = server { tokens.set("new"); Triple(HttpStatusCode.Unauthorized, unauthenticated, json) }
+        val api = GarminCoachApi("https://x", s.client(), tokens, onUnauthenticated = { ended = true })
+        assertFailsWith<ApiException> { api.home() }
+        assertEquals("new", tokens.get())
+        assertEquals(false, ended)
+    }
+
+    // ---- ADR 0019 U9: password change required
+
+    private val sessionMustChange =
+        """{"authEnabled":true,"authenticated":true,"user":{"username":"sanne","role":"USER","mustChangePassword":true}}"""
+    private val passwordChangeRequired =
+        """{"type":"about:blank","title":"Forbidden","status":403,"code":"PASSWORD_CHANGE_REQUIRED"}"""
+
+    @Test
+    fun `the session flag mustChangePassword shows the blocking state and keeps the token`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionMustChange))
+        f.auth.start().join()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        assertEquals("tok", f.tokens.get())
+        assertTrue(f.auth.canLogOut.value)
+        assertEquals("sanne", f.auth.username.value)
+    }
+
+    @Test
+    fun `a session without the mustChangePassword field means false`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionOnUser))
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals(false, ApiJson.decodeFromString(AuthSession.serializer(), sessionOnUser).user?.mustChangePassword)
+    }
+
+    @Test
+    fun `a 403 PASSWORD_CHANGE_REQUIRED on a data call shows the blocking state and is not retried`() = runAuth {
+        val f = fixture("tok", server { req ->
+            if (req.url.encodedPath == "/api/auth/session") Triple(HttpStatusCode.OK, sessionOnUser, ok) else Triple(HttpStatusCode.Forbidden, passwordChangeRequired, json)
+        })
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        val e = assertFailsWith<ApiException> { f.api().home() }
+        assertEquals(403, e.status)
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        assertEquals("tok", f.tokens.get())
+        // One session check and exactly one data call: nothing was retried.
+        assertEquals(listOf("/api/auth/session", "/api/home"), f.server.requests.map { it.url.encodedPath })
+    }
+
+    @Test
+    fun `a login whose session has the flag opens the blocking state`() = runAuth {
+        val f = fixture(null, server { req ->
+            when (req.url.encodedPath) {
+                "/api/auth/login" -> Triple(HttpStatusCode.OK, """{"token":"t1"}""", ok)
+                else -> Triple(HttpStatusCode.OK, sessionMustChange, ok)
+            }
+        })
+        f.auth.login("https://garmin.example.com", "sanne", "initial").join()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        assertEquals("t1", f.tokens.get())
+    }
+
+    @Test
+    fun `logout from the blocking state ends the server session and returns to login`() = runAuth {
+        val f = fixture("tok", server { req ->
+            if (req.url.encodedPath == "/api/auth/logout") Triple(HttpStatusCode.NoContent, "", ok) else Triple(HttpStatusCode.OK, sessionMustChange, ok)
+        })
+        f.auth.start().join()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        f.auth.logout().join()
+        val logout = f.server.requests.last()
+        assertEquals("https://garmin.example.com/api/auth/logout", logout.url.toString())
+        assertEquals("Bearer tok", logout.headers[HttpHeaders.Authorization])
+        assertNull(f.tokens.get())
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+    }
+
+    @Test
+    fun `a login whose session read answers 401 UNAUTHENTICATED goes to login and keeps no token`() = runAuth {
+        val f = fixture(null, server { req ->
+            if (req.url.encodedPath == "/api/auth/login") Triple(HttpStatusCode.OK, """{"token":"t1"}""", ok) else Triple(HttpStatusCode.Unauthorized, unauthenticated, json)
+        })
+        f.auth.login("https://garmin.example.com", "sanne", "pw").join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertNull(f.tokens.get())
+        assertEquals(false, f.auth.canLogOut.value)
+    }
+
+    @Test
+    fun `a login whose session read fails on the network still opens the app`() = runAuth {
+        val f = fixture(null, server { req ->
+            if (req.url.encodedPath == "/api/auth/login") Triple(HttpStatusCode.OK, """{"token":"t1"}""", ok) else throw IllegalStateException("offline")
+        })
+        f.auth.login("https://garmin.example.com", "sanne", "pw").join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals("t1", f.tokens.get())
+    }
+
+    @Test
+    fun `a 403 PASSWORD_CHANGE_REQUIRED while the first check is running shows the blocking state`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionOnUser))
+        assertEquals(AuthState.Checking, f.auth.state.value)
+        f.auth.onPasswordChangeRequired()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+    }
+
+    @Test
+    fun `a 403 PASSWORD_CHANGE_REQUIRED on the session check itself shows the blocking state`() = runAuth {
+        val f = fixture("tok", server { Triple(HttpStatusCode.Forbidden, passwordChangeRequired, json) })
+        f.auth.start().join()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        assertEquals("tok", f.tokens.get())
+        assertEquals(1, f.server.requests.size)
+    }
+
+    @Test
+    fun `a changed server address while blocked asks the session again and stays blocked when it still says so`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionMustChange))
+        f.auth.start().join()
+        val before = f.auth.generation.value
+        f.auth.serverChanged().join()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        assertTrue(f.auth.generation.value > before)
+        assertEquals(2, f.server.requests.size)
+    }
+
+    @Test
+    fun `a retry while blocked asks the session again and stays blocked when it still says so`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionMustChange))
+        f.auth.start().join()
+        f.auth.retry(URL).join()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        assertEquals(2, f.server.requests.size)
+    }
+
+    @Test
+    fun `a late 403 on a real api call after logout does not undo the login screen`() = runAuth {
+        val f = fixture("tok", server { req ->
+            when (req.url.encodedPath) {
+                "/api/auth/session" -> Triple(HttpStatusCode.OK, sessionOnUser, ok)
+                "/api/auth/logout" -> Triple(HttpStatusCode.NoContent, "", ok)
+                else -> Triple(HttpStatusCode.Forbidden, passwordChangeRequired, json)
+            }
+        })
+        f.auth.start().join()
+        f.auth.logout().join()
+        assertFailsWith<ApiException> { f.api().home() }
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+    }
+
+    @Test
+    fun `a late 403 PASSWORD_CHANGE_REQUIRED after logout does not undo the login screen`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionOnUser))
+        f.auth.start().join()
+        f.auth.logout().join()
+        f.auth.onPasswordChangeRequired()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+    }
+
+    @Test
+    fun `logout posts with the token and Origin then deletes the token`() = runAuth {
+        val f = fixture("tok", server { Triple(HttpStatusCode.NoContent, "", ok) })
+        f.auth.logout().join()
+        val req = f.server.requests.single()
+        assertEquals(HttpMethod.Post, req.method)
+        assertEquals("https://garmin.example.com/api/auth/logout", req.url.toString())
+        assertEquals("Bearer tok", req.headers[HttpHeaders.Authorization])
+        assertEquals(APP_ORIGIN, req.headers[HttpHeaders.Origin])
+        assertNull(f.tokens.get())
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+    }
+
+    @Test
+    fun `logout deletes the token even when the request fails`() = runAuth {
+        val f = fixture("tok", server { throw IllegalStateException("offline") })
+        f.auth.logout().join()
+        assertNull(f.tokens.get())
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+    }
+
+    @Test
+    fun `logout removes the kept describe text`() = runAuth {
+        val f = fixture("tok", server { Triple(HttpStatusCode.NoContent, "", ok) })
+        f.settings.keyValues.set(dev.garmincoach.mobile.settings.FoodDraftStore.KEY, """{"v":1,"owner":"o","date":"2026-12-01","at":1,"text":"kaas"}""")
+        f.auth.logout().join()
+        assertEquals("", f.settings.keyValues.get(dev.garmincoach.mobile.settings.FoodDraftStore.KEY))
+    }
+
+    @Test
+    fun `logout and logout everywhere forget the Garmin mode Vandaag last saw`() = runAuth {
+        // o3-fixes-2 A10: the next person on this device must not get the previous one's "CONNECTED" (Vandaag would draw a Garmin verdict at once).
+        val f = fixture("tok", server { req -> if (req.url.encodedPath.startsWith("/api/auth/logout")) Triple(HttpStatusCode.NoContent, "", ok) else Triple(HttpStatusCode.OK, sessionOnUser, ok) })
+        f.settings.today.lastSawConnected = true
+        f.auth.logout().join()
+        assertEquals(false, f.settings.today.lastSawConnected)
+        f.settings.today.lastSawConnected = true
+        f.auth.logoutAll().join()
+        assertEquals(false, f.settings.today.lastSawConnected)
+    }
+
+    @Test
+    fun `logout everywhere removes the kept describe text and a refused one keeps it`() = runAuth {
+        var status = HttpStatusCode.InternalServerError
+        val f = fixture("tok", server { req -> if (req.url.encodedPath == "/api/auth/logout-all") Triple(status, "", ok) else Triple(HttpStatusCode.OK, sessionOnUser, ok) })
+        f.auth.start().join()
+        val key = dev.garmincoach.mobile.settings.FoodDraftStore.KEY
+        f.settings.keyValues.set(key, """{"v":1,"owner":"o","date":"2026-12-01","at":1,"text":"kaas"}""")
+        f.auth.logoutAll().join()
+        assertTrue(f.settings.keyValues.get(key).orEmpty().isNotEmpty())
+        status = HttpStatusCode.NoContent
+        f.auth.logoutAll().join()
+        assertEquals("", f.settings.keyValues.get(key))
+    }
+
+    @Test
+    fun `a new server address deletes the token and the same address keeps it`() {
+        val tokens = tokenStore("tok")
+        val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to URL)), tokens)
+        assertTrue(settings.setServerUrl("https://garmin.example.com/"))
+        assertEquals("tok", tokens.get())
+        assertTrue(settings.setServerUrl("https://other.example.com"))
+        assertNull(tokens.get())
+    }
+
+    @Test
+    fun `a new login changes the generation so the app builds fresh stores`() = runAuth {
+        val f = fixture(null, loginServer(HttpStatusCode.OK, """{"token":"t"}"""))
+        val before = f.auth.generation.value
+        f.auth.login("https://garmin.example.com", "alex", "pw").join()
+        assertTrue(f.auth.generation.value > before)
+    }
+
+    // ---- review fixes: dead ends, no-auth servers, scoping, timeout
+
+    @Test
+    fun `a session 401 without the UNAUTHENTICATED code ends on login with a visible retry`() = runAuth {
+        val proxy = server { Triple(HttpStatusCode.Unauthorized, "<html>Basic auth</html>", headersOf(HttpHeaders.ContentType, "text/html")) }
+        val f = fixture(null, proxy)
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED), canRetry = true), f.auth.state.value)
+    }
+
+    @Test
+    fun `a retry whose session check gets 401 UNAUTHENTICATED clears busy`() = runAuth {
+        var first = true
+        val f = fixture(null, server {
+            if (first) { first = false; throw IllegalStateException("offline") }
+            Triple(HttpStatusCode.Unauthorized, unauthenticated, json)
+        })
+        f.auth.start().join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+        f.auth.recheck().join()
+        assertEquals(AuthState.LoginRequired(busy = false), f.auth.state.value)
+    }
+
+    @Test
+    fun `an unreachable server that last had no login opens the app`() = runAuth {
+        val f = fixture(null, server { throw IllegalStateException("offline") }, lastAuthEnabled = false)
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals(false, f.auth.canLogOut.value)
+    }
+
+    @Test
+    fun `an answered session is remembered per server address`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOff))
+        f.auth.start().join()
+        assertEquals(false, f.settings.lastAuthEnabled(URL))
+        assertNull(f.settings.lastAuthEnabled("https://other.example.com"))
+    }
+
+    @Test
+    fun `the retry stays visible while the user types and taps Login`() = runAuth {
+        val f = fixture(null, server { throw IllegalStateException("offline") })
+        f.auth.login(URL, "alex", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.NETWORK), canRetry = true), f.auth.state.value)
+        f.auth.login(URL, "alex", "").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.EMPTY), canRetry = true), f.auth.state.value)
+        f.auth.login(URL, "alex", "pw").join()
+        assertEquals(true, (f.auth.state.value as AuthState.LoginRequired).canRetry)
+    }
+
+    @Test
+    fun `a login answered with 404 AUTH_DISABLED re-checks the session and opens the app`() = runAuth {
+        val disabled = """{"type":"about:blank","title":"Not Found","status":404,"code":"AUTH_DISABLED"}"""
+        val f = fixture(null, server { req ->
+            if (req.url.encodedPath == "/api/auth/login") Triple(HttpStatusCode.NotFound, disabled, json) else Triple(HttpStatusCode.OK, sessionOff, ok)
+        })
+        f.auth.login(URL, "alex", "pw").join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals(false, f.auth.canLogOut.value)
+    }
+
+    @Test
+    fun `a session 404 from an older backend means no login`() = runAuth {
+        val f = fixture(null, server { Triple(HttpStatusCode.NotFound, "", ok) })
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertNull(f.settings.lastAuthEnabled(URL), "the stand-in of a 404 is not an answer to remember")
+    }
+
+    @Test
+    fun `a synthetic session 404 does not make a later outage open the app`() = runAuth {
+        var online = true
+        val f = fixture(null, server { if (online) Triple(HttpStatusCode.NotFound, "", ok) else throw IllegalStateException("offline") })
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        online = false
+        f.auth.recheck().join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+    }
+
+    @Test
+    fun `a stale check result is dropped when another address was checked meanwhile`() = runAuth {
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val s = server { req ->
+            if (req.url.host == "other.example.com") Triple(HttpStatusCode.OK, sessionOnAnonymous, ok) else throw IllegalStateException("offline")
+        }
+        s.hold = { req -> if (req.url.host == "garmin.example.com") release.await() }
+        val f = fixture(null, s)
+        val old = f.auth.start()
+        f.auth.useServer("https://other.example.com").join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        release.complete(Unit)
+        old.join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value, "the old address' network failure must not set Unreachable")
+    }
+
+    @Test
+    fun `a login 404 whose session wants a login does not open the app and shows an error`() = runAuth {
+        val f = fixture(null, server { req ->
+            if (req.url.encodedPath == "/api/auth/login") Triple(HttpStatusCode.NotFound, "", ok) else Triple(HttpStatusCode.OK, sessionOnAnonymous, ok)
+        })
+        f.auth.login(URL, "alex", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED), canRetry = true), f.auth.state.value)
+    }
+
+    @Test
+    fun `a login 404 whose session is also a 404 is no proof of a server without logins`() = runAuth {
+        val f = fixture(null, server { Triple(HttpStatusCode.NotFound, "", ok) })
+        f.auth.login(URL, "alex", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED), canRetry = true), f.auth.state.value)
+    }
+
+    @Test
+    fun `a new address whose session wants a login gets the password and the old host gets none`() = runAuth {
+        val f = fixture(null, server { req ->
+            when (req.url.encodedPath) {
+                "/api/auth/login" -> Triple(HttpStatusCode.OK, """{"token":"t"}""", ok)
+                "/api/auth/session" -> Triple(HttpStatusCode.OK, if (req.headers[HttpHeaders.Authorization] == null) sessionOnAnonymous else sessionOnUser, ok)
+                else -> Triple(HttpStatusCode.OK, "{}", ok)
+            }
+        })
+        f.auth.login("https://other.example.com", "alex", "pw").join()
+        val logins = f.server.requests.filter { it.url.encodedPath == "/api/auth/login" }
+        assertEquals(listOf("other.example.com"), logins.map { it.url.host })
+        assertEquals(listOf("/api/auth/session", "/api/auth/login"), f.server.requests.take(2).map { it.url.encodedPath })
+        assertEquals("other.example.com", f.server.requests.first().url.host)
+        assertEquals(AuthState.Ready, f.auth.state.value)
+    }
+
+    @Test
+    fun `an unreachable new address on the login screen sends no login at all`() = runAuth {
+        val f = fixture(null, server { throw IllegalStateException("offline") })
+        f.auth.login("https://other.example.com", "alex", "pw").join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+        assertTrue(f.server.requests.none { it.url.encodedPath == "/api/auth/login" })
+    }
+
+    @Test
+    fun `a session check that hangs times out and counts as unreachable`() = runAuth {
+        val s = server { Triple(HttpStatusCode.OK, sessionOff, ok) }
+        s.hang = true
+        val f = fixture(null, s)
+        f.auth.start().join()
+        assertEquals(AuthState.Unreachable(), f.auth.state.value)
+    }
+
+    @Test
+    fun `a token is never read for or sent to another server`() = runTest {
+        val tokens = tokenStore("secret", "https://a.example.com")
+        tokens.useServer("https://b.example.com")
+        assertNull(tokens.get())
+        val s = server { Triple(HttpStatusCode.OK, "{}", ok) }
+        runCatching { GarminCoachApi("https://b.example.com", s.client(), tokens).syncStatus() }
+        assertNull(s.requests.single().headers[HttpHeaders.Authorization])
+        tokens.useServer("https://a.example.com/")
+        assertEquals("secret", tokens.get())
+    }
+
+    private class FlakyVault(var read: VaultRead, var writes: Boolean) : TokenVault {
+        var deleted = 0
+        var reads = 0
+        override fun read(account: String): VaultRead { reads += 1; return read }
+        override fun write(account: String, token: String) = writes
+        override fun delete(account: String) { deleted += 1 }
+    }
+
+    @Test
+    fun `the token cache reads the vault once and an unreadable vault is not an answer`() {
+        val vault = FlakyVault(VaultRead.Found("t"), true)
+        val store = VaultTokenStore(vault).also { it.useServer(URL) }
+        repeat(3) { assertEquals("t", store.get()) }
+        assertEquals(1, vault.reads)
+        val unknown = FlakyVault(VaultRead.Unknown, true)
+        val other = VaultTokenStore(unknown).also { it.useServer(URL) }
+        assertNull(other.get())
+        unknown.read = VaultRead.Found("late")
+        assertEquals("late", other.get())
+        assertEquals(0, unknown.deleted)
+    }
+
+    @Test
+    fun `a token the keychain refuses to store is a failed login and not a silent 401 loop`() = runAuth {
+        val tokens = VaultTokenStore(FlakyVault(VaultRead.NotFound, writes = false))
+        val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to URL)), tokens)
+        val s = loginServer(HttpStatusCode.OK, """{"token":"t"}""")
+        val store = AuthStore(scope, settings, tokens, { GarminCoachApi(it, s.client()) }, label = { "iPhone" })
+        store.login(URL, "alex", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED)), store.state.value)
+        assertNull(tokens.get())
+    }
+
+    @Test
+    fun `saving another server address re-checks the session of the new server`() = runAuth {
+        val f = fixture("tok", server { req ->
+            if (req.url.host == "other.example.com") Triple(HttpStatusCode.OK, sessionOff, ok) else Triple(HttpStatusCode.OK, sessionOnUser, ok)
+        })
+        f.auth.start().join()
+        assertTrue(f.auth.canLogOut.value)
+        val before = f.auth.generation.value
+        f.settings.setServerUrl("https://other.example.com")
+        f.auth.serverChanged().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals(false, f.auth.canLogOut.value)
+        assertTrue(f.auth.generation.value > before)
+        assertNull(f.tokens.get())
+    }
+
+    @Test
+    fun `the photo request sends the bearer and a photo 401 clears the token`() = runAuth {
+        val f = fixture("tok", server { Triple(HttpStatusCode.Unauthorized, unauthenticated, json) })
+        val api = f.api()
+        assertFailsWith<ApiException> { api.photo("/api/photos/1") }
+        assertEquals("Bearer tok", f.server.requests.last().headers[HttpHeaders.Authorization])
+        assertNull(f.tokens.get())
+    }
+
+    @Test
+    fun `the login secrets stay out of toString`() {
+        val text = dev.garmincoach.mobile.api.LoginInput("alex", "hunter2", "APP", "iPhone").toString() +
+            dev.garmincoach.mobile.api.LoginResponse("tokentokentoken").toString()
+        assertTrue(!text.contains("hunter2") && !text.contains("tokentoken"))
+    }
+
+    @Test
+    fun `a label cut at 60 characters never splits a surrogate pair`() {
+        val label = "n".repeat(59) + "\uD83D\uDE00"
+        assertEquals("n".repeat(59), dev.garmincoach.mobile.auth.truncateLabel(label))
+    }
+
+    // ---- ADR 0021 R33: the first-login password form
+
+    /** The mock engine answers on its own thread, so waiting for it is real time. */
+    private suspend fun awaitReal(what: String, cond: () -> Boolean) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withTimeout(5_000) { while (!cond()) kotlinx.coroutines.delay(10) }
+        }
+    }
+
+    private fun firstLoginServer(sessionAfterPut: String, changed: BooleanArray) = server { req ->
+        when {
+            req.method == HttpMethod.Put && req.url.encodedPath == "/api/auth/password" -> { changed[0] = true; Triple(HttpStatusCode.NoContent, "", ok) }
+            else -> Triple(HttpStatusCode.OK, if (changed[0]) sessionAfterPut else sessionMustChange, ok)
+        }
+    }
+
+    private fun dev.garmincoach.mobile.state.PasswordForm.fill() {
+        setCurrent("old-password-1"); setNew("a-long-new-password"); setRepeat("a-long-new-password")
+    }
+
+    @Test
+    fun `a saved first login password sends the app Origin asks the session again and opens the app`() = runAuth {
+        val changed = booleanArrayOf(false)
+        val f = fixture("tok", firstLoginServer(sessionOnUser, changed))
+        f.auth.start().join()
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        val generation = f.auth.generation.value
+        val form = dev.garmincoach.mobile.state.PasswordForm(scope, f.api(), initial = true) { f.auth.passwordChosen() }
+        form.fill()
+        var popped = 0
+        form.save { popped += 1 }
+        awaitReal("the app opens") { f.auth.state.value == AuthState.Ready }
+        val put = f.server.requests.single { it.method == HttpMethod.Put }
+        assertEquals(APP_ORIGIN, put.headers[HttpHeaders.Origin])
+        assertEquals("Bearer tok", put.headers[HttpHeaders.Authorization])
+        assertEquals(1, popped)
+        assertTrue(f.auth.generation.value > generation, "fresh stores for the app that opens")
+        assertEquals("", form.current.value + form.new.value + form.repeat.value)
+    }
+
+    @Test
+    fun `a session that still wants a new password keeps the first login form`() = runAuth {
+        val changed = booleanArrayOf(false)
+        val f = fixture("tok", firstLoginServer(sessionMustChange, changed))
+        f.auth.start().join()
+        val form = dev.garmincoach.mobile.state.PasswordForm(scope, f.api(), initial = true) { f.auth.passwordChosen() }
+        form.fill()
+        form.save {}
+        awaitReal("the session is asked again") { f.server.requests.count { it.method == HttpMethod.Get && it.url.encodedPath == "/api/auth/session" } >= 2 }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kotlinx.coroutines.delay(100) }
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+    }
+
+    @Test
+    fun `a wrong initial password keeps the first login form and never asks the session again`() = runAuth {
+        val f = fixture("tok", server { req ->
+            if (req.method == HttpMethod.Put) Triple(HttpStatusCode.Unauthorized, invalidCredentials, json) else Triple(HttpStatusCode.OK, sessionMustChange, ok)
+        })
+        f.auth.start().join()
+        var chosen = 0
+        val form = dev.garmincoach.mobile.state.PasswordForm(scope, f.api(), initial = true) { chosen += 1; f.auth.passwordChosen() }
+        form.fill()
+        form.save {}
+        awaitReal("the answer") { f.server.requests.any { it.method == HttpMethod.Put } && !form.saving.value }
+        assertEquals(0, chosen)
+        assertEquals(AuthState.PasswordChangeRequired, f.auth.state.value)
+        assertEquals(1, f.server.requests.count { it.url.encodedPath == "/api/auth/session" })
+        assertEquals(dev.garmincoach.mobile.state.Msg.WRONG_INITIAL, form.errorAt(dev.garmincoach.mobile.state.Slot.CURRENT)?.msg)
+    }
+
+    @Test
+    fun `logout everywhere ends the session and a refused one keeps it`() = runAuth {
+        var status = HttpStatusCode.NoContent
+        val f = fixture("tok", server { req -> if (req.url.encodedPath == "/api/auth/logout-all") Triple(status, "", ok) else Triple(HttpStatusCode.OK, sessionOnUser, ok) })
+        f.auth.start().join()
+        status = HttpStatusCode.InternalServerError
+        f.auth.logoutAll().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertTrue(f.auth.logoutAllFailed.value)
+        assertEquals("tok", f.tokens.get())
+        status = HttpStatusCode.NoContent
+        f.auth.logoutAll().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertNull(f.tokens.get())
+        assertEquals(APP_ORIGIN, f.server.requests.last { it.url.encodedPath == "/api/auth/logout-all" }.headers[HttpHeaders.Origin])
+    }
+
+    // ---- words
+
+    @Test
+    fun `every login error has Dutch and English words and the wrong password wording matches the web`() {
+        assertEquals("Gebruikersnaam of wachtwoord klopt niet.", Lang.NL.auth.error(LoginError(LoginError.Kind.INVALID_CREDENTIALS)))
+        assertEquals("Username or password is wrong.", Lang.EN.auth.error(LoginError(LoginError.Kind.INVALID_CREDENTIALS)))
+        Lang.entries.forEach { lang ->
+            LoginError.Kind.entries.forEach { kind ->
+                assertTrue(lang.auth.error(LoginError(kind, 9)).isNotBlank(), "$lang $kind")
+            }
+        }
+        assertTrue(Lang.NL.auth.error(LoginError(LoginError.Kind.TOO_MANY_ATTEMPTS, 9)).contains("9 minuten"))
+        assertTrue(Lang.EN.auth.error(LoginError(LoginError.Kind.TOO_MANY_ATTEMPTS, 1)).contains("1 minute."))
+    }
+}

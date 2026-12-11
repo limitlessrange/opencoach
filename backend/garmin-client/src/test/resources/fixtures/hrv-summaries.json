@@ -1,0 +1,4 @@
+{"hrvSummaries":[
+{"calendarDate":"2026-11-16","weeklyAvg":62,"lastNightAvg":65,"lastNight5MinHigh":98,"baseline":{"lowUpper":50,"balancedLow":55,"balancedUpper":72,"markerValue":0.62},"status":"BALANCED","feedbackPhrase":"HRV_BALANCED_2","createTimeStamp":"2026-11-16T06:10:00.000"},
+{"calendarDate":"2026-11-17","weeklyAvg":61,"lastNightAvg":54,"lastNight5MinHigh":80,"baseline":{"lowUpper":50,"balancedLow":55,"balancedUpper":72,"markerValue":0.55},"status":"UNBALANCED","feedbackPhrase":"HRV_UNBALANCED_4","createTimeStamp":"2026-11-17T06:20:00.000"}
+],"userProfilePk":12345678}

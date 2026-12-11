@@ -1,0 +1,19 @@
+OpenCoach
+Copyright (C) 2026 the OpenCoach authors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, version 3 (see LICENSE).
+
+Garmin and Garmin Connect are trademarks of Garmin Ltd. or its subsidiaries. OpenCoach is not affiliated with,
+endorsed by or sponsored by Garmin. OpenCoach works with the Garmin Connect Personal API; Garmin's API specification
+is not included in this repository: the build downloads it from Garmin's developer site and checks it against a pinned
+checksum (backend/garmin-client/src/main/openapi/garmin-personal-api.sha256).
+
+Third-party material
+- Exercise library and photos: free-exercise-db, https://github.com/yuhonas/free-exercise-db (commit
+  f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5), released under the Unlicense. Files:
+  backend/app/src/main/resources/library/.
+- .claude/skills/impeccable: Apache License 2.0 (its LICENSE file).
+- .claude/skills/ios-design-guidelines and .claude/skills/ipados-design-guidelines: MIT License (their LICENSE files).
+- Build and runtime dependencies keep their own licences; see backend/gradle/libs.versions.toml,
+  frontend/package.json and mobile/gradle/libs.versions.toml.

@@ -1,0 +1,222 @@
+{
+  "part" : "gastrocnemius-right",
+  "open" : {
+    "part" : "gastrocnemius-right",
+    "kind" : "STIFF",
+    "severity" : "MILD",
+    "onsetSeverity" : "MODERATE",
+    "since" : "2026-11-19",
+    "day" : 4,
+    "lastEntryDate" : "2026-11-21",
+    "trend" : "BETTER",
+    "healingState" : "ON_TRACK",
+    "usual" : {
+      "low" : 5,
+      "median" : 5,
+      "high" : 6,
+      "episodes" : 3
+    },
+    "earlierEpisodes" : 3,
+    "answeredToday" : false,
+    "days" : [ {
+      "date" : "2026-11-19",
+      "severity" : "MODERATE",
+      "answer" : null
+    }, {
+      "date" : "2026-11-20",
+      "severity" : null,
+      "answer" : null
+    }, {
+      "date" : "2026-11-21",
+      "severity" : "MILD",
+      "answer" : "BETTER"
+    }, {
+      "date" : "2026-11-22",
+      "severity" : null,
+      "answer" : null
+    } ],
+    "flags" : [ ]
+  },
+  "reports" : [ {
+    "date" : "2026-11-19",
+    "kind" : "STIFF",
+    "severity" : "MODERATE",
+    "answer" : null,
+    "sessionsThatDay" : [ {
+      "activityId" : 99002077600,
+      "typeKey" : "strength_training",
+      "name" : "Stub strength"
+    } ]
+  }, {
+    "date" : "2026-11-21",
+    "kind" : "STIFF",
+    "severity" : "MILD",
+    "answer" : "BETTER",
+    "sessionsThatDay" : [ ]
+  } ],
+  "past" : [ {
+    "since" : "2026-09-23",
+    "until" : "2026-09-28",
+    "days" : 6,
+    "kind" : "STIFF",
+    "closedBy" : "GONE"
+  }, {
+    "since" : "2026-09-03",
+    "until" : "2026-09-07",
+    "days" : 5,
+    "kind" : "STIFF",
+    "closedBy" : "GONE"
+  }, {
+    "since" : "2026-08-14",
+    "until" : "2026-08-18",
+    "days" : 5,
+    "kind" : "STIFF",
+    "closedBy" : "GONE"
+  } ],
+  "usual" : {
+    "low" : 5,
+    "median" : 5,
+    "high" : 6,
+    "episodes" : 3
+  },
+  "patterns" : {
+    "part" : "gastrocnemius-right",
+    "open" : true,
+    "observations" : 8,
+    "headline" : {
+      "worse" : null,
+      "better" : null
+    },
+    "patterns" : [ {
+      "typeKey" : "cycling",
+      "journalItem" : null,
+      "status" : "NOT_ENOUGH_DATA",
+      "direction" : null,
+      "n" : 2,
+      "worse" : 1,
+      "same" : 0,
+      "better" : 1,
+      "tagged" : 0,
+      "auto" : 2,
+      "otherDays" : {
+        "n" : 6,
+        "worse" : 3,
+        "same" : 0,
+        "better" : 3
+      },
+      "observations" : [ {
+        "date" : "2026-09-03",
+        "outcome" : "WORSE",
+        "source" : "AUTO",
+        "activityId" : null
+      }, {
+        "date" : "2026-11-21",
+        "outcome" : "BETTER",
+        "source" : "AUTO",
+        "activityId" : null
+      } ]
+    }, {
+      "typeKey" : "strength_training",
+      "journalItem" : null,
+      "status" : "NOT_ENOUGH_DATA",
+      "direction" : null,
+      "n" : 2,
+      "worse" : 2,
+      "same" : 0,
+      "better" : 0,
+      "tagged" : 0,
+      "auto" : 2,
+      "otherDays" : {
+        "n" : 6,
+        "worse" : 2,
+        "same" : 0,
+        "better" : 4
+      },
+      "observations" : [ {
+        "date" : "2026-08-14",
+        "outcome" : "WORSE",
+        "source" : "AUTO",
+        "activityId" : null
+      }, {
+        "date" : "2026-09-23",
+        "outcome" : "WORSE",
+        "source" : "AUTO",
+        "activityId" : null
+      } ]
+    }, {
+      "typeKey" : null,
+      "journalItem" : null,
+      "status" : "NOT_ENOUGH_DATA",
+      "direction" : null,
+      "n" : 2,
+      "worse" : 0,
+      "same" : 0,
+      "better" : 2,
+      "tagged" : 0,
+      "auto" : 2,
+      "otherDays" : {
+        "n" : 6,
+        "worse" : 4,
+        "same" : 0,
+        "better" : 2
+      },
+      "observations" : [ {
+        "date" : "2026-09-07",
+        "outcome" : "BETTER",
+        "source" : "AUTO",
+        "activityId" : null
+      }, {
+        "date" : "2026-09-28",
+        "outcome" : "BETTER",
+        "source" : "AUTO",
+        "activityId" : null
+      } ]
+    }, {
+      "typeKey" : "running",
+      "journalItem" : null,
+      "status" : "NOT_ENOUGH_DATA",
+      "direction" : null,
+      "n" : 1,
+      "worse" : 0,
+      "same" : 0,
+      "better" : 1,
+      "tagged" : 0,
+      "auto" : 1,
+      "otherDays" : {
+        "n" : 7,
+        "worse" : 4,
+        "same" : 0,
+        "better" : 3
+      },
+      "observations" : [ {
+        "date" : "2026-08-18",
+        "outcome" : "BETTER",
+        "source" : "AUTO",
+        "activityId" : null
+      } ]
+    }, {
+      "typeKey" : "yoga",
+      "journalItem" : null,
+      "status" : "NOT_ENOUGH_DATA",
+      "direction" : null,
+      "n" : 1,
+      "worse" : 1,
+      "same" : 0,
+      "better" : 0,
+      "tagged" : 0,
+      "auto" : 1,
+      "otherDays" : {
+        "n" : 7,
+        "worse" : 3,
+        "same" : 0,
+        "better" : 4
+      },
+      "observations" : [ {
+        "date" : "2026-11-19",
+        "outcome" : "WORSE",
+        "source" : "AUTO",
+        "activityId" : null
+      } ]
+    } ]
+  }
+}

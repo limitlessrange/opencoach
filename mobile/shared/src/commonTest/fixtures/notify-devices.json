@@ -1,0 +1,18 @@
+[
+  {
+    "id": 11,
+    "label": "iPhone · beginscherm",
+    "enabled": true,
+    "createdAt": "2026-12-01T12:20:00Z",
+    "lastSuccessAt": "2026-12-02T12:45:00Z",
+    "lastFailureAt": null
+  },
+  {
+    "id": 12,
+    "label": "Mac · Safari",
+    "enabled": false,
+    "createdAt": "2026-12-02T12:05:00Z",
+    "lastSuccessAt": null,
+    "lastFailureAt": "2026-12-02T12:10:00Z"
+  }
+]

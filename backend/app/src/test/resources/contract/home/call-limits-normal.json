@@ -1,0 +1,130 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 2,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [
+      {
+        "part": "lower-back",
+        "kind": "SORE",
+        "severity": "MODERATE",
+        "since": "2026-11-19",
+        "lastEntryDate": "2026-11-19",
+        "trend": null,
+        "source": "USER",
+        "flags": [],
+        "onsetAfter": []
+      }
+    ],
+    "today": [],
+    "followUps": [
+      {
+        "part": "lower-back",
+        "last": {
+          "date": "2026-11-19",
+          "kind": "SORE",
+          "severity": "MODERATE"
+        },
+        "onsetAfter": [],
+        "since": "2026-11-19"
+      }
+    ],
+    "tagOptions": []
+  },
+  "call": {
+    "status": "OK",
+    "level": "NORMAL",
+    "reasons": [
+      {
+        "code": "COMPLAINT",
+        "effect": "LIMITS",
+        "cap": "NORMAL",
+        "part": "lower-back",
+        "kind": "SORE",
+        "severity": "MODERATE",
+        "since": "2026-11-19",
+        "trend": null
+      },
+      {
+        "code": "ENERGY_LOW",
+        "effect": "LIMITS",
+        "cap": "NORMAL",
+        "energy": 2
+      },
+      {
+        "code": "HARD_YESTERDAY",
+        "effect": "LIMITS",
+        "cap": "NORMAL",
+        "activityId": 1234567890,
+        "typeKey": "running",
+        "aerobicTrainingEffect": 4.2,
+        "anaerobicTrainingEffect": null
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "IN_LINE",
+        "value": 58,
+        "usual": 58.0,
+        "delta": 0.0
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "IN_LINE",
+        "value": 50,
+        "usual": 50.0,
+        "delta": 0.0
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "IN_LINE",
+        "value": 81,
+        "usual": 80.0,
+        "delta": 1.0
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "IN_LINE",
+        "value": 76,
+        "usual": 75.0,
+        "delta": 1.0
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": null,
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": []
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": []
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": []
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

@@ -1,0 +1,6 @@
+/* Info.plist, Dutch (ADR 0012 section 4). */
+"NSLocalNetworkUsageDescription" = "OpenCoach haalt je gegevens op van je eigen OpenCoach-server op je thuisnetwerk.";
+/* ADR 0022 (scanner) and ADR 0029 (a photo of a meal). */
+"NSCameraUsageDescription" = "Om te scannen of een foto van je eten te maken heeft de app je camera nodig. Een foto gaat alleen naar je taalmodel om te schatten en wordt niet bewaard.";
+/* ADR 0023: the words calendar.device.usage. */
+"NSCalendarsFullAccessUsageDescription" = "OpenCoach leest wanneer je bezet bent om je trainingen eromheen te plannen. Titels en details blijven op dit apparaat.";

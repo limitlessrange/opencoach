@@ -1,0 +1,1 @@
+{ "authEnabled": true, "authenticated": true, "user": { "username": "demo", "role": "ADMIN", "mustChangePassword": false } }

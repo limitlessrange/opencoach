@@ -1,0 +1,1 @@
+{ "$extends": "_base/GET_food.json", "$merge": { "target": null, "remaining": null, "totals": { "kcal": 0, "proteinG": null, "carbsG": null, "fatG": null }, "intakeSource": "NONE", "entries": [], "plannedMeals": [] } }

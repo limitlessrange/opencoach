@@ -1,0 +1,20 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null, "trainingAdjustKcal": 200,
+              "trainingMinutes": 60, "longSpreadKcal": 0, "floorApplied": false, "carbGuide": "OFFER", "carbs": null, "carbsNone": null },
+  "totals": { "kcal": 575, "proteinG": 28.2, "carbsG": 70.0, "fatG": 18.1 },
+  "remaining": { "kcal": 1675, "proteinG": 115.8 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 21, "date": "2026-12-01", "slot": "BREAKFAST", "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g",
+      "kcal": 225, "proteinG": 8.0, "carbsG": 36.0, "fatG": 4.0, "productCode": "8710400000011", "recipeId": null, "plannedMealId": null,
+      "per100": { "kcal": 375, "proteinG": 13.3, "carbsG": 60.0, "fatG": 6.7 }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 24, "date": "2026-12-01", "slot": "LUNCH", "source": "OFF", "name": "Volkoren brood", "brand": "Bakkerij Dekker", "amount": 70, "unit": "g",
+      "kcal": 170, "proteinG": 7.2, "carbsG": 28.0, "fatG": 2.1, "productCode": "8710400000000", "recipeId": null, "plannedMealId": null,
+      "per100": { "kcal": 243, "proteinG": 10.3, "carbsG": 40.0, "fatG": 3.0 }, "servingG": 35, "servingLabel": "1 snee (35 g)", "editable": true, "hidden": false, "invalid": false },
+    { "id": 27, "date": "2026-12-01", "slot": "SNACK", "source": "OFF", "name": "Griekse yoghurt 10%", "brand": "Huismerk", "amount": 150, "unit": "g",
+      "kcal": 180, "proteinG": 13.0, "carbsG": 6.0, "fatG": 12.0, "productCode": "8710400000035", "recipeId": null, "plannedMealId": null,
+      "per100": { "kcal": 120, "proteinG": 8.7, "carbsG": 4.0, "fatG": 8.0 }, "servingG": 150, "servingLabel": "1 bakje (150 g)", "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": true }

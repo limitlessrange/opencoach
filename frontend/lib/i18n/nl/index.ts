@@ -1,0 +1,31 @@
+import { admin } from "./admin";
+import { auth } from "./auth";
+import { batteries } from "./batteries";
+import { builder } from "./builder";
+import { calendar } from "./calendar";
+import { coach } from "./coach";
+import { composition } from "./composition";
+import { common } from "./common";
+import { day } from "./day";
+import { energy } from "./energy";
+import { feedback } from "./feedback";
+import { food } from "./food";
+import { home } from "./home";
+import { insights } from "./insights";
+import { journal } from "./journal";
+import { nogarmin } from "./nogarmin";
+import { notify } from "./notify";
+import { onboarding } from "./onboarding";
+import { photo } from "./photo";
+import { portion } from "./portion";
+import { settings } from "./settings";
+import { strength } from "./strength";
+import { workouts } from "./workouts";
+import { v2 } from "./v2";
+import { status } from "./status";
+import { week } from "./week";
+import { weigh } from "./weigh";
+
+/** The source type of every dictionary: `en` must satisfy `Dict`, so a missing key fails `tsc`. */
+export const nl = { admin, auth, batteries, builder, calendar, coach, common, composition, day, energy, feedback, food, home, insights, journal, nogarmin, notify, onboarding, photo, portion, workouts, settings, strength, v2, status, week, weigh };
+export type Dict = typeof nl;

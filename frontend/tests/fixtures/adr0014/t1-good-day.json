@@ -1,0 +1,1643 @@
+{
+  "date" : "2026-11-22",
+  "now" : "2026-11-22T10:00:00Z",
+  "lastSyncedAt" : "2026-11-22T10:00:00Z",
+  "phase" : "MORNING",
+  "night" : {
+    "status" : "IN",
+    "expectedAround" : "07:30",
+    "expectedBasis" : 14
+  },
+  "yesterday" : {
+    "stressAvg" : 23,
+    "stressLevel" : "REST",
+    "bodyBatteryEnd" : 24,
+    "bodyBatteryEndAt" : "2026-11-21T23:59:00Z"
+  },
+  "learning" : {
+    "active" : false,
+    "day" : 130,
+    "fullAt" : 28
+  },
+  "verdict" : {
+    "call" : {
+      "status" : "OK",
+      "level" : "GO",
+      "reasons" : [ {
+        "code" : "ALL_IN_LINE",
+        "effect" : "SUPPORTS",
+        "cap" : null
+      }, {
+        "code" : "READINESS",
+        "effect" : "SUPPORTS",
+        "cap" : null,
+        "score" : 90,
+        "band" : "READY"
+      } ],
+      "signs" : [ {
+        "metric" : "HRV",
+        "verdict" : "IN_LINE",
+        "value" : 66,
+        "usual" : 65.9,
+        "delta" : 0.1
+      }, {
+        "metric" : "RESTING_HR",
+        "verdict" : "IN_LINE",
+        "value" : 50,
+        "usual" : 50.4,
+        "delta" : -0.4
+      }, {
+        "metric" : "SLEEP_SCORE",
+        "verdict" : "IN_LINE",
+        "value" : 80,
+        "usual" : 80.4,
+        "delta" : -0.4
+      }, {
+        "metric" : "SLEEP_DURATION",
+        "verdict" : "IN_LINE",
+        "value" : 28200,
+        "usual" : 26905.7,
+        "delta" : 1294.3
+      }, {
+        "metric" : "BODY_BATTERY_AT_WAKE",
+        "verdict" : "IN_LINE",
+        "value" : 74,
+        "usual" : 73.9,
+        "delta" : 0.1
+      } ],
+      "basis" : "GARMIN"
+    },
+    "baseLevel" : "GO",
+    "step" : 4,
+    "readiness" : {
+      "status" : "OK",
+      "score" : 90,
+      "band" : "READY"
+    },
+    "provisional" : false,
+    "lead" : {
+      "domain" : "RECOVERY",
+      "state" : "RECOVERED",
+      "part" : null,
+      "session" : null
+    },
+    "because" : [ ],
+    "checkin" : {
+      "done" : true,
+      "energy" : 4,
+      "spotAnswers" : [ ]
+    },
+    "disagreement" : "NONE",
+    "fits" : {
+      "ok" : [ {
+        "typeKey" : "strength_training",
+        "intensity" : "MODERATE",
+        "sessions56d" : 11
+      }, {
+        "typeKey" : "running",
+        "intensity" : "HARD",
+        "sessions56d" : 10
+      }, {
+        "typeKey" : "cycling",
+        "intensity" : "HARD",
+        "sessions56d" : 7
+      }, {
+        "typeKey" : "yoga",
+        "intensity" : "LIGHT",
+        "sessions56d" : 7
+      } ],
+      "avoid" : [ {
+        "typeKey" : "basketball",
+        "intensity" : "HARD",
+        "because" : "PATTERN",
+        "part" : "lower-back",
+        "kind" : "SORE"
+      } ]
+    }
+  },
+  "performing" : {
+    "state" : "HOLDING",
+    "availability" : {
+      "status" : "OK",
+      "have" : null,
+      "need" : null,
+      "unit" : null
+    },
+    "load7d" : 409.0,
+    "sessions7d" : 6,
+    "sessionsWithoutLoad7d" : 0,
+    "loadWeekAvg28d" : 724.1,
+    "normalWeek" : {
+      "low" : 339.6,
+      "median" : 508.9,
+      "high" : 632.8,
+      "weeks" : 8
+    },
+    "weeks" : [ {
+      "end" : "2026-09-27",
+      "load" : 163.4,
+      "sessions" : 2
+    }, {
+      "end" : "2026-10-04",
+      "load" : 339.6,
+      "sessions" : 3
+    }, {
+      "end" : "2026-10-11",
+      "load" : 508.9,
+      "sessions" : 5
+    }, {
+      "end" : "2026-10-18",
+      "load" : 632.8,
+      "sessions" : 6
+    }, {
+      "end" : "2026-10-25",
+      "load" : 578.1,
+      "sessions" : 6
+    }, {
+      "end" : "2026-11-01",
+      "load" : 636.0,
+      "sessions" : 6
+    }, {
+      "end" : "2026-11-08",
+      "load" : 1501.0,
+      "sessions" : 7
+    }, {
+      "end" : "2026-11-15",
+      "load" : 350.2,
+      "sessions" : 7
+    }, {
+      "end" : "2026-11-22",
+      "load" : 409.0,
+      "sessions" : 6
+    } ],
+    "todaySessions" : [ {
+      "activityId" : 99002077900,
+      "typeKey" : "walking",
+      "start" : "2026-11-22T07:40:00Z",
+      "end" : "2026-11-22T08:00:00Z",
+      "durationMinutes" : 20,
+      "load" : 13.1,
+      "intensity" : "LIGHT",
+      "label" : "RECOVERY"
+    } ],
+    "days" : [ {
+      "date" : "2026-09-28",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 60.8,
+      "chronic28dWeekly" : 409.4
+    }, {
+      "date" : "2026-09-29",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 0.0,
+      "chronic28dWeekly" : 394.7
+    }, {
+      "date" : "2026-09-30",
+      "load" : 114.3,
+      "sessions" : 1,
+      "typeKeys" : [ "cycling" ],
+      "acute7d" : 114.3,
+      "chronic28dWeekly" : 396.6
+    }, {
+      "date" : "2026-10-01",
+      "load" : 64.9,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 179.2,
+      "chronic28dWeekly" : 398.7
+    }, {
+      "date" : "2026-10-02",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 179.2,
+      "chronic28dWeekly" : 398.7
+    }, {
+      "date" : "2026-10-03",
+      "load" : 160.4,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 339.6,
+      "chronic28dWeekly" : 390.5
+    }, {
+      "date" : "2026-10-04",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 339.6,
+      "chronic28dWeekly" : 390.5
+    }, {
+      "date" : "2026-10-05",
+      "load" : 99.4,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 439.0,
+      "chronic28dWeekly" : 387.9
+    }, {
+      "date" : "2026-10-06",
+      "load" : 61.6,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 500.6,
+      "chronic28dWeekly" : 387.7
+    }, {
+      "date" : "2026-10-07",
+      "load" : 104.1,
+      "sessions" : 1,
+      "typeKeys" : [ "cycling" ],
+      "acute7d" : 490.4,
+      "chronic28dWeekly" : 385.0
+    }, {
+      "date" : "2026-10-08",
+      "load" : 68.7,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 494.2,
+      "chronic28dWeekly" : 385.6
+    }, {
+      "date" : "2026-10-09",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 494.2,
+      "chronic28dWeekly" : 385.6
+    }, {
+      "date" : "2026-10-10",
+      "load" : 175.1,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 508.9,
+      "chronic28dWeekly" : 385.3
+    }, {
+      "date" : "2026-10-11",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 508.9,
+      "chronic28dWeekly" : 385.3
+    }, {
+      "date" : "2026-10-12",
+      "load" : 111.6,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 521.1,
+      "chronic28dWeekly" : 390.2
+    }, {
+      "date" : "2026-10-13",
+      "load" : 76.7,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 536.2,
+      "chronic28dWeekly" : 392.1
+    }, {
+      "date" : "2026-10-14",
+      "load" : 113.7,
+      "sessions" : 1,
+      "typeKeys" : [ "cycling" ],
+      "acute7d" : 545.8,
+      "chronic28dWeekly" : 392.2
+    }, {
+      "date" : "2026-10-15",
+      "load" : 75.6,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 552.7,
+      "chronic28dWeekly" : 393.0
+    }, {
+      "date" : "2026-10-16",
+      "load" : 101.9,
+      "sessions" : 1,
+      "typeKeys" : [ "hiking" ],
+      "acute7d" : 654.6,
+      "chronic28dWeekly" : 418.5
+    }, {
+      "date" : "2026-10-17",
+      "load" : 153.3,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 632.8,
+      "chronic28dWeekly" : 411.2
+    }, {
+      "date" : "2026-10-18",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 632.8,
+      "chronic28dWeekly" : 411.2
+    }, {
+      "date" : "2026-10-19",
+      "load" : 88.7,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 609.9,
+      "chronic28dWeekly" : 407.7
+    }, {
+      "date" : "2026-10-20",
+      "load" : 68.5,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 601.7,
+      "chronic28dWeekly" : 409.6
+    }, {
+      "date" : "2026-10-21",
+      "load" : 105.0,
+      "sessions" : 1,
+      "typeKeys" : [ "cycling" ],
+      "acute7d" : 593.0,
+      "chronic28dWeekly" : 435.9
+    }, {
+      "date" : "2026-10-22",
+      "load" : 65.3,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 582.7,
+      "chronic28dWeekly" : 452.2
+    }, {
+      "date" : "2026-10-23",
+      "load" : 99.2,
+      "sessions" : 1,
+      "typeKeys" : [ "hiking" ],
+      "acute7d" : 580.0,
+      "chronic28dWeekly" : 477.0
+    }, {
+      "date" : "2026-10-24",
+      "load" : 151.4,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 578.1,
+      "chronic28dWeekly" : 514.9
+    }, {
+      "date" : "2026-10-25",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 578.1,
+      "chronic28dWeekly" : 514.9
+    }, {
+      "date" : "2026-10-26",
+      "load" : 112.6,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 602.0,
+      "chronic28dWeekly" : 543.0
+    }, {
+      "date" : "2026-10-27",
+      "load" : 69.8,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 603.3,
+      "chronic28dWeekly" : 560.5
+    }, {
+      "date" : "2026-10-28",
+      "load" : 110.6,
+      "sessions" : 1,
+      "typeKeys" : [ "cycling" ],
+      "acute7d" : 608.9,
+      "chronic28dWeekly" : 559.5
+    }, {
+      "date" : "2026-10-29",
+      "load" : 69.7,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 613.3,
+      "chronic28dWeekly" : 560.7
+    }, {
+      "date" : "2026-10-30",
+      "load" : 108.6,
+      "sessions" : 1,
+      "typeKeys" : [ "hiking" ],
+      "acute7d" : 622.7,
+      "chronic28dWeekly" : 587.9
+    }, {
+      "date" : "2026-10-31",
+      "load" : 164.7,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 636.0,
+      "chronic28dWeekly" : 588.9
+    }, {
+      "date" : "2026-11-01",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 636.0,
+      "chronic28dWeekly" : 588.9
+    }, {
+      "date" : "2026-11-02",
+      "load" : 211.1,
+      "sessions" : 1,
+      "typeKeys" : [ "basketball" ],
+      "acute7d" : 734.5,
+      "chronic28dWeekly" : 616.9
+    }, {
+      "date" : "2026-11-03",
+      "load" : 217.3,
+      "sessions" : 1,
+      "typeKeys" : [ "basketball" ],
+      "acute7d" : 882.0,
+      "chronic28dWeekly" : 655.8
+    }, {
+      "date" : "2026-11-04",
+      "load" : 230.4,
+      "sessions" : 1,
+      "typeKeys" : [ "basketball" ],
+      "acute7d" : 1001.8,
+      "chronic28dWeekly" : 687.4
+    }, {
+      "date" : "2026-11-05",
+      "load" : 212.8,
+      "sessions" : 1,
+      "typeKeys" : [ "basketball" ],
+      "acute7d" : 1144.9,
+      "chronic28dWeekly" : 723.4
+    }, {
+      "date" : "2026-11-06",
+      "load" : 201.4,
+      "sessions" : 1,
+      "typeKeys" : [ "basketball" ],
+      "acute7d" : 1237.7,
+      "chronic28dWeekly" : 773.8
+    }, {
+      "date" : "2026-11-07",
+      "load" : 222.7,
+      "sessions" : 1,
+      "typeKeys" : [ "basketball" ],
+      "acute7d" : 1295.7,
+      "chronic28dWeekly" : 785.7
+    }, {
+      "date" : "2026-11-08",
+      "load" : 205.3,
+      "sessions" : 1,
+      "typeKeys" : [ "basketball" ],
+      "acute7d" : 1501.0,
+      "chronic28dWeekly" : 837.0
+    }, {
+      "date" : "2026-11-09",
+      "load" : 92.0,
+      "sessions" : 1,
+      "typeKeys" : [ "running" ],
+      "acute7d" : 1381.9,
+      "chronic28dWeekly" : 832.1
+    }, {
+      "date" : "2026-11-10",
+      "load" : 54.9,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 1219.5,
+      "chronic28dWeekly" : 826.6
+    }, {
+      "date" : "2026-11-11",
+      "load" : 104.4,
+      "sessions" : 1,
+      "typeKeys" : [ "cycling" ],
+      "acute7d" : 1093.5,
+      "chronic28dWeekly" : 824.3
+    }, {
+      "date" : "2026-11-12",
+      "load" : 23.9,
+      "sessions" : 1,
+      "typeKeys" : [ "yoga" ],
+      "acute7d" : 904.6,
+      "chronic28dWeekly" : 811.4
+    }, {
+      "date" : "2026-11-13",
+      "load" : 25.9,
+      "sessions" : 1,
+      "typeKeys" : [ "yoga" ],
+      "acute7d" : 729.1,
+      "chronic28dWeekly" : 792.4
+    }, {
+      "date" : "2026-11-14",
+      "load" : 22.5,
+      "sessions" : 1,
+      "typeKeys" : [ "yoga" ],
+      "acute7d" : 528.9,
+      "chronic28dWeekly" : 759.7
+    }, {
+      "date" : "2026-11-15",
+      "load" : 26.6,
+      "sessions" : 1,
+      "typeKeys" : [ "yoga" ],
+      "acute7d" : 350.2,
+      "chronic28dWeekly" : 766.3
+    }, {
+      "date" : "2026-11-16",
+      "load" : 22.3,
+      "sessions" : 1,
+      "typeKeys" : [ "yoga" ],
+      "acute7d" : 280.5,
+      "chronic28dWeekly" : 749.7
+    }, {
+      "date" : "2026-11-17",
+      "load" : 23.2,
+      "sessions" : 1,
+      "typeKeys" : [ "yoga" ],
+      "acute7d" : 248.8,
+      "chronic28dWeekly" : 738.4
+    }, {
+      "date" : "2026-11-18",
+      "load" : 25.0,
+      "sessions" : 1,
+      "typeKeys" : [ "yoga" ],
+      "acute7d" : 169.4,
+      "chronic28dWeekly" : 718.4
+    }, {
+      "date" : "2026-11-19",
+      "load" : 64.4,
+      "sessions" : 1,
+      "typeKeys" : [ "strength_training" ],
+      "acute7d" : 209.9,
+      "chronic28dWeekly" : 718.2
+    }, {
+      "date" : "2026-11-20",
+      "load" : 261.0,
+      "sessions" : 1,
+      "typeKeys" : [ "cycling" ],
+      "acute7d" : 445.0,
+      "chronic28dWeekly" : 758.6
+    }, {
+      "date" : "2026-11-21",
+      "load" : 0.0,
+      "sessions" : 0,
+      "typeKeys" : [ ],
+      "acute7d" : 422.5,
+      "chronic28dWeekly" : 720.8
+    }, {
+      "date" : "2026-11-22",
+      "load" : 13.1,
+      "sessions" : 1,
+      "typeKeys" : [ "walking" ],
+      "acute7d" : 409.0,
+      "chronic28dWeekly" : 724.1
+    } ],
+    "intensityMinutes7d" : {
+      "total" : 296,
+      "goal" : 150
+    },
+    "fitness" : {
+      "vo2max" : {
+        "value" : 51.2,
+        "sport" : "GENERIC",
+        "asOf" : "2026-11-09",
+        "change12w" : 0.5,
+        "direction" : "STABLE",
+        "series" : [ {
+          "date" : "2026-08-30",
+          "value" : 50.5
+        }, {
+          "date" : "2026-09-06",
+          "value" : 50.5
+        }, {
+          "date" : "2026-09-13",
+          "value" : 50.6
+        }, {
+          "date" : "2026-09-20",
+          "value" : 50.7
+        }, {
+          "date" : "2026-09-27",
+          "value" : 50.7
+        }, {
+          "date" : "2026-10-04",
+          "value" : 50.8
+        }, {
+          "date" : "2026-10-11",
+          "value" : 50.9
+        }, {
+          "date" : "2026-10-18",
+          "value" : 50.9
+        }, {
+          "date" : "2026-10-25",
+          "value" : 51.0
+        }, {
+          "date" : "2026-11-01",
+          "value" : 51.1
+        }, {
+          "date" : "2026-11-08",
+          "value" : null
+        }, {
+          "date" : "2026-11-15",
+          "value" : 51.2
+        }, {
+          "date" : "2026-11-22",
+          "value" : null
+        } ]
+      },
+      "fitnessAge" : {
+        "value" : 34.0,
+        "chronologicalAge" : 40,
+        "achievable" : 30.0,
+        "asOf" : "2026-11-22",
+        "change12w" : null
+      }
+    },
+    "mix28d" : {
+      "labels" : [ {
+        "label" : "RECOVERY",
+        "sessions" : 8
+      }, {
+        "label" : "HIGH_AEROBIC",
+        "sessions" : 7
+      }, {
+        "label" : "AEROBIC_BASE",
+        "sessions" : 4
+      }, {
+        "label" : "MAINTAINING",
+        "sessions" : 4
+      }, {
+        "label" : "TEMPO",
+        "sessions" : 3
+      } ],
+      "unlabeled" : 0
+    },
+    "week" : {
+      "verdict" : "STABLE",
+      "availability" : {
+        "status" : "OK",
+        "have" : null,
+        "need" : null,
+        "unit" : null
+      },
+      "from" : "2026-11-09",
+      "to" : "2026-11-15",
+      "signals" : [ ],
+      "evidence" : [ {
+        "signal" : "VO2_MAX",
+        "unit" : "ml/kg/min",
+        "now" : 51.2,
+        "then" : 50.7,
+        "of" : null,
+        "direction" : "STABLE",
+        "valence" : null,
+        "push" : "NONE",
+        "judged" : true,
+        "strong" : false,
+        "acute7d" : null,
+        "chronic28dWeekly" : null
+      }, {
+        "signal" : "FITNESS_AGE",
+        "unit" : "years",
+        "now" : null,
+        "then" : null,
+        "of" : null,
+        "direction" : null,
+        "valence" : null,
+        "push" : "NONE",
+        "judged" : false,
+        "strong" : false,
+        "acute7d" : null,
+        "chronic28dWeekly" : null
+      }, {
+        "signal" : "RESTING_HR",
+        "unit" : "bpm",
+        "now" : 53.1,
+        "then" : 54.7,
+        "of" : null,
+        "direction" : "STABLE",
+        "valence" : null,
+        "push" : "NONE",
+        "judged" : true,
+        "strong" : false,
+        "acute7d" : null,
+        "chronic28dWeekly" : null
+      }, {
+        "signal" : "HRV",
+        "unit" : "ms",
+        "now" : 55.5,
+        "then" : 53.1,
+        "of" : null,
+        "direction" : "STABLE",
+        "valence" : null,
+        "push" : "NONE",
+        "judged" : true,
+        "strong" : false,
+        "acute7d" : null,
+        "chronic28dWeekly" : null
+      }, {
+        "signal" : "LOAD",
+        "unit" : "ratio",
+        "now" : 0.46,
+        "then" : null,
+        "of" : null,
+        "direction" : null,
+        "valence" : null,
+        "push" : "NONE",
+        "judged" : true,
+        "strong" : false,
+        "acute7d" : 350.2,
+        "chronic28dWeekly" : 766.3
+      }, {
+        "signal" : "RECOVERY",
+        "unit" : "mornings",
+        "now" : 5,
+        "then" : null,
+        "of" : 7,
+        "direction" : null,
+        "valence" : null,
+        "push" : "NONE",
+        "judged" : true,
+        "strong" : false,
+        "acute7d" : null,
+        "chronic28dWeekly" : null
+      } ],
+      "early" : null
+    }
+  },
+  "recovery" : {
+    "state" : "RECOVERED",
+    "availability" : {
+      "status" : "OK",
+      "have" : null,
+      "need" : null,
+      "unit" : null
+    },
+    "keyMetric" : "HRV",
+    "metrics" : [ {
+      "metric" : "HRV",
+      "value" : 66,
+      "unit" : "ms",
+      "range" : {
+        "status" : "IN_RANGE",
+        "low" : 52.0,
+        "high" : 75.0,
+        "source" : "GARMIN_BALANCED",
+        "nightsNeeded" : null
+      },
+      "sign" : "IN_LINE",
+      "off" : false,
+      "farOff" : false,
+      "last7" : [ {
+        "date" : "2026-11-16",
+        "value" : 72
+      }, {
+        "date" : "2026-11-17",
+        "value" : 73
+      }, {
+        "date" : "2026-11-18",
+        "value" : 71
+      }, {
+        "date" : "2026-11-19",
+        "value" : 60
+      }, {
+        "date" : "2026-11-20",
+        "value" : 56
+      }, {
+        "date" : "2026-11-21",
+        "value" : 58
+      }, {
+        "date" : "2026-11-22",
+        "value" : 66
+      } ]
+    }, {
+      "metric" : "RESTING_HR",
+      "value" : 50,
+      "unit" : "bpm",
+      "range" : {
+        "status" : "IN_RANGE",
+        "low" : 48.7,
+        "high" : 56.3,
+        "source" : "SD28",
+        "nightsNeeded" : null
+      },
+      "sign" : "IN_LINE",
+      "off" : false,
+      "farOff" : false,
+      "last7" : [ {
+        "date" : "2026-11-16",
+        "value" : 49
+      }, {
+        "date" : "2026-11-17",
+        "value" : 48
+      }, {
+        "date" : "2026-11-18",
+        "value" : 49
+      }, {
+        "date" : "2026-11-19",
+        "value" : 54
+      }, {
+        "date" : "2026-11-20",
+        "value" : 52
+      }, {
+        "date" : "2026-11-21",
+        "value" : 53
+      }, {
+        "date" : "2026-11-22",
+        "value" : 50
+      } ]
+    }, {
+      "metric" : "BODY_BATTERY_AT_WAKE",
+      "value" : 74,
+      "unit" : "level",
+      "range" : {
+        "status" : "IN_RANGE",
+        "low" : 33.9,
+        "high" : 79.9,
+        "source" : "SD28",
+        "nightsNeeded" : null
+      },
+      "sign" : "IN_LINE",
+      "off" : false,
+      "farOff" : false,
+      "last7" : [ {
+        "date" : "2026-11-16",
+        "value" : 94
+      }, {
+        "date" : "2026-11-17",
+        "value" : 90
+      }, {
+        "date" : "2026-11-18",
+        "value" : 94
+      }, {
+        "date" : "2026-11-19",
+        "value" : 48
+      }, {
+        "date" : "2026-11-20",
+        "value" : 41
+      }, {
+        "date" : "2026-11-21",
+        "value" : 58
+      }, {
+        "date" : "2026-11-22",
+        "value" : 74
+      } ]
+    } ],
+    "spots" : [ {
+      "part" : "gastrocnemius-left",
+      "kind" : "STIFF",
+      "severity" : "MILD",
+      "onsetSeverity" : "MILD",
+      "since" : "2026-11-22",
+      "day" : 1,
+      "lastEntryDate" : "2026-11-22",
+      "trend" : null,
+      "healingState" : "NEW",
+      "usual" : null,
+      "earlierEpisodes" : 0,
+      "answeredToday" : false,
+      "days" : [ {
+        "date" : "2026-11-22",
+        "severity" : "MILD",
+        "answer" : null
+      } ],
+      "flags" : [ ]
+    }, {
+      "part" : "lower-back",
+      "kind" : "SORE",
+      "severity" : "MILD",
+      "onsetSeverity" : "MILD",
+      "since" : "2026-11-21",
+      "day" : 2,
+      "lastEntryDate" : "2026-11-21",
+      "trend" : null,
+      "healingState" : "NEW",
+      "usual" : null,
+      "earlierEpisodes" : 2,
+      "answeredToday" : false,
+      "days" : [ {
+        "date" : "2026-11-21",
+        "severity" : "MILD",
+        "answer" : null
+      }, {
+        "date" : "2026-11-22",
+        "severity" : null,
+        "answer" : null
+      } ],
+      "flags" : [ ]
+    }, {
+      "part" : "gastrocnemius-right",
+      "kind" : "STIFF",
+      "severity" : "MILD",
+      "onsetSeverity" : "MODERATE",
+      "since" : "2026-11-19",
+      "day" : 4,
+      "lastEntryDate" : "2026-11-21",
+      "trend" : "BETTER",
+      "healingState" : "ON_TRACK",
+      "usual" : {
+        "low" : 5,
+        "median" : 5,
+        "high" : 6,
+        "episodes" : 3
+      },
+      "earlierEpisodes" : 3,
+      "answeredToday" : false,
+      "days" : [ {
+        "date" : "2026-11-19",
+        "severity" : "MODERATE",
+        "answer" : null
+      }, {
+        "date" : "2026-11-20",
+        "severity" : null,
+        "answer" : null
+      }, {
+        "date" : "2026-11-21",
+        "severity" : "MILD",
+        "answer" : "BETTER"
+      }, {
+        "date" : "2026-11-22",
+        "severity" : null,
+        "answer" : null
+      } ],
+      "flags" : [ ]
+    } ]
+  },
+  "sleepStress" : {
+    "state" : "GOOD",
+    "availability" : {
+      "status" : "OK",
+      "have" : null,
+      "need" : null,
+      "unit" : null
+    },
+    "night" : {
+      "sleepMinutes" : 470,
+      "needMinutes" : 450,
+      "percentOfNeed" : 104,
+      "awakeMinutes" : 27,
+      "score" : 80,
+      "scoreRange" : {
+        "status" : "IN_RANGE",
+        "low" : 63.2,
+        "high" : 82.2,
+        "source" : "SD28",
+        "nightsNeeded" : null
+      }
+    },
+    "last7" : [ {
+      "date" : "2026-11-16",
+      "sleepMinutes" : 463,
+      "needMinutes" : 480
+    }, {
+      "date" : "2026-11-17",
+      "sleepMinutes" : 482,
+      "needMinutes" : 480
+    }, {
+      "date" : "2026-11-18",
+      "sleepMinutes" : 465,
+      "needMinutes" : 480
+    }, {
+      "date" : "2026-11-19",
+      "sleepMinutes" : 422,
+      "needMinutes" : 480
+    }, {
+      "date" : "2026-11-20",
+      "sleepMinutes" : 389,
+      "needMinutes" : 480
+    }, {
+      "date" : "2026-11-21",
+      "sleepMinutes" : 445,
+      "needMinutes" : 480
+    }, {
+      "date" : "2026-11-22",
+      "sleepMinutes" : 470,
+      "needMinutes" : 450
+    } ],
+    "debt7dMinutes" : 216,
+    "needTonightMinutes" : 450,
+    "usualWake" : "06:35",
+    "bedtimeAround" : null,
+    "stress" : {
+      "avgSoFar" : 60,
+      "level" : "MEDIUM",
+      "observedAt" : "2026-11-22T10:00:00Z",
+      "usual" : "ABOVE",
+      "n" : 14
+    },
+    "bodyBattery" : {
+      "latest" : 66,
+      "at" : "2026-11-22T10:00:00Z",
+      "today" : [ {
+        "ts" : "2026-11-22T00:00:00Z",
+        "level" : 36
+      }, {
+        "ts" : "2026-11-22T00:14:00Z",
+        "level" : 37
+      }, {
+        "ts" : "2026-11-22T00:15:00Z",
+        "level" : 37
+      }, {
+        "ts" : "2026-11-22T00:29:00Z",
+        "level" : 38
+      }, {
+        "ts" : "2026-11-22T00:30:00Z",
+        "level" : 38
+      }, {
+        "ts" : "2026-11-22T00:44:00Z",
+        "level" : 40
+      }, {
+        "ts" : "2026-11-22T00:45:00Z",
+        "level" : 40
+      }, {
+        "ts" : "2026-11-22T00:59:00Z",
+        "level" : 41
+      }, {
+        "ts" : "2026-11-22T01:00:00Z",
+        "level" : 41
+      }, {
+        "ts" : "2026-11-22T01:14:00Z",
+        "level" : 42
+      }, {
+        "ts" : "2026-11-22T01:15:00Z",
+        "level" : 42
+      }, {
+        "ts" : "2026-11-22T01:29:00Z",
+        "level" : 44
+      }, {
+        "ts" : "2026-11-22T01:30:00Z",
+        "level" : 44
+      }, {
+        "ts" : "2026-11-22T01:44:00Z",
+        "level" : 45
+      }, {
+        "ts" : "2026-11-22T01:45:00Z",
+        "level" : 45
+      }, {
+        "ts" : "2026-11-22T01:59:00Z",
+        "level" : 46
+      }, {
+        "ts" : "2026-11-22T02:00:00Z",
+        "level" : 46
+      }, {
+        "ts" : "2026-11-22T02:14:00Z",
+        "level" : 48
+      }, {
+        "ts" : "2026-11-22T02:15:00Z",
+        "level" : 48
+      }, {
+        "ts" : "2026-11-22T02:29:00Z",
+        "level" : 49
+      }, {
+        "ts" : "2026-11-22T02:30:00Z",
+        "level" : 49
+      }, {
+        "ts" : "2026-11-22T02:44:00Z",
+        "level" : 50
+      }, {
+        "ts" : "2026-11-22T02:45:00Z",
+        "level" : 50
+      }, {
+        "ts" : "2026-11-22T02:59:00Z",
+        "level" : 52
+      }, {
+        "ts" : "2026-11-22T03:00:00Z",
+        "level" : 52
+      }, {
+        "ts" : "2026-11-22T03:14:00Z",
+        "level" : 53
+      }, {
+        "ts" : "2026-11-22T03:15:00Z",
+        "level" : 53
+      }, {
+        "ts" : "2026-11-22T03:29:00Z",
+        "level" : 54
+      }, {
+        "ts" : "2026-11-22T03:30:00Z",
+        "level" : 54
+      }, {
+        "ts" : "2026-11-22T03:44:00Z",
+        "level" : 56
+      }, {
+        "ts" : "2026-11-22T03:45:00Z",
+        "level" : 56
+      }, {
+        "ts" : "2026-11-22T03:59:00Z",
+        "level" : 57
+      }, {
+        "ts" : "2026-11-22T04:00:00Z",
+        "level" : 57
+      }, {
+        "ts" : "2026-11-22T04:14:00Z",
+        "level" : 58
+      }, {
+        "ts" : "2026-11-22T04:15:00Z",
+        "level" : 58
+      }, {
+        "ts" : "2026-11-22T04:29:00Z",
+        "level" : 60
+      }, {
+        "ts" : "2026-11-22T04:30:00Z",
+        "level" : 60
+      }, {
+        "ts" : "2026-11-22T04:44:00Z",
+        "level" : 61
+      }, {
+        "ts" : "2026-11-22T04:45:00Z",
+        "level" : 61
+      }, {
+        "ts" : "2026-11-22T04:59:00Z",
+        "level" : 62
+      }, {
+        "ts" : "2026-11-22T05:00:00Z",
+        "level" : 62
+      }, {
+        "ts" : "2026-11-22T05:14:00Z",
+        "level" : 64
+      }, {
+        "ts" : "2026-11-22T05:15:00Z",
+        "level" : 64
+      }, {
+        "ts" : "2026-11-22T05:29:00Z",
+        "level" : 65
+      }, {
+        "ts" : "2026-11-22T05:30:00Z",
+        "level" : 65
+      }, {
+        "ts" : "2026-11-22T05:44:00Z",
+        "level" : 66
+      }, {
+        "ts" : "2026-11-22T05:45:00Z",
+        "level" : 66
+      }, {
+        "ts" : "2026-11-22T05:59:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T06:00:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T06:14:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T06:15:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T06:29:00Z",
+        "level" : 70
+      }, {
+        "ts" : "2026-11-22T06:30:00Z",
+        "level" : 70
+      }, {
+        "ts" : "2026-11-22T06:44:00Z",
+        "level" : 72
+      }, {
+        "ts" : "2026-11-22T06:45:00Z",
+        "level" : 72
+      }, {
+        "ts" : "2026-11-22T06:59:00Z",
+        "level" : 73
+      }, {
+        "ts" : "2026-11-22T07:00:00Z",
+        "level" : 73
+      }, {
+        "ts" : "2026-11-22T07:12:00Z",
+        "level" : 74
+      }, {
+        "ts" : "2026-11-22T07:14:00Z",
+        "level" : 74
+      }, {
+        "ts" : "2026-11-22T07:15:00Z",
+        "level" : 74
+      }, {
+        "ts" : "2026-11-22T07:22:00Z",
+        "level" : 74
+      }, {
+        "ts" : "2026-11-22T07:31:00Z",
+        "level" : 74
+      }, {
+        "ts" : "2026-11-22T07:43:00Z",
+        "level" : 72
+      }, {
+        "ts" : "2026-11-22T07:46:00Z",
+        "level" : 72
+      }, {
+        "ts" : "2026-11-22T07:59:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T08:00:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T08:14:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T08:15:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T08:29:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T08:30:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T08:44:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T08:45:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T08:59:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T09:10:00Z",
+        "level" : 69
+      }, {
+        "ts" : "2026-11-22T09:11:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T09:15:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T09:29:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T09:30:00Z",
+        "level" : 68
+      }, {
+        "ts" : "2026-11-22T09:31:00Z",
+        "level" : 67
+      }, {
+        "ts" : "2026-11-22T09:50:00Z",
+        "level" : 67
+      }, {
+        "ts" : "2026-11-22T09:51:00Z",
+        "level" : 66
+      }, {
+        "ts" : "2026-11-22T10:00:00Z",
+        "level" : 66
+      } ]
+    }
+  },
+  "effectOfTheDay" : {
+    "card" : {
+      "id" : "TYPE:yoga",
+      "kind" : "TYPE",
+      "typeKey" : "yoga",
+      "status" : "OK",
+      "strength" : "CLEAR",
+      "sampleSize" : 6,
+      "excludedOverlap" : 1,
+      "headline" : {
+        "metric" : "BODY_BATTERY_AT_WAKE",
+        "delta" : 13.5,
+        "effectSd" : 0.9,
+        "valence" : "BETTER"
+      },
+      "recoveredBy" : null,
+      "groups" : [ {
+        "key" : "ALL",
+        "sessionCount" : 6,
+        "effects" : [ {
+          "metric" : "HRV",
+          "sampleSize" : 6,
+          "delta" : 6.8,
+          "effectSd" : 0.9,
+          "sameDirection" : 5
+        }, {
+          "metric" : "RESTING_HR",
+          "sampleSize" : 6,
+          "delta" : -1.5,
+          "effectSd" : -0.5,
+          "sameDirection" : 5
+        }, {
+          "metric" : "SLEEP_SCORE",
+          "sampleSize" : 6,
+          "delta" : 5.5,
+          "effectSd" : 0.7,
+          "sameDirection" : 5
+        }, {
+          "metric" : "SLEEP_DURATION",
+          "sampleSize" : 6,
+          "delta" : 1304.3,
+          "effectSd" : 0.7,
+          "sameDirection" : 5
+        }, {
+          "metric" : "BODY_BATTERY_AT_WAKE",
+          "sampleSize" : 6,
+          "delta" : 13.5,
+          "effectSd" : 0.9,
+          "sameDirection" : 5
+        } ]
+      } ],
+      "sessions" : [ {
+        "id" : 99002077500,
+        "startTimeLocal" : "2026-11-18T07:30:00",
+        "group" : null
+      }, {
+        "id" : 99002077400,
+        "startTimeLocal" : "2026-11-17T07:30:00",
+        "group" : null
+      }, {
+        "id" : 99002077300,
+        "startTimeLocal" : "2026-11-16T07:30:00",
+        "group" : null
+      }, {
+        "id" : 99002077200,
+        "startTimeLocal" : "2026-11-15T07:30:00",
+        "group" : null
+      }, {
+        "id" : 99002077000,
+        "startTimeLocal" : "2026-11-13T07:30:00",
+        "group" : null
+      }, {
+        "id" : 99002076900,
+        "startTimeLocal" : "2026-11-12T07:30:00",
+        "group" : null
+      } ]
+    },
+    "points" : [ {
+      "activityId" : 99002076900,
+      "startTimeLocal" : "2026-11-12T07:30:00",
+      "morning" : "2026-11-13",
+      "group" : "ALL",
+      "delta" : 47.1,
+      "z" : 3.25
+    }, {
+      "activityId" : 99002077000,
+      "startTimeLocal" : "2026-11-13T07:30:00",
+      "morning" : "2026-11-14",
+      "group" : "ALL",
+      "delta" : 38.7,
+      "z" : 2.29
+    }, {
+      "activityId" : 99002077200,
+      "startTimeLocal" : "2026-11-15T07:30:00",
+      "morning" : "2026-11-16",
+      "group" : "ALL",
+      "delta" : 19.4,
+      "z" : 0.96
+    }, {
+      "activityId" : 99002077300,
+      "startTimeLocal" : "2026-11-16T07:30:00",
+      "morning" : "2026-11-17",
+      "group" : "ALL",
+      "delta" : 10.7,
+      "z" : 0.49
+    }, {
+      "activityId" : 99002077400,
+      "startTimeLocal" : "2026-11-17T07:30:00",
+      "morning" : "2026-11-18",
+      "group" : "ALL",
+      "delta" : 9.3,
+      "z" : 0.41
+    }, {
+      "activityId" : 99002077500,
+      "startTimeLocal" : "2026-11-18T07:30:00",
+      "morning" : "2026-11-19",
+      "group" : "ALL",
+      "delta" : -44.6,
+      "z" : -1.92
+    } ]
+  },
+  "thenVsNow" : [ {
+    "metric" : "RESTING_HR",
+    "unit" : "bpm",
+    "then" : 54.0,
+    "now" : 50.7,
+    "nThen" : 7,
+    "nNow" : 7,
+    "direction" : "DOWN",
+    "valence" : "BETTER"
+  }, {
+    "metric" : "HRV",
+    "unit" : "ms",
+    "then" : 53.6,
+    "now" : 65.1,
+    "nThen" : 7,
+    "nNow" : 7,
+    "direction" : "UP",
+    "valence" : "BETTER"
+  }, {
+    "metric" : "SLEEP_DURATION",
+    "unit" : "minutes",
+    "then" : 395.0,
+    "now" : 448.0,
+    "nThen" : 7,
+    "nNow" : 7,
+    "direction" : "UP",
+    "valence" : "BETTER"
+  }, {
+    "metric" : "VO2_MAX",
+    "unit" : "ml/kg/min",
+    "then" : 51.0,
+    "now" : 51.2,
+    "nThen" : 1,
+    "nNow" : 1,
+    "direction" : "STABLE",
+    "valence" : null
+  }, {
+    "metric" : "PAIN_DAYS",
+    "unit" : "days",
+    "then" : 13.0,
+    "now" : 23.0,
+    "nThen" : 28,
+    "nNow" : 28,
+    "direction" : "UP",
+    "valence" : "WORSE"
+  } ],
+  "weeks" : [ {
+    "from" : "2026-09-28",
+    "to" : "2026-10-04",
+    "performingState" : "LOWER",
+    "recoveredMornings" : 1,
+    "judgedMornings" : 5,
+    "shortNights" : 4,
+    "nights" : 5,
+    "fitness" : "STABLE",
+    "sports" : [ {
+      "typeKey" : "cycling",
+      "sessions" : 1,
+      "distanceMeters" : 30525,
+      "load" : 114.3
+    }, {
+      "typeKey" : "running",
+      "sessions" : 1,
+      "distanceMeters" : 12963,
+      "load" : 160.4
+    }, {
+      "typeKey" : "strength_training",
+      "sessions" : 1,
+      "distanceMeters" : null,
+      "load" : 64.9
+    } ]
+  }, {
+    "from" : "2026-10-05",
+    "to" : "2026-10-11",
+    "performingState" : "HOLDING",
+    "recoveredMornings" : 4,
+    "judgedMornings" : 7,
+    "shortNights" : 6,
+    "nights" : 7,
+    "fitness" : "STABLE",
+    "sports" : [ {
+      "typeKey" : "running",
+      "sessions" : 2,
+      "distanceMeters" : 20010,
+      "load" : 274.5
+    }, {
+      "typeKey" : "strength_training",
+      "sessions" : 2,
+      "distanceMeters" : null,
+      "load" : 130.3
+    }, {
+      "typeKey" : "cycling",
+      "sessions" : 1,
+      "distanceMeters" : 30225,
+      "load" : 104.1
+    } ]
+  }, {
+    "from" : "2026-10-12",
+    "to" : "2026-10-18",
+    "performingState" : "BUILDING",
+    "recoveredMornings" : 3,
+    "judgedMornings" : 7,
+    "shortNights" : 5,
+    "nights" : 7,
+    "fitness" : "WATCH",
+    "sports" : [ {
+      "typeKey" : "running",
+      "sessions" : 2,
+      "distanceMeters" : 20271,
+      "load" : 264.9
+    }, {
+      "typeKey" : "strength_training",
+      "sessions" : 2,
+      "distanceMeters" : null,
+      "load" : 152.3
+    }, {
+      "typeKey" : "cycling",
+      "sessions" : 1,
+      "distanceMeters" : 32625,
+      "load" : 113.7
+    }, {
+      "typeKey" : "hiking",
+      "sessions" : 1,
+      "distanceMeters" : 7812,
+      "load" : 101.9
+    } ]
+  }, {
+    "from" : "2026-10-19",
+    "to" : "2026-10-25",
+    "performingState" : "HOLDING",
+    "recoveredMornings" : 2,
+    "judgedMornings" : 7,
+    "shortNights" : 5,
+    "nights" : 7,
+    "fitness" : "STABLE",
+    "sports" : [ {
+      "typeKey" : "running",
+      "sessions" : 2,
+      "distanceMeters" : 19198,
+      "load" : 240.1
+    }, {
+      "typeKey" : "strength_training",
+      "sessions" : 2,
+      "distanceMeters" : null,
+      "load" : 133.8
+    }, {
+      "typeKey" : "cycling",
+      "sessions" : 1,
+      "distanceMeters" : 32325,
+      "load" : 105.0
+    }, {
+      "typeKey" : "hiking",
+      "sessions" : 1,
+      "distanceMeters" : 7630,
+      "load" : 99.2
+    } ]
+  }, {
+    "from" : "2026-10-26",
+    "to" : "2026-11-01",
+    "performingState" : "BUILDING",
+    "recoveredMornings" : 4,
+    "judgedMornings" : 7,
+    "shortNights" : 3,
+    "nights" : 7,
+    "fitness" : "STABLE",
+    "sports" : [ {
+      "typeKey" : "running",
+      "sessions" : 2,
+      "distanceMeters" : 21257,
+      "load" : 277.3
+    }, {
+      "typeKey" : "strength_training",
+      "sessions" : 2,
+      "distanceMeters" : null,
+      "load" : 139.5
+    }, {
+      "typeKey" : "cycling",
+      "sessions" : 1,
+      "distanceMeters" : 31275,
+      "load" : 110.6
+    }, {
+      "typeKey" : "hiking",
+      "sessions" : 1,
+      "distanceMeters" : 7868,
+      "load" : 108.6
+    } ]
+  }, {
+    "from" : "2026-11-02",
+    "to" : "2026-11-08",
+    "performingState" : "MUCH_MORE",
+    "recoveredMornings" : 3,
+    "judgedMornings" : 7,
+    "shortNights" : 7,
+    "nights" : 7,
+    "fitness" : "WATCH",
+    "sports" : [ {
+      "typeKey" : "basketball",
+      "sessions" : 7,
+      "distanceMeters" : null,
+      "load" : 1501.0
+    } ]
+  }, {
+    "from" : "2026-11-09",
+    "to" : "2026-11-15",
+    "performingState" : "HOLDING",
+    "recoveredMornings" : 5,
+    "judgedMornings" : 7,
+    "shortNights" : 2,
+    "nights" : 7,
+    "fitness" : "STABLE",
+    "sports" : [ {
+      "typeKey" : "yoga",
+      "sessions" : 4,
+      "distanceMeters" : null,
+      "load" : 98.9
+    }, {
+      "typeKey" : "cycling",
+      "sessions" : 1,
+      "distanceMeters" : 29925,
+      "load" : 104.4
+    }, {
+      "typeKey" : "running",
+      "sessions" : 1,
+      "distanceMeters" : 7598,
+      "load" : 92.0
+    }, {
+      "typeKey" : "strength_training",
+      "sessions" : 1,
+      "distanceMeters" : null,
+      "load" : 54.9
+    } ]
+  }, {
+    "from" : "2026-11-16",
+    "to" : "2026-11-22",
+    "performingState" : "HOLDING",
+    "recoveredMornings" : 5,
+    "judgedMornings" : 7,
+    "shortNights" : 1,
+    "nights" : 7,
+    "fitness" : null,
+    "sports" : [ {
+      "typeKey" : "yoga",
+      "sessions" : 3,
+      "distanceMeters" : null,
+      "load" : 70.5
+    }, {
+      "typeKey" : "cycling",
+      "sessions" : 1,
+      "distanceMeters" : 70650,
+      "load" : 261.0
+    }, {
+      "typeKey" : "walking",
+      "sessions" : 1,
+      "distanceMeters" : 1680,
+      "load" : 13.1
+    }, {
+      "typeKey" : "strength_training",
+      "sessions" : 1,
+      "distanceMeters" : null,
+      "load" : 64.4
+    } ]
+  } ]
+}

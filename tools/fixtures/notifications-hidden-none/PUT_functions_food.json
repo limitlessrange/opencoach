@@ -1,0 +1,12 @@
+{
+  "garmin": "NONE",
+  "garminAnswer": "NO",
+  "fixed": true,
+  "week": { "on": true, "why": null },
+  "food": { "on": false, "why": null },
+  "weight": { "on": true, "why": null },
+  "coach": { "on": false },
+  "onCount": 2,
+  "coachSends": ["FEEL", "WORKOUTS", "WEIGHT", "SPOTS", "JOURNAL", "GOALS", "FREE_TIME", "CHAT"],
+  "coachOff": ["FOOD"]
+}

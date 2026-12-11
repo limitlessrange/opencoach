@@ -1,0 +1,1319 @@
+import SwiftUI
+import SafariServices
+import GarminCoachKit
+
+// The native shell (design v4 §9 P1; ADR 0012 amendment 2026-11-23; redesign step B, ADR 0024, docs/redesign.md §6): a
+// SwiftUI TabView (.sidebarAdaptable) with one NavigationStack per tab; every screen is a Compose ComposeUIViewController.
+// State lives in the Kotlin AppHost, so a tab switch or a pop never loses it. AccentColor (asset catalog) = Volt `accent-text`
+// (v5 §3) in four variants; .tint(AccentColor) everywhere, so nothing draws system blue (D11).
+
+/// "Gooi weg" asked for: the draft plan and whether an accepted plan stays (it picks the consequence line).
+struct DiscardAsk: Identifiable {
+    let id: Int64
+    let keep: Bool
+}
+
+// Route, AppTab, ShellSheet, ShellCommand and the one-sheet SheetCoordinator live in ShellModel.swift (logic-tested).
+
+/// The bridge from the Scene's `.commands` to the Shell (a new value per press, so the same command twice still arrives), and the
+/// shell's words the menu titles use: the Shell refreshes them after a Taal change, so the menu follows without a relaunch.
+final class ShellBus: ObservableObject {
+    @Published var command: (ShellCommand, UUID)?
+    @Published var words: [String: String] = ScreenViewControllerKt.ShellWords()
+    /// ADR 0033 section 3.3: the tabs on show (⌘1-n follow them) and whether Eten is on (the `+`, its long press and ⌘N go with it). The last
+    /// answer stays while a re-read runs; all on after a failed read and on a first launch.
+    @Published var keys: [String] = ScreenViewControllerKt.VisibleTabKeys()
+    /// The tabs at regular width, in Kotlin's order (ADR 0034: Energie second, or first as the start screen). A phone's bar is `Shell.tabs`.
+    var visible: [AppTab] { AppTab.visible(keys) }
+    /// The tabs the Shell's bar shows right now (a compact window drops Week with six): ⌘1-n follow these, so a shortcut never names a tab that is not there.
+    @Published var barTabs: [AppTab]?
+    var shortcutTabs: [AppTab] { barTabs ?? visible }
+    /// ADR 0034 section 1.5: "Grote letters en veel contrast" (Dynamic Type from AX1 in the native bars; Compose follows the same flag).
+    @Published var largeText = false
+    /// ADR 0034 section 17: "Licht of donker" ("SYSTEM", "DARK", "LIGHT") and "Kleur" ("VOLT", "FLARE", "PULSE"); the cached values at start,
+    /// then the shared store's answer.
+    @Published var colourMode = ScreenViewControllerKt.CurrentColourMode()
+    @Published var accent = ScreenViewControllerKt.CurrentAccent()
+    /// SYSTEM follows the phone (nil); DARK and LIGHT force the scheme of every window, Compose pages included.
+    var colourScheme: ColorScheme? {
+        switch colourMode {
+        case "DARK": return .dark
+        case "LIGHT": return .light
+        default: return nil
+        }
+    }
+    /// The shell's tint: Volt keeps the asset (`AccentColor` = Volt `accent-text` in four variants); Flare and Pulse take their `accentText` from the
+    /// shared colours for the current appearance (dark/light, Increase Contrast), so no hex lives in Swift.
+    var tint: Color {
+        if accent == "VOLT" { return Color("AccentColor") }
+        let name = accent
+        return Color(uiColor: UIColor { traits in
+            let argb = ScreenViewControllerKt.AccentTextArgb(accent: name, dark: traits.userInterfaceStyle == .dark, highContrast: traits.accessibilityContrast == .high)
+            return UIColor(red: CGFloat((argb >> 16) & 0xFF) / 255, green: CGFloat((argb >> 8) & 0xFF) / 255, blue: CGFloat(argb & 0xFF) / 255, alpha: 1)
+        })
+    }
+    /// ADR 0034 section 1.3: "energy" once after the first display answer when Energie is the start screen; the Shell takes it.
+    @Published var launchTab: String?
+    @Published var foodOn: Bool = ScreenViewControllerKt.FoodOn()
+    /// Gewicht has no tab: a pushed Gewicht page closes when this goes false (E59), though `visible` does not change.
+    @Published var weightOn: Bool = true
+    /// ADR 0033 section 9: whether the first-run cover is open and at which step (the shared store's answer; false after a logout, as the new
+    /// stores have no flow).
+    @Published var onboardingShow = false
+    @Published var onboardingStep = "welcome"
+    private var observations: [AuthObservation] = []
+    init() {
+        observations = [
+            ScreenViewControllerKt.ObserveOnboarding { [weak self] show, step in
+                self?.onboardingShow = show.boolValue
+                self?.onboardingStep = step
+            },
+            ScreenViewControllerKt.ObserveVisibleTabs { [weak self] keys in self?.keys = keys },
+            ScreenViewControllerKt.ObserveLargeText { [weak self] on in self?.largeText = on.boolValue },
+            ScreenViewControllerKt.ObserveAppearance { [weak self] mode, accent in
+                self?.colourMode = mode
+                self?.accent = accent
+            },
+            ScreenViewControllerKt.ObserveLaunchTab { [weak self] tab in self?.launchTab = tab },
+            ScreenViewControllerKt.ObserveFoodOn { [weak self] on in self?.foodOn = on.boolValue },
+            ScreenViewControllerKt.ObserveWeightOn { [weak self] on in self?.weightOn = on.boolValue },
+        ]
+    }
+    func send(_ c: ShellCommand) { command = (c, UUID()) }
+}
+
+/** The three domain pages share one switcher in the navigation bar (D23). */
+private let domains = ["presteren", "herstel", "slaap"]
+
+/// The canvas (v5-3 `bg`: dark #0B0E14, light #F2F5F8), behind Compose's first frame and as the opaque bar background (R3; R20 not done).
+/// The name is from v4 (stone); the values are Floodlight & Cobalt's (docs/design/v5/v5-3-floodlight-cobalt.md §2).
+let stoneBg = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x0B / 255, green: 0x0E / 255, blue: 0x14 / 255, alpha: 1) : UIColor(red: 0xF2 / 255, green: 0xF5 / 255, blue: 0xF8 / 255, alpha: 1) }
+
+@main
+struct GarminCoachApp: App {
+    @StateObject private var bus = ShellBus()
+    private var words: [String: String] { bus.words }
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if ProcessInfo.processInfo.arguments.contains("-composeChrome") {
+                    // The Compose chrome (P1b fallback), kept for comparison and the JVM snapshots.
+                    ComposeRoot().ignoresSafeArea()
+                } else {
+                    Root()
+                }
+            }
+            .environmentObject(bus)
+            // ADR 0034 section 17: the person's colour mode and accent, from the first frame (cached) on; the login screens follow too.
+            .preferredColorScheme(bus.colourScheme)
+            .tint(bus.tint)
+            .onAppear { StartClock.report() }
+        }
+        // R11 (ADR 0024 §2): the keyboard commands in the menu bar and the ⌘-hold overlay, titled with existing words.
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                if bus.foodOn { Button(words["foodAdd"] ?? "") { bus.send(.addFood) }.keyboardShortcut("n", modifiers: .command) }
+                Button(words["journal"] ?? "") { bus.send(.journal) }.keyboardShortcut("j", modifiers: .command)
+            }
+            CommandGroup(replacing: .appSettings) {
+                Button(words["settings"] ?? "") { bus.send(.settings) }.keyboardShortcut(",", modifiers: .command)
+            }
+            CommandGroup(before: .toolbar) {
+                ForEach(Array(bus.shortcutTabs.enumerated()), id: \.offset) { i, t in
+                    Button(words[t.rawValue] ?? t.rawValue) { bus.send(.tab(t)) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                }
+                Button(words["fetchNow"] ?? "") { bus.send(.fetch) }.keyboardShortcut("r", modifiers: .command)
+            }
+        }
+    }
+}
+
+/// ADR 0018: the session check decides between nothing yet, the login screen and the app. The Shell is created anew
+/// after every login, so one user's state never shows for the next.
+struct Root: View {
+    @State private var auth = "checking"
+    @State private var observation: AuthObservation?
+
+    var body: some View {
+        Group {
+            switch auth {
+            case "ready": Shell()
+            case "login":
+                ComposeScreen(route: Route(key: "login", arg: ""), onNavigate: { _ in }, onBack: {}, onSettings: {})
+                    .ignoresSafeArea()
+            case "mustchange":
+                // ADR 0019 U9, R32: the first-login password form (Uitloggen | title | Opslaan), no link and no data calls.
+                MustChangeView()
+            default:
+                // R12: a quiet checking state (spinner and one line), never a blank screen.
+                ComposeScreen(route: Route(key: "checking", arg: ""), onNavigate: { _ in }, onBack: {}, onSettings: {})
+                    .ignoresSafeArea()
+            }
+        }
+        .onAppear {
+            guard observation == nil else { return }
+            observation = ScreenViewControllerKt.ObserveAuth { state in auth = state }
+            ScreenViewControllerKt.StartAuth()
+        }
+        .onDisappear {
+            observation?.cancel()
+            observation = nil
+        }
+    }
+}
+
+/// ADR 0019 U9 + ADR 0021 R32: "choose your own password" as a form page in the app's own grammar: the bar's cancel is
+/// "Uitloggen" (the only way out besides saving), Opslaan commits; a ProgressView takes its slot while the request runs.
+struct MustChangeView: View {
+    @EnvironmentObject private var bus: ShellBus
+    @State private var words: [String: String] = ScreenViewControllerKt.ShellWords()
+    @State private var saving = false
+    @State private var observation: AuthObservation?
+
+    var body: some View {
+        NavigationStack {
+            ComposeScreen(route: Route(key: "mustchange", arg: ""), onNavigate: { _ in }, onBack: {}, onSettings: {})
+                .ignoresSafeArea()
+                .navigationTitle(words["firstLoginTitle"] ?? "")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Color(uiColor: stoneBg), for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        Text(words["firstLoginTitle"] ?? "").font(.headline).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
+                    }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(words["logOut"] ?? "") { ScreenViewControllerKt.AuthLogout() }.disabled(saving)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if saving {
+                            ProgressView().accessibilityLabel(words["saving"] ?? "").accessibilityValue("")
+                        } else {
+                            Button(words["save"] ?? "") { ScreenViewControllerKt.FormSave(onDone: {}) }.fontWeight(.semibold)
+                        }
+                    }
+                }
+        }
+        .tint(bus.tint)
+        .onAppear {
+            if observation == nil { observation = ScreenViewControllerKt.ObserveSaving { s in saving = s.boolValue } }
+        }
+        .onDisappear {
+            observation?.cancel()
+            observation = nil
+        }
+    }
+}
+
+/// The calls and answers a settings page can ask of the shell besides pushing: a native confirmation, Garmin's own page.
+struct ConfirmAsk: Identifiable {
+    let id = UUID()
+    let title: String
+    let verb: String
+    /// The consequence, when the title names the item ("Werk verwijderen?").
+    let message: String?
+}
+
+struct SafariItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+/// Garmin's token page in an in-app Safari view over the sheet; "Gereed" returns to the same form (R32, D52).
+struct SafariView: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
+/// ADR 0021 R34: the model list of the Taalmodel form. Rows are the provider's ids (the current one checked), the last row is
+/// "Ander model…"; a picked row sets the value on the form under this page (Opslaan does the PUT). The page is pushed only once the
+/// form has the list (D66): loading and failures happen in place on the form's Model field. The colours are the app's tokens
+/// (`bg` behind, `surface` rows), not the system grouped greys.
+struct ModelPickerPage: View {
+    let words: [String: String]
+    let close: () -> Void
+    @State private var state: ModelPickState?
+    @State private var observation: AuthObservation?
+    @State private var query = ""
+
+    private static let surface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x16 / 255, green: 0x18 / 255, blue: 0x16 / 255, alpha: 1) : UIColor.white })
+
+    var body: some View {
+        let shown = (ScreenViewControllerKt.ModelPickerVisible(query: query) as [String])
+        List {
+            if state?.backup == true {
+                // ADR 0021 R39.5: the Reservemodel list starts with "Geen" (no backup); checked while the row is empty.
+                Button {
+                    ScreenViewControllerKt.ModelPickerNone()
+                    close()
+                } label: {
+                    HStack {
+                        Text(words["model.fallbackNone"] ?? "")
+                        Spacer()
+                        if state?.current.isEmpty == true { Image(systemName: "checkmark") }
+                    }
+                }
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(state?.current.isEmpty == true ? .isSelected : [])
+                .listRowBackground(Self.surface)
+            }
+            ForEach(shown, id: \.self) { id in
+                Button {
+                    ScreenViewControllerKt.ModelPickerPick(id: id)
+                    close()
+                } label: {
+                    HStack {
+                        Text(id)
+                        Spacer()
+                        if id == state?.current { Image(systemName: "checkmark") }
+                    }
+                }
+                .foregroundStyle(.primary)
+                .accessibilityAddTraits(id == state?.current ? .isSelected : [])
+                .listRowBackground(Self.surface)
+            }
+            Button(words["model.other"] ?? "") {
+                ScreenViewControllerKt.ModelPickerOther(query: query)
+                close()
+            }
+            .foregroundStyle(.primary)
+            .listRowBackground(Self.surface)
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color(uiColor: stoneBg))
+        .searchable(text: $query, prompt: words["model.search"] ?? "")
+        .onAppear {
+            if observation == nil { observation = ScreenViewControllerKt.ObserveModelPicker { s in state = s } }
+        }
+        .onDisappear {
+            observation?.cancel()
+            observation = nil
+            ScreenViewControllerKt.ModelPickerLeft()
+        }
+    }
+}
+
+/// The add flow's pushed steps (the store decides when one is on screen; native back = cancel).
+private let foodSteps: Set<String> = ["food-amount", "food-recipe", "food-estimate", "food-scan", "food-own"]
+
+struct Shell: View {
+    @EnvironmentObject private var bus: ShellBus
+    @State private var tab: AppTab = Shell.startTab()
+    @State private var paths: [AppTab: [Route]] = [:]
+    @State private var words: [String: String] = ScreenViewControllerKt.ShellWords()
+    /// R6: the routes that are forms (one list, in Kotlin): a contextual form sheet from a tab stack, a push inside a sheet.
+    private let formRoutes: Set<String> = Set(ScreenViewControllerKt.ShellFormRoutes() as [String])
+    // R5: one sheet at a time (the coordinator: what shows, what is still going, what waits) and the sheet's stack.
+    @State private var sheets = SheetCoordinator()
+    @State private var sheetPath: [Route] = []
+    /// A contextual profile form was saved (its dismissal then keeps the "Opgeslagen." notice).
+    @State private var formSaved = false
+    /// The `+` menu's Scan: the scanner starts once the add sheet is up.
+    @State private var scanOnAppear = false
+    /// R3: titles a page hands over once its data is there (a workout's name), by route.
+    @State private var titles: [Route: String] = [:]
+    @State private var formDirty = false
+    @State private var dirtyObservation: AuthObservation?
+    @State private var discard: DiscardAsk?
+    @State private var savingObservation: AuthObservation?
+    @State private var saving = false
+    @State private var confirmAsk: ConfirmAsk?
+    @State private var safari: SafariItem?
+    @State private var canSave = false
+    @State private var confirmDiscardForm = false
+    @State private var canSaveObservation: AuthObservation?
+    /// ADR 0032 §11.5: whether the feedback info allows the ⚙ long-press item (observed, not read once), and whether the form shows its sent line.
+    @State private var feedbackAvailable = false
+    @State private var feedbackAvailableObservation: AuthObservation?
+    @State private var feedbackSent = false
+    @State private var feedbackSentObservation: AuthObservation?
+    @State private var foodStepObservation: AuthObservation?
+    @State private var commitLabel = ""
+    @State private var commitObservation: AuthObservation?
+    @State private var started = false
+    /// ADR 0024 §4.2: the Vandaag line asked for the Coach composer's focus; it is handed to Compose only once the Coach tab is on
+    /// screen (a Coach ComposeView that already exists is hidden until then and would take the request without being able to focus).
+    @State private var coachFocusPending = false
+    private static let scanner = ScannerImpl()
+    /// ADR 0029: the camera and the photo library behind the "Foto" buttons (Beschrijven and the Coach composer).
+    private static let photoPicker = PhotoPickerImpl()
+    /// ADR 0023: EventKit behind the shared "Agenda's op deze iPhone" section; it also forwards `EKEventStoreChanged`.
+    private static let deviceCalendars = DeviceCalendarsImpl()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.scenePhase) private var scenePhase
+    /// ADR 0024 §4.1: on regular width (iPad) the toolbar trio has no spacer and the order `+` · Coach · Instellingen.
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// `-initialTab` (README): a tab key; the pages that left the tab bar start on Vandaag with that page pushed.
+    private static func startTab() -> AppTab {
+        let t = UserDefaults.standard.string(forKey: "initialTab") ?? ""
+        // `workouts` (Trainingen) is a segment of Verloop now (ADR 0024 §4.2); the segment itself follows the same argument in Kotlin.
+        // Dagboek is Verloop's third segment (ADR 0024 §4.4): its debug start tabs `journal` and `body` start there too.
+        if t == "workouts" || t == "journal" || t == "body" { return .days }
+        return AppTab(rawValue: t) ?? .today
+    }
+
+    /// The tab bar: Kotlin's keys in its order; on a phone-width window Week leaves it when Energie, Eten and Week would make six (ADR 0034 section 1.2).
+    private var tabs: [AppTab] { AppTab.visible(bus.keys, compact: sizeClass == .compact) }
+
+    /// ADR 0034 section 1.3: the app opens on Energie when it is the start screen: once, unless the person already chose another tab.
+    private func applyLaunchTab() {
+        guard bus.launchTab == "energy", tabs.contains(.energy) else { return }
+        if tab == .today && sheets.active == nil && (paths[.today] ?? []).isEmpty { tab = .energy }
+        bus.launchTab = nil
+        ScreenViewControllerKt.TakeLaunchTab()
+    }
+
+    var body: some View {
+        TabView(selection: $tab) {
+            ForEach(tabs) { t in
+                Tab(words[t.rawValue] ?? t.rawValue, systemImage: t.symbol, value: t) {
+                    NavigationStack(path: binding(t)) {
+                        screen(Route(key: t.rawValue, arg: ""), tab: t, root: true)
+                            .navigationDestination(for: Route.self) { r in screen(r, tab: t, root: false) }
+                    }
+                }
+            }
+        }
+        .tabViewStyle(.sidebarAdaptable)
+        .tint(bus.tint)
+        .onAppear {
+            ScreenViewControllerKt.TodayAppeared()
+            if dirtyObservation == nil {
+                dirtyObservation = ScreenViewControllerKt.ObserveFormDirty { dirty in formDirty = dirty.boolValue }
+            }
+            if savingObservation == nil {
+                savingObservation = ScreenViewControllerKt.ObserveSaving { s in saving = s.boolValue }
+            }
+            if canSaveObservation == nil {
+                canSaveObservation = ScreenViewControllerKt.ObserveFormCanSave { c in canSave = c.boolValue }
+            }
+            if feedbackAvailableObservation == nil {
+                feedbackAvailableObservation = ScreenViewControllerKt.ObserveFeedbackAvailable { a in feedbackAvailable = a.boolValue }
+            }
+            if feedbackSentObservation == nil {
+                feedbackSentObservation = ScreenViewControllerKt.ObserveFeedbackSent { s in feedbackSent = s.boolValue }
+            }
+            if commitObservation == nil {
+                commitObservation = ScreenViewControllerKt.ObserveFormCommit { label in commitLabel = label }
+            }
+            if foodStepObservation == nil {
+                // The shared store decides when an add step is on screen; the add sheet's stack follows it (native back = cancel).
+                foodStepObservation = ScreenViewControllerKt.ObserveFoodStep { step in
+                    guard case .foodAdd = sheets.active else { return }
+                    if step == "root" { sheetPath.removeAll { foodSteps.contains($0.key) } }
+                    else if let i = sheetPath.lastIndex(where: { foodSteps.contains($0.key) }) {
+                        // The step changed while a food step is shown (the own form saved into the amount step, a scan found or did not
+                        // find the product): replace it in place so the bar's title follows. The path still holds a food step, so
+                        // FoodStepCancel does not fire.
+                        let next = Route(key: "food-" + step, arg: "")
+                        if sheetPath[i].key != next.key { sheetPath[i] = next }
+                    }
+                    else { sheetPath.append(Route(key: "food-" + step, arg: "")) }
+                }
+            }
+            // ADR 0022: the VisionKit scanner for the add flow.
+            ScreenViewControllerKt.SetBarcodeScanner(scanner: Self.scanner)
+            // ADR 0029: the camera and the photo library for food from a photo.
+            ScreenViewControllerKt.SetPhotoPicker(picker: Self.photoPicker)
+            // ADR 0032 §2: the feedback form sends `CFBundleShortVersionString (CFBundleVersion)`, e.g. "0.1.0 (1)".
+            let bundle = Bundle.main.infoDictionary
+            let shortVersion = bundle?["CFBundleShortVersionString"] as? String ?? ""
+            let buildNumber = bundle?["CFBundleVersion"] as? String ?? ""
+            // An empty short version sends none ("" never becomes " (1)"); the store sends it only when it matches the server's pattern.
+            ScreenViewControllerKt.SetAppVersion(version: shortVersion.isEmpty ? "" : (buildNumber.isEmpty ? shortVersion : "\(shortVersion) (\(buildNumber))"))
+            // ADR 0023: the phone's calendars (EventKit).
+            ScreenViewControllerKt.SetDeviceCalendars(calendars: Self.deviceCalendars)
+            if !started {
+                started = true
+                // Launch is a push trigger too (section 4); the foreground hook only fires on a later change of the scene phase.
+                ScreenViewControllerKt.AppForeground()
+                startDebugPages()
+            }
+        }
+        .onDisappear {
+            for o in [commitObservation, canSaveObservation, dirtyObservation, savingObservation, foodStepObservation, feedbackAvailableObservation, feedbackSentObservation] { o?.cancel() }
+            feedbackAvailableObservation = nil
+            feedbackSentObservation = nil
+            commitObservation = nil
+            canSaveObservation = nil
+            dirtyObservation = nil
+            savingObservation = nil
+            foodStepObservation = nil
+        }
+        // Back in the foreground: Vandaag, Week and the coach state are read again.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { ScreenViewControllerKt.AppForeground() } }
+        // C6: Vandaag counts a visit on tab selection (not on a pop: the check-in must not collapse, D5); its Eten readout is
+        // read again whenever Vandaag is on top again; the Eten root re-reads on selection.
+        .onChange(of: tab) { _, new in
+            if new == .today {
+                ScreenViewControllerKt.TodayAppeared()
+                if (paths[.today] ?? []).isEmpty { ScreenViewControllerKt.FoodRowAppeared() }
+            }
+            if new == .food && (paths[.food] ?? []).isEmpty { ScreenViewControllerKt.FoodTabSelected() }
+            // ADR 0024 §4.2: the chat is a tab now (it used to be read again on every push): the conversation is read again on selection.
+            if new == .coach {
+                ScreenViewControllerKt.CoachTabSelected()
+                if coachFocusPending {
+                    coachFocusPending = false
+                    // After the tab transition has put the Coach page on screen.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(400))
+                        if tab == .coach { ScreenViewControllerKt.CoachFocusComposer() }
+                    }
+                }
+            } else {
+                coachFocusPending = false
+            }
+        }
+        .onChange(of: paths[.today]?.count ?? 0) { _, n in if n == 0 { ScreenViewControllerKt.FoodRowAppeared() } }
+        // ADR 0033 section 3.3: the function of the current tab went off: Vandaag (while the settings sheet is up, as it closes).
+        .onChange(of: tabs, initial: true) { _, new in bus.barTabs = new; selectVisibleTab(); applyLaunchTab() }
+        .onChange(of: bus.launchTab) { _, _ in applyLaunchTab() }
+        // ADR 0034 section 1.5: "Grote letters en veel contrast" raises the native bars to at least AX1 (the system's larger setting still wins).
+        .dynamicTypeSize((bus.largeText ? DynamicTypeSize.accessibility1 : DynamicTypeSize.xSmall)...)
+        // E59: Gewicht has no tab, so its own switch (a foreground read from another device) prunes the stacks too.
+        .onChange(of: bus.weightOn) { _, _ in selectVisibleTab() }
+        // ADR 0021: Week polls a draft only while it is on screen (its root or a pushed week, no sheet over it).
+        .onChange(of: weekVisible, initial: true) { _, v in ScreenViewControllerKt.WeekVisible(visible: v) }
+        .onChange(of: todayVisible, initial: true) { _, v in ScreenViewControllerKt.TodayVisible(visible: v) }
+        // ADR 0034 section 11.2 (E11b): the Energie poll runs only while that screen is on show (a read at once when it comes back).
+        .onChange(of: energyVisible, initial: true) { _, v in ScreenViewControllerKt.EnergyVisible(visible: v) }
+        .sheet(item: $sheets.active, onDismiss: sheetDismissed) { s in sheetContent(s) }
+        // ADR 0033 section 9 (D94): the first-run flow is a full-screen cover over the shell. The shared store decides whether it is open (a read
+        // at start and on every foreground; Later, Klaar and a flow finished elsewhere close it); there is no close button.
+        .fullScreenCover(isPresented: Binding(get: { bus.onboardingShow }, set: { _ in })) {
+            OnboardingCover(words: words, step: bus.onboardingStep, tint: bus.tint)
+        }
+        // The flow closed: Vandaag, or the Coach tab when step 3 finished with the coach switched on.
+        .onChange(of: bus.onboardingShow) { old, new in
+            if old && !new { tab = OnboardingFlow.landing(ScreenViewControllerKt.OnboardingLanding()) }
+        }
+        // Discarding a draft asks through the native action sheet (D12, D38).
+        .confirmationDialog(
+            words["discardConfirm"] ?? "",
+            isPresented: Binding(get: { discard != nil }, set: { if !$0 { discard = nil } }),
+            titleVisibility: .visible,
+            presenting: discard
+        ) { ask in
+            Button(words["discard"] ?? "", role: .destructive) { ScreenViewControllerKt.DiscardPlan(planId: ask.id) }
+            Button(words["cancel"] ?? "", role: .cancel) {}
+        } message: { ask in
+            Text(ask.keep ? (words["discardNoteKeep"] ?? "") : (words["discardNoteNone"] ?? ""))
+        }
+        // A destructive verb on a settings page pushed in a tab stack (Garmin key, Mealie, a feed) asks natively (D52). While a
+        // sheet is up, the sheet's own dialog asks instead.
+        .background { confirmDialog(cancel: words["cancel"] ?? "", active: sheets.active == nil) }
+        // ⌘[ back (D19; ADR 0024 §2 amended): a hidden shortcut, no menu item (there is no "back" word); the bar's back is the visible control.
+        .background(backShortcut)
+        .onChange(of: bus.command?.1) { _, _ in if let c = bus.command?.0 { run(c) } }
+    }
+
+    // ---- R11 commands ----
+
+    /// ADR 0024 §4.1: a command never dismisses a dirty form sheet (ignored); over a clean sheet it waits until that sheet is gone.
+    /// ⌘R only reads again, so it runs under any sheet.
+    private func run(_ c: ShellCommand) {
+        if c == .fetch {
+            ScreenViewControllerKt.FetchNow()
+            return
+        }
+        var same = false
+        // ⌘N goes with Eten (the menu item is not drawn without it; a command that was already queued is dropped here).
+        guard c.isAvailable(foodOn: bus.foodOn) else { return }
+        if c == .addFood, case .foodAdd = sheets.active { same = true }
+        if c == .settings, case .settings = sheets.active { same = true }
+        if let now = sheets.command(c, dirty: formDirty, same: same) { perform(now) }
+    }
+
+    private func perform(_ c: ShellCommand) {
+        switch c {
+        case .tab(let t): tab = t
+        case .addFood: openAdd(method: nil)
+        // ADR 0024 §4.4: ⌘J selects Verloop › Dagboek from every tab.
+        case .journal: showDagboek("")
+        case .fetch: ScreenViewControllerKt.FetchNow()
+        case .settings:
+            rememberPageBehindSettings()
+            present(.settings(""))
+        }
+    }
+
+    private var backShortcut: some View {
+        Button("") { if !sheets.busy { pop(tab) } }
+            .keyboardShortcut("[", modifiers: .command)
+            .opacity(0)
+            .accessibilityHidden(true)
+    }
+
+    // ---- R5: one sheet at a time ----
+
+    /// A sheet asked for: shown now when no sheet is up or still going (its stack starts at its start page), else it waits for
+    /// that sheet's onDismiss (step-B review: the dismiss-animation race).
+    private func present(_ s: ShellSheet) {
+        if sheets.present(s) {
+            sheetPath = initialSheetPath(s)
+            formSaved = false
+        }
+    }
+
+    private func initialSheetPath(_ s: ShellSheet) -> [Route] {
+        if case .settings(let start) = s, !start.isEmpty { return settingsRoutes(start) }
+        return []
+    }
+
+    /// Keeps the selected tab among the visible ones (`AppTab.resolved`); a tab that went off while a sheet was up goes as the sheet closes.
+    private func selectVisibleTab() {
+        // ADR 0033 E59: in the same step, a pushed page whose function is off closes (Gewicht, an Eten page), with everything over it.
+        for t in AppTab.allCases {
+            let stack = paths[t] ?? []
+            let kept = Route.pruned(stack, isOff: { ScreenViewControllerKt.RouteIsOff(route: $0) })
+            if kept.count != stack.count { setPath(t, kept) }
+        }
+        let next = AppTab.resolved(tab, visible: tabs, sheetUp: sheets.active != nil || sheets.shown != nil)
+        if next != tab {
+            setPath(tab, [])
+            tab = next
+        }
+    }
+
+    private func sheetDismissed() {
+        let (closed, next) = sheets.dismissed()
+        defer { selectVisibleTab() }
+        switch closed {
+        case .settings:
+            // A Taal change: the shell's words and the menu's command titles follow (step-B review nit).
+            words = ScreenViewControllerKt.ShellWords()
+            bus.words = words
+            // R32: what the sheet changed is read again (the chat re-reads the coach state, Week its plan).
+            ScreenViewControllerKt.SettingsClosed()
+        case .form(let r):
+            if r.key == "settings-coach-edit" && !formSaved { ScreenViewControllerKt.CoachFormCancel() }
+            // C6: a contextual form sheet changed a setting: the same re-read as closing Settings. After a successful save the
+            // page under it keeps its "Opgeslagen." (ADR 0024 §4.1).
+            if formSaved { ScreenViewControllerKt.FormSheetSaved() } else { ScreenViewControllerKt.SettingsClosed() }
+        case .foodAdd:
+            ScreenViewControllerKt.FoodAddClosed()
+        case .foodEdit:
+            ScreenViewControllerKt.FoodEditClosed()
+        case .optIn, .none:
+            break
+        }
+        sheetPath = []
+        scanOnAppear = false
+        switch next {
+        case .sheet(let s): present(s)
+        case .command(let c): perform(c)
+        case .none: break
+        }
+    }
+
+    private func closeSheet() { sheets.close() }
+
+    @ViewBuilder
+    private func sheetContent(_ s: ShellSheet) -> some View {
+        switch s {
+        case .settings: settingsSheet
+        case .foodAdd(let date): foodAddSheet(date)
+        case .foodEdit(let entry): foodEditSheet(entry)
+        case .form(let r): formSheet(r)
+        case .optIn: optInSheet
+        }
+    }
+
+    /// "coach/coach-model" = the pages [settings-coach, settings-coach-model]; "links" (the old single page) = Agenda's.
+    private func settingsRoutes(_ arg: String) -> [Route] {
+        arg.split(separator: "/").map { part in
+            let bits = part.split(separator: ":", maxSplits: 1)
+            let page = bits[0] == "links" ? "calendars" : String(bits[0])
+            return Route(key: "settings-" + page, arg: bits.count > 1 ? String(bits[1]) : "")
+        }
+    }
+
+    /// A route asked for from a page inside the sheet on screen: everything pushes in this sheet's stack (opt-in, the Taalmodel
+    /// form, settings pages); a confirmation is a dialog, Garmin's page a Safari view, another sheet waits for this one.
+    private func sheetNavigate(_ next: Route) {
+        switch next.key {
+        case "safari":
+            // Only Garmin's own token page (the one external link, R32).
+            if let url = URL(string: next.arg), url.scheme == "https", url.host == "connect.garmin.com" { safari = SafariItem(url: url) }
+        case "confirm":
+            confirmAsk = confirmFrom(next.arg)
+        case "optin", "settings-coach-optin":
+            sheetPath.append(Route(key: "optin", arg: ""))
+        case "coach":
+            // ADR 0026 §4: a workout page inside the Settings sheet asks the coach: the sheet closes and the Coach tab is selected, its
+            // composer holding the text the page handed to the chat store (the same as a coach door from a tab stack, ADR 0024 §4.2).
+            closeSheet()
+            setPath(.coach, [])
+            if tab == .coach {
+                // Already on the Coach tab: no tab change follows to take a pending focus request, so the same two calls run now.
+                ScreenViewControllerKt.CoachTabSelected()
+                if next.arg == "focus" {
+                    // After the sheet has gone from the screen.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(400))
+                        if tab == .coach { ScreenViewControllerKt.CoachFocusComposer() }
+                    }
+                }
+            } else {
+                coachFocusPending = next.arg == "focus"
+                tab = .coach
+            }
+        case "settings":
+            let routes = settingsRoutes(next.arg)
+            if let last = routes.last {
+                // In the add sheet (or a form sheet) only the asked form; in the Settings sheet the whole path.
+                if case .settings = sheets.active { sheetPath.append(contentsOf: routes) } else { sheetPath.append(last) }
+            }
+        case "food-add":
+            present(.foodAdd(next.arg.isEmpty ? ScreenViewControllerKt.FoodAddDate(onFoodTab: false) : next.arg))
+        case "food-edit":
+            present(.foodEdit(next.arg))
+        default:
+            sheetPath.append(next)
+        }
+    }
+
+    private func confirmFrom(_ arg: String) -> ConfirmAsk? {
+        let parts = arg.components(separatedBy: "\u{1F}")
+        guard parts.count >= 2 else { return nil }
+        return ConfirmAsk(title: parts[0], verb: parts[1], message: parts.count > 2 && !parts[2].isEmpty ? parts[2] : nil)
+    }
+
+    private func confirmDialog(cancel: String, active: Bool = true) -> some View {
+        Color.clear.confirmationDialog(
+            confirmAsk?.title ?? "",
+            isPresented: Binding(get: { active && confirmAsk != nil }, set: { if !$0 { confirmAsk = nil } }),
+            titleVisibility: .visible,
+            presenting: confirmAsk
+        ) { ask in
+            Button(ask.verb, role: .destructive) { ScreenViewControllerKt.ConfirmAccepted() }
+            Button(cancel, role: .cancel) { ScreenViewControllerKt.ConfirmDismissed() }
+        } message: { ask in
+            if let note = ask.message { Text(note) }
+        }
+    }
+
+    /// The modifiers every sheet shares: its own dialogs, Safari over it, the ink tint.
+    private func sheetChrome<V: View>(_ content: V, cancel: String) -> some View {
+        content
+            .sheet(item: $safari) { item in SafariView(url: item.url).ignoresSafeArea() }
+            .background { confirmDialog(cancel: cancel) }
+            .tint(bus.tint)
+    }
+
+    /// Settings (D21, R8): Instellingen · Klaar; its pages and forms push in this sheet's stack; it cannot be dragged away while a
+    /// form has unsaved edits.
+    private var settingsSheet: some View {
+        sheetChrome(
+            NavigationStack(path: $sheetPath) {
+                ComposeScreen(route: Route(key: "settings", arg: ""), onNavigate: sheetNavigate, onBack: {}, onSettings: {})
+                    // All edges, like the tab screens: Compose pads by the safe area itself (no dead band under the bar, N1).
+                    .ignoresSafeArea()
+                    .navigationTitle(words["settings"] ?? "")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(words["done"] ?? "") { closeSheet() }.fontWeight(.semibold)
+                        }
+                    }
+                    .navigationDestination(for: Route.self) { r in sheetPage(r) }
+            }
+            .presentationDetents([.large])
+            .presentationSizing(.form)
+            .interactiveDismissDisabled(formDirty),
+            cancel: words["cancel"] ?? ""
+        )
+    }
+
+    /// R6: a form opened from a tab stack is the root of its own sheet (Annuleren · title · Opslaan); its follow-ups (the fixed
+    /// session, the model list) push inside it.
+    private func formSheet(_ r: Route) -> some View {
+        sheetChrome(
+            NavigationStack(path: $sheetPath) {
+                formPage(r, root: true)
+                    .navigationDestination(for: Route.self) { p in sheetPage(p) }
+            }
+            .presentationDetents([.large])
+            .presentationSizing(.form)
+            .interactiveDismissDisabled(formDirty),
+            cancel: words["cancel"] ?? ""
+        )
+    }
+
+    /// A page pushed inside a sheet.
+    @ViewBuilder
+    private func sheetPage(_ r: Route) -> some View {
+        if r.key == "settings-coach-model-pick" {
+            // R34: the provider's models as a native searchable list; the Taalmodel form stays under it.
+            ModelPickerPage(words: words, close: { _ = sheetPath.popLast() })
+                .navigationTitle(words[r.key] ?? "")
+                .navigationBarTitleDisplayMode(.inline)
+        } else if r.key == "optin" {
+            optInPage(root: false)
+        } else if foodSteps.contains(r.key) {
+            foodStepPage(r)
+        } else if formRoutes.contains(r.key) {
+            formPage(r, root: false)
+        } else {
+            ComposeScreen(route: r, onNavigate: sheetNavigate, onBack: { _ = sheetPath.popLast() }, onSettings: {}, onTitle: { t in titles[r] = t })
+                .ignoresSafeArea()
+                .navigationTitle(title(r))
+                .navigationBarTitleDisplayMode(.inline)
+        }
+    }
+
+    /// R32, D52: one form grammar for every form: Annuleren (asks when dirty) | title | Opslaan (semibold), a ProgressView in
+    /// Opslaan's slot while the request runs. The page itself has no button. [root] = the root of a contextual form sheet
+    /// (leaving closes the sheet), else a page pushed in a sheet (leaving pops it).
+    private func formPage(_ r: Route, root: Bool) -> some View {
+        // ADR 0032 §11.5: leaving the feedback form in any way (Weggooien, Annuleren, Klaar after a 204) clears its draft.
+        let feedbackForm = r.key == "settings-feedback"
+        let leave: () -> Void = {
+            if feedbackForm { ScreenViewControllerKt.FeedbackLeft() }
+            if root { closeSheet() } else { _ = sheetPath.popLast() }
+        }
+        let coachForm = r.key == "settings-coach-edit"
+        let cancel: () -> Void = {
+            if coachForm { ScreenViewControllerKt.CoachFormCancel() }
+            leave()
+        }
+        return ComposeScreen(route: r, onNavigate: sheetNavigate, onBack: leave, onSettings: {})
+            .ignoresSafeArea()
+            .navigationTitle(title(r))
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
+            .toolbar {
+                // Design pass S5: the title never truncates ("Wat de coach van j…" between the glass capsules of Annuleren /
+                // Opslaan). One headline line when it fits; else it wraps onto two centred lines at the subheadline size (HIG:
+                // a long title may wrap in an inline bar), shrinking a little more only when even that does not fit.
+                ToolbarItem(placement: .principal) {
+                    ViewThatFits(in: .horizontal) {
+                        Text(title(r)).font(.headline).lineLimit(1)
+                        Text(title(r)).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+                            .minimumScaleFactor(0.8).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(words["cancel"] ?? "") {
+                        if formDirty { confirmDiscardForm = true } else { cancel() }
+                    }
+                    .disabled(saving)
+                    // The question is asked from Annuleren itself (on iPad its popover points at the button). One
+                    // `confirmDiscardForm` serves every form page: FormRegistry holds one active form, and no flow stacks two form
+                    // pages in one sheet (the fixed session and the model list are not form routes). A stacked form would need its own.
+                    .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: $confirmDiscardForm, titleVisibility: .visible) {
+                        Button(words["formDiscard"] ?? "", role: .destructive) { cancel() }
+                        Button(words["formKeepEditing"] ?? "", role: .cancel) {}
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if feedbackForm && feedbackSent {
+                        // §9: after a 204 the native bar offers Klaar to leave (a disabled Versturen would lead nowhere).
+                        Button(words["done"] ?? "") { leave() }.fontWeight(.semibold)
+                    } else if saving {
+                        ProgressView().accessibilityLabel((r.key == "settings-feedback" ? words["feedbackSending"] : words["saving"]) ?? "").accessibilityValue("")
+                    } else {
+                        Button(r.key == "settings-users-add" ? (words["usersAddSubmit"] ?? "") : r.key == "settings-feedback" ? (words["feedbackSend"] ?? "") : (words["save"] ?? "")) {
+                            let done: () -> Void = { formSaved = true; leave() }
+                            // The profile form is the coach store's own draft; every other form is the registered one (FormRegistry).
+                            if coachForm { ScreenViewControllerKt.CoachFormSave(onDone: done) } else { ScreenViewControllerKt.FormSave(onDone: done) }
+                        }
+                        .fontWeight(.semibold)
+                        .disabled(!coachForm && !canSave)
+                        .keyboardShortcut("s", modifiers: .command)
+                    }
+                }
+            }
+    }
+
+    // ---- ADR 0022: the add flow and the entry editor ----
+
+    /// The toolbar's `+` and ⌘N (R2, R11): the add sheet on today, or on the Eten tab's shown day from the Eten root; a
+    /// [method] from the long-press menu opens on that pane.
+    private func openAdd(method: String?) {
+        // ADR 0033 section 3.3: the `+` goes with Eten (this is also ⌘N and a stale menu).
+        guard ShellCommand.addFood.isAvailable(foodOn: bus.foodOn) else { return }
+        let date = ScreenViewControllerKt.FoodAddDate(onFoodTab: tab == .food && (paths[.food] ?? []).isEmpty)
+        if let m = method {
+            ScreenViewControllerKt.FoodAddOpen(date: date, method: m)
+            scanOnAppear = m == "SCAN"
+        }
+        present(.foodAdd(date))
+    }
+
+    /// D56: a .large sheet with Klaar and no Annuleren (each add commits on its own); the steps push in its stack.
+    private func foodAddSheet(_ date: String) -> some View {
+        sheetChrome(
+            NavigationStack(path: $sheetPath) {
+                ComposeScreen(route: Route(key: "food-add", arg: date), onNavigate: sheetNavigate, onBack: {}, onSettings: {})
+                    .ignoresSafeArea()
+                    .navigationTitle(ScreenViewControllerKt.ShellTitle(route: "food-add", arg: date) ?? "")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(words["foodDone"] ?? "") { closeSheet() }.fontWeight(.semibold)
+                        }
+                    }
+                    .navigationDestination(for: Route.self) { r in sheetPage(r) }
+            }
+            .presentationDetents([.large])
+            // A changed own-product form is not swiped away (Annuleren asks first).
+            .interactiveDismissDisabled(formDirty && sheetPath.last?.key == "food-own")
+            .onAppear {
+                if scanOnAppear {
+                    scanOnAppear = false
+                    ScreenViewControllerKt.FoodAddScan()
+                }
+            }
+            .onChange(of: sheetPath) { old, new in
+                // Native back (or an edge swipe) from a step is "cancel": the store goes back to the pane.
+                if old.contains(where: { foodSteps.contains($0.key) }) && !new.contains(where: { foodSteps.contains($0.key) }) {
+                    ScreenViewControllerKt.FoodStepCancel()
+                }
+            },
+            cancel: words["cancel"] ?? ""
+        )
+    }
+
+    /// The amount step, the recipe step and the estimate confirm: a fixed word as the title (never the product name), the
+    /// commit in the bar. R7: the native back chevron with `.toolbarRole(.editor)`, so the back never reads "Toevoegen" beside
+    /// the "Toevoegen" commit; native back is still cancel (the stack's change tells the shared store).
+    private func foodStepPage(_ r: Route) -> some View {
+        // The own-product form has Annuleren (no native back: that also switches off the edge swipe); a form with changes asks first.
+        let own = r.key == "food-own"
+        return ComposeScreen(route: r, onNavigate: sheetNavigate, onBack: { _ = sheetPath.popLast() }, onSettings: {})
+            .ignoresSafeArea()
+            .navigationTitle(words[r.key] ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarRole(.editor)
+            .navigationBarBackButtonHidden(own)
+            .toolbar {
+                if own {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(words["foodCancel"] ?? "") { if formDirty { confirmDiscardForm = true } else { _ = sheetPath.popLast() } }
+                            .disabled(saving)
+                            .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: $confirmDiscardForm, titleVisibility: .visible) {
+                                Button(words["formDiscard"] ?? "", role: .destructive) { _ = sheetPath.popLast() }
+                                Button(words["formKeepEditing"] ?? "", role: .cancel) {}
+                            }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving {
+                        ProgressView().accessibilityLabel(words["saving"] ?? "").accessibilityValue("")
+                    } else if !commitLabel.isEmpty {
+                        // The scan's product step (loading, not found, failed) has no form: no commit until the amount step replaces it.
+                        Button(commitLabel) { ScreenViewControllerKt.FormSave(onDone: {}) }.fontWeight(.semibold)
+                    }
+                }
+            }
+    }
+
+    /// D58: Annuleren | Aanpassen | Opslaan; Verwijderen asks through a native action sheet. A dirty sheet cannot be swiped away.
+    private func foodEditSheet(_ entry: String) -> some View {
+        sheetChrome(
+            NavigationStack {
+                ComposeScreen(route: Route(key: "food-edit", arg: entry), onNavigate: sheetNavigate, onBack: { closeSheet() }, onSettings: {})
+                    .ignoresSafeArea()
+                    .navigationTitle(words["food-edit"] ?? "")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(words["foodCancel"] ?? "") { if formDirty { confirmDiscardForm = true } else { closeSheet() } }
+                                .disabled(saving)
+                                .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: $confirmDiscardForm, titleVisibility: .visible) {
+                                    Button(words["formDiscard"] ?? "", role: .destructive) { closeSheet() }
+                                    Button(words["formKeepEditing"] ?? "", role: .cancel) {}
+                                }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            if saving {
+                                ProgressView().accessibilityLabel(words["saving"] ?? "").accessibilityValue("")
+                            } else {
+                                Button(words["foodSave"] ?? "") { ScreenViewControllerKt.FormSave(onDone: { closeSheet() }) }.fontWeight(.semibold)
+                            }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+            .interactiveDismissDisabled(formDirty),
+            cancel: words["foodCancel"] ?? ""
+        )
+    }
+
+    /// The opt-in (D42): Annuleren | Coach aanzetten | Zet aan. Zet aan closes (or pops) only after the write succeeded.
+    private func optInPage(root: Bool) -> some View {
+        let leave: () -> Void = { if root { closeSheet() } else { _ = sheetPath.popLast() } }
+        return ComposeScreen(route: Route(key: "optin", arg: ""), onNavigate: { _ in }, onBack: {}, onSettings: {})
+            .ignoresSafeArea()
+            .navigationTitle(words["optin"] ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(!root)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(words["cancel"] ?? "") { leave() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(words["optinConfirm"] ?? "") { ScreenViewControllerKt.OptInConfirm(onDone: { leave() }) }
+                        .fontWeight(.semibold)
+                        .disabled(saving)
+                }
+            }
+    }
+
+    /// The opt-in from a tab stack: a .medium sheet (.large at accessibility sizes).
+    private var optInSheet: some View {
+        NavigationStack { optInPage(root: true) }
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+            .tint(bus.tint)
+    }
+
+    // ---- tab stacks ----
+
+    /// R4 + R6: what a page in a tab stack asks for. Settings read pages push here; forms open a contextual form sheet; only
+    /// Vandaag's root may switch to the Eten or Week root (its summary rows), and every coach door selects the Coach tab
+    /// (`RouteDecision`, ADR 0024 §4.2); every other door pushes in this stack.
+    private func navigate(_ next: Route, from r: Route, tab t: AppTab) {
+        // ADR 0033 section 3.3 "Hidden routes": a door or deep link to a function that is off opens Vandaag, no page.
+        if let landing = next.landing(isOff: { ScreenViewControllerKt.RouteIsOff(route: $0) }) {
+            setPath(landing, [])
+            tab = landing
+            return
+        }
+        // ADR 0032 §1: a settings door from a page opens the sheet over that page (its key only; the feedback form sends it as `page`).
+        if next.key == "settings" || next.key == "settings-sheet" { ScreenViewControllerKt.FeedbackOver(routeKey: r.key, arg: r.arg) }
+        switch next.key {
+        case "settings":
+            openSettings(next.arg, tab: t)
+        case "optin", "settings-coach-optin":
+            present(.optIn)
+        case "settings-sheet":
+            // ADR 0025 §7: the coach's "Coach-instellingen" link: the Settings sheet opened at that page (never a push in the chat's stack).
+            present(.settings(next.arg))
+        case "food-add":
+            present(.foodAdd(next.arg.isEmpty ? ScreenViewControllerKt.FoodAddDate(onFoodTab: t == .food) : next.arg))
+        case "food-edit":
+            present(.foodEdit(next.arg))
+        case "discard":
+            let parts = next.arg.split(separator: "|")
+            if let id = parts.first.flatMap({ Int64($0) }) { discard = DiscardAsk(id: id, keep: parts.count > 1 && parts[1] == "keep") }
+        case "confirm":
+            confirmAsk = confirmFrom(next.arg)
+        default:
+            if formRoutes.contains(next.key) {
+                present(.form(next))
+                return
+            }
+            switch RouteDecision.of(next, from: t, onTodayRoot: t == .today && r.key == "today" && r.arg.isEmpty, weekInBar: tabs.contains(.week)) {
+            case .selectTab(let other, let focus):
+                // ADR 0025 §7: the coach's `food:<date>` link: the Eten tab on that day.
+                if other == .food && !next.arg.isEmpty { ScreenViewControllerKt.FoodShowDay(date: next.arg) }
+                // The tab is the home of that content: its ROOT, never a selection (R4). The coach is the Coach tab (ADR 0024
+                // §4.2): every coach door selects it instead of pushing a second chat; the Vandaag line also focuses its composer.
+                setPath(other, [])
+                if focus { coachFocusPending = true }
+                tab = other
+            case .verloopTrainingen:
+                // "alle van dit type" on a workout pushed in the Verloop stack: back to its root, on the (now filtered) Trainingen
+                // segment. From any other stack the list is pushed there instead (step-B review).
+                ScreenViewControllerKt.VerloopSelectWorkouts()
+                setPath(.days, [])
+                tab = .days
+            case .verloopDagboek(let start):
+                // ADR 0024 §4.4: Dagboek is Verloop's third segment; its root, never a push (a body region still pushes).
+                showDagboek(start)
+            case .push:
+                push(next, in: t)
+            }
+        }
+    }
+
+    /// ADR 0024 §4.4: Verloop's Dagboek segment, starting at [start] ("", "body" or "body:add"); the Verloop stack is popped to its root.
+    private func showDagboek(_ start: String) {
+        ScreenViewControllerKt.VerloopSelectDagboek(arg: start)
+        setPath(.days, [])
+        tab = .days
+    }
+
+    private func push(_ r: Route, in t: AppTab) {
+        paths[t, default: []].append(r)
+    }
+
+    /// Every change of a tab stack that can drop pages goes through here (the bar's back and edge swipe via the binding, ⌘[,
+    /// Vandaag's root switch, "alle van dit type"). C6: a settings read page that left a tab stack is like closing Settings.
+    private func setPath(_ t: AppTab, _ new: [Route]) {
+        let old = paths[t] ?? []
+        paths[t] = new
+        if new.count < old.count && old.dropFirst(new.count).contains(where: { $0.key.hasPrefix("settings-") }) {
+            ScreenViewControllerKt.SettingsClosed()
+        }
+    }
+
+    private func pop(_ t: AppTab) {
+        let old = paths[t] ?? []
+        if !old.isEmpty { setPath(t, Array(old.dropLast())) }
+    }
+
+    /// A `settings` request from a tab stack: "" = the Settings sheet; a read page pushes in this stack (D49: the Week's doors
+    /// push the coach page / Agenda's); a form opens as a contextual form sheet (R6).
+    private func openSettings(_ arg: String, tab t: AppTab) {
+        if arg.isEmpty {
+            present(.settings(""))
+            return
+        }
+        let routes = settingsRoutes(arg)
+        guard let last = routes.last else { return }
+        if formRoutes.contains(last.key) { present(.form(last)) }
+        else if last.key == "settings-coach-optin" { present(.optIn) }
+        else { paths[t, default: []].append(contentsOf: routes) }
+    }
+
+    /// The bar's title of a route: what the page handed over, else Kotlin's per-route title, else the route's shell word.
+    private func title(_ r: Route) -> String {
+        if let t = titles[r] { return t }
+        if let t = ScreenViewControllerKt.ShellTitle(route: r.key, arg: r.arg) { return t }
+        return words[r.key] ?? ""
+    }
+
+    /// ADR 0021: Week is visible while its root or a pushed week is on top of the selected tab's stack and no sheet covers it.
+    /// A5 (E61): Vandaag's first-sync poll runs only while Vandaag is the screen on show: its tab selected, nothing pushed, no sheet, no cover.
+    private var todayVisible: Bool {
+        guard sheets.active == nil, !bus.onboardingShow else { return false }
+        return tab == .today && (paths[.today] ?? []).isEmpty
+    }
+
+    /// ADR 0034 section 11.2 (E11b): the Energie day polls every 5 minutes only while it is the screen on show: its tab selected, nothing pushed
+    /// (Gisteren, the patterns page), no sheet, no cover, the app active. The tab root stays composed under everything else, so Kotlin needs the word.
+    private var energyVisible: Bool {
+        guard sheets.active == nil, !bus.onboardingShow, scenePhase == .active else { return false }
+        return tab == .energy && (paths[.energy] ?? []).isEmpty
+    }
+
+    private var weekVisible: Bool {
+        guard sheets.active == nil else { return false }
+        let top = (paths[tab] ?? []).last
+        if tab == .week && top == nil { return true }
+        return top?.key == "week"
+    }
+
+    /// Debug start (`-initialTab`, `-initialDetail`; README): the page pushed on its tab, or the Settings sheet at a page.
+    private func startDebugPages() {
+        let initialTab = UserDefaults.standard.string(forKey: "initialTab") ?? ""
+        let detail = UserDefaults.standard.string(forKey: "initialDetail") ?? ""
+        switch initialTab {
+        case "settings": present(.settings(detail))
+        // ADR 0024 §4.4: the debug start tabs `journal` and `body` are Verloop's Dagboek segment (the tab and the segment start via `startTab`
+        // and `PageHolders`); a pushed Dagboek page (a body region) is still `-initialDetail journal:body:<region>`.
+        case "insights": push(Route(key: initialTab, arg: detail), in: tab)
+        case "journal": if !RouteDecision.isDagboekRoot(detail) { push(Route(key: "journal", arg: detail), in: .days) }
+        case "coach": break // the Coach tab (startTab)
+        case "body": break
+        case "gallery": break
+        default:
+            if !detail.isEmpty {
+                let route = initialRoute(detail, tab: tab, initialTab: initialTab)
+                // `-initialDetail journal` (a pushed Dagboek before ADR 0024 §4.4) is Verloop's Dagboek segment now.
+                if route.key == "journal" && RouteDecision.isDagboekRoot(route.arg) { showDagboek(route.arg) } else { push(route, in: tab) }
+            }
+        }
+    }
+
+    private func initialRoute(_ detail: String, tab t: AppTab, initialTab: String) -> Route {
+        let key = String(detail.split(separator: ":", maxSplits: 1).first ?? "")
+        let rest = detail.contains(":") ? String(detail.split(separator: ":", maxSplits: 1)[1]) : ""
+        let pages: Set<String> = ["journal", "insights", "insight", "workout", "workout-template", "day", "strength", "strength-exercise", "exercise", "food-target", "week", "days", "weight", "energy-yesterday", "energy-patterns"]
+        if pages.contains(key) || key.hasPrefix("settings-") { return Route(key: key, arg: rest) }
+        // `-initialTab workouts -initialDetail <id>`: that workout, pushed on Verloop (ADR 0024 §4.2).
+        if initialTab == "workouts", Int64(detail) != nil { return Route(key: "workout", arg: detail) }
+        return Route(key: t.rawValue, arg: detail)
+    }
+
+    private func binding(_ t: AppTab) -> Binding<[Route]> {
+        Binding(get: { paths[t] ?? [] }, set: { new in setPath(t, new) })
+    }
+
+    /// R2 (ADR 0024 §1.2, §4.2): Instellingen · `+` on every tab root (the Coach item left: the chat is the Coach tab), each a
+    /// labelled item (VoiceOver reads the word). ADR 0024 §4.1: on regular width (iPad) both must be visible, never in the system
+    /// "•••" overflow: one item holds `+` · Instellingen.
+    @ToolbarContentBuilder
+    private func rootToolbar(_ t: AppTab) -> some ToolbarContent {
+        if sizeClass == .regular {
+            // iPadOS 26 puts the tab bar in the middle of the bar and collapses trailing items one by one into "•••" when they do
+            // not fit (measured on the iPad Pro 11 in portrait: only `+` stayed; leading items all went into "•••"). One item that
+            // holds the labelled buttons is laid out as one slot, in the ruled order.
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 4) {
+                    // Inside a custom item a Menu(primaryAction:) opened its menu on tap (iPad simulator): a button with the
+                    // same food methods as its long-press menu keeps tap = add sheet.
+                    if bus.foodOn {
+                        Button { openAdd(method: nil) } label: { Label(words["foodAdd"] ?? "", systemImage: "plus") }
+                            .contextMenu { addMethods }
+                    }
+                    settingsButton(t)
+                }
+                .labelStyle(.iconOnly)
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) { settingsButton(t) }
+            if bus.foodOn { ToolbarItem(placement: .topBarTrailing) { addMenu } }
+        }
+    }
+
+    /// ADR 0032 §1: the tab root's Instellingen button. The sheet opens over the root, so the feedback form sends its key (`today`, `week`, ...).
+    /// A long press offers "Feedback geven" (the same grammar as the `+` long press), only when the server said feedback is on.
+    private func settingsButton(_ t: AppTab) -> some View {
+        Button {
+            ScreenViewControllerKt.FeedbackOver(routeKey: t.rawValue, arg: "")
+            present(.settings(""))
+        } label: { Label(words["settings"] ?? "", systemImage: "gearshape") }
+        .contextMenu {
+            if feedbackAvailable {
+                Button(words["feedbackTitle"] ?? "") {
+                    ScreenViewControllerKt.FeedbackOver(routeKey: t.rawValue, arg: "")
+                    present(.settings("feedback"))
+                }
+            }
+        }
+    }
+
+    /// ADR 0032 §1: remembers the route the settings sheet is opened over (the top of the selected tab's stack, else its root). Only the
+    /// route key travels on; Kotlin drops every argument except a Vandaag domain.
+    private func rememberPageBehindSettings() {
+        let top = (paths[tab] ?? []).last ?? Route(key: tab.rawValue, arg: "")
+        ScreenViewControllerKt.FeedbackOver(routeKey: top.key, arg: top.arg)
+    }
+
+    /// Nice (R2): a long press offers the food methods only; each also exists in the add sheet itself.
+    @ViewBuilder
+    private var addMethods: some View {
+        Button(words["foodPlanned"] ?? "") { openAdd(method: "PLANNED") }
+        Button(words["foodSearch"] ?? "") { openAdd(method: "SEARCH") }
+        if ScreenViewControllerKt.FoodScanSupported() {
+            Button(words["foodScanTitle"] ?? "") { openAdd(method: "SCAN") }
+        }
+        Button(words["foodDescribe"] ?? "") { openAdd(method: "DESCRIBE") }
+        Button(words["foodQuick"] ?? "") { openAdd(method: "QUICK") }
+    }
+
+    private var addMenu: some View {
+        Menu {
+            addMethods
+        } label: {
+            Label(words["foodAdd"] ?? "", systemImage: "plus")
+        } primaryAction: {
+            openAdd(method: nil)
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ r: Route, tab t: AppTab, root: Bool) -> some View {
+        // ADR 0014 S9a: `herstel:hrv` is the Herstel page opened at one card; the switcher uses the part before ":".
+        let domainKey = String(r.arg.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
+        let isDomain = r.key == "today" && domains.contains(domainKey)
+        let page = ComposeScreen(
+            route: r,
+            onNavigate: { next in navigate(next, from: r, tab: t) },
+            onBack: { pop(t) },
+            onSettings: {
+                // ADR 0032 §1: the sheet opens over this page.
+                ScreenViewControllerKt.FeedbackOver(routeKey: r.key, arg: r.arg)
+                present(.settings(""))
+            },
+            onTitle: { title in if titles[r] != title { titles[r] = title } }
+        )
+        .id(r)
+        // Content runs edge to edge; Compose pads its scroll content by the safe area, so it starts under the bar and never
+        // slides under it (R3).
+        .ignoresSafeArea()
+        // R3: an opaque `bg` bar on every page.
+        .toolbarBackground(Color(uiColor: stoneBg), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        if root {
+            // R3: an .inlineLarge system-font title (Compose scrolling is not a UIScrollView, so a .large title would never
+            // collapse) and the toolbar trio (R2).
+            page
+                .navigationTitle(words[t.rawValue] ?? "")
+                .toolbarTitleDisplayMode(.inlineLarge)
+                .toolbar { rootToolbar(t) }
+        } else {
+            page
+                .navigationTitle(title(r))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if isDomain {
+                        // D23: the domain switcher in the principal slot; switching replaces the page, back returns where it came from.
+                        ToolbarItem(placement: .principal) {
+                            Picker(words["domainPicker"] ?? "", selection: Binding(
+                                get: { domainKey },
+                                set: { new in
+                                    guard var p = paths[t], !p.isEmpty else { return }
+                                    p[p.count - 1] = Route(key: "today", arg: new)
+                                    var tx = Transaction()
+                                    tx.disablesAnimations = true
+                                    withTransaction(tx) { paths[t] = p }
+                                }
+                            )) {
+                                ForEach(domains, id: \.self) { d in Text(words[d] ?? d).tag(d) }
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(maxWidth: 360)
+                            .accessibilityLabel(words["domainPicker"] ?? "")
+                        }
+                    }
+                }
+        }
+    }
+}
+
+struct ComposeScreen: UIViewControllerRepresentable {
+    let route: Route
+    let onNavigate: (Route) -> Void
+    let onBack: () -> Void
+    let onSettings: () -> Void
+    var onTitle: (String) -> Void = { _ in }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let vc = ScreenViewControllerKt.ScreenViewController(
+            route: route.key,
+            arg: route.arg,
+            onNavigate: { key, arg in onNavigate(Route(key: key, arg: arg)) },
+            onBack: onBack,
+            onSettings: onSettings,
+            onTitle: onTitle
+        )
+        // The stone canvas behind Compose's first frame (no white flash under the bars).
+        vc.view.backgroundColor = stoneBg
+        return vc
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}
+
+/// Spike check 5: milliseconds from process start to the run loop after the first root appearance (unified log).
+enum StartClock {
+    static func report() {
+        DispatchQueue.main.async {
+            var info = kinfo_proc()
+            var size = MemoryLayout<kinfo_proc>.stride
+            var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0 else { return }
+            let start = info.kp_proc.p_starttime
+            let started = Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000
+            let ms = (Date().timeIntervalSince1970 - started) * 1000
+            NSLog("gc-start-ms %d", Int(ms))
+        }
+    }
+}
+
+struct ComposeRoot: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        MainViewControllerKt.MainViewController()
+    }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+}

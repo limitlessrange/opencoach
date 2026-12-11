@@ -1,0 +1,16 @@
+/* ADR 0032 / D88: the feedback form and the admin's screenshot page. Ink only, no tinted boxes; everything wraps (200 % at 320 px). Prefix `fb-`. */
+.fb-page { max-width: 36rem; min-width: 0; }
+.fb-intro { max-width: 36rem; }
+.fb-text { width: 100%; max-width: none; min-height: 7.5rem; box-sizing: border-box; }
+.cs-field .fb-text { max-width: none; }
+.fb-count { margin: 0; text-align: right; font-size: var(--fs-foot); color: var(--ink3); font-variant-numeric: tabular-nums lining-nums; }
+.fb-shot { display: grid; gap: var(--sp-2); min-width: 0; }
+.fb-shotrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); min-width: 0; }
+.fb-thumb { display: block; max-height: 96px; max-width: 100%; width: auto; height: auto; border-radius: 10px; border: 1px solid var(--edge); background: var(--surface2); }
+.fb-warning { margin: 0; color: var(--ink2); }
+.fb-sends { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+.fb-sent { margin: 0; font-size: var(--fs-title, 1.25rem); font-weight: 650; outline: none; overflow-wrap: anywhere; }
+.fb-again { justify-self: start; }
+.fb-skel { min-height: 12rem; max-width: 36rem; }
+.fb-view { display: grid; gap: var(--sp-4); min-width: 0; }
+.fb-view img { display: block; max-width: 100%; height: auto; border-radius: var(--r-panel); border: 1px solid var(--edge); background: var(--surface2); }

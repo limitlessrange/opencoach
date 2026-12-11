@@ -1,0 +1,33 @@
+[versions]
+kotlin = "2.4.21"
+spring-boot = "4.1.2"
+garmin-fit = "21.222.0"
+wiremock = "3.13.2"
+mockk = "1.14.12"
+swagger-request-validator = "3.0.0"
+openapi-generator = "7.27.0"
+# ADR 0021 section 6.2: ICS parsing and RRULE/EXDATE expansion (app/calendar only).
+ical4j = "4.2.5"
+
+[libraries]
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+# Versions below without version.ref are managed by the Spring Boot BOM (imported as a platform in every module).
+jackson-databind = { module = "tools.jackson.core:jackson-databind" }
+jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations" }
+jackson-kotlin = { module = "tools.jackson.module:jackson-module-kotlin" }
+slf4j-api = { module = "org.slf4j:slf4j-api" }
+garmin-fit = { module = "com.garmin:fit", version.ref = "garmin-fit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+assertj = { module = "org.assertj:assertj-core" }
+mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
+wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
+swagger-request-validator = { module = "com.atlassian.oai:swagger-request-validator-core", version.ref = "swagger-request-validator" }
+ical4j = { module = "org.mnode.ical4j:ical4j", version.ref = "ical4j" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-spring = { id = "org.jetbrains.kotlin.plugin.spring", version.ref = "kotlin" }
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+openapi-generator = { id = "org.openapi.generator", version.ref = "openapi-generator" }

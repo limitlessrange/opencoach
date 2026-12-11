@@ -1,0 +1,55 @@
+{
+  "latestKg" : 88.7,
+  "latestDate" : "2026-12-06",
+  "avg7Kg" : null,
+  "changePerWeekKg" : null,
+  "goalKg" : null,
+  "goalSource" : null,
+  "garminGoalKg" : null,
+  "points" : [ {
+    "date" : "2026-11-25",
+    "kg" : 88.6,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-12-01",
+    "kg" : 88.9,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-12-06",
+    "kg" : 88.7,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  } ],
+  "canEnter" : false,
+  "composition" : {
+    "latestDate" : "2026-12-06",
+    "fatKg" : 24.39,
+    "fatPct" : 27.5,
+    "muscleKg" : 35.1,
+    "fatChangePerWeekKg" : null,
+    "muscleChangePerWeekKg" : null,
+    "verdict" : "UNCLEAR",
+    "course" : null,
+    "waterPct" : null,
+    "points" : [ {
+      "date" : "2026-11-25",
+      "fatKg" : 24.28,
+      "muscleKg" : 35.1,
+      "waterPct" : null
+    }, {
+      "date" : "2026-12-01",
+      "fatKg" : 24.54,
+      "muscleKg" : 35.15,
+      "waterPct" : null
+    }, {
+      "date" : "2026-12-06",
+      "fatKg" : 24.39,
+      "muscleKg" : 35.1,
+      "waterPct" : null
+    } ],
+    "fatLine" : null,
+    "muscleLine" : null
+  }
+}

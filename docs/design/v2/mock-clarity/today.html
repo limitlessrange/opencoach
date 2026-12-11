@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vandaag · Clarity</title>
+<link rel="stylesheet" href="clarity.css">
+</head>
+<body data-tab="today">
+<div class="app">
+  <aside class="sidebar"></aside>
+  <main class="main">
+    <div class="topbar">
+      <span class="meta">Zondag 22 november</span>
+      <a class="iconbtn phone-only" href="#" aria-label="Instellingen" data-icon="settings"></a>
+    </div>
+    <h1 class="large-title">Vandaag</h1>
+
+    <div class="wide2">
+      <div>
+        <!-- 1. The answer -->
+        <section class="answer" aria-labelledby="call">
+          <div class="kicker"><span class="chip">Rustige dag</span><span>Gereedheid 70 · Matig</span></div>
+          <h1 id="call">Beweeg vandaag, maar hou het rustig.</h1>
+          <ul class="reasons">
+            <li><span class="mk hrv" style="margin-top:7px"></span><span>HRV 44 ms <span class="why">ligt onder je normaal van 49 tot 63.</span></span></li>
+            <li><span class="mk sleep" style="margin-top:7px"></span><span>Je sliep 6 u 12 m, <span class="why">48 minuten korter dan normaal.</span></span></li>
+            <li><span class="mk load" style="margin-top:10px"></span><span>Belasting 1,36× <span class="why">je normale week, door basketbal vrijdag.</span></span></li>
+          </ul>
+          <a class="more" href="#">Waarom: gereedheid en afgelopen nacht <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 5l7 7-7 7"/></svg></a>
+        </section>
+
+        <!-- 2. Four fixed morning numbers -->
+        <section class="section" style="margin-top:20px">
+          <div class="section-h"><h2>Je ochtend</h2><span class="caption">tegen je normaal (28 dagen)</span></div>
+          <div class="panel rows">
+            <a class="mrow" href="#">
+              <span class="name"><span class="mk sleep"></span>Slaapscore</span>
+              <span class="val num">62<small>6 u 12 m</small></span>
+              <span class="word"><span class="dir down">lager dan normaal</span></span>
+              <span class="spark" data-spark='{"v":[74,71,77,69,72,66,62],"lo":64,"hi":82,"min":55,"max":88,"color":"--sleep"}'></span>
+            </a>
+            <a class="mrow" href="#">
+              <span class="name"><span class="mk hrv"></span>HRV</span>
+              <span class="val num">44<small>ms</small></span>
+              <span class="word"><span class="dir down">lager dan normaal</span></span>
+              <span class="spark" data-spark='{"v":[56,58,54,57,51,47,44],"lo":49,"hi":63,"min":38,"max":68,"color":"--hrv"}'></span>
+            </a>
+            <a class="mrow" href="#">
+              <span class="name"><span class="mk rhr"></span>Rusthartslag</span>
+              <span class="val num">53<small>bpm</small></span>
+              <span class="word"><span class="dir in">binnen je normaal</span></span>
+              <span class="spark" data-spark='{"v":[50,49,51,50,52,56,53],"lo":47,"hi":55,"min":43,"max":60,"color":"--rhr"}'></span>
+            </a>
+            <a class="mrow" href="#">
+              <span class="name"><span class="mk bb"></span>Body Battery bij opstaan</span>
+              <span class="val num">48</span>
+              <span class="word"><span class="dir down">lager dan normaal</span></span>
+              <span class="spark" data-spark='{"v":[71,74,68,72,60,52,48],"lo":55,"hi":80,"min":35,"max":90,"color":"--bb"}'></span>
+            </a>
+          </div>
+          <p class="note">De band is je normaal: het midden van je laatste 28 ochtenden. De stip is vandaag.</p>
+        </section>
+      </div>
+
+      <div>
+        <!-- 3. Check-in: the one place you answer -->
+        <section class="section">
+          <div class="section-h"><h2>Hoe voel je je?</h2><span class="caption">10 seconden</span></div>
+          <div class="panel panel-pad">
+            <p class="small" style="margin-bottom:8px">Energie</p>
+            <div class="seg tall" role="group" aria-label="Energie">
+              <span>Leeg</span><span aria-pressed="true">Moe</span><span>Oké</span><span>Fris</span><span>Top</span>
+            </div>
+            <p class="small" style="margin:16px 0 8px">Linkerkuit, sinds gisteren</p>
+            <div class="seg" role="group" aria-label="Linkerkuit">
+              <span>Beter</span><span aria-pressed="true">Hetzelfde</span><span>Slechter</span><span>Weg</span>
+            </div>
+            <p class="small" style="margin:16px 0 8px">Gisteravond alcohol gedronken?</p>
+            <div class="seg" role="group" aria-label="Alcohol">
+              <span>Ja</span><span aria-pressed="true">Nee</span>
+            </div>
+            <button class="btn" style="margin-top:20px">Check-in opslaan (3 antwoorden)</button>
+          </div>
+        </section>
+
+        <!-- 4. Last workout -->
+        <section class="section">
+          <div class="section-h"><h2>Laatste training</h2><a href="#">Alle trainingen</a></div>
+          <a class="panel lrow" href="#" style="align-items:flex-start;padding-top:14px;padding-bottom:14px">
+            <div class="grow">
+              <div class="t">Basketbal</div>
+              <div class="s">Vrijdag 19:30 · 1 u 32 m · gem. 148 bpm</div>
+              <p class="small" style="margin-top:8px;color:var(--ink)"><b>Twee ochtenden later is je HRV nog niet terug.</b> <span style="color:var(--ink-2)">Meestal duurt dat bij jou één ochtend.</span></p>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" style="margin-top:4px"><path d="M9 5l7 7-7 7"/></svg>
+          </a>
+        </section>
+
+        <!-- 5. Body -->
+        <section class="section">
+          <div class="section-h"><h2>Lichaam</h2><a href="#">Aanpassen</a></div>
+          <a class="panel bodymini" href="#">
+            <svg class="fig" viewBox="0 0 64 92" aria-hidden="true">
+              <g fill="var(--fill)" stroke="var(--ink-3)" stroke-width="1">
+                <circle cx="32" cy="9" r="7"/><path d="M20 19h24l3 30h-6l-1 40h-7l-1-30h-1l-1 30h-7l-1-40h-6z"/>
+                <path d="M20 20l-8 26 4 2 8-22M44 20l8 26-4 2-8-22"/>
+              </g>
+              <circle cx="27" cy="74" r="4" fill="var(--ink)"/><circle cx="37" cy="58" r="3" fill="var(--ink-2)"/><circle cx="46" cy="28" r="2.5" fill="none" stroke="var(--ink)" stroke-width="1.5"/>
+            </svg>
+            <div>
+              <div class="t" style="font-weight:600">3 plekken gemarkeerd</div>
+              <div class="s small">Ergste: linkerkuit, matig, 4 dagen</div>
+            </div>
+            <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M9 5l7 7-7 7"/></svg>
+          </a>
+        </section>
+      </div>
+    </div>
+  </main>
+  <nav class="tabbar"></nav>
+</div>
+<script src="clarity.js"></script>
+</body>
+</html>

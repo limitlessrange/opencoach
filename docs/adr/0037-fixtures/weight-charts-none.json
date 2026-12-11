@@ -1,0 +1,32 @@
+{
+  "latestKg" : 81.9,
+  "latestDate" : "2026-12-06",
+  "avg7Kg" : null,
+  "changePerWeekKg" : null,
+  "goalKg" : 78.0,
+  "goalSource" : "PROFILE",
+  "garminGoalKg" : 80.0,
+  "points" : [ {
+    "date" : "2026-11-20",
+    "kg" : 82.4,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-11-27",
+    "kg" : 82.1,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-12-02",
+    "kg" : 81.8,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  }, {
+    "date" : "2026-12-06",
+    "kg" : 81.9,
+    "avg7Kg" : null,
+    "source" : "GARMIN"
+  } ],
+  "canEnter" : false,
+  "composition" : null
+}

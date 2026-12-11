@@ -1,0 +1,2 @@
+{ "provider": "openai-compatible", "baseUrl": "https://example.invalid/v1beta/openai/", "model": "gemini-2.5-flash", "providerName": "Google Gemini",
+  "apiKeySet": true, "structuredOutput": true, "managedBy": "UI", "lastCheck": { "ok": true, "at": "2026-12-01T09:30:00Z", "errorCode": null } }

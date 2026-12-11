@@ -1,0 +1,55 @@
+/* Journal (Level 7): the check-in's journal list (moments + the Today row) and the sheet. Tokens only; classes prefixed jr-. */
+
+/* After the check-in's Save: one ruled list (moment rows, the journal row or "Yesterday: anything to add?"). */
+.jr-prompts { grid-column: 1 / -1; display: grid; gap: var(--sp-2); }
+.ui-flush > .jr-prompts { padding: 0 var(--sp-4); }
+.ui-flush > .jr-prompts .jr-status:empty { display: none; }
+.ui-ci .jr-prompts .ui-spots { grid-area: auto; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--hair); }
+.jr-answers { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.jr-answers .ui-btn2[aria-disabled="true"] { color: var(--ink2); cursor: default; }
+.jr-nowrap { white-space: nowrap; }
+.jr-log { text-decoration: none; }
+.jr-log .ui-chev { flex: none; color: var(--ink2); }
+.jr-log .ui-sub { overflow-wrap: anywhere; }
+.jr-status:empty { display: none; }
+.jr-status:focus { outline: none; }
+@media (min-width: 64rem) {
+  /* Wide check-in: spots, then the journal, in the right column (CheckInPanel renders them in .ui-ci-side). */
+  .ui-ci-side { grid-area: spots; display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
+  .ui-ci-side > .ui-spots { grid-area: auto; }
+}
+
+/* The Dagboek page (v2 §3, §7 JournalRow, FrequencyStrip; mock `journal`) */
+.jr-sheet { gap: var(--sp-4); }
+.jr-top { display: grid; gap: var(--sp-1); }
+.jr-rows > li + li { border-top: 1px solid var(--hair); }
+.jr-row { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: max(52px, var(--tap-min)); padding: var(--sp-2) var(--sp-4); border: 0; border-radius: 0; background: none; color: var(--ink); font-weight: 400; font-size: var(--fs-body); text-align: left; cursor: pointer; }
+.jr-row:hover:not(:disabled) { background: var(--surface2); }
+.jr-row[aria-pressed="true"] { background: none; color: var(--ink); font-weight: 400; }
+.jr-row[aria-pressed="true"]::before { content: none; }
+.jr-row-name { display: grid; min-width: 0; }
+.jr-row-s { font-size: var(--fs-footnote); color: var(--ink2); }
+.jr-group .jr-detail { padding: var(--sp-2) var(--sp-4) var(--sp-3); }
+.jr-freq-skel { height: 12rem; border-radius: var(--r-inner); }
+.jr-bodyrow { padding: var(--sp-2) var(--sp-4); min-height: max(52px, var(--tap-min)); }
+.jr-bodyrow b { font-weight: 600; }
+.v2-freq { display: grid; }
+.v2-freq li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--sp-3); align-items: center; padding: 10px 0; }
+.v2-freq li + li { border-top: 1px solid var(--hair); }
+.v2-freq-name { font-size: var(--fs-subhead); font-weight: 600; min-width: 0; }
+.v2-freq-r { font-size: var(--fs-footnote); color: var(--ink2); text-align: right; white-space: nowrap; }
+.v2-freq-r a { font-weight: 600; color: var(--ink); }
+.v2-freq-sq { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(35, 1fr); gap: 2px; }
+.v2-freq-sq i { aspect-ratio: 1; max-height: 12px; border-radius: 1px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hair); }
+.v2-freq-sq i[data-on] { background: var(--ink); box-shadow: none; }
+.v2-freq-foot { padding-top: var(--sp-2); border-top: 1px solid var(--hair); }
+.jr-group { display: flex; }
+.jr-row:focus-visible, .jr-where-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.jr-detail { display: grid; gap: var(--sp-2); border-top: 1px solid var(--hair); padding-top: var(--sp-2); }
+.jr-detail-title { margin: 0; font-weight: 600; }
+.jr-time { display: grid; gap: var(--sp-1); justify-items: start; }
+/* the time field is drawn by app/ui.css ("Text fields", ADR 0028 item 15) */
+.jr-where { display: grid; gap: var(--sp-2); }
+.jr-where-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-height: 2.75rem; width: 100%; padding: var(--sp-2) 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.jr-where-btn .ui-sub { font-weight: 400; }
+.jr-done { display: inline-flex; align-items: center; justify-content: center; justify-self: start; text-decoration: none; }

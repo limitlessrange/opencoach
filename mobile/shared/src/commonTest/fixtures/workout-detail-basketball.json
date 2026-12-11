@@ -1,0 +1,1739 @@
+{
+  "workout": {
+    "id": 99002077801,
+    "name": "Stub basketball",
+    "typeKey": "basketball",
+    "startTime": "2026-11-21T19:00:00Z",
+    "startTimeLocal": "2026-11-21T19:00:00",
+    "durationSeconds": 3350,
+    "distanceMeters": null,
+    "averageHeartRate": 136,
+    "maxHeartRate": 173,
+    "aerobicTrainingEffect": 5.0,
+    "anaerobicTrainingEffect": 2.2,
+    "trainingEffectLabel": "HIGH_AEROBIC",
+    "trainingLoad": 203.4,
+    "hasHeartRate": true,
+    "hasRoute": false,
+    "endTime": "2026-11-21T19:55:50Z",
+    "calories": 610,
+    "bodyBatteryDifference": -21
+  },
+  "heartRate": {
+    "points": [
+      {
+        "t": 0,
+        "bpm": 95
+      },
+      {
+        "t": 11,
+        "bpm": 96
+      },
+      {
+        "t": 22,
+        "bpm": 98
+      },
+      {
+        "t": 34,
+        "bpm": 100
+      },
+      {
+        "t": 45,
+        "bpm": 101
+      },
+      {
+        "t": 56,
+        "bpm": 102
+      },
+      {
+        "t": 67,
+        "bpm": 104
+      },
+      {
+        "t": 78,
+        "bpm": 105
+      },
+      {
+        "t": 89,
+        "bpm": 107
+      },
+      {
+        "t": 100,
+        "bpm": 108
+      },
+      {
+        "t": 112,
+        "bpm": 110
+      },
+      {
+        "t": 123,
+        "bpm": 111
+      },
+      {
+        "t": 134,
+        "bpm": 113
+      },
+      {
+        "t": 145,
+        "bpm": 114
+      },
+      {
+        "t": 156,
+        "bpm": 116
+      },
+      {
+        "t": 168,
+        "bpm": 117
+      },
+      {
+        "t": 179,
+        "bpm": 119
+      },
+      {
+        "t": 190,
+        "bpm": 120
+      },
+      {
+        "t": 201,
+        "bpm": 122
+      },
+      {
+        "t": 212,
+        "bpm": 123
+      },
+      {
+        "t": 223,
+        "bpm": 125
+      },
+      {
+        "t": 234,
+        "bpm": 126
+      },
+      {
+        "t": 246,
+        "bpm": 128
+      },
+      {
+        "t": 257,
+        "bpm": 129
+      },
+      {
+        "t": 268,
+        "bpm": 131
+      },
+      {
+        "t": 279,
+        "bpm": 132
+      },
+      {
+        "t": 290,
+        "bpm": 134
+      },
+      {
+        "t": 302,
+        "bpm": 135
+      },
+      {
+        "t": 313,
+        "bpm": 137
+      },
+      {
+        "t": 324,
+        "bpm": 138
+      },
+      {
+        "t": 335,
+        "bpm": 140
+      },
+      {
+        "t": 346,
+        "bpm": 141
+      },
+      {
+        "t": 357,
+        "bpm": 143
+      },
+      {
+        "t": 368,
+        "bpm": 154
+      },
+      {
+        "t": 380,
+        "bpm": 150
+      },
+      {
+        "t": 391,
+        "bpm": 154
+      },
+      {
+        "t": 402,
+        "bpm": 143
+      },
+      {
+        "t": 413,
+        "bpm": 145
+      },
+      {
+        "t": 424,
+        "bpm": 138
+      },
+      {
+        "t": 436,
+        "bpm": 128
+      },
+      {
+        "t": 447,
+        "bpm": 128
+      },
+      {
+        "t": 458,
+        "bpm": 118
+      },
+      {
+        "t": 469,
+        "bpm": 118
+      },
+      {
+        "t": 480,
+        "bpm": 111
+      },
+      {
+        "t": 491,
+        "bpm": 108
+      },
+      {
+        "t": 502,
+        "bpm": 111
+      },
+      {
+        "t": 514,
+        "bpm": 116
+      },
+      {
+        "t": 525,
+        "bpm": 109
+      },
+      {
+        "t": 536,
+        "bpm": 113
+      },
+      {
+        "t": 547,
+        "bpm": 121
+      },
+      {
+        "t": 558,
+        "bpm": 129
+      },
+      {
+        "t": 570,
+        "bpm": 130
+      },
+      {
+        "t": 581,
+        "bpm": 133
+      },
+      {
+        "t": 592,
+        "bpm": 145
+      },
+      {
+        "t": 603,
+        "bpm": 139
+      },
+      {
+        "t": 614,
+        "bpm": 153
+      },
+      {
+        "t": 625,
+        "bpm": 150
+      },
+      {
+        "t": 636,
+        "bpm": 150
+      },
+      {
+        "t": 648,
+        "bpm": 151
+      },
+      {
+        "t": 659,
+        "bpm": 153
+      },
+      {
+        "t": 670,
+        "bpm": 158
+      },
+      {
+        "t": 681,
+        "bpm": 148
+      },
+      {
+        "t": 692,
+        "bpm": 149
+      },
+      {
+        "t": 704,
+        "bpm": 145
+      },
+      {
+        "t": 715,
+        "bpm": 137
+      },
+      {
+        "t": 726,
+        "bpm": 134
+      },
+      {
+        "t": 737,
+        "bpm": 123
+      },
+      {
+        "t": 748,
+        "bpm": 118
+      },
+      {
+        "t": 759,
+        "bpm": 116
+      },
+      {
+        "t": 770,
+        "bpm": 118
+      },
+      {
+        "t": 782,
+        "bpm": 112
+      },
+      {
+        "t": 793,
+        "bpm": 110
+      },
+      {
+        "t": 804,
+        "bpm": 113
+      },
+      {
+        "t": 815,
+        "bpm": 113
+      },
+      {
+        "t": 826,
+        "bpm": 114
+      },
+      {
+        "t": 838,
+        "bpm": 123
+      },
+      {
+        "t": 849,
+        "bpm": 127
+      },
+      {
+        "t": 860,
+        "bpm": 126
+      },
+      {
+        "t": 871,
+        "bpm": 135
+      },
+      {
+        "t": 882,
+        "bpm": 140
+      },
+      {
+        "t": 893,
+        "bpm": 149
+      },
+      {
+        "t": 904,
+        "bpm": 152
+      },
+      {
+        "t": 916,
+        "bpm": 150
+      },
+      {
+        "t": 927,
+        "bpm": 161
+      },
+      {
+        "t": 938,
+        "bpm": 151
+      },
+      {
+        "t": 949,
+        "bpm": 155
+      },
+      {
+        "t": 960,
+        "bpm": 158
+      },
+      {
+        "t": 972,
+        "bpm": 147
+      },
+      {
+        "t": 983,
+        "bpm": 148
+      },
+      {
+        "t": 994,
+        "bpm": 138
+      },
+      {
+        "t": 1005,
+        "bpm": 141
+      },
+      {
+        "t": 1016,
+        "bpm": 137
+      },
+      {
+        "t": 1027,
+        "bpm": 129
+      },
+      {
+        "t": 1038,
+        "bpm": 128
+      },
+      {
+        "t": 1050,
+        "bpm": 117
+      },
+      {
+        "t": 1061,
+        "bpm": 118
+      },
+      {
+        "t": 1072,
+        "bpm": 114
+      },
+      {
+        "t": 1083,
+        "bpm": 113
+      },
+      {
+        "t": 1094,
+        "bpm": 112
+      },
+      {
+        "t": 1106,
+        "bpm": 118
+      },
+      {
+        "t": 1117,
+        "bpm": 122
+      },
+      {
+        "t": 1128,
+        "bpm": 120
+      },
+      {
+        "t": 1139,
+        "bpm": 126
+      },
+      {
+        "t": 1150,
+        "bpm": 124
+      },
+      {
+        "t": 1161,
+        "bpm": 137
+      },
+      {
+        "t": 1172,
+        "bpm": 141
+      },
+      {
+        "t": 1184,
+        "bpm": 151
+      },
+      {
+        "t": 1195,
+        "bpm": 153
+      },
+      {
+        "t": 1206,
+        "bpm": 150
+      },
+      {
+        "t": 1217,
+        "bpm": 153
+      },
+      {
+        "t": 1228,
+        "bpm": 158
+      },
+      {
+        "t": 1240,
+        "bpm": 150
+      },
+      {
+        "t": 1251,
+        "bpm": 154
+      },
+      {
+        "t": 1262,
+        "bpm": 148
+      },
+      {
+        "t": 1273,
+        "bpm": 143
+      },
+      {
+        "t": 1284,
+        "bpm": 138
+      },
+      {
+        "t": 1295,
+        "bpm": 142
+      },
+      {
+        "t": 1306,
+        "bpm": 129
+      },
+      {
+        "t": 1318,
+        "bpm": 125
+      },
+      {
+        "t": 1329,
+        "bpm": 122
+      },
+      {
+        "t": 1340,
+        "bpm": 123
+      },
+      {
+        "t": 1351,
+        "bpm": 110
+      },
+      {
+        "t": 1362,
+        "bpm": 113
+      },
+      {
+        "t": 1374,
+        "bpm": 113
+      },
+      {
+        "t": 1385,
+        "bpm": 117
+      },
+      {
+        "t": 1396,
+        "bpm": 118
+      },
+      {
+        "t": 1407,
+        "bpm": 121
+      },
+      {
+        "t": 1418,
+        "bpm": 117
+      },
+      {
+        "t": 1429,
+        "bpm": 123
+      },
+      {
+        "t": 1440,
+        "bpm": 128
+      },
+      {
+        "t": 1452,
+        "bpm": 140
+      },
+      {
+        "t": 1463,
+        "bpm": 146
+      },
+      {
+        "t": 1474,
+        "bpm": 141
+      },
+      {
+        "t": 1485,
+        "bpm": 145
+      },
+      {
+        "t": 1496,
+        "bpm": 149
+      },
+      {
+        "t": 1508,
+        "bpm": 112
+      },
+      {
+        "t": 1519,
+        "bpm": 113
+      },
+      {
+        "t": 1530,
+        "bpm": 114
+      },
+      {
+        "t": 1541,
+        "bpm": 115
+      },
+      {
+        "t": 1552,
+        "bpm": 116
+      },
+      {
+        "t": 1563,
+        "bpm": 117
+      },
+      {
+        "t": 1574,
+        "bpm": 117
+      },
+      {
+        "t": 1586,
+        "bpm": 118
+      },
+      {
+        "t": 1597,
+        "bpm": 118
+      },
+      {
+        "t": 1608,
+        "bpm": 118
+      },
+      {
+        "t": 1619,
+        "bpm": 118
+      },
+      {
+        "t": 1630,
+        "bpm": 117
+      },
+      {
+        "t": 1642,
+        "bpm": 117
+      },
+      {
+        "t": 1653,
+        "bpm": 116
+      },
+      {
+        "t": 1664,
+        "bpm": 115
+      },
+      {
+        "t": 1675,
+        "bpm": 114
+      },
+      {
+        "t": 1686,
+        "bpm": 113
+      },
+      {
+        "t": 1697,
+        "bpm": 112
+      },
+      {
+        "t": 1708,
+        "bpm": 111
+      },
+      {
+        "t": 1720,
+        "bpm": 110
+      },
+      {
+        "t": 1731,
+        "bpm": 109
+      },
+      {
+        "t": 1742,
+        "bpm": 108
+      },
+      {
+        "t": 1753,
+        "bpm": 107
+      },
+      {
+        "t": 1764,
+        "bpm": 107
+      },
+      {
+        "t": 1776,
+        "bpm": 106
+      },
+      {
+        "t": 1787,
+        "bpm": 106
+      },
+      {
+        "t": 1798,
+        "bpm": 106
+      },
+      {
+        "t": 1809,
+        "bpm": 165
+      },
+      {
+        "t": 1820,
+        "bpm": 168
+      },
+      {
+        "t": 1831,
+        "bpm": 167
+      },
+      {
+        "t": 1842,
+        "bpm": 161
+      },
+      {
+        "t": 1854,
+        "bpm": 154
+      },
+      {
+        "t": 1865,
+        "bpm": 154
+      },
+      {
+        "t": 1876,
+        "bpm": 149
+      },
+      {
+        "t": 1887,
+        "bpm": 146
+      },
+      {
+        "t": 1898,
+        "bpm": 145
+      },
+      {
+        "t": 1910,
+        "bpm": 137
+      },
+      {
+        "t": 1921,
+        "bpm": 131
+      },
+      {
+        "t": 1932,
+        "bpm": 129
+      },
+      {
+        "t": 1943,
+        "bpm": 127
+      },
+      {
+        "t": 1954,
+        "bpm": 119
+      },
+      {
+        "t": 1965,
+        "bpm": 129
+      },
+      {
+        "t": 1976,
+        "bpm": 129
+      },
+      {
+        "t": 1988,
+        "bpm": 133
+      },
+      {
+        "t": 1999,
+        "bpm": 136
+      },
+      {
+        "t": 2010,
+        "bpm": 135
+      },
+      {
+        "t": 2021,
+        "bpm": 141
+      },
+      {
+        "t": 2032,
+        "bpm": 142
+      },
+      {
+        "t": 2044,
+        "bpm": 154
+      },
+      {
+        "t": 2055,
+        "bpm": 152
+      },
+      {
+        "t": 2066,
+        "bpm": 156
+      },
+      {
+        "t": 2077,
+        "bpm": 161
+      },
+      {
+        "t": 2088,
+        "bpm": 163
+      },
+      {
+        "t": 2099,
+        "bpm": 166
+      },
+      {
+        "t": 2110,
+        "bpm": 162
+      },
+      {
+        "t": 2122,
+        "bpm": 160
+      },
+      {
+        "t": 2133,
+        "bpm": 159
+      },
+      {
+        "t": 2144,
+        "bpm": 155
+      },
+      {
+        "t": 2155,
+        "bpm": 154
+      },
+      {
+        "t": 2166,
+        "bpm": 145
+      },
+      {
+        "t": 2178,
+        "bpm": 149
+      },
+      {
+        "t": 2189,
+        "bpm": 141
+      },
+      {
+        "t": 2200,
+        "bpm": 130
+      },
+      {
+        "t": 2211,
+        "bpm": 128
+      },
+      {
+        "t": 2222,
+        "bpm": 125
+      },
+      {
+        "t": 2233,
+        "bpm": 123
+      },
+      {
+        "t": 2244,
+        "bpm": 120
+      },
+      {
+        "t": 2256,
+        "bpm": 129
+      },
+      {
+        "t": 2267,
+        "bpm": 132
+      },
+      {
+        "t": 2278,
+        "bpm": 128
+      },
+      {
+        "t": 2289,
+        "bpm": 132
+      },
+      {
+        "t": 2300,
+        "bpm": 132
+      },
+      {
+        "t": 2312,
+        "bpm": 137
+      },
+      {
+        "t": 2323,
+        "bpm": 146
+      },
+      {
+        "t": 2334,
+        "bpm": 150
+      },
+      {
+        "t": 2345,
+        "bpm": 161
+      },
+      {
+        "t": 2356,
+        "bpm": 157
+      },
+      {
+        "t": 2367,
+        "bpm": 159
+      },
+      {
+        "t": 2378,
+        "bpm": 172
+      },
+      {
+        "t": 2390,
+        "bpm": 168
+      },
+      {
+        "t": 2401,
+        "bpm": 163
+      },
+      {
+        "t": 2412,
+        "bpm": 167
+      },
+      {
+        "t": 2423,
+        "bpm": 158
+      },
+      {
+        "t": 2434,
+        "bpm": 160
+      },
+      {
+        "t": 2446,
+        "bpm": 161
+      },
+      {
+        "t": 2457,
+        "bpm": 154
+      },
+      {
+        "t": 2468,
+        "bpm": 147
+      },
+      {
+        "t": 2479,
+        "bpm": 137
+      },
+      {
+        "t": 2490,
+        "bpm": 133
+      },
+      {
+        "t": 2501,
+        "bpm": 127
+      },
+      {
+        "t": 2512,
+        "bpm": 131
+      },
+      {
+        "t": 2524,
+        "bpm": 125
+      },
+      {
+        "t": 2535,
+        "bpm": 127
+      },
+      {
+        "t": 2546,
+        "bpm": 122
+      },
+      {
+        "t": 2557,
+        "bpm": 123
+      },
+      {
+        "t": 2568,
+        "bpm": 173
+      },
+      {
+        "t": 2580,
+        "bpm": 139
+      },
+      {
+        "t": 2591,
+        "bpm": 141
+      },
+      {
+        "t": 2602,
+        "bpm": 146
+      },
+      {
+        "t": 2613,
+        "bpm": 151
+      },
+      {
+        "t": 2624,
+        "bpm": 155
+      },
+      {
+        "t": 2635,
+        "bpm": 154
+      },
+      {
+        "t": 2646,
+        "bpm": 162
+      },
+      {
+        "t": 2658,
+        "bpm": 163
+      },
+      {
+        "t": 2669,
+        "bpm": 161
+      },
+      {
+        "t": 2680,
+        "bpm": 162
+      },
+      {
+        "t": 2691,
+        "bpm": 165
+      },
+      {
+        "t": 2702,
+        "bpm": 163
+      },
+      {
+        "t": 2714,
+        "bpm": 165
+      },
+      {
+        "t": 2725,
+        "bpm": 165
+      },
+      {
+        "t": 2736,
+        "bpm": 154
+      },
+      {
+        "t": 2747,
+        "bpm": 155
+      },
+      {
+        "t": 2758,
+        "bpm": 150
+      },
+      {
+        "t": 2769,
+        "bpm": 145
+      },
+      {
+        "t": 2780,
+        "bpm": 133
+      },
+      {
+        "t": 2792,
+        "bpm": 127
+      },
+      {
+        "t": 2803,
+        "bpm": 124
+      },
+      {
+        "t": 2814,
+        "bpm": 121
+      },
+      {
+        "t": 2825,
+        "bpm": 120
+      },
+      {
+        "t": 2836,
+        "bpm": 126
+      },
+      {
+        "t": 2848,
+        "bpm": 131
+      },
+      {
+        "t": 2859,
+        "bpm": 133
+      },
+      {
+        "t": 2870,
+        "bpm": 132
+      },
+      {
+        "t": 2881,
+        "bpm": 139
+      },
+      {
+        "t": 2892,
+        "bpm": 146
+      },
+      {
+        "t": 2903,
+        "bpm": 142
+      },
+      {
+        "t": 2914,
+        "bpm": 155
+      },
+      {
+        "t": 2926,
+        "bpm": 163
+      },
+      {
+        "t": 2937,
+        "bpm": 165
+      },
+      {
+        "t": 2948,
+        "bpm": 168
+      },
+      {
+        "t": 2959,
+        "bpm": 167
+      },
+      {
+        "t": 2970,
+        "bpm": 164
+      },
+      {
+        "t": 2982,
+        "bpm": 171
+      },
+      {
+        "t": 2993,
+        "bpm": 164
+      },
+      {
+        "t": 3004,
+        "bpm": 167
+      },
+      {
+        "t": 3015,
+        "bpm": 165
+      },
+      {
+        "t": 3026,
+        "bpm": 154
+      },
+      {
+        "t": 3037,
+        "bpm": 149
+      },
+      {
+        "t": 3048,
+        "bpm": 150
+      },
+      {
+        "t": 3060,
+        "bpm": 142
+      },
+      {
+        "t": 3071,
+        "bpm": 130
+      },
+      {
+        "t": 3082,
+        "bpm": 126
+      },
+      {
+        "t": 3093,
+        "bpm": 123
+      },
+      {
+        "t": 3104,
+        "bpm": 130
+      },
+      {
+        "t": 3116,
+        "bpm": 128
+      },
+      {
+        "t": 3127,
+        "bpm": 120
+      },
+      {
+        "t": 3138,
+        "bpm": 130
+      },
+      {
+        "t": 3149,
+        "bpm": 135
+      },
+      {
+        "t": 3160,
+        "bpm": 135
+      },
+      {
+        "t": 3171,
+        "bpm": 135
+      },
+      {
+        "t": 3182,
+        "bpm": 143
+      },
+      {
+        "t": 3194,
+        "bpm": 144
+      },
+      {
+        "t": 3205,
+        "bpm": 147
+      },
+      {
+        "t": 3216,
+        "bpm": 163
+      },
+      {
+        "t": 3227,
+        "bpm": 164
+      },
+      {
+        "t": 3238,
+        "bpm": 165
+      },
+      {
+        "t": 3250,
+        "bpm": 172
+      },
+      {
+        "t": 3261,
+        "bpm": 167
+      },
+      {
+        "t": 3272,
+        "bpm": 172
+      },
+      {
+        "t": 3283,
+        "bpm": 170
+      },
+      {
+        "t": 3294,
+        "bpm": 160
+      },
+      {
+        "t": 3305,
+        "bpm": 156
+      },
+      {
+        "t": 3316,
+        "bpm": 152
+      },
+      {
+        "t": 3328,
+        "bpm": 146
+      },
+      {
+        "t": 3339,
+        "bpm": 145
+      }
+    ],
+    "sampleCount": 3350,
+    "zones": {
+      "sport": "DEFAULT",
+      "floors": [
+        104,
+        119,
+        133,
+        148,
+        163
+      ]
+    },
+    "timeInZoneSeconds": [
+      726,
+      759,
+      712,
+      740,
+      346
+    ]
+  },
+  "route": null,
+  "recovery": {
+    "garminRecoveryHeartRate": 31,
+    "drop60s": null,
+    "drop120s": null
+  },
+  "response": {
+    "window": {
+      "start": "2026-11-21T19:55:50Z",
+      "end": "2026-11-23T06:30:00Z"
+    },
+    "before": {
+      "date": "2026-11-21",
+      "readiness": {
+        "status": "OK",
+        "score": 66,
+        "band": "MODERATE"
+      }
+    },
+    "mornings": [
+      {
+        "index": 1,
+        "date": "2026-11-22",
+        "status": "OK",
+        "readiness": {
+          "status": "OK",
+          "score": 57,
+          "band": "MODERATE"
+        },
+        "sleepScore": {
+          "value": 64,
+          "unit": "score",
+          "baseline7d": {
+            "mean": 80.4,
+            "sampleDays": 7,
+            "valid": true
+          },
+          "baseline28d": {
+            "mean": 72.7,
+            "sampleDays": 28,
+            "valid": true,
+            "sd": 9.5
+          },
+          "deltaVs7d": -16.4,
+          "last7Days": [
+            {
+              "date": "2026-11-16",
+              "value": 85
+            },
+            {
+              "date": "2026-11-17",
+              "value": 87
+            },
+            {
+              "date": "2026-11-18",
+              "value": 87
+            },
+            {
+              "date": "2026-11-19",
+              "value": 73
+            },
+            {
+              "date": "2026-11-20",
+              "value": 68
+            },
+            {
+              "date": "2026-11-21",
+              "value": 77
+            },
+            {
+              "date": "2026-11-22",
+              "value": 64
+            }
+          ]
+        },
+        "sleepDuration": {
+          "value": 22860,
+          "unit": "seconds",
+          "baseline7d": {
+            "mean": 26905.7,
+            "sampleDays": 7,
+            "valid": true
+          },
+          "baseline28d": {
+            "mean": 25032.9,
+            "sampleDays": 28,
+            "valid": true,
+            "sd": 2400.6
+          },
+          "deltaVs7d": -4045.7,
+          "last7Days": [
+            {
+              "date": "2026-11-16",
+              "value": 27780
+            },
+            {
+              "date": "2026-11-17",
+              "value": 28920
+            },
+            {
+              "date": "2026-11-18",
+              "value": 27900
+            },
+            {
+              "date": "2026-11-19",
+              "value": 25320
+            },
+            {
+              "date": "2026-11-20",
+              "value": 23340
+            },
+            {
+              "date": "2026-11-21",
+              "value": 26700
+            },
+            {
+              "date": "2026-11-22",
+              "value": 22860
+            }
+          ]
+        },
+        "hrv": {
+          "value": 41,
+          "unit": "ms",
+          "baseline7d": {
+            "mean": 65.9,
+            "sampleDays": 7,
+            "valid": true
+          },
+          "baseline28d": {
+            "mean": 57.9,
+            "sampleDays": 28,
+            "valid": true,
+            "sd": 10.0
+          },
+          "deltaVs7d": -24.9,
+          "last7Days": [
+            {
+              "date": "2026-11-16",
+              "value": 72
+            },
+            {
+              "date": "2026-11-17",
+              "value": 73
+            },
+            {
+              "date": "2026-11-18",
+              "value": 71
+            },
+            {
+              "date": "2026-11-19",
+              "value": 60
+            },
+            {
+              "date": "2026-11-20",
+              "value": 56
+            },
+            {
+              "date": "2026-11-21",
+              "value": 58
+            },
+            {
+              "date": "2026-11-22",
+              "value": 41
+            }
+          ]
+        },
+        "hrvBand": {
+          "lowUpper": 45,
+          "balancedLow": 52,
+          "balancedUpper": 75
+        },
+        "restingHeartRate": {
+          "value": 56,
+          "unit": "bpm",
+          "baseline7d": {
+            "mean": 50.4,
+            "sampleDays": 7,
+            "valid": true
+          },
+          "baseline28d": {
+            "mean": 52.5,
+            "sampleDays": 28,
+            "valid": true,
+            "sd": 3.8
+          },
+          "deltaVs7d": 5.6,
+          "last7Days": [
+            {
+              "date": "2026-11-16",
+              "value": 49
+            },
+            {
+              "date": "2026-11-17",
+              "value": 48
+            },
+            {
+              "date": "2026-11-18",
+              "value": 49
+            },
+            {
+              "date": "2026-11-19",
+              "value": 54
+            },
+            {
+              "date": "2026-11-20",
+              "value": 52
+            },
+            {
+              "date": "2026-11-21",
+              "value": 53
+            },
+            {
+              "date": "2026-11-22",
+              "value": 56
+            }
+          ]
+        },
+        "bodyBatteryAtWake": {
+          "value": 36,
+          "unit": "level",
+          "baseline7d": {
+            "mean": 73.9,
+            "sampleDays": 7,
+            "valid": true
+          },
+          "baseline28d": {
+            "mean": 56.9,
+            "sampleDays": 28,
+            "valid": true,
+            "sd": 23.0
+          },
+          "deltaVs7d": -37.9,
+          "last7Days": [
+            {
+              "date": "2026-11-16",
+              "value": 94
+            },
+            {
+              "date": "2026-11-17",
+              "value": 90
+            },
+            {
+              "date": "2026-11-18",
+              "value": 94
+            },
+            {
+              "date": "2026-11-19",
+              "value": 48
+            },
+            {
+              "date": "2026-11-20",
+              "value": 41
+            },
+            {
+              "date": "2026-11-21",
+              "value": 58
+            },
+            {
+              "date": "2026-11-22",
+              "value": 36
+            }
+          ]
+        },
+        "overlaps": [
+          {
+            "id": 99002077900,
+            "typeKey": "walking",
+            "name": "Stub walk",
+            "startTime": "2026-11-22T07:40:00Z",
+            "startTimeLocal": "2026-11-22T07:40:00"
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "date": "2026-11-23",
+        "status": "NOT_YET",
+        "readiness": null,
+        "sleepScore": null,
+        "sleepDuration": null,
+        "hrv": null,
+        "hrvBand": null,
+        "restingHeartRate": null,
+        "bodyBatteryAtWake": null,
+        "overlaps": []
+      }
+    ]
+  },
+  "comparison": {
+    "typeKey": "basketball",
+    "sessions": [
+      {
+        "id": 99002075900,
+        "startTimeLocal": "2026-11-02T19:00:00",
+        "current": false,
+        "durationSeconds": 3600,
+        "averageHeartRate": 139,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          300,
+          520,
+          900,
+          490,
+          210
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.0,
+        "trainingLoad": 211.1,
+        "nextMorning": {
+          "date": "2026-11-03",
+          "status": "OK",
+          "readinessScore": 71,
+          "readinessBand": "MODERATE"
+        }
+      },
+      {
+        "id": 99002076000,
+        "startTimeLocal": "2026-11-03T19:00:00",
+        "current": false,
+        "durationSeconds": 3720,
+        "averageHeartRate": 137,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          300,
+          520,
+          900,
+          574,
+          246
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.0,
+        "trainingLoad": 217.3,
+        "nextMorning": {
+          "date": "2026-11-04",
+          "status": "OK",
+          "readinessScore": 64,
+          "readinessBand": "MODERATE"
+        }
+      },
+      {
+        "id": 99002076100,
+        "startTimeLocal": "2026-11-04T19:00:00",
+        "current": false,
+        "durationSeconds": 3660,
+        "averageHeartRate": 139,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          300,
+          520,
+          900,
+          532,
+          228
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.0,
+        "trainingLoad": 230.4,
+        "nextMorning": {
+          "date": "2026-11-05",
+          "status": "OK",
+          "readinessScore": 68,
+          "readinessBand": "MODERATE"
+        }
+      },
+      {
+        "id": 99002076200,
+        "startTimeLocal": "2026-11-05T19:00:00",
+        "current": false,
+        "durationSeconds": 3480,
+        "averageHeartRate": 133,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          300,
+          520,
+          900,
+          427,
+          183
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.0,
+        "trainingLoad": 212.8,
+        "nextMorning": {
+          "date": "2026-11-06",
+          "status": "OK",
+          "readinessScore": 73,
+          "readinessBand": "MODERATE"
+        }
+      },
+      {
+        "id": 99002076300,
+        "startTimeLocal": "2026-11-06T19:00:00",
+        "current": false,
+        "durationSeconds": 3660,
+        "averageHeartRate": 136,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          300,
+          520,
+          900,
+          616,
+          264
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.0,
+        "trainingLoad": 201.4,
+        "nextMorning": {
+          "date": "2026-11-07",
+          "status": "OK",
+          "readinessScore": 62,
+          "readinessBand": "MODERATE"
+        }
+      },
+      {
+        "id": 99002076400,
+        "startTimeLocal": "2026-11-07T19:00:00",
+        "current": false,
+        "durationSeconds": 3560,
+        "averageHeartRate": 134,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          300,
+          520,
+          900,
+          553,
+          237
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.0,
+        "trainingLoad": 222.7,
+        "nextMorning": {
+          "date": "2026-11-08",
+          "status": "OK",
+          "readinessScore": 70,
+          "readinessBand": "MODERATE"
+        }
+      },
+      {
+        "id": 99002076500,
+        "startTimeLocal": "2026-11-08T19:00:00",
+        "current": false,
+        "durationSeconds": 3710,
+        "averageHeartRate": 134,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          300,
+          520,
+          900,
+          504,
+          216
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.0,
+        "trainingLoad": 205.3,
+        "nextMorning": {
+          "date": "2026-11-09",
+          "status": "OK",
+          "readinessScore": 66,
+          "readinessBand": "MODERATE"
+        }
+      },
+      {
+        "id": 99002077801,
+        "startTimeLocal": "2026-11-21T19:00:00",
+        "current": true,
+        "durationSeconds": 3350,
+        "averageHeartRate": 136,
+        "maxHeartRate": 173,
+        "timeInZoneSeconds": [
+          726,
+          759,
+          712,
+          740,
+          346
+        ],
+        "aerobicTrainingEffect": 5.0,
+        "anaerobicTrainingEffect": 2.2,
+        "trainingLoad": 203.4,
+        "nextMorning": {
+          "date": "2026-11-22",
+          "status": "OK",
+          "readinessScore": 57,
+          "readinessBand": "MODERATE"
+        }
+      }
+    ],
+    "typical": {
+      "durationSeconds": 3627.1,
+      "averageHeartRate": 136.0,
+      "maxHeartRate": 173.0,
+      "aerobicTrainingEffect": 5.0,
+      "anaerobicTrainingEffect": 2.0,
+      "trainingLoad": 214.4,
+      "nextMorningReadinessScore": 67.7
+    }
+  }
+}

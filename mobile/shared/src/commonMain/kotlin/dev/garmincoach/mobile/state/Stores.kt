@@ -1,0 +1,549 @@
+package dev.garmincoach.mobile.state
+
+import dev.garmincoach.mobile.api.ApiException
+import dev.garmincoach.mobile.api.BodyAnswer
+import dev.garmincoach.mobile.api.DismissReason
+import dev.garmincoach.mobile.api.GarminCoachApi
+import dev.garmincoach.mobile.api.Healing
+import dev.garmincoach.mobile.api.InsightsResponse
+import dev.garmincoach.mobile.api.Journal
+import dev.garmincoach.mobile.api.JournalDayKey
+import dev.garmincoach.mobile.api.JournalItem
+import dev.garmincoach.mobile.api.CoachNote
+import dev.garmincoach.mobile.api.NoteStatus
+import dev.garmincoach.mobile.api.SyncStatus
+import dev.garmincoach.mobile.api.Feel
+import dev.garmincoach.mobile.api.WorkoutDetail
+import dev.garmincoach.mobile.api.WorkoutFeel
+import dev.garmincoach.mobile.api.WorkoutList
+import dev.garmincoach.mobile.format.CalendarDate
+import dev.garmincoach.mobile.format.deviceMinuteOfDay
+import dev.garmincoach.mobile.format.deviceToday
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** The last failed write, for a one-line note on the screen; cleared by the next successful one. */
+class ActionStatus {
+    private val _error = MutableStateFlow<ApiException?>(null)
+    val error: StateFlow<ApiException?> = _error.asStateFlow()
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    /** Forget the last failure (the screen it belonged to has changed its state). */
+    fun clear() { _error.value = null }
+
+    suspend fun <T> run(block: suspend () -> T): T? {
+        _busy.value = true
+        return try {
+            block().also { _error.value = null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiException) {
+            _error.value = e
+            null
+        } finally {
+            _busy.value = false
+        }
+    }
+}
+
+/**
+ * Vandaag (design v3, ADR 0014 S2): GET /api/status (verdict, three answers, healing, phase) and GET /api/home (the
+ * chores: follow-up questions, the check-in target, the journal moment) in parallel, plus GET /api/dashboard for the
+ * readiness slots in Alle cijfers. The check-in saves energy (PUT /api/checkin/today) and the follow-up answers
+ * (PUT /api/body/today/{part}/follow-up) in one action; every write re-reads status and home. "Nu ophalen" asks for a
+ * sync (POST /api/sync), waits until it has finished and re-reads.
+ */
+class TodayStore(
+    private val scope: CoroutineScope,
+    private val api: GarminCoachApi,
+    /** False while nobody is logged in: the coach note is then not asked for (no request). */
+    private val noteAllowed: () -> Boolean = { true },
+    /** The clock of the status read's staleness ([Loader.isStale]); tests move it by hand. */
+    nowMs: () -> Long = Freshness::nowMs,
+    dayOf: (Long) -> Long = Freshness::dayOf,
+    /** Waits between sync-status polls and before the note's second read; tests pass a no-op (last: a trailing lambda is this one). */
+    private val pause: suspend (Long) -> Unit = { delay(it) },
+) {
+    val status = Loader(scope, nowMs, dayOf) { api.status() }
+    val home = Loader(scope) { api.home() }
+    val day = Loader(scope) { api.dashboard() }
+
+    /**
+     * ADR 0027 §3, §6: the coach's note (GET /api/coach/note). WRITING is read once more after [NOTE_REREAD_MS] (through [pause]); a
+     * second WRITING stays as it is (the next normal refresh asks again). A failed read is an Error state: no card, no message.
+     * A check-in, a food entry or an accepted card does not read it again (cost): only [reload] and [reloadIfStale] do.
+     */
+    val note = Loader(scope) {
+        if (!noteAllowed()) return@Loader CoachNote()
+        val first = api.coachNote()
+        if (first.status != NoteStatus.WRITING) first
+        else {
+            pause(NOTE_REREAD_MS)
+            api.coachNote()
+        }
+    }
+    val action = ActionStatus()
+    private val _syncing = MutableStateFlow(false)
+    /** True while "Nu ophalen" runs. */
+    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
+    private val healings = mutableMapOf<String, Loader<Healing>>()
+
+    fun reload() {
+        status.reload()
+        home.reload()
+        day.reload()
+        note.reload()
+    }
+
+    /** The soft read of [reload] for the app coming back to the foreground. */
+    fun reloadIfStale() {
+        status.reloadIfStale()
+        home.reloadIfStale()
+        day.reloadIfStale()
+        note.reloadIfStale()
+    }
+
+    /** The coach changed what Vandaag shows: everything it reads is read again, hard (answers, chores, readiness, healing pages). */
+    fun reloadAll() {
+        reload()
+        healings.values.forEach { it.reload() }
+    }
+
+    /** After a write: the answers and the chores. */
+    private fun reread() {
+        status.reload()
+        home.reload()
+        healings.values.forEach { it.reload() }
+    }
+
+    private val histories = mutableMapOf<dev.garmincoach.mobile.api.HistoryRange, Loader<dev.garmincoach.mobile.api.History>>()
+
+    /** The detail pages' range control (v4 D24): GET /api/history?days=, kept per range. */
+    fun history(range: dev.garmincoach.mobile.api.HistoryRange): Loader<dev.garmincoach.mobile.api.History> =
+        histories.getOrPut(range) { Loader(scope) { api.history(range) }.also { it.reload() } }
+
+    /** One part's healing page (GET /api/healing/{part}); kept per part so going back and forth does not refetch. */
+    fun healing(part: String): Loader<Healing> = healings.getOrPut(part) { Loader(scope) { api.healing(part) }.also { it.reload() } }
+
+    fun setEnergy(energy: Int) {
+        scope.launch { if (action.run { api.putCheckin(energy) } != null) reread() }
+    }
+
+    // ---- Design v4 check-in (D2, D3, D5): every tap saves on its own; one debounced re-read after the last tap ----
+
+    private val _failed = MutableStateFlow<Set<String>>(emptySet())
+    /** Questions whose last save failed ("energy" or a part id); the segment reverts and "Niet opgeslagen" shows. */
+    val failed: StateFlow<Set<String>> = _failed.asStateFlow()
+    private val _saved = MutableStateFlow<Set<String>>(emptySet())
+    /** Questions saved during this visit (for "Opgeslagen · …" under that track). */
+    val saved: StateFlow<Set<String>> = _saved.asStateFlow()
+    private val _visit = MutableStateFlow(0)
+    /** Counts the times Today appeared (launch, back from another tab): the check-in collapses on the next visit (D5). */
+    val visit: StateFlow<Int> = _visit.asStateFlow()
+    private var rereadJob: Job? = null
+
+    /** Called after every saved check-in answer (ADR 0021: a T3 proposal can follow seconds later, so the week is read again). */
+    var onAnswered: () -> Unit = {}
+
+    fun newVisit() {
+        _saved.value = emptySet()
+        _failed.value = emptySet()
+        retries.clear()
+        _visit.value += 1
+    }
+
+    /** PUT /api/checkin/today for one tap. */
+    fun answerEnergy(energy: Int) = answer(ENERGY) { api.putCheckin(energy) }
+
+    /** PUT /api/body/today/{part}/follow-up for one tap. */
+    fun answerSpot(part: String, answer: BodyAnswer) = answer(part) { api.putFollowUp(part, answer) }
+
+    /** The tapped answer of every failed question, as a request to repeat: "Opnieuw" resends exactly this, never the stored answer. */
+    private val retries = mutableMapOf<String, suspend () -> Any>()
+
+    /** "Opnieuw" under a failed question: sends the answer that failed again. Nothing failed for [key]: nothing is sent. */
+    fun retry(key: String) {
+        val block = retries[key] ?: return
+        answer(key, block)
+    }
+
+    private fun answer(key: String, block: suspend () -> Any) {
+        scope.launch {
+            if (action.run(block) != null) {
+                retries.remove(key)
+                _failed.value -= key
+                _saved.value += key
+                onAnswered()
+                rereadJob?.cancel()
+                // The verdict changes once, 1.2 s after the last tap (D2).
+                rereadJob = scope.launch {
+                    pause(REREAD_DEBOUNCE_MS)
+                    reread()
+                }
+            } else {
+                retries[key] = block
+                _failed.value += key
+            }
+        }
+    }
+
+    /** Energy (if chosen) and each answered part; stops at the first failure, which stays in [action]. */
+    fun saveCheckIn(energy: Int?, answers: Map<String, BodyAnswer>) {
+        scope.launch {
+            val ok = action.run {
+                if (energy != null) api.putCheckin(energy)
+                answers.forEach { (part, answer) -> api.putFollowUp(part, answer) }
+            }
+            if (ok != null) reread()
+        }
+    }
+
+    /** "Nu ophalen": POST /api/sync, then poll /api/sync/status (max ~2 min) until it no longer runs, then re-read. */
+    fun fetchNow() {
+        if (_syncing.value) return
+        _syncing.value = true
+        scope.launch {
+            try {
+                if (action.run { api.requestSync() } != null) {
+                    for (attempt in 0 until 60) {
+                        pause(2000)
+                        if (action.run { api.syncStatus() }?.running != true) break
+                    }
+                    reread()
+                }
+            } finally {
+                _syncing.value = false
+            }
+        }
+    }
+
+    fun labelMoment(id: String, item: JournalItem) {
+        scope.launch { if (action.run { api.labelMoment(id, item) } != null) home.reload() }
+    }
+
+    fun dismissMoment(id: String, reason: DismissReason) {
+        scope.launch { if (action.run { api.dismissMoment(id, reason) } != null) home.reload() }
+    }
+
+    companion object {
+        const val ENERGY = "energy"
+        const val REREAD_DEBOUNCE_MS = 1200L
+        /** ADR 0027 §2: a note that is WRITING is read once more after 6 s. */
+        const val NOTE_REREAD_MS = 6000L
+    }
+}
+
+/** Dagen: GET /api/dashboard?date=; no date = today in the backend's zone, which the answer then names. */
+class DaysStore(scope: CoroutineScope, private val api: GarminCoachApi) {
+    private val _date = MutableStateFlow<String?>(null)
+    val date: StateFlow<String?> = _date.asStateFlow()
+    /** The newest day (today): there is no "next" after it. */
+    private var today: String? = null
+
+    val day = Loader(scope) {
+        api.dashboard(_date.value).also { d ->
+            if (_date.value == null) today = d.date
+            _date.value = d.date
+        }
+    }
+
+    val canGoNext: Boolean get() = _date.value != null && _date.value != today
+
+    fun previous() = shift(-1)
+    fun next() { if (canGoNext) shift(1) }
+
+    private fun shift(days: Long) {
+        val current = CalendarDate.parse(_date.value) ?: return
+        _date.value = current.plusDays(days).toString()
+        day.reload()
+    }
+}
+
+/** Trainingen: the list (GET /api/workouts) and one workout (GET /api/workouts/{id}). */
+class WorkoutsStore(
+    private val scope: CoroutineScope,
+    private val api: GarminCoachApi,
+    /** The sync zone's today (the device's, as everywhere in the app): the feel block's 7-day window follows it. */
+    private val todayDate: () -> String = ::deviceToday,
+) {
+    val list: Loader<WorkoutList> = Loader(scope) { api.workouts() }
+    private val _selected = MutableStateFlow<Long?>(null)
+    val selected: StateFlow<Long?> = _selected.asStateFlow()
+    val detail: Loader<WorkoutDetail> = Loader(scope) { api.workout(_selected.value ?: throw ApiException(ApiException.Kind.HTTP, 404, "WORKOUT_NOT_FOUND")) }
+
+    fun open(id: Long) {
+        _selected.value = id
+        detail.reload()
+    }
+
+    fun close() { _selected.value = null }
+
+    fun today(): String = todayDate()
+
+    // ---- ADR 0031: "Hoe ging het?" (the feel block, design D79 section 3) ----
+
+    /** The last failed save or delete of the feel (`action.notSaved` under the block); cleared by the next success. */
+    val feelAction = ActionStatus()
+    private val _feelSaving = MutableStateFlow<Feel?>(null)
+    /** The answer being saved (its button is busy); null = nothing is being saved. */
+    val feelSaving: StateFlow<Feel?> = _feelSaving.asStateFlow()
+    private val _feelSavedAt = MutableStateFlow<Long?>(null)
+    /** The workout whose feel was just saved: the block announces `feel.saved` (polite) once. */
+    val feelSaved: StateFlow<Long?> = _feelSavedAt.asStateFlow()
+
+    /** PUT the feel and its note. The answer is shown without another GET; a refusal outside the window (409) reads the workout again. */
+    fun saveFeel(activityId: Long, feel: Feel, note: String?, onDone: () -> Unit = {}) {
+        _feelSaving.value = feel
+        scope.launch {
+            val saved = feelAction.run { api.putFeel(activityId, feel, note?.trim()) }
+            _feelSaving.value = null
+            if (saved == null) {
+                noteClosed(activityId)
+                return@launch
+            }
+            withFeel(activityId, saved)
+            _feelSavedAt.value = activityId
+            onDone()
+        }
+    }
+
+    /** DELETE the feel: back to the question. */
+    fun deleteFeel(activityId: Long, onDone: () -> Unit = {}) {
+        scope.launch {
+            if (feelAction.run { api.deleteFeel(activityId) } == null) {
+                noteClosed(activityId)
+                return@launch
+            }
+            withFeel(activityId, null)
+            _feelSavedAt.value = null
+            onDone()
+        }
+    }
+
+    private val _feelClosed = MutableStateFlow<Set<Long>>(emptySet())
+    /** The workouts the server refused with 409 `FEEL_CLOSED` (ADR 0031 A3.6): the block is read-only (or absent) for them, whatever the device's day count says. */
+    val feelClosed: StateFlow<Set<Long>> = _feelClosed.asStateFlow()
+
+    /** A refusal outside the window: remember it for this workout and read the workout again. */
+    private fun noteClosed(activityId: Long) {
+        val e = feelAction.error.value ?: return
+        if (e.status != 409) return
+        if (e.code == "FEEL_CLOSED") {
+            _feelClosed.value = _feelClosed.value + activityId
+            // The block is now read-only (ADR 0031 A4.5): a closed window is no retryable error, and the line must not follow the person to another workout.
+            feelAction.clear()
+        }
+        detail.reload()
+    }
+
+    /** The block has announced the save. */
+    fun feelAnnounced() { _feelSavedAt.value = null }
+
+    private fun withFeel(activityId: Long, feel: WorkoutFeel?) {
+        val current = (detail.state.value as? LoadState.Data)?.value ?: return
+        if (current.workout.id == activityId) detail.set(current.copy(feel = feel))
+    }
+}
+
+/** Wat werkt: GET /api/insights. */
+class InsightsStore(scope: CoroutineScope, api: GarminCoachApi) {
+    val insights: Loader<InsightsResponse> = Loader(scope) { api.insights() }
+}
+
+/** Dagboek: GET /api/journal; a tap toggles an item (PUT or DELETE), a moment is labelled or dismissed. Each answer is the new Journal. */
+class JournalStore(private val scope: CoroutineScope, private val api: GarminCoachApi) {
+    val journal: Loader<Journal> = Loader(scope) { api.journal() }
+    val action = ActionStatus()
+
+    fun toggle(day: JournalDayKey, item: JournalItem, logged: Boolean) {
+        scope.launch {
+            val updated = action.run { if (logged) api.deleteJournalEntry(day, item) else api.putJournalEntry(day, item) }
+            if (updated != null) journal.set(updated) else journal.reload()
+        }
+    }
+
+    fun label(momentId: String, item: JournalItem) {
+        scope.launch { action.run { api.labelMoment(momentId, item) }?.let(journal::set) ?: journal.reload() }
+    }
+
+    fun dismiss(momentId: String, reason: DismissReason?) {
+        scope.launch { action.run { api.dismissMoment(momentId, reason) }?.let(journal::set) ?: journal.reload() }
+    }
+}
+
+/** Instellingen: GET /api/sync/status (read-only here; the Garmin key lives in the web app). */
+class SyncStore(scope: CoroutineScope, api: GarminCoachApi) {
+    val status: Loader<SyncStatus> = Loader(scope) { api.syncStatus() }
+}
+
+/** Every screen's state for one server address; a new address gets a new AppStores. */
+class AppStores(
+    private val scope: CoroutineScope,
+    val api: GarminCoachApi,
+    /** The device's local date; the JVM snapshot harness pins it so the shots do not change with the day. */
+    todayDate: () -> String = ::deviceToday,
+    /** The app language code, sent with draft and chat POSTs (ADR 0021 R5). */
+    language: () -> String = { "nl" },
+    /** The barcode scanner of the platform (ADR 0022 section 8); none on the JVM. */
+    scanner: dev.garmincoach.mobile.scan.BarcodeScanner = dev.garmincoach.mobile.scan.NoScanner,
+    /** Minutes since local midnight (the slot default of the add flow); the JVM snapshot harness pins it. */
+    private val minuteOfDay: () -> Int = ::deviceMinuteOfDay,
+    /** The phone's calendars (ADR 0023); none by default. */
+    deviceCalendars: dev.garmincoach.mobile.calendar.DeviceCalendars = dev.garmincoach.mobile.calendar.NoDeviceCalendars,
+    /** Per-install preferences (the calendar selection and install id). */
+    prefs: dev.garmincoach.mobile.settings.KeyValueStore = dev.garmincoach.mobile.settings.InMemoryStore(),
+    /** Whose they are: server address and logged-in user (read on every use); null = nobody known, the phone's calendars are off. Default: one anonymous scope. */
+    deviceScope: () -> String? = { "" },
+    /** The client clock in epoch seconds (the push's 60 s debounce). */
+    nowEpoch: () -> Long = { kotlin.time.Clock.System.now().epochSeconds },
+    /** The camera and the photo library of the platform (ADR 0029); none on the JVM. */
+    photos: dev.garmincoach.mobile.photo.PhotoPicker = dev.garmincoach.mobile.photo.NoPhotoPicker,
+) {
+    val plan = PlanStore(scope, api, todayDate, language, minuteOfDay = minuteOfDay)
+    val coach = CoachStore(scope, api, language, onProfileChanged = { profileChanged() })
+    /** ADR 0022: Eten and Dagdoel, and the add flow. */
+    val food = FoodStore(FoodEnv(scope, api, { dev.garmincoach.mobile.i18n.Lang.parse(language()) }, minuteOfDay, todayDate))
+    val foodAdd = FoodAddStore(
+        food.env, food, scanner,
+        coachEnabled = { (coach.profile.state.value as? LoadState.Data)?.value?.enabled },
+        providerName = { (coach.connection.state.value as? LoadState.Data)?.value?.providerName },
+        modelLinked = { (coach.connection.state.value as? LoadState.Data)?.value?.provider?.let { it != "none" } },
+        warm = { coach.profile.reload(); coach.connection.reload() },
+        watch = listOf(coach.profile.state, coach.connection.state),
+        photos = photos,
+        drafts = dev.garmincoach.mobile.settings.FoodDraftStore(prefs, deviceScope),
+    )
+    /** ADR 0025 §5: what a DONE card names is read again: `food` = the day and the Vandaag Eten readout, `profile` = the coach profile and the target. */
+    val chat = ChatStore(scope, api, todayDate, language, plan, onRefresh = { what -> refreshFor(what) }, photos = photos)
+
+    /** Re-reads what a card's `refresh` names: `food`, `profile`, and `week` (the FIXED_MEAL card, ADR 0022 F15.9: both weeks and the weight). */
+    fun refreshFor(what: String) {
+        when (what) {
+            "food" -> food.reloadAll()
+            "profile" -> { coach.profile.reload(); profileChanged() }
+            "week" -> plan.reload()
+            // ADR 0027 §6: the coach's note on Vandaag is read again (only this token does it; a check-in or a food entry does not).
+            "note" -> today.note.reload()
+            // ADR 0025 A10: a CHECKIN card was tapped: the verdict, the chores and the open check-in are read again, hard.
+            "checkin", "today" -> { today.reloadAll(); plan.readAfterCheckin() }
+            // A BODY_SPOT card logged a spot: Dagboek's body log, Vandaag (home lists the open spots), Kracht's advice, the spot pages
+            // and the workouts whose steps load a spot (`loadsSpot`).
+            "body" -> {
+                bodyLog.home.reload()
+                today.reloadAll()
+                strength.overview.reload()
+                body.suggestions.reload()
+                body.reloadParts()
+                builder.reloadAll()
+            }
+            // ADR 0026 ruling B2: a FOCUS / WORKOUT card was tapped: the focus list, the workout list and the open workout pages are read again.
+            "focus", "workouts" -> builder.reloadAll()
+            // ADR 0025 A11: a JOURNAL card was tapped: the Dagboek is read again (Vandaag comes with its own `today` token).
+            "journal" -> journal.journal.reload()
+        }
+    }
+
+    /** ADR 0026: the person's own workouts and the coach's focus (Settings > Coach, the workout page). */
+    val builder = WorkoutStore(scope, api, language, onRemoved = { coach.profile.reload(); plan.reload() })
+
+    /**
+     * The coach profile was written: everything that reads it is read again, hard (the screens only re-read on appear when stale,
+     * so a write has to refresh its own readers): the Eten target (row, day, history), the weight pace, the setup steps and Kracht.
+     */
+    fun profileChanged() {
+        food.reloadAll()
+        food.history.reload()
+        plan.weight.reload()
+        coach.setup.reload()
+        strength.overview.reload()
+        // ADR 0022 F25: the weigh days are the profile's; Week draws them and Meldingen echoes them (T2's page and row).
+        plan.reload()
+        notifications.settings.reload()
+        // ADR 0033 section 10: the consent (a profile write) changes the card's "Gaat mee" list and the coach row; the shell reads again.
+        functions.view.reload()
+    }
+    val today =TodayStore(scope, api, noteAllowed = { deviceScope() != null }).also { it.onAnswered = plan::readAfterCheckin }
+    val days = DaysStore(scope, api)
+    val workouts = WorkoutsStore(scope, api, todayDate)
+    /** ADR 0031: Instellingen › Meldingen (the settings, the pause, the devices the web registered). */
+    val notifications = NotificationStore(scope, api, language, now = nowEpoch)
+    val insights = InsightsStore(scope, api)
+    /** ADR 0032: Instellingen › Feedback geven. In memory only; a new login gets new stores, so nothing outlives the session. */
+    val feedback = FeedbackStore(scope, api, photos)
+    val journal = JournalStore(scope, api)
+    val sync = SyncStore(scope, api)
+    /** ADR 0033: the Garmin mode (`GET /api/functions`) and the no-Garmin entries (manual weight, workouts, body data). */
+    val functions: FunctionsStore = FunctionsStore(
+        scope, api,
+        // ADR 0033 section 3.5: a switch or the Garmin answer changes Meldingen's `hidden` rows and the setup steps ("Aan de slag").
+        // ADR 0034: Energie on/off changes the effective start screen (`GET /api/display`) and T6's row in Meldingen.
+        onChanged = { notifications.settings.reload(); coach.setup.reload(); display.read() },
+        onConsentRequired = { energy.openConsent() },
+    )
+    /** ADR 0034 section 1.3 and 1.5: large text and the start screen (`GET/PUT /api/display`; the app has no cookie). */
+    val display: DisplayStore = DisplayStore(scope, api, dev.garmincoach.mobile.settings.ThemeCache(prefs))
+    /** ADR 0034 sections 1.1 and 2: the consent and medication steps behind "Energie aan", Instellingen › Energie and the wipe. */
+    val energy: EnergyStore = EnergyStore(scope, api, functions, display)
+
+    /** ADR 0034 sections 4-6 (E11b): today's Energie day, polled every 5 minutes while the tab is on show. */
+    val energyDay: EnergyDayStore = EnergyDayStore(scope, api, null, true, hourOf = { minuteOfDay() / 60 })
+
+    /** Yesterday's Energie day (`?date=`): a past day does not change by itself, so no poll. A new store per opening. */
+    fun energyDayOf(date: String): EnergyDayStore = EnergyDayStore(scope, api, date, false, hourOf = { minuteOfDay() / 60 })
+
+    /** ADR 0034 section 10 (E11b): "Wat je ziet in je gegevens". */
+    val energyPatterns: EnergyPatternsStore = EnergyPatternsStore(scope, api)
+    val manual = ManualStore(
+        scope, api, todayDate, functions,
+        // Weight feeds the Gewicht page, the weigh-in of Week, the Eten target (W) and Vandaag's readout.
+        onWeightChanged = { plan.weight.reload(); plan.reload(); food.reloadAll(); today.home.reload() },
+        // A workout feeds Week's done-marking and Verloop's weeks.
+        onWorkoutChanged = { plan.reload(); insights.insights.reload() },
+        onBodyChanged = { food.reloadAll(); food.history.reload() },
+        weight = plan.weight,
+    )
+    /** ADR 0021 R32: the Garmin key (the one writer of ADR 0002) and the admin pages. */
+    val garmin = GarminStore(scope, api, onChanged = garminChanged())
+
+    /** ADR 0033 section 4 (O5): `GET /api/sync/status` for the first-sync strip, polled only while the first sync is active. */
+    // ADR 0033 E61: while the first sync runs, Vandaag reads its status and home again when days with data change or the sync ends.
+    val firstSync = FirstSyncStore(scope, api, onProgress = { today.status.reload(); today.home.reload() })
+
+    /** ADR 0033 section 2 (O5): the onboarding flow. A new login builds new stores, so a person's flow never carries over to the next. */
+    val onboarding = OnboardingStore(scope, api, functions, coach, firstSync, language)
+
+    /** The key or a sync changed: everything derived from Garmin's data is read again, hard (Vandaag, Week, the Eten target, Kracht). */
+    private fun garminChanged(): () -> Unit = {
+        sync.status.reload()
+        // ADR 0033 section 5.6: a key makes the mode CONNECTED; manual entry closes (the data stays).
+        functions.view.reload()
+        manual.workouts.reload()
+        coach.setup.reload()
+        today.reload()
+        plan.reload()
+        food.reloadAll()
+        strength.overview.reload()
+    }
+    val admin = AdminStore(scope, api)
+    val strength = StrengthStore(scope, api)
+    val body = BodyCoachStore(scope, api)
+
+    /** ADR 0023: the phone's calendars as a source; a push or a removal re-reads Koppelingen and the week (the busy times it shows). */
+    val deviceCalendar = DeviceCalendarStore(
+        scope, api, deviceCalendars, prefs, deviceScope, todayDate, nowEpoch,
+        onChanged = { coach.integrations.reload(); plan.thisWeek.reload() },
+    )
+
+    /**
+     * Dagboek's body log (one instance for the pages and for `refreshFor("body")`); a rating or answer re-reads Vandaag (its status lists
+     * the open spots, D81 B17: a spot added from "Er doet iets pijn" shows on return), its home and Kracht.
+     */
+    val bodyLog = BodyStore(scope, api, onChanged = { today.status.reload(); today.home.reload(); strength.overview.reload() })
+}

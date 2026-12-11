@@ -1,0 +1,21 @@
+{
+  "$extends": "accepted/GET_week.json",
+  "$merge": {
+    "proposals": [
+      {
+        "id": 7, "workoutId": 81, "trigger": "T3", "status": "OPEN", "source": "MODEL",
+        "change": { "intensity": "NORMAL", "kind": null, "start": null, "minutes": 60, "rest": false },
+        "why": "Je gaf vandaag aan weinig energie te hebben. Een gewone training houdt je op koers.",
+        "createdAt": "2026-12-01T06:40:00Z",
+        "workout": { "date": "2026-12-01", "start": "19:30", "kind": "BASKETBALL", "title": "Basketbal", "intensity": "HARD", "minutes": 90 }
+      },
+      {
+        "id": 8, "workoutId": 82, "trigger": "USER", "status": "OPEN", "source": "FALLBACK",
+        "change": { "intensity": null, "kind": null, "start": null, "minutes": null, "rest": false, "date": "2026-12-04" },
+        "why": "",
+        "createdAt": "2026-12-01T12:00:00Z",
+        "workout": { "date": "2026-12-02", "start": "07:00", "kind": "STRENGTH", "title": "Kracht onderlichaam", "intensity": "NORMAL", "minutes": 45 }
+      }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+{ "items": [
+  { "name": "Pindakaas", "amount": 15, "unit": "g", "kcal": 94, "proteinG": 3.8, "carbsG": 2.0, "fatG": 7.5,
+    "product": { "code": "8710400123456", "name": "Pindakaas", "brand": "Calvé" } },
+  { "name": "Volkoren boterham", "amount": 1, "unit": "serving", "kcal": 110, "proteinG": 4.5, "carbsG": 19.0, "fatG": 1.5, "product": null } ],
+  "dropped": 0,
+  "assumption": "Ik ging uit van 1 boterham met 1 eetlepel pindakaas (~15 g)." }

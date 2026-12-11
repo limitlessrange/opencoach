@@ -1,0 +1,19 @@
+name: Idea or feature request
+description: Something OpenCoach could do.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea (optional)
+  - type: markdown
+    attributes:
+      value: |
+        OpenCoach only reads from Garmin (one key per person, personal use), so ideas that write to Garmin, share keys
+        or need a hosted service are out of scope.

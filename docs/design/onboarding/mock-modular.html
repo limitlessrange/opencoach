@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Onboarding, modular proposal: key screens (synthetic data)</title>
+<style>
+/* Static mock for docs/design/onboarding/proposal-modular.md. Tokens copied from docs/design/v4/system.md §2 (light, dark).
+   Synthetic data only (person "Sam", Saturday 5 December 2026). The switches and chips work, so the live tab-bar preview
+   can be tried in a browser; the screenshot shows the starting state. Font: Archivo (sibling file, OFL), system fallback. */
+@font-face { font-family: "Archivo"; src: local("Archivo"), url("archivo-modular.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --bg: #EEECE9; --surface: #FFFFFF; --surface2: #F5F3F0; --hair: #DDDAD6; --band: #E9E6E1; --edge: #83807A;
+  --band-bg: #DFDBD5; --edge-bg: #6F6B65; --ink: #161310; --ink2: #514C46; --ink3: #67635C;
+  --sleep: #445DAD; --hrv: #0D736A; --rhr: #85272B; --bb: #4B7F27; --load: #905100;
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0F0E0C; --surface: #1B1917; --surface2: #262421; --hair: #32302C; --band: #2D2B27; --edge: #898680;
+    --band-bg: #34312C; --edge-bg: #8E8B85; --ink: #F3F1EE; --ink2: #BEBAB3; --ink3: #9F9B94;
+    --sleep: #A8BFFC; --hrv: #5DDABC; --rhr: #E58F92; --bb: #AFE393; --load: #F2B366;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 17px; line-height: 24px; font-variant-numeric: tabular-nums lining-nums; }
+.num { font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; font-weight: 640; }
+.page-head { max-width: 1240px; margin: 0 auto; padding: 32px 20px 8px; }
+.page-head h1 { font-size: 28px; line-height: 32px; font-weight: 760; font-stretch: 86%; margin: 0; text-wrap: balance; }
+.page-head p { margin: 8px 0 0; color: var(--ink2); max-width: 46rem; }
+.board { display: flex; flex-wrap: wrap; gap: 40px 32px; justify-content: center; padding: 24px 20px 48px; max-width: 1360px; margin: 0 auto; }
+figure { margin: 0; width: min(390px, 100%); }
+figcaption { font-size: 13px; line-height: 18px; color: var(--ink2); margin: 0 4px 10px; }
+figcaption b { color: var(--ink); font-weight: 640; }
+
+/* ---- phone frame ---- */
+.phone { position: relative; background: var(--bg); border: 1px solid var(--hair); border-radius: 32px; overflow: hidden;
+  min-height: 800px; display: flex; flex-direction: column; }
+.status { display: flex; justify-content: space-between; padding: 14px 28px 0; font: 600 15px/20px system-ui, -apple-system, sans-serif; }
+.nav { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 4px 12px 0 8px;
+  font: 400 17px/22px system-ui, -apple-system, sans-serif; }
+.back { color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px; }
+.back svg { width: 12px; height: 20px; }
+.step { font-size: 13px; line-height: 18px; color: var(--ink3); font-family: "Archivo", system-ui, sans-serif; font-weight: 560; padding-right: 8px; }
+.body { flex: 1; padding: 8px 20px 0; display: flex; flex-direction: column; }
+.lede { font-size: 28px; line-height: 32px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; margin: 8px 0 8px; text-wrap: balance; }
+.deck { color: var(--ink2); margin: 0 0 20px; font-size: 17px; line-height: 24px; }
+.foot { font-size: 13px; line-height: 18px; color: var(--ink2); margin: 12px 4px 0; }
+.actions { padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.primary { appearance: none; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); font: inherit;
+  font-weight: 640; min-height: 50px; padding: 0 20px; cursor: pointer; }
+.textbtn { appearance: none; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; min-height: 44px; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.panel { background: var(--surface); border-radius: 20px; }
+
+/* ---- the sync strip (first sync, newest first: fills from the right) ---- */
+.sync { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 12px 16px; background: var(--surface); border-radius: 16px; margin: 0 0 20px; }
+.sync-line { font-size: 15px; line-height: 21px; margin: 0; }
+.sync-line b { font-weight: 640; }
+.sync-sub { font-size: 13px; line-height: 18px; color: var(--ink2); margin: 0; }
+.ticks { display: grid; grid-template-columns: repeat(26, 1fr); gap: 3px; align-items: end; height: 14px; }
+.ticks i { display: block; height: 12px; border-radius: 1px; box-shadow: inset 0 0 0 1px var(--edge); }
+.ticks i.on { background: var(--ink); box-shadow: none; }
+.ticks-key { display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--ink3); font-weight: 560; }
+.sync.compact { padding: 10px 14px; margin-bottom: 16px; }
+
+/* ---- form field ---- */
+.field label { display: block; font-size: 15px; line-height: 21px; color: var(--ink2); font-weight: 560; margin: 0 4px 6px; }
+.input { background: var(--surface); border: 1px solid var(--edge); border-radius: 12px; min-height: 48px; display: flex; align-items: center;
+  padding: 0 14px; font-size: 17px; letter-spacing: 0.12em; color: var(--ink); }
+.result { margin: 10px 4px 0; font-size: 15px; line-height: 21px; }
+.help { margin: 16px 4px 0; font-size: 15px; line-height: 21px; color: var(--ink2); }
+.help a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- goal chips ---- */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { appearance: none; font: inherit; font-size: 17px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--edge);
+  background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background-color 100ms; }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
+.chip .tick { display: none; }
+.chip[aria-pressed="true"] .tick { display: inline; }
+.mapline { margin: 20px 4px 0; font-size: 15px; line-height: 21px; color: var(--ink2); min-height: 42px; }
+.mapline b { color: var(--ink); font-weight: 640; }
+
+/* ---- function rows with switches ---- */
+.rows { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 12px 16px; min-height: 64px; }
+.row + .row { border-top: 1px solid var(--hair); }
+.row-name { font-size: 17px; line-height: 23px; font-weight: 680; margin: 0; }
+.row-line { grid-column: 1; font-size: 15px; line-height: 21px; color: var(--ink2); margin: 0; }
+.row-line.off { color: var(--ink); }
+.row-value { font-size: 15px; color: var(--ink2); }
+.switch { appearance: none; grid-row: 1 / span 2; grid-column: 2; width: 51px; height: 31px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
+  background: var(--surface2); box-shadow: inset 0 0 0 1px var(--edge); position: relative; transition: background-color 150ms var(--ease); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--surface);
+  box-shadow: 0 0 0 1px var(--edge); transition: transform 150ms var(--ease); }
+.switch[aria-checked="true"] { background: var(--ink); box-shadow: none; }
+.switch[aria-checked="true"]::after { transform: translateX(20px); box-shadow: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- the live preview: the tab bar where it really sits ---- */
+.preview { margin-top: auto; padding: 0 20px; }
+.preview-cap { font-size: 13px; line-height: 18px; color: var(--ink2); margin: 16px 4px 6px; display: flex; justify-content: space-between; gap: 8px; }
+.tabbar { display: flex; background: var(--surface); border: 1px solid var(--hair); border-radius: 999px; padding: 4px; overflow: hidden; }
+.tab { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 4px; border-radius: 999px;
+  font-size: 11px; line-height: 13px; font-family: system-ui, -apple-system, sans-serif; color: var(--ink2); overflow: hidden;
+  transition: flex-grow 220ms var(--ease), opacity 160ms linear, padding 220ms var(--ease); white-space: nowrap; }
+.tab svg { width: 22px; height: 22px; }
+.tab.sel { background: var(--surface2); color: var(--ink); font-weight: 600; }
+.tab.gone { flex-grow: 0.0001; opacity: 0; padding-left: 0; padding-right: 0; }
+.ontoday { font-size: 13px; line-height: 18px; color: var(--ink2); margin: 8px 4px 0; }
+.ontoday b { color: var(--ink); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .tab, .switch, .switch::after, .chip { transition: none; } }
+/* 320 px web: five labels must fit without clipping (the real app tab bar is the system's own) */
+@media (max-width: 359px) { .preview { padding: 0 12px; } .tab { font-size: 10px; letter-spacing: -0.01em; } .tab svg { width: 20px; height: 20px; } }
+
+/* ---- consent ---- */
+.kv { margin: 0; }
+.kv dt { font-size: 13px; line-height: 18px; color: var(--ink2); font-weight: 560; margin: 16px 0 4px; }
+.kv dd { margin: 0; font-size: 15px; line-height: 21px; }
+
+/* ---- Vandaag, first sync ---- */
+.topline { font-size: 15px; line-height: 21px; color: var(--ink2); margin: 4px 0 12px; display: flex; justify-content: space-between; }
+.verdict { font-size: 33px; line-height: 35px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.012em; margin: 0; text-wrap: balance; }
+.verdict-deck { font-size: 33px; line-height: 35px; font-weight: 440; margin: 0 0 16px; text-wrap: balance; }
+.check { padding: 14px 16px 16px; margin-bottom: 12px; }
+.check-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; margin: 0 0 10px; }
+.check-h b { white-space: nowrap; }
+.check-h b { font-size: 17px; font-weight: 680; }
+.check-h span { font-size: 13px; color: var(--ink2); }
+.q { font-size: 15px; line-height: 21px; font-weight: 560; color: var(--ink2); margin: 0 0 8px; }
+.track { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
+.track span { min-height: 48px; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.track span + span { border-left: 1px solid var(--hair); }
+.listrow { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 16px; }
+.listrow + .listrow { border-top: 1px solid var(--hair); }
+.listrow .v { color: var(--ink2); font-size: 15px; }
+.chev { color: var(--ink3); margin-left: 8px; }
+.wait { font-size: 15px; line-height: 21px; color: var(--ink2); margin: 0 0 16px; }
+
+/* ---- settings page ---- */
+.st-h { font-size: 13px; line-height: 18px; color: var(--ink2); font-weight: 560; margin: 20px 16px 6px; }
+
+/* ---- wide web frame ---- */
+.wide { width: min(1240px, 100%); }
+.web { background: var(--bg); border: 1px solid var(--hair); border-radius: 16px; overflow: hidden; display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 640px; }
+.side { background: var(--surface); padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; }
+.mark { font-weight: 760; font-stretch: 86%; font-size: 19px; padding: 4px 12px 20px; }
+.sidecap { font-size: 12px; color: var(--ink3); font-weight: 560; padding: 0 12px 6px; }
+.side a { display: flex; gap: 10px; align-items: center; padding: 0 12px; border-radius: 10px; color: var(--ink); text-decoration: none; font-size: 15px;
+  max-height: 40px; min-height: 0; height: 40px; overflow: hidden; transition: height 220ms var(--ease), opacity 160ms linear; }
+.side a svg { width: 20px; height: 20px; flex: none; }
+.side a.sel { background: var(--surface2); font-weight: 600; }
+.side a.gone { height: 0; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .side a { transition: none; } }
+.web-main { padding: 32px 40px 40px; display: grid; grid-template-columns: minmax(0, 38rem) minmax(0, 22rem); gap: 48px; align-content: start; }
+.web-main .lede { margin-top: 0; }
+.mini { background: var(--surface); border-radius: 20px; padding: 16px; }
+.mini-h { font-size: 13px; color: var(--ink2); margin: 0 0 10px; font-weight: 560; }
+.mini-verdict { font-size: 20px; line-height: 23px; font-weight: 760; font-stretch: 86%; margin: 0; }
+.mini-deck { font-size: 20px; line-height: 23px; font-weight: 440; margin: 0 0 12px; }
+.mini-row { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--hair); font-size: 15px;
+  max-height: 60px; overflow: hidden; transition: max-height 220ms var(--ease), opacity 160ms linear, padding 220ms var(--ease); }
+.mini-row.gone { max-height: 0; opacity: 0; padding: 0; border-top-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .mini-row { transition: none; } }
+.mini-row .lab { color: var(--ink2); }
+.mk { display: inline-block; width: 8px; height: 8px; margin-right: 6px; vertical-align: 1px; }
+@media (max-width: 1000px) { .web-main { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .web { grid-template-columns: minmax(0, 1fr); } .side { display: none; } .web-main { padding: 20px; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-today" viewBox="0 0 24 24"><path d="M4 19h16M7 19l3-6 2 3 3-7 3 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+  <symbol id="i-coach" viewBox="0 0 24 24"><path d="M4 6h10v7H8l-3 3v-3H4zM16 9h4v7h-1v3l-3-3h-4v-1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-food" viewBox="0 0 24 24"><path d="M8 4v16M5.5 4v5a2.5 2.5 0 0 0 5 0V4M16 20V4c-2 1.5-3 4-3 7h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-week" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 10h16M9 4v4M15 4v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-days" viewBox="0 0 24 24"><path d="M4 18l5-6 4 3 7-9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 12 20"><path d="M10 2L2 10l8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="page-head">
+  <h1>Aan de slag, modulair: de belangrijkste schermen</h1>
+  <p>Mock for <code>proposal-modular.md</code>. Synthetic person and data (Sam, zaterdag 5 december 2026). The switches and chips work in a browser: the tab bar and the sidebar are the live preview.</p>
+</header>
+
+<main class="board">
+
+  <!-- 1. Koppel je Garmin, after saving: the first sync is already running -->
+  <figure>
+    <figcaption><b>1 · Koppel je Garmin</b> (after Koppelen). The slow part starts first; the strip follows the person through every next step.</figcaption>
+    <div class="phone">
+      <div class="status"><span>9:41</span><span>●●● 100%</span></div>
+      <div class="nav"><span></span><span class="step">1 van 3</span></div>
+      <div class="body">
+        <h2 class="lede">Koppel je Garmin</h2>
+        <p class="deck">Elke ochtend vertellen we je of je vandaag hard kunt trainen of het rustig aan doet. Daarvoor lezen we je Garmin-gegevens. We schrijven niets naar Garmin.</p>
+        <div class="field">
+          <label for="k1">Garmin-sleutel</label>
+          <div class="input" id="k1" aria-label="Garmin-sleutel, opgeslagen">••••••••••••••••••••</div>
+        </div>
+        <p class="result" role="status">✓ Gekoppeld. We halen nu je gegevens op, dat loopt door terwijl jij verder gaat.</p>
+        <div class="sync" style="margin-top:16px" role="status" aria-label="Garmin: 12 van 180 dagen binnen">
+          <p class="sync-line">Garmin · <b class="num">12</b> van <span class="num">180</span> dagen binnen</p>
+          <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i></div>
+          <div class="ticks-key" aria-hidden="true"><span>juni</span><span>nu</span></div>
+          <p class="sync-sub">Je nieuwste dagen eerst, dus je eerste advies staat er over een paar minuten.</p>
+        </div>
+        <p class="help">Waar vind ik mijn sleutel? <a href="#">Uitleg</a></p>
+      </div>
+      <div class="actions">
+        <button class="primary" type="button">Verder</button>
+      </div>
+    </div>
+  </figure>
+
+  <!-- 2. Waar wil je mee beginnen? -->
+  <figure>
+    <figcaption><b>2 · Waar wil je mee beginnen?</b> Optional, multi-select. The answer pre-sets the switches of step 3 and says so right away.</figcaption>
+    <div class="phone">
+      <div class="status"><span>9:42</span><span>●●● 100%</span></div>
+      <div class="nav"><a class="back" href="#"><svg aria-hidden="true"><use href="#i-back"/></svg>Terug</a><span class="step">2 van 3</span></div>
+      <div class="body">
+        <div class="sync compact" role="status" aria-label="Garmin: 64 van 180 dagen binnen">
+          <p class="sync-line">Garmin · <b class="num">64</b> van <span class="num">180</span> dagen binnen</p>
+          <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div>
+        </div>
+        <h2 class="lede">Waar wil je mee beginnen?</h2>
+        <p class="deck">Kies wat bij je past, meer mag. Je kunt het altijd aanpassen.</p>
+        <div class="chips" role="group" aria-label="Waar wil je mee beginnen?" id="goals">
+          <button class="chip" type="button" aria-pressed="true" data-goal="fitter"><span class="tick" aria-hidden="true">✓</span>Fitter worden</button>
+          <button class="chip" type="button" aria-pressed="true" data-goal="herstel"><span class="tick" aria-hidden="true">✓</span>Beter herstellen</button>
+          <button class="chip" type="button" aria-pressed="false" data-goal="sterker"><span class="tick" aria-hidden="true">✓</span>Sterker worden</button>
+          <button class="chip" type="button" aria-pressed="true" data-goal="af"><span class="tick" aria-hidden="true">✓</span>Afvallen</button>
+          <button class="chip" type="button" aria-pressed="false" data-goal="aan"><span class="tick" aria-hidden="true">✓</span>Aankomen</button>
+          <button class="chip" type="button" aria-pressed="false" data-goal="week"><span class="tick" aria-hidden="true">✓</span>Mijn week plannen</button>
+        </div>
+        <p class="mapline" id="mapline" aria-live="polite">Daarvoor zetten we aan: <b>Week · Eten · Gewicht</b>. De coach vragen we je apart.</p>
+      </div>
+      <div class="actions">
+        <button class="primary" type="button">Verder</button>
+        <button class="textbtn" type="button">Overslaan</button>
+      </div>
+    </div>
+  </figure>
+
+  <!-- 3. Kies je functies: the centre piece -->
+  <figure>
+    <figcaption><b>3 · Kies je functies</b>. Every switch saves on tap; the real tab bar at the bottom is the preview and changes with it.</figcaption>
+    <div class="phone" id="p3">
+      <div class="status"><span>9:42</span><span>●●● 100%</span></div>
+      <div class="nav"><a class="back" href="#"><svg aria-hidden="true"><use href="#i-back"/></svg>Terug</a><span class="step">3 van 3</span></div>
+      <div class="body">
+        <h2 class="lede">Kies je functies</h2>
+        <p class="deck">Wat uit staat, verdwijnt uit beeld. Je Garmin-gegevens halen we toch op, dus later aanzetten kan altijd, met je hele geschiedenis.</p>
+        <ul class="rows panel" data-rows></ul>
+        <p class="foot">Plekken die pijn doen, Kracht en je dagboek verschijnen vanzelf zodra je ze gebruikt.</p>
+      </div>
+      <div class="preview" aria-hidden="true">
+        <p class="preview-cap"><span>Zo wordt je tabbalk</span></p>
+        <div class="tabbar" data-tabbar></div>
+        <p class="ontoday" data-ontoday></p>
+      </div>
+      <p class="sr" aria-live="polite" data-live></p>
+      <div class="actions">
+        <button class="primary" type="button">Verder</button>
+      </div>
+    </div>
+  </figure>
+
+  <!-- 4. Coach aanzetten: consent, only when the Coach switch went on -->
+  <figure>
+    <figcaption><b>4 · Coach aanzetten</b>. Only when the Coach switch went on: the existing consent words (ADR 0021 §0), now inside the flow.</figcaption>
+    <div class="phone">
+      <div class="status"><span>9:43</span><span>●●● 100%</span></div>
+      <div class="nav"><a class="back" href="#"><svg aria-hidden="true"><use href="#i-back"/></svg>Terug</a><span class="step"></span></div>
+      <div class="body">
+        <h2 class="lede">Coach aanzetten</h2>
+        <p class="deck">De coach gebruikt Gemini. Om je week te plannen en je vragen te beantwoorden, krijgt hij een samenvatting van je gegevens.</p>
+        <div class="panel" style="padding: 4px 16px 16px">
+          <dl class="kv">
+            <dt>Gaat mee</dt>
+            <dd>je herstel, hoe je je voelde, je trainingen en hoe ze gingen, je gewicht, plekken die je meldde, je doelen, je vrije tijden (zonder agendatitels), wat je at en wat je de coach vertelt</dd>
+            <dt>Nooit</dt>
+            <dd>je Garmin-gegevens zelf, je naam of e-mailadres, sleutels, wachtwoorden en agendalinks</dd>
+          </dl>
+        </div>
+        <p class="foot">Functies die uit staan gaan ook niet mee: Eten uit betekent dat de coach niets over je eten krijgt.</p>
+        <p class="foot">Je kunt hem altijd uitzetten. Zonder coach maken we je week uit je vaste trainingen en je gewone ritme, en gaat er niets naar buiten.</p>
+      </div>
+      <div class="actions">
+        <button class="primary" type="button">Zet aan</button>
+        <button class="textbtn" type="button">Nu niet</button>
+      </div>
+    </div>
+  </figure>
+
+  <!-- 5. Vandaag while the first sync still runs -->
+  <figure>
+    <figcaption><b>5 · Vandaag, eerste keer</b>. The sync is still running; the check-in already works, so the first minute is useful.</figcaption>
+    <div class="phone">
+      <div class="status"><span>9:44</span><span>●●● 100%</span></div>
+      <div class="body" style="padding-top:12px">
+        <p class="topline"><span>Zaterdag 5 december</span><span>Ophalen…</span></p>
+        <h2 class="verdict">Je eerste advies komt eraan.</h2>
+        <p class="verdict-deck">Over een paar minuten.</p>
+        <div class="sync compact" role="status" aria-label="Garmin: 7 van 180 dagen binnen">
+          <p class="sync-line">Garmin · <b class="num">7</b> van <span class="num">180</span> dagen binnen</p>
+          <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
+          <p class="sync-sub">Voor je normaal zijn 14 dagen nodig, er zijn er 7. Intussen telt hoe jij je voelt al mee.</p>
+        </div>
+        <div class="panel check">
+          <p class="check-h"><b>Even checken</b><span>3 vragen · telt mee in je advies</span></p>
+          <p class="q">Hoe voel je je?</p>
+          <div class="track" role="radiogroup" aria-label="Hoe voel je je?"><span role="radio" aria-checked="false">Leeg</span><span role="radio" aria-checked="false">Moe</span><span role="radio" aria-checked="false">Oké</span><span role="radio" aria-checked="false">Fris</span><span role="radio" aria-checked="false">Top</span></div>
+        </div>
+        <div class="panel">
+          <div class="listrow"><span>Aan de slag</span><span class="v">3 van 5 <span class="chev">›</span></span></div>
+          <div class="listrow"><span>Vraag je coach</span><span class="chev">›</span></div>
+        </div>
+      </div>
+      <div class="preview" aria-hidden="true" style="padding-bottom:24px">
+        <div class="tabbar">
+          <span class="tab sel"><svg><use href="#i-today"/></svg>Vandaag</span>
+          <span class="tab"><svg><use href="#i-coach"/></svg>Coach</span>
+          <span class="tab"><svg><use href="#i-food"/></svg>Eten</span>
+          <span class="tab"><svg><use href="#i-week"/></svg>Week</span>
+          <span class="tab"><svg><use href="#i-days"/></svg>Verloop</span>
+        </div>
+      </div>
+    </div>
+  </figure>
+
+  <!-- 6. Instellingen › Functies: the same rows, later -->
+  <figure>
+    <figcaption><b>6 · Instellingen › Functies</b>. The same rows and words as step 3, in the app and on the web; the root row says how many are on.</figcaption>
+    <div class="phone" id="p6">
+      <div class="status"><span>20:15</span><span>●●● 100%</span></div>
+      <div class="nav"><a class="back" href="#"><svg aria-hidden="true"><use href="#i-back"/></svg>Instellingen</a><span></span></div>
+      <div class="body">
+        <h2 class="lede">Functies</h2>
+        <p class="deck">Wat uit staat, verdwijnt uit beeld. Je gegevens blijven bewaard, dus aanzetten kan altijd.</p>
+        <ul class="rows panel" data-rows></ul>
+        <p class="foot">Meldingen die bij een functie horen gaan mee aan en uit. De rest regel je bij <b style="font-weight:600;color:var(--ink)">Meldingen ›</b></p>
+        <p class="st-h">Ook in Instellingen</p>
+        <div class="panel">
+          <div class="listrow"><span>Aan de slag</span><span class="v">3 van 5 <span class="chev">›</span></span></div>
+          <div class="listrow"><span>Uitleg opnieuw bekijken</span><span class="chev">›</span></div>
+        </div>
+      </div>
+      <p class="sr" aria-live="polite" data-live></p>
+      <div style="height:28px"></div>
+    </div>
+  </figure>
+
+  <!-- 7. Web, wide: the sidebar is the preview, a mini Vandaag on the right -->
+  <figure class="wide">
+    <figcaption><b>7 · Web, 1240 wide · Kies je functies</b>. Same step, same words. The sidebar is the live preview; the right column shows what lands on Vandaag. One column below 1000 px.</figcaption>
+    <div class="web" id="pw">
+      <nav class="side" aria-hidden="true">
+        <div class="mark">GarminCoach</div>
+        <div class="sidecap">Zo wordt je menu</div>
+        <a class="sel" data-side="today"><svg><use href="#i-today"/></svg>Vandaag</a>
+        <a data-side="coach"><svg><use href="#i-coach"/></svg>Coach</a>
+        <a data-side="food"><svg><use href="#i-food"/></svg>Eten</a>
+        <a data-side="week"><svg><use href="#i-week"/></svg>Week</a>
+        <a data-side="days"><svg><use href="#i-days"/></svg>Verloop</a>
+      </nav>
+      <div class="web-main">
+        <div>
+          <p class="step" style="margin:0 0 4px;padding:0">3 van 3</p>
+          <h2 class="lede">Kies je functies</h2>
+          <p class="deck">Wat uit staat, verdwijnt uit beeld. Je Garmin-gegevens halen we toch op, dus later aanzetten kan altijd, met je hele geschiedenis.</p>
+          <ul class="rows panel" data-rows></ul>
+          <p class="foot">Plekken die pijn doen, Kracht en je dagboek verschijnen vanzelf zodra je ze gebruikt.</p>
+          <div style="display:flex;gap:16px;align-items:center;margin-top:24px">
+            <button class="textbtn" type="button" style="padding:0 8px">Terug</button>
+            <span style="flex:1"></span>
+            <button class="primary" type="button" style="min-width:160px">Verder</button>
+          </div>
+          <p class="sr" aria-live="polite" data-live></p>
+        </div>
+        <aside aria-hidden="true">
+          <div class="mini">
+            <p class="mini-h">Op Vandaag, met voorbeeldcijfers</p>
+            <p class="mini-verdict">Je lijf is nog bezig met donderdag.</p>
+            <p class="mini-deck">Beweeg vandaag licht.</p>
+            <div class="mini-row" data-mini="core"><span class="lab"><span class="mk" style="background:var(--hrv);border-radius:50%"></span>Herstel</span><span>Nog bezig</span></div>
+            <div class="mini-row" data-mini="week"><span class="lab">Gepland</span><span>Yoga · 45 min</span></div>
+            <div class="mini-row" data-mini="food"><span class="lab">Eten</span><span><span class="num">1.240</span> van <span class="num">2.250</span> kcal</span></div>
+            <div class="mini-row" data-mini="weight"><span class="lab">Gewicht</span><span><span class="num">84,2</span> kg</span></div>
+            <div class="mini-row" data-mini="coach"><span class="lab">Coach</span><span>Notitie bij je dag</span></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </figure>
+</main>
+
+<script>
+// The function list: one source for step 3, Instellingen › Functies and the web step (same rows, same words everywhere).
+const FUNCS = [
+  { id: "core", name: "Vandaag en Verloop", always: true, on: "Je advies voor vandaag, even checken, je trainingen en hoe je herstelt." },
+  { id: "coach", name: "Coach", on: "Een gesprek met je coach, een notitie bij je dag en hulp bij je weekplan.", off: "Uit: er gaat niets naar buiten. De tab Coach blijft, om hem aan te zetten." },
+  { id: "week", name: "Week", on: "Een plan voor je week rond je vaste trainingen en je vrije tijd.", off: "Uit: geen tab Week, geen plan op Vandaag en geen melding op zondag." },
+  { id: "food", name: "Eten", on: "Bijhouden wat je eet, met een dagdoel dat meebeweegt met je training.", off: "Uit: geen tab Eten en geen +. Wat je al bijhield blijft bewaard." },
+  { id: "weight", name: "Gewicht", on: "Je gewicht op Vandaag, een streefgewicht en een weegmoment als je dat wilt.", off: "Uit: geen gewicht op Vandaag en geen weegmoment." },
+];
+const TABS = [
+  { id: "today", label: "Vandaag", icon: "i-today", needs: null },
+  { id: "coach", label: "Coach", icon: "i-coach", needs: null },
+  { id: "food", label: "Eten", icon: "i-food", needs: "food" },
+  { id: "week", label: "Week", icon: "i-week", needs: "week" },
+  { id: "days", label: "Verloop", icon: "i-days", needs: null },
+];
+const state = { coach: false, week: true, food: true, weight: true }; // synthetic: step 2 picked Fitter, Herstellen, Afvallen
+
+function rowsHtml(scope) {
+  return FUNCS.map((f) => {
+    if (f.always) return `<li class="row"><p class="row-name">${f.name}</p><span class="row-value" style="grid-row:1 / span 2;grid-column:2">Altijd aan</span><p class="row-line">${f.on}</p></li>`;
+    const on = state[f.id];
+    const lid = `${scope}-${f.id}-line`;
+    return `<li class="row"><p class="row-name" id="${scope}-${f.id}">${f.name}</p>` +
+      `<button class="switch" type="button" role="switch" aria-checked="${on}" aria-labelledby="${scope}-${f.id}" aria-describedby="${lid}" data-f="${f.id}"></button>` +
+      `<p class="row-line${on ? "" : " off"}" id="${lid}">${on ? f.on : f.off}</p></li>`;
+  }).join("");
+}
+function tabsHtml() {
+  return TABS.map((t) => `<span class="tab${t.id === "today" ? " sel" : ""}${t.needs && !state[t.needs] ? " gone" : ""}" data-tab="${t.id}"><svg><use href="#${t.icon}"/></svg>${t.label}</span>`).join("");
+}
+function onToday() {
+  const parts = ["advies", state.week && "plan", state.food && "Eten", state.weight && "Gewicht", state.coach && "notitie van je coach"].filter(Boolean);
+  return `Op Vandaag: <b>${parts.join(" · ")}</b>`;
+}
+function render() {
+  document.querySelectorAll("[data-rows]").forEach((ul, i) => { ul.innerHTML = rowsHtml("s" + i); });
+  const bar = document.querySelector("[data-tabbar]");
+  if (!bar.children.length) bar.innerHTML = tabsHtml();
+  TABS.forEach((t) => { const el = bar.querySelector(`[data-tab="${t.id}"]`); el.classList.toggle("gone", !!(t.needs && !state[t.needs])); });
+  document.querySelector("[data-ontoday]").innerHTML = onToday();
+  const side = { food: "food", week: "week" };
+  Object.keys(side).forEach((k) => document.querySelector(`[data-side="${k}"]`).classList.toggle("gone", !state[k]));
+  ["week", "food", "weight", "coach"].forEach((k) => document.querySelector(`[data-mini="${k}"]`).classList.toggle("gone", !state[k]));
+}
+document.addEventListener("click", (e) => {
+  const sw = e.target.closest(".switch");
+  if (sw) {
+    const id = sw.dataset.f; state[id] = !state[id];
+    const f = FUNCS.find((x) => x.id === id);
+    const tab = TABS.find((t) => t.needs === id);
+    const msg = `${f.name} ${state[id] ? "aan" : "uit"}.` + (tab ? (state[id] ? ` Er komt een tab ${tab.label} bij.` : ` De tab ${tab.label} verdwijnt.`) : "");
+    const scopeEl = sw.closest(".phone, .web");
+    render();
+    const live = scopeEl && scopeEl.querySelector("[data-live]"); if (live) live.textContent = msg;
+    // keep focus on the same switch after the re-render
+    const again = scopeEl && scopeEl.querySelector(`.switch[data-f="${id}"]`); if (again) again.focus();
+    return;
+  }
+  const chip = e.target.closest(".chip");
+  if (chip) {
+    const pressed = chip.getAttribute("aria-pressed") !== "true";
+    chip.setAttribute("aria-pressed", String(pressed));
+    const g = chip.dataset.goal;
+    if (pressed && (g === "af" || g === "aan")) { const other = document.querySelector(`.chip[data-goal="${g === "af" ? "aan" : "af"}"]`); other.setAttribute("aria-pressed", "false"); }
+    const sel = [...document.querySelectorAll('.chip[aria-pressed="true"]')].map((c) => c.dataset.goal);
+    const turnOn = [];
+    if (sel.some((s) => ["fitter", "sterker", "week"].includes(s))) turnOn.push("Week");
+    if (sel.some((s) => ["af", "aan"].includes(s))) turnOn.push("Eten", "Gewicht");
+    document.getElementById("mapline").innerHTML = sel.length === 0 ? "Niets gekozen: je begint met Vandaag en Verloop. In de volgende stap kun je meer aanzetten."
+      : turnOn.length ? `Daarvoor zetten we aan: <b>${turnOn.join(" · ")}</b>. De coach vragen we je apart.` : "Daarvoor is Vandaag en Verloop genoeg. In de volgende stap kun je meer aanzetten.";
+  }
+});
+render();
+</script>
+</body>
+</html>

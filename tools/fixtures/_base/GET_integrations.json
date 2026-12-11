@@ -1,0 +1,8 @@
+{ "secretsReady": true,
+  "calendar": { "feeds": [
+    { "id": 3, "label": "Werk", "status": "OK", "errorCode": null, "lastFetchedAt": "2026-12-01T09:30:00Z", "kind": "ICS", "stale": false, "installId": null },
+    { "id": 4, "label": "Privé", "status": "FAILED", "errorCode": "UNREACHABLE", "lastFetchedAt": "2026-11-30T09:30:00Z", "kind": "ICS", "stale": false, "installId": null },
+    { "id": 8, "label": "iPhone", "status": "OK", "errorCode": null, "lastFetchedAt": "2026-12-01T09:20:00Z", "kind": "DEVICE", "stale": false, "installId": "0b1c2d3e-0000-4000-8000-000000000001" },
+    { "id": 9, "label": "iPad", "status": "OK", "errorCode": null, "lastFetchedAt": "2026-11-27T17:40:00Z", "kind": "DEVICE", "stale": true, "installId": "0b1c2d3e-0000-4000-8000-000000000002" } ] },
+  "mealie": { "configured": true, "baseUrl": "http://mealie:9000", "status": "OK", "errorCode": null, "recipeCount": 124, "lastFetchedAt": "2026-12-01T06:00:00Z" },
+  "coach": { "provider": "openai-compatible", "providerName": "Google Gemini", "available": true, "enabled": true } }

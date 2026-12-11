@@ -1,0 +1,5 @@
+# ADR 0039 phase 3, rulings P3: private-only paths, kept here but left out of `git archive` (the public tree).
+# Directory patterns without /** so the empty directory is left out too.
+deploy/runner export-ignore
+docs/private export-ignore
+tools/public-denylist.txt export-ignore

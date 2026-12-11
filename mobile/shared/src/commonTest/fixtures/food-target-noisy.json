@@ -1,0 +1,15 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null, "trainingAdjustKcal": 200, "floorApplied": false, "weightGrip": { "state": "NOISY", "weighIns": 9 } },
+  "totals": { "kcal": 1240, "proteinG": 52, "carbsG": 150, "fatG": 50 },
+  "remaining": { "kcal": 1010, "proteinG": 92 },
+  "intakeSource": "GARMIN",
+  "incomplete": false,
+  "entries": [
+    { "id": 51, "date": "2026-12-01", "slot": "BREAKFAST", "source": "GARMIN", "name": "Croissant", "brand": null, "amount": 1, "unit": "serving", "kcal": 230, "proteinG": 5.0, "carbsG": 26.0, "fatG": 12.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false },
+    { "id": 52, "date": "2026-12-01", "slot": "LUNCH", "source": "GARMIN", "name": "Tosti kaas", "brand": null, "amount": 1, "unit": "serving", "kcal": 310, "proteinG": 14.0, "carbsG": 30.0, "fatG": 14.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false },
+    { "id": 53, "date": "2026-12-01", "slot": "DINNER", "source": "GARMIN", "name": "Pasta pesto", "brand": null, "amount": 1, "unit": "serving", "kcal": 620, "proteinG": 31.0, "carbsG": 88.0, "fatG": 22.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false },
+    { "id": 54, "date": "2026-12-01", "slot": "SNACK", "source": "GARMIN", "name": "Appel", "brand": null, "amount": 1, "unit": "serving", "kcal": 80, "proteinG": 0.4, "carbsG": 19.0, "fatG": 0.3, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": false },
+    { "id": 55, "date": "2026-12-01", "slot": "SNACK", "source": "GARMIN", "name": "Reep met onbekende waarden", "brand": null, "amount": 1, "unit": "serving", "kcal": null, "proteinG": null, "carbsG": null, "fatG": null, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": false, "hidden": false, "invalid": true }
+  ],
+  "plannedMeals": [],
+  "offAttribution": false }

@@ -1,0 +1,4 @@
+{ "$extends": "_base/GET_food.json", "$merge": {
+  "target": { "kcal": 1450, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 1700, "deficitKcal": 550, "trainingAdjustKcal": 0, "floorApplied": true,
+              "trainingMinutes": 0, "longSpreadKcal": 0, "carbGuide": "ON", "carbs": null, "carbsNone": "NO_ROOM" },
+  "remaining": { "kcal": 20, "proteinG": 89.5, "carbsG": null } } }

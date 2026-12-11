@@ -1,0 +1,16 @@
+{
+  "state" : "OK",
+  "loggingDays" : 3,
+  "since" : "2026-12-04",
+  "cards" : [ ],
+  "progress" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "REST",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "sampleSize" : 1
+  } ],
+  "momentEffects" : [ ]
+}

@@ -1,0 +1,5 @@
+{ "recipes": [
+  { "recipeId": "r-pannenkoek", "name": "Eiwitpannenkoek", "kcalPerServing": 113, "proteinPerServingG": 9, "carbsPerServingG": 12, "fatPerServingG": 2.5 },
+  { "recipeId": "r-linzensoep", "name": "Linzensoep", "kcalPerServing": 420, "proteinPerServingG": 22, "carbsPerServingG": 52, "fatPerServingG": 11 },
+  { "recipeId": "r-appelcake", "name": "Appelcake", "kcalPerServing": null, "proteinPerServingG": null, "carbsPerServingG": null, "fatPerServingG": null }
+] }

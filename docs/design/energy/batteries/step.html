@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lichaam, gevoel en hoofd: een vraag (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="../../../../frontend/app/globals.css">
+<link rel="stylesheet" href="../../../../frontend/app/ui.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/energy.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/day.css">
+<link rel="stylesheet" href="batteries.css">
+<link rel="stylesheet" href="mock.css">
+<script src="bt.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// ?n=1-10 &y=1 (Gisteren) &stored=<0-4|0-1> &saved=1 &state=pending|failed &tap=<i> &ans=3,2,_,... &item=<KEY> &frame=1 (phone fit frame)
+const n = Number(Q.get('n') || 4);
+const o = {
+  n, y: Q.get('y') === '1', stored: Q.has('stored') ? Number(Q.get('stored')) : null, saved: Q.get('saved') === '1',
+  state: Q.get('state') || '', tap: Number(Q.get('tap') || 0), ans: parseAns(Q.get('ans'), n), item: Q.get('item'),
+};
+const body = stepHTML(o);
+const frame = Q.get('frame') === '1';
+document.getElementById('app').innerHTML = frame
+  ? `<div class="mock-phone">${body}</div><p class="mock-below">Below this line: outside the phone (797 px web view; the hatched band is the 34 px home-indicator inset).</p>`
+  : body;
+// the frame reports its fit to a board that holds it (postMessage works across file:// frames)
+addEventListener('load', () => document.fonts.ready.then(() => { const f = fit(); if (f && parent !== window) parent.postMessage({ fit: f, id: Q.get('id') }, '*'); }));
+</script>
+</body>
+</html>

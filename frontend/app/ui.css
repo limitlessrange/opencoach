@@ -1,0 +1,452 @@
+/*
+ * Shared UI, design v5 "Floodlight" on the v4/v2 components (docs/design/v5/system.md, v4/system.md; v2/system.md §2, §6,
+ * §7): the shell (flat full-width tab bar < 700 px, 220 px floating sidebar from 700 px), the large title, sections and
+ * panels, rows, controls, and the instrument components every screen shares (metric marks, word scale, readouts, band
+ * rows, explained charts, effect strips, receipts). Tokens only (app/globals.css). Rules of this look:
+ *  - grouped panels with hairlines, at most two emphasis levels per panel; no elevation in content;
+ *  - the accent (v5 §2.7) fills ONLY the one primary per view and the selected tab / sidebar item (`accent` + `on-accent`);
+ *    links, text buttons and the selected-segment ring use `accent-text`; the accent never enters a plot. A segmented
+ *    control's choice is never a fill (D23, D72): a `surface` knob + 1.5 px `accent-text` ring + 640 on its track;
+ *  - text fields are the app's FormField, drawn in ONE block below ("Text fields"); component sheets only place them;
+ *  - colour is identity (the seven domain hues + shapes, `--mt` their tint), never verdict; direction = word + arrow.
+ */
+.ui-shell { min-height: 100vh; }
+:where(.ui-shell) :where(h1, h2, h3, p, dl, dd, ul, ol, figure) { margin: 0; padding: 0; }
+:where(.ui-shell) :where(ul, ol) { list-style: none; }
+:where(.ui-shell) :where(a) { color: inherit; text-decoration: none; }
+:where(.ui-shell) :where(button) { font: inherit; }
+.ui-content { min-width: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+.ui-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- navigation: phone web = a floating stadium dock (V5-2, below;
+   the flat full-width bar of v4 D22 is its base) */
+.ui-nav { position: fixed; inset: auto 0 0 0; z-index: 5; padding: 0 8px env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--hair); }
+.ui-brand, .ui-nav-settings { display: none; }
+.ui-brandrow { display: none; } /* the sidebar's brand row: the mark beside the wordmark, shown from 700 px */
+.ui-tabs { display: flex; max-width: 560px; margin: 0 auto; padding: 4px 0; }
+.ui-tabs li { flex: 1; min-width: 0; }
+.ui-tabs a {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: max(52px, var(--tap-min));
+  border-radius: var(--r-control); font-size: var(--fs-tab); font-weight: 560; color: var(--ink2); white-space: nowrap; line-height: 1.1;
+}
+.ui-tabs a svg { width: 24px; height: 24px; flex: none; }
+.ui-tabs a:active { background: var(--surface2); }
+/* v5 §2.7: the selected tab is the one accent fill of the bar (placed after :active so it wins) */
+.ui-tabs a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 640; }
+@media (max-width: 380px) { .ui-tabs a { font-size: calc(var(--fs-tab) * 0.909); } }
+/* V5-2 (the app's dock): on a phone the bar floats as a stadium pill, inset 12 px from the edges and above the safe-area bottom, on
+   `surface` with a `hair` ring (flat: no shadow, no glow); each item is a stadium too, so the selected one is the accent pill (volt in
+   dark; in light an ink pill with the theme's hue as label, no edge: v5-3 §2.5). The page keeps room under it (.ui-content). From 700 px the sidebar below replaces all of this. */
+@media (max-width: 699.98px) {
+  .ui-content { padding-bottom: calc(var(--dock-h) + 20px); }
+  .ui-nav { inset: auto 12px calc(8px + env(safe-area-inset-bottom)) 12px; max-width: 576px; margin: 0 auto; padding: 4px; border: 0; border-radius: 999px; box-shadow: 0 0 0 1px var(--hair); }
+  .ui-tabs { padding: 0; }
+  .ui-tabs a { border-radius: 999px; }
+  html[data-display="large"] .ui-tabs li { flex: 1 1 auto; } /* large text: an item takes its label's width, so a label never overflows its pill (320 px) */
+  html[data-display="large"] .ui-tabs a { padding-inline: 6px; }
+}
+/* ADR 0034 section 1.2: with six tabs (Energie, Eten, Week on) Week leaves the phone bar and is reached from Vandaag's "Gepland" row. */
+@media (max-width: 699.98px) { .ui-tabs li[data-compact="off"] { display: none; } }
+
+/* ADR 0033 D93 "Hidden routes": the page of an off function: one left-aligned line and the way to Functies. */
+.fn-hidden { gap: var(--sp-2); }
+/* W2: the page takes the column and the offset of the page it replaces (left, never the centred 75rem column) */
+.ui-main.fn-hidden { margin: 0; max-width: 38rem; }
+.ui-head:has(+ .ui-main.fn-hidden) { margin-left: 0; }
+.fn-hidden-p { max-width: 38rem; font-size: var(--fs-body); line-height: 1.5; color: var(--ink); text-align: left; }
+.fn-hidden-link { display: inline-flex; align-items: center; align-self: flex-start; gap: var(--sp-1); min-height: var(--tap-min); font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
+.fn-hidden-link .ui-chev { width: 20px; height: 20px; color: var(--ink3); flex: none; }
+
+/* ---------------------------------------------------------------- the large title */
+.ui-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-6) var(--gutter) var(--sp-4); max-width: 75rem; margin: 0 auto; }
+.ui-head-lead { display: flex; flex-direction: column; min-width: 0; }
+.ui-head h1 { font-size: var(--fs-large-title); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; text-wrap: balance; }
+.ui-head-deck { font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 440; color: var(--ink); max-width: 24em; text-wrap: balance; }
+.ui-head-sub { font-size: var(--fs-subhead); color: var(--ink2); margin-top: 2px; }
+.ui-meta { color: var(--ink2); font-size: var(--fs-footnote); white-space: nowrap; padding-bottom: 4px; }
+.ui-meta a { display: inline-flex; align-items: center; min-height: var(--tap-min); font-weight: 600; color: var(--accent-text); }
+.ui-back { display: inline-flex; align-items: center; align-self: flex-start; min-height: var(--tap-min); min-width: var(--tap-min); margin: -8px 0 0 -2px; color: var(--accent-text); font-size: var(--fs-body); font-weight: 500; white-space: nowrap; }
+.ui-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ui-setbtn, .ui-addbtn { width: var(--tap-min); height: var(--tap-min); flex: none; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 0.5px var(--hair); display: grid; place-items: center; color: var(--ink); }
+.ui-setbtn:hover, .ui-addbtn:hover { background: var(--surface2); }
+.ui-setbtn svg, .ui-addbtn svg { width: 20px; height: 20px; }
+/* ADR 0028 section 7: the global actions (+ · Instellingen) of a tab root's header; on a wide screen only the + stays. */
+.ui-actions { display: flex; align-items: center; gap: var(--sp-2); flex: none; margin-left: auto; }
+.ui-main { display: flex; flex-direction: column; gap: var(--sp-5); padding: 0 var(--gutter) var(--sp-6); max-width: 75rem; margin: 0 auto; }
+.ui-main > * { min-width: 0; }
+.ui-col { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+/* Two columns from 1100 px (§2: left = the answer, right = the evidence). Below, the columns dissolve
+   (display: contents) and each block's `order` restores the phone order: reflow, never reorder within a column. */
+.ui-cols { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+.ui-cols > .ui-col { display: contents; }
+
+/* ---------------------------------------------------------------- sections and panels */
+#garmin { scroll-margin-top: var(--sp-6); }
+.ui-sec { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.ui-sec-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); padding: 0 2px; }
+.ui-sec-h h2 { font-size: var(--fs-subhead); font-weight: 650; color: var(--ink2); line-height: 1.3; }
+.ui-sec-link { font-size: var(--fs-subhead); font-weight: 600; min-height: var(--tap-min); display: inline-flex; align-items: center; margin: -12px 0; white-space: nowrap; color: var(--accent-text); }
+.ui-sec-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ui-panel { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4); min-width: 0; }
+.ui-panel.ui-flush { padding: 0; overflow: hidden; }
+.ui-panel > * + * { margin-top: var(--sp-3); }
+.ui-panel.ui-flush > * + * { margin-top: 0; }
+.ui-hairlist > * + * { border-top: 1px solid var(--hair); }
+.ui-sub { color: var(--ink2); font-size: var(--fs-subhead); line-height: 1.4; }
+.ui-foot { color: var(--ink2); font-size: var(--fs-footnote); line-height: 1.35; }
+.ui-dim { color: var(--ink2); font-weight: 400; }
+.ui-takeaway { font-size: var(--fs-takeaway); font-weight: 600; line-height: 1.3; text-wrap: pretty; }
+.ui-big { font-size: var(--fs-stat); font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; }
+.ui-big span { font-size: 0.52em; font-weight: 500; color: var(--ink2); font-stretch: 100%; }
+.ui-sec h3, .ui-main h3 { font-size: var(--fs-subhead); font-weight: 650; }
+
+/* ---------------------------------------------------------------- metric identity: one colour + one shape (§7 MetricMark) */
+.m-sleep { --m: var(--sleep); --mt: var(--sleep-tint); } .m-hrv { --m: var(--hrv); --mt: var(--hrv-tint); } .m-rhr { --m: var(--rhr); --mt: var(--rhr-tint); }
+.m-bb { --m: var(--bb); --mt: var(--bb-tint); } .m-load { --m: var(--load); --mt: var(--load-tint); } .m-ink { --m: var(--ink); }
+/* v5 §5: Eten and Gewicht are domains too (hue, tint, shape) */
+.m-food { --m: var(--food); --mt: var(--food-tint); } .m-weight { --m: var(--weight); --mt: var(--weight-tint); }
+.mk { display: inline-block; width: 10px; height: 10px; background: var(--m); flex: none; }
+.mk-join { white-space: nowrap; } /* D89: a mark and its word never split across lines */
+.mk.sq { border-radius: 1.5px; }
+.mk.ci { border-radius: 50%; }
+.mk.di { transform: rotate(45deg) scale(0.84); border-radius: 1px; }
+.mk.tr { clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 12px; height: 11px; }
+.mk.ba { width: 5px; height: 12px; border-radius: 1px; }
+/* v5 §5 new shapes, drawn (clip paths), never typed characters: hexagon = Eten, down-triangle = Gewicht */
+.mk.hx { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); width: 11px; height: 10px; }
+.mk.dn { clip-path: polygon(0 0, 100% 0, 50% 100%); width: 12px; height: 11px; }
+/* SeverityMark (body only, ink): ring = licht, half = matig, full = ernstig */
+.sev { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); flex: none; }
+.sev.half { position: relative; overflow: hidden; }
+.sev.half::after { content: ""; position: absolute; inset: 0 50% 0 0; background: var(--ink); }
+.sev.full { background: var(--ink); }
+.bodyglyph { width: 14px; height: 14px; flex: none; color: var(--ink); }
+.dir { font-size: var(--fs-chart); color: var(--ink); }
+
+/* ---------------------------------------------------------------- rows and lists */
+.ui-list { display: grid; }
+.ui-list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: max(48px, var(--tap-min)); padding: var(--sp-2) 0; }
+.ui-list > li + li { border-top: 1px solid var(--hair); }
+.ui-list > li > span:first-child { min-width: 0; }
+.ui-flush > .ui-list > li { padding: var(--sp-3) var(--sp-4); }
+.ui-val { display: grid; justify-items: end; text-align: right; }
+.ui-val b, .ui-tallyval b { font-weight: 650; }
+.ui-tallyval { display: inline-flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+.ui-tally { display: inline-flex; position: relative; }
+.ui-tally > span[aria-hidden] { display: inline-flex; gap: 2px; }
+.ui-tally i { width: 10px; height: 10px; border-radius: 1px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hair); }
+.ui-tally i[data-on] { background: var(--ink); box-shadow: none; }
+.ui-link, .ui-rowlink { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap-min); font-weight: 600; color: var(--accent-text); }
+.ui-rowlink { color: var(--ink); }
+.ui-link:hover, .ui-rowlink:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ui-rowlink { width: 100%; justify-content: space-between; font-weight: 400; }
+.ui-chev { flex: none; color: var(--ink3); }
+.ui-wait { padding-top: var(--sp-1); }
+.ui-row-d { width: 100%; }
+.ui-row-d > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); font-weight: 400; list-style: none; }
+.ui-row-d > summary::-webkit-details-marker, .ui-more > summary::-webkit-details-marker { display: none; }
+.ui-row-d > summary::after, .ui-more > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: -4px 4px 0 0; transition: transform var(--motion) ease-out; }
+.ui-row-d[open] > summary::after, .ui-more[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.ui-row-d > p { padding-bottom: var(--sp-2); }
+.ui-more { border-top: 1px solid var(--hair); }
+.ui-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap-min); gap: var(--sp-2); list-style: none; font-size: var(--fs-subhead); font-weight: 600; }
+
+/* "Wat is dit?" explainer (Disclosure tone="explain") */
+.ui-explain > summary { position: relative; display: inline-flex; align-items: center; gap: var(--sp-2); min-height: max(28px, var(--tap-min)); color: var(--ink2); font-size: var(--fs-footnote); font-weight: 600; list-style: none; text-decoration: underline; text-decoration-color: var(--hair); text-underline-offset: 3px; }
+.ui-explain > summary::-webkit-details-marker { display: none; }
+.ui-explain > summary::before { content: ""; position: absolute; inset: -8px -4px; }
+.ui-explain-body { display: grid; gap: var(--sp-1); max-width: 34rem; margin: var(--sp-1) 0 var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--hair); color: var(--ink2); font-size: var(--fs-subhead); line-height: 1.4; }
+
+/* ---------------------------------------------------------------- controls */
+/* Buttons: the app's three roles (GcButton, ActionKind Primary / Secondary / Plain), all capsules, label 17 / 640.
+   This block is the ONLY place that draws them; component sheets add layout (width, margins) only.
+   - Primary = `accent` fill with an `on-accent` label (v5 §2.7): the view's ONE commit (D6). `.ui-btn` is the full-width one (52, the app's `fill`).
+   - Secondary = 1 px `edge` outline on nothing (v5-3 §2.5: the Primary has no edge in any mode; light = ink fill with the hue as label, shared only with the selected tab): cancel, retry, a decision that shares a viewport with the primary (D39).
+   - Plain = `accent-text` (600, the size of its line) in a capsule press shape: verbs in a line, "Hou het plan", "Zelf invullen".
+   Disabled: Primary turns `surface2` + ink2, Secondary a 1 px `hair` outline + ink3; the label stays (never hidden, no opacity).
+   `.ui-shell` raises the disabled rules above settings.css's generic `.ui-shell button:disabled`. */
+.ui-btn, .wk-primary, .v3-btn, .bm-actions .bm-primary,
+.ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button,
+.wk-textbtn, .v4-textbtn, .v3-linkbtn, .kr-dismiss, .dp-today, .bm-whole {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--tap-min);
+  border-radius: 999px; font: inherit; font-size: var(--fs-body); line-height: 1.25; font-weight: 640; text-align: center;
+  text-decoration: none; cursor: pointer;
+}
+/* v5-3 §2.5 (Ink & volt): the Primary is `--accent` with `--on-accent` as label (light: ink fill, the theme's hue as label), no edge
+   in any mode. Pressed: `--accent-press` / `--on-accent-press` (light: a lighter ink, see globals.css; light IC and dark keep the fill: the scale below
+   is the only cue there). */
+.ui-btn, .wk-primary, .v3-btn, .bm-actions .bm-primary { padding: 0 var(--sp-5); border: 0; background: var(--accent); color: var(--on-accent); }
+.ui-btn:active:not(:disabled), .wk-primary:active:not(:disabled), .v3-btn:active:not(:disabled), .bm-actions .bm-primary:active:not(:disabled) { background: var(--accent-press); color: var(--on-accent-press); }
+.ui-btn { display: flex; width: 100%; min-height: max(52px, var(--tap-min)); }
+.ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button { padding: 0 18px; border: 1px solid var(--edge); background: transparent; color: var(--ink); }
+.ui-btn2:hover:not(:disabled), .wk-outline:hover:not(:disabled), .st-outline:hover:not(:disabled), .kr-done:hover:not(:disabled), .kr-save:hover:not(:disabled), .kr-reset:hover:not(:disabled), .wh-done:hover:not(:disabled), .bm-actions button:not(.bm-primary):hover:not(:disabled) { background: var(--surface2); }
+.wk-textbtn, .v4-textbtn, .v3-linkbtn, .kr-dismiss, .dp-today, .bm-whole { padding: 0 10px; border: 0; background: transparent; color: var(--accent-text); font-size: inherit; font-weight: 600; }
+.wk-textbtn:hover:not(:disabled), .v4-textbtn:hover:not(:disabled), .v3-linkbtn:hover:not(:disabled), .kr-dismiss:hover:not(:disabled), .dp-today:hover:not(:disabled), .bm-whole:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.ui-shell .ui-btn:disabled, .ui-shell .wk-primary:disabled, .ui-shell .v3-btn:disabled, .ui-shell .bm-actions .bm-primary:disabled { border: 0; background: var(--surface2); color: var(--ink2); box-shadow: none; cursor: default; }
+.ui-shell .ui-btn2:disabled, .ui-shell .wk-outline:disabled, .ui-shell .st-outline:disabled, .ui-shell .kr-done:disabled, .ui-shell .kr-save:disabled, .ui-shell .kr-reset:disabled, .ui-shell .wh-done:disabled, .ui-shell .bm-actions button:not(.bm-primary):disabled { border: 1px solid var(--hair); background: transparent; color: var(--ink3); cursor: default; }
+.ui-shell .wk-textbtn:disabled, .ui-shell .v4-textbtn:disabled, .ui-shell .v3-linkbtn:disabled, .ui-shell .kr-dismiss:disabled, .ui-shell .dp-today:disabled, .ui-shell .bm-whole:disabled { border: 0; background: transparent; color: var(--ink3); cursor: default; }
+@media (prefers-reduced-motion: no-preference) {
+  .ui-btn, .wk-primary, .v3-btn, .ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button { transition: background-color var(--motion) ease-out, transform var(--motion) ease-out; }
+  .ui-btn:active:not(:disabled), .wk-primary:active:not(:disabled), .v3-btn:active:not(:disabled), .ui-btn2:active:not(:disabled), .wk-outline:active:not(:disabled), .st-outline:active:not(:disabled) { transform: scale(0.97); }
+}
+
+/* Segmented controls, one look everywhere and on both platforms (v4 D23, ADR 0028 items 12 + 18; v5 §2.7): a
+   `--seg-track` (`surface2`) track with a `hair` ring, 3 px inset; the chosen option is a `--seg-knob` (`surface`) pill with
+   a 1.5 px `accent-text` ring (4.05+ : 1 against the track in every mode, so the choice never rests on fill alone) and
+   weight 640. Never ink, never an accent fill. 44 px to touch. */
+.ui-seg { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ui-seg legend { padding: 0; margin-bottom: var(--sp-2); font-size: var(--fs-subhead); font-weight: 600; }
+.ui-seg > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; background: var(--seg-track); border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--hair); }
+.ui-seg > div > span { position: relative; display: block; min-width: 0; }
+.ui-seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.ui-seg label { display: grid; place-items: center; min-height: var(--tap-min); padding: 0 2px; text-align: center; font-size: var(--fs-footnote); font-weight: 500; line-height: 1.1; color: var(--ink2); border-radius: var(--r-inner); pointer-events: none; transition: background-color var(--motion) ease-out; overflow-wrap: break-word; }
+.ui-seg input:not(:checked):hover + label { color: var(--ink); }
+.ui-seg input:checked + label { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
+.ui-seg input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ui-seg-energy label { min-height: 56px; font-size: var(--fs-subhead); }
+/* The same control as links or buttons (Verloop's Overzicht · Trainingen · Dagboek, a chart's range). */
+.ui-switch { display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 2px; padding: 3px; background: var(--seg-track); border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--hair); }
+.ui-switch a, .ui-switch button { position: relative; display: grid; place-items: center; min-width: var(--tap-min); min-height: max(38px, var(--tap-min)); padding: 0 var(--sp-3); border-radius: var(--r-inner); font-size: var(--fs-footnote); font-weight: 500; color: var(--ink2); background: transparent; border: 0; white-space: nowrap; }
+.ui-switch a::after, .ui-switch button::after { content: ""; position: absolute; inset: -3px 0; }
+.ui-switch a:hover, .ui-switch button:hover { color: var(--ink); }
+.ui-switch [aria-current], .ui-switch [aria-pressed="true"] { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
+.ui-switch-wide { display: grid; width: 100%; }
+.ui-switch-wide a, .ui-switch-wide button { min-height: max(40px, var(--tap-min)); font-size: var(--fs-subhead); }
+/* ADR 0028 section 2 + design review 2026-11-30: the Verloop bar (Overzicht · Trainingen · Dagboek) is the header of every
+   segment page, in the same place on each (same container as .ui-head), with the phone's Instellingen button beside it.
+   It is the page's ONE segmented control: at most 560 px wide (the app's rule), never a full-width bar on a wide screen. */
+.vs-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4) var(--gutter) var(--sp-4); max-width: 75rem; margin: 0 auto; }
+.vs-bar .vs-segments { flex: 1; max-width: 560px; }
+.vs-bar .ui-actions { margin-left: auto; }
+/* two round buttons now share the phone bar: the segments give way (equal columns that may shrink, tighter padding) */
+.vs-bar .vs-segments { min-width: 0; grid-auto-columns: minmax(0, 1fr); }
+.vs-bar .vs-segments a { min-width: 0; padding: 0 var(--sp-2); font-size: var(--fs-footnote); }
+/* a column never narrows below its longest word ("Trainingen" must not run into "Dagboek"); on a narrow screen the two round buttons
+   leave the segments' row (they go above it, still on the right) so the three words get the full width; at 200 % zoom on a phone
+   (under 14 rem) the three options stack. */
+.vs-bar .vs-segments { grid-auto-columns: minmax(min-content, 1fr); }
+@media (max-width: 24rem) {
+  .vs-bar { flex-wrap: wrap; row-gap: var(--sp-2); }
+  .vs-bar .vs-segments { flex-basis: 100%; }
+  .vs-bar .ui-actions { order: -1; }
+}
+/* large text: the three words need more room, so the round buttons leave the segments' row sooner (ADR 0034 D1) */
+@media (max-width: 34rem) {
+  :root[data-display="large"] .vs-bar { flex-wrap: wrap; row-gap: var(--sp-2); }
+  :root[data-display="large"] .vs-bar .vs-segments { flex-basis: 100%; }
+  :root[data-display="large"] .vs-bar .ui-actions { order: -1; }
+}
+@media (max-width: 14rem) {
+  .vs-bar .vs-segments { grid-auto-flow: row; grid-auto-columns: auto; }
+}
+/* Overzicht shares its siblings' container, so the bar and the content line up and never jump between segments. */
+.vs-bar + .v3-page.vs-page { max-width: 75rem; margin: 0 auto; padding-top: 0; }
+.vs-lede { max-width: 34rem; }
+/* ONE chip style under Verloop (ADR 0028 item 10; the app's GcFilterChips): Dagboek | Lichaam (links, aria-current) and
+   the Trainingen type filters (buttons, aria-pressed). Outlined chips, the chosen one a check + ink outline + 640.
+   Quieter than the bar on purpose: no track, no ink fill. 34 px drawn, 44 px to touch. */
+.ui-fchips { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
+.ui-fchips > a, .ui-fchips > button { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: max(34px, var(--tap-min)); padding: 0 14px; border: 1px solid var(--edge); border-radius: 999px; background: transparent; font: inherit; font-size: var(--fs-subhead); font-weight: 500; color: var(--ink2); cursor: pointer; }
+.ui-fchips > a::after, .ui-fchips > button::after { content: ""; position: absolute; inset: -5px 0; }
+.ui-fchips > a:hover, .ui-fchips > button:hover:not(:disabled) { color: var(--ink); background: var(--surface2); }
+.ui-fchips > [aria-current], .ui-fchips > [aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 640; padding-left: 10px; background: var(--surface); }
+.ui-fchips svg { width: 14px; height: 14px; flex: none; }
+.ui-fchips select { min-height: max(34px, var(--tap-min)); max-width: 9rem; padding: 0 var(--sp-3); border: 1px solid var(--edge); border-radius: 999px; background: var(--surface); color: var(--ink2); font: inherit; font-size: var(--fs-subhead); }
+/* A two-way choice that heads the content below it (Dagboek's Vandaag / Gisteren): text, not a third segmented bar. The
+   chosen day is ink 650 with a straight 2 px rule under it; the other is ink2 500. Native radios, so keys and screen
+   readers work as in .ui-seg. */
+.ui-seg.ui-seg-text > div { display: flex; flex-wrap: wrap; gap: var(--sp-5); padding: 0; background: none; border-radius: 0; box-shadow: none; }
+.ui-seg-text label { min-height: var(--tap-min); padding: 0; font-size: var(--fs-title3); font-weight: 500; line-height: 1.2; color: var(--ink2); border-radius: 0; background: none; overflow-wrap: normal; }
+.ui-seg-text input:checked + label { background: none; box-shadow: none; color: var(--ink); font-weight: 680; text-decoration: underline 2px; text-underline-offset: 8px; }
+.ui-seg-text input:not(:checked):hover + label { color: var(--ink); }
+.ui-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.ui-chip { min-height: var(--tap-min); display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; }
+.ui-chip:hover:not(:disabled) { background: var(--surface2); }
+.ui-chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
+.ui-chip-dash { border-style: dashed; color: var(--ink2); }
+.ui-check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--edge); flex: none; display: grid; place-items: center; color: var(--surface); }
+.ui-check[data-on] { background: var(--ink); border-color: var(--ink); }
+.ui-check svg { width: 14px; height: 14px; }
+.ui-skel { background: var(--surface2); border-radius: var(--r-panel); }
+.ui-banner { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border-left: 3px solid var(--ink); background: var(--surface); border-radius: 0 var(--r-panel) var(--r-panel) 0; font-size: var(--fs-subhead); }
+
+/* ---------------------------------------------------------------- text fields: the app's FormField (GcTextField in
+   GcFields.kt; ADR 0028 item 15). This block is the ONLY place that draws a text, number, date or time input, a textarea
+   or a select; component sheets only place them (width, flex, text-align, a padding for an inline verb).
+   - the box: `surface2` fill, 1 px `edge` outline (3.55 : 1 on surface2, 3.34 on bg, 3.94 on surface; 4.26-5.32 dark),
+     `r-control` corners, 48 px (the app's 48 pt), 14 px side padding, body text in ink, placeholder ink3 (5.39 / 5.59);
+   - focus: the outline turns ink2 and the global 2 px focus ring shows (WCAG 2.4.7, never removed);
+   - invalid (`aria-invalid="true"`): a 2 px ink outline (1 px border + 1 px inset ring, so nothing shifts), the error
+     as words under the field (never colour alone);
+   - the label sits above in ink2 15 / 560, inset 16 like the app's, so it starts over the field's text; the error
+     (ink 560) and the hint (ink2) under the field share that inset.
+   The element rule has zero specificity (:where), so a sheet's placement rule always wins without a `.ui-shell` prefix
+   and never depends on load order; `.cm-pick` (the model picker, a button that is a field, D66) joins with its class. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"]), textarea, select),
+.cm-pick {
+  min-height: max(48px, var(--tap-min)); padding: 11px 14px; font: inherit; font-size: var(--fs-body); line-height: 1.4118; font-weight: 400;
+  color: var(--ink); background: var(--surface2); border: 1px solid var(--edge); border-radius: var(--r-control);
+  accent-color: var(--ink);
+}
+:where(textarea) { resize: vertical; }
+:where(input, textarea)::placeholder { color: var(--ink3); opacity: 1; }
+:where(input, textarea, select):where(:focus), .cm-pick:focus { border-color: var(--ink2); }
+:where(input, textarea, select):where([aria-invalid="true"]), .cm-pick[data-invalid] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+:where(input, textarea, select):where(:disabled) { color: var(--ink3); }
+.auth-field > label, .cs-field > label:not(.cs-check), .fa-field > label, .settingsForm > label, .kr-field > span, .jr-time > span, .hm-tag > span {
+  padding-left: var(--sp-4); font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2);
+}
+.cs-field > .cs-err, .fa-field > .fa-err {
+  margin: 0; padding-left: var(--sp-4); font-size: var(--fs-foot); line-height: 1.3846; font-weight: 560; color: var(--ink);
+}
+.cs-field > .cs-hint, .auth-field > .auth-hint {
+  margin: 0; padding-left: var(--sp-4); font-size: var(--fs-foot); line-height: 1.3846; color: var(--ink2);
+}
+
+/* ---------------------------------------------------------------- tiles (a whole panel that is one link) */
+.ui-tile { position: relative; display: grid; gap: var(--sp-3); padding: var(--sp-4); padding-right: 40px; background: var(--surface); color: var(--ink); border-radius: var(--r-panel); align-items: center; min-width: 0; }
+a.ui-tile > .ui-chev { position: absolute; right: var(--sp-3); top: var(--sp-4); }
+a.ui-tile:hover { background: var(--surface2); }
+
+/* ---------------------------------------------------------------- tables */
+.ui-table { border-collapse: collapse; width: 100%; font-size: var(--fs-footnote); }
+.ui-table th, .ui-table td { padding: var(--sp-2) 6px; border-bottom: 1px solid var(--hair); text-align: right; font-variant-numeric: tabular-nums lining-nums; }
+.ui-table th:first-child, .ui-table td:first-child { text-align: left; padding-left: 0; }
+.ui-table th:last-child, .ui-table td:last-child { padding-right: 0; }
+.ui-table tr:last-child td { border-bottom: 0; }
+.ui-table th { color: var(--ink2); font-weight: 600; }
+
+/* ---------------------------------------------------------------- band rows (§7 BandRow): label with mark, value,
+   band strip on a shared scale (band fill + solid edges, metric-shape marker), arrow + word, points */
+.ui-band { container-type: inline-size; }
+.ui-band + .ui-band { border-top: 1px solid var(--hair); }
+.ui-band-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label val" "scale word"; column-gap: var(--sp-3); row-gap: 6px; align-items: center; min-height: max(48px, var(--tap-min)); padding: var(--sp-3) 0; flex: 1; min-width: 0; }
+.ui-band-label { grid-area: label; min-width: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-subhead); font-weight: 600; }
+.ui-band-val { grid-area: val; text-align: right; white-space: nowrap; font-weight: 650; font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; }
+.ui-band-word { grid-area: word; text-align: right; color: var(--ink2); font-size: var(--fs-footnote); line-height: 1.3; white-space: nowrap; }
+.ui-band-word b { color: var(--ink); font-weight: 600; }
+.ui-band-pts { grid-column: 1 / -1; font-size: var(--fs-footnote); color: var(--ink2); }
+.ui-band-pts b { color: var(--ink); font-weight: 650; }
+.ui-band-scale { grid-area: scale; display: block; position: relative; height: 14px; padding-inline: 6px; }
+.ui-band-scale::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--hair); }
+.ui-band-track { display: block; position: relative; height: 100%; }
+.ui-band-track i { position: absolute; display: block; }
+/* "je normaal" = the metric's own tint with edges in its hue (v5 §6.4); a row without a metric hue falls back to neutral */
+.ui-band-usual { top: 1px; bottom: 1px; background: var(--mt, var(--surface2)); border-inline: var(--edge-w) solid var(--m, var(--edge)); border-radius: 2px; }
+.ui-band-dot { top: 50%; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; border-radius: 50%; background: var(--m, var(--ink)); box-shadow: 0 0 0 2px var(--surface); }
+.ui-band-dot.sq { border-radius: 2px; }
+.ui-band-dot.di { transform: rotate(45deg) scale(0.84); border-radius: 1px; }
+.ui-band-dot.tr { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); box-shadow: none; }
+.ui-band-dot.ba { width: 6px; margin-left: -3px; height: 13px; margin-top: -6.5px; border-radius: 1px; }
+.ui-band-dot[data-out] { width: 8px; border-radius: 0; box-shadow: none; transform: none; }
+.ui-band-dot[data-out="low"] { margin-left: -5px; clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+.ui-band-dot[data-out="high"] { margin-left: -3px; clip-path: polygon(100% 50%, 0 0, 0 100%); }
+.ui-band-d > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--sp-2); }
+.ui-band-d > summary::-webkit-details-marker { display: none; }
+.ui-band-d > summary::after { content: ""; flex: none; width: 7px; height: 7px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: -4px 4px 0 0; }
+.ui-band-d[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+:has(> .ui-band .ui-band-d) > .ui-band:not(:has(.ui-band-d)) .ui-band-in { padding-right: calc(var(--sp-2) + 15px); }
+.ui-band-d > summary:hover .ui-band-label { text-decoration: underline; text-underline-offset: 3px; }
+.ui-band-how { display: grid; gap: var(--sp-1); padding: 0 0 var(--sp-3); color: var(--ink2); font-size: var(--fs-subhead); max-width: 34rem; }
+@container (min-width: 34rem) {
+  .ui-band-in { grid-template-columns: minmax(7rem, 11rem) 5.5rem minmax(6rem, 1fr) 10rem; grid-template-areas: "label val scale word"; }
+  .ui-band-word { text-align: left; }
+  .ui-band-pts { grid-column: 1 / -1; }
+}
+
+/* ---------------------------------------------------------------- "Wat zie je?" (§7 WatZieJe) */
+.ui-see { border-top: 1px solid var(--hair); margin-top: var(--sp-3); padding-top: 10px; font-size: var(--fs-subhead); line-height: 1.4; color: var(--ink2); }
+.ui-see b { color: var(--ink); font-weight: 650; display: block; font-size: var(--fs-footnote); margin-bottom: 2px; }
+.ui-see-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-footnote); margin-top: 6px; }
+.ui-see-keys span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------------------------------------------------------------- charts: SVG geometry, HTML labels (anti-pattern: no
+   viewBox-scaled text) */
+.ui-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.ui-chart .bandr { fill: var(--mt, var(--surface2)); }
+.ui-chart .edge { stroke: var(--edge); stroke-width: var(--edge-w); stroke-dasharray: var(--edge-dash); vector-effect: non-scaling-stroke; }
+.ui-chart .line { fill: none; stroke: var(--m); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.ui-chart .thin { fill: none; stroke: var(--m); stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ui-chart .dot { fill: var(--m); opacity: 0.5; }
+.ui-chart .mark { fill: var(--m); stroke: var(--surface); stroke-width: 2; }
+.ui-chart .leader { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ui-chart .grid { stroke: var(--hair); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ui-chart .zoneband { fill: var(--surface2); }
+.ui-chart .zero { stroke: var(--ink3); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+.ui-chart .mean { stroke: var(--ink); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.ui-chart .ghost { fill: var(--ink3); opacity: 0.45; }
+.ui-chart .hollow { fill: var(--surface); stroke: var(--ink3); stroke-width: 1.5; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.ui-chart .dash { fill: none; stroke: var(--m); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.ui-chart .bar { fill: var(--m); }
+
+/* ---------------------------------------------------------------- from 700 px: the sidebar (v4 D20/D22): 220 wide,
+   floating inset on `bg` (8 from the window edges, radius 22, `surface`), the OpenCoach mark (`accent`) beside the ink
+   wordmark above the five items,
+   selected = `surface2` pill + 640 label + filled icon, foot = Instellingen only. */
+@media (min-width: 700px) {
+  .ui-shell { display: grid; grid-template-columns: 228px minmax(0, 1fr); }
+  .ui-content { grid-column: 2; grid-row: 1; padding-bottom: var(--sp-7); }
+  .ui-nav {
+    grid-column: 1; grid-row: 1; position: sticky; top: 8px; height: calc(100vh - 16px); margin: 8px 0 8px 8px; padding: 20px 10px 12px;
+    display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 0; border-radius: var(--r-sheet); overflow-y: auto;
+  }
+  .ui-brandrow { display: flex; align-items: center; gap: var(--sp-2); padding: 4px 12px 0; margin-bottom: 8px; }
+  .ui-brandrow .oc-mark { width: 18px; height: 18px; flex: none; color: var(--accent-text); } /* readable on bg in every theme and mode (docs/design/brand) */
+  .ui-brand { display: flex; align-items: center; font-weight: 720; font-stretch: 90%; font-size: 1.0625rem; line-height: 1.4; color: var(--ink); min-height: 32px; }
+  .ui-tabs { display: flex; flex-direction: column; gap: 2px; max-width: none; margin: 0; padding: 0; background: none; border: 0; flex: 1; }
+  .ui-tabs li { flex: none; }
+  .ui-tabs a, .ui-nav-settings { flex-direction: row; justify-content: flex-start; gap: var(--sp-3); min-height: var(--tap-min); padding: 0 12px; border-radius: var(--r-control); font-size: var(--fs-body); font-weight: 400; color: var(--ink2); }
+  .ui-nav-settings { display: flex; align-items: center; }
+  .ui-nav-settings svg { width: 22px; height: 22px; flex: none; }
+  .ui-tabs a svg { width: 22px; height: 22px; }
+  .ui-tabs a:hover, .ui-nav-settings:hover { color: var(--ink); background: var(--surface2); }
+  .ui-tabs a[aria-current], .ui-nav-settings[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 640; }
+  .ui-setbtn { display: none; }
+  .ui-back-phone { display: none; }
+  .ui-head { padding-top: var(--sp-6); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-tabs a, .ui-nav-settings { transition: background-color var(--motion) ease-out; }
+}
+@media (min-width: 1100px) {
+  .ui-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .ui-cols > .ui-col { display: flex; }
+  .ui-cols > .ui-col > * { order: 0 !important; }
+  .ui-cols.ui-wide-l { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .ui-phone-only { display: none !important; }
+}
+@media (max-width: 1099.98px) {
+  .ui-wide-only { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { .ui-shell * { transition: none !important; } }
+
+/* ---------------------------------------------------------------- answer track (components/ui/Track.tsx; D1 as amended
+   by ADR 0028 items 12 + 18, D72): the segmented look above (track, chosen = the lighter knob + `edge` ring + 640, never
+   ink) plus the check on the chosen answer, so a saved answer reads as one; 48 (spot, Week's status) / 56 (energy).
+   No overflow clip, so the 2 pt focus ring (offset 2) is never cut off. */
+.ui-track { display: flex; gap: 2px; min-height: max(48px, var(--tap-min)); padding: 3px; border-radius: var(--r-control); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--hair); }
+.ui-track-56 { min-height: 56px; }
+.ui-track > button {
+  position: relative; flex: 1; min-width: 0; min-height: 0; padding: 0 2px; border: 0; border-radius: var(--r-inner); background: transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: var(--fs-sub); font-weight: 500; color: var(--ink2);
+  overflow-wrap: normal; line-height: 1.15; text-align: center;
+}
+.ui-track > button:hover { color: var(--ink); }
+.ui-track > button[aria-checked="true"] { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
+.ui-track > button:focus-visible { z-index: 1; }
+.ui-track > button svg { width: 13px; height: 13px; flex: none; }
+@media (prefers-reduced-motion: no-preference) { .ui-track > button { transition: background-color var(--motion) ease-out; } }
+
+/* v4 §5 the range control (detail pages) and the domain switcher (nav bar): the segmented track and knob (D72) + 640. */
+.ui-switch4 { display: flex; min-height: max(36px, var(--tap-min)); padding: 2px; background: var(--seg-track); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--hair); }
+.ui-switch4 > a, .ui-switch4 > button {
+  flex: 1 1 auto; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
+  font-size: var(--fs-foot); font-weight: 560; color: var(--ink2); white-space: nowrap; position: relative;
+}
+.ui-switch4 > a::after, .ui-switch4 > button::after { content: ""; position: absolute; inset: -4px 0; }
+.ui-switch4 > a:hover, .ui-switch4 > button:hover { color: var(--ink); }
+.ui-switch4 > [aria-current], .ui-switch4 > [aria-checked="true"] { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
+.ui-switch4.ui-range { min-height: max(32px, var(--tap-min)); max-width: 248px; }
+/* Drawn 32, so the hit area reaches 6 px past each edge: 44 (review). */
+.ui-switch4.ui-range > a::after, .ui-switch4.ui-range > button::after { inset: -6px 0; }
+.ui-switch4.ui-range > button { font-size: var(--fs-foot); }

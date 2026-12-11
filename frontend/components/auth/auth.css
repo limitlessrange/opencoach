@@ -1,0 +1,108 @@
+/* Login page and the Settings account section (ADR 0018). Tokens only; prefix auth-. Design review 2026-11-24. */
+
+/* ---------------------------------------------------------------- /login
+   Outside the app shell (no nav), so it spans the shell's grid on wide screens instead of landing in the 228 px sidebar
+   track. One column of 22rem in the upper third (not dead centre: the phone keyboard would push a centred form), the
+   one-colour wordmark, then the title in the lede type of the tab roots. Flat on `bg`: no card, the fields bring their
+   own `surface2` fill and `edge` outline (WCAG 1.4.11; ui.css "Text fields"), the submit is the one ink button. */
+.auth-main {
+  grid-column: 1 / -1; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; gap: var(--sp-7);
+  padding: clamp(var(--sp-8), 14vh, 160px) var(--gutter) var(--sp-8);
+}
+.auth-main > :not(.auth-ghost) { width: 100%; max-width: 22rem; position: relative; z-index: 1; }
+
+/* The big lockup (docs/design/brand/login.md): 76 px mark in the readable accent (never volt on light), the name 14 px
+   under it, the title 28 px under the name (the column gap is --sp-7 = 32, so -4). Fixed px, not rem: a logo lockup does
+   not scale with the user's text size. The mark is never rotated and nothing glows. */
+.auth-brand {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin: 0 0 calc(28px - var(--sp-7));
+  font-size: 30px; line-height: 1.2; font-weight: 720; font-stretch: 90%; letter-spacing: -0.01em; color: var(--ink);
+}
+.auth-mark { width: 76px; height: 76px; flex: none; color: var(--accent-text); }
+/* The ghost: the whole mark at 330 px, cut off by the VIEWPORT's top right (fixed, so it never scrolls over text), behind
+   the content (z-index 0 under the content's 1), flat `surface2` in light and `surface` in dark. */
+.auth-main > .auth-ghost {
+  position: fixed; top: -70px; right: -120px; width: 330px; max-width: none; height: 330px; z-index: 0; pointer-events: none;
+  color: var(--surface2);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-mode="light"]) .auth-main > .auth-ghost { color: var(--surface); } }
+:root[data-mode="dark"] .auth-main > .auth-ghost { color: var(--surface); }
+
+/* Entry animation, once per browser tab session (lib/introScript.ts): the resting styles above are the final state, and
+   every animation lives under the opt-in class `.oc-intro` on <html>, which a synchronous inline script adds before the
+   first paint when the sessionStorage flag is absent. No JS, a played flag or blocked storage = no class = final state.
+   It runs when the block first mounts and the classes never change, so an error, busy or typing never restarts it.
+   Animations only fill backwards from their first keyframe, so reduce-motion simply switches them off. */
+.auth-sweep { transform: rotate(-50deg); transform-origin: 50px 50px; stroke-dasharray: 100; stroke-dashoffset: 0; }
+.auth-tip { transform-box: fill-box; transform-origin: center; }
+.oc-intro .auth-card > h1, .oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-field, .oc-intro .auth-card > .ui-btn,
+.oc-intro .auth-main > .pw-leave, .oc-intro .auth-name {
+  animation: auth-rise 420ms ease-out both;
+}
+.oc-intro .auth-sweep { animation: auth-sweep 700ms cubic-bezier(.55, 0, .25, 1) both; }
+.oc-intro .auth-tip { animation: auth-tip 420ms cubic-bezier(.2, 1.6, .4, 1) 560ms both; }
+.oc-intro .auth-main > .auth-ghost { animation: auth-ghost 900ms cubic-bezier(.2, .8, .2, 1) 650ms both; }
+.oc-intro .auth-name { animation-delay: 620ms; }
+.oc-intro .auth-card > h1 { animation-delay: 720ms; }
+.oc-intro .auth-card > .auth-intro { animation-delay: 760ms; }
+/* The nth field is found by adjacent-sibling chains, so an added div or the hidden username input changes nothing. */
+.oc-intro .auth-card > .auth-intro + .auth-field { animation-delay: 800ms; }
+.oc-intro .auth-card > .auth-field + .auth-field { animation-delay: 840ms; }
+.oc-intro .auth-card > .auth-field + .auth-field + .auth-field { animation-delay: 880ms; }
+.oc-intro .auth-card > .ui-btn { animation-delay: 920ms; }
+.oc-intro .auth-main > .pw-leave { animation-delay: 960ms; }
+@keyframes auth-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes auth-sweep { from { stroke-dashoffset: 100; } }
+@keyframes auth-tip { from { opacity: 0; transform: translate(-40%, 40%) scale(0.5); } }
+@keyframes auth-ghost { from { opacity: 0; transform: translate(40px, -20px); } }
+@media (prefers-reduced-motion: reduce) {
+  .oc-intro .auth-sweep, .oc-intro .auth-tip, .oc-intro .auth-main > .auth-ghost, .oc-intro .auth-name, .oc-intro .auth-card > h1,
+  .oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-field, .oc-intro .auth-card > .ui-btn,
+  .oc-intro .auth-main > .pw-leave { animation: none; }
+}
+.auth-card { display: grid; gap: var(--sp-4); }
+/* 1.75rem at every width (not --fs-large-title, which grows on desktop): the fixed 30 px name must never be smaller than the title. */
+.auth-card h1 { font-size: 1.75rem; line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; letter-spacing: -0.012em; }
+.auth-card .ui-btn { margin-top: var(--sp-2); }
+/* Directly under the title (6 px, as in the app), not a full grid step away. */
+.auth-intro { color: var(--ink2); font-size: var(--fs-subhead); margin-top: calc(6px - var(--sp-4)); }
+
+/* ---------------------------------------------------------------- fields (both screens): label, field and hint are
+   drawn by app/ui.css ("Text fields", ADR 0028 item 15); this only stacks them. */
+.auth-field { display: grid; gap: var(--sp-1); }
+.auth-hint { color: var(--ink2); font-size: var(--fs-subhead); }
+
+/* Result lines: text with a straight 3 px left rule, as Settings' notes. The sentence carries the meaning, so the rule
+   is ink for an error and ink2 for a done line; never a tinted box. */
+.auth-error, .auth-notice { padding-left: var(--sp-3); border-left: 3px solid var(--ink2); }
+.auth-error, .auth-notice-error { border-left-color: var(--ink); font-weight: 560; }
+
+/* ---------------------------------------------------------------- Settings > Account
+   v4 §5 Instellingen: the panel opens with who you are, then rows of 48 between hairlines in ink 600, like
+   "Nu synchroniseren". "Wachtwoord wijzigen" is a row that opens its form (rare action, as "Sleutel vervangen"); the
+   form's submit sits right in a bottom row (v4 web forms). Log out rows last, the "everywhere" one with its consequence. */
+.auth-who { font-size: var(--fs-body); }
+.auth-disc > summary, .auth-row {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: max(48px, var(--tap-min));
+  padding: 0; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair); background: transparent;
+  font-size: var(--fs-body); font-weight: 600; color: var(--ink); text-align: left; cursor: pointer;
+}
+.auth-disc > summary { list-style: none; }
+.auth-disc > summary::-webkit-details-marker { display: none; }
+.auth-disc > summary::after {
+  content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3);
+  transform: rotate(45deg); margin: -4px 4px 0 0;
+}
+.auth-disc[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.auth-disc > summary:hover span, .auth-row:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.ui-shell button.auth-row:disabled { background: transparent; border: 0; color: var(--ink2); cursor: default; }
+.auth-form { display: grid; gap: var(--sp-3); max-width: 28rem; padding: var(--sp-1) 0 var(--sp-5); }
+.auth-formrow { display: flex; justify-content: flex-end; }
+.ui-panel > .auth-disc + .auth-actions { margin-top: 0; }
+.auth-actions { display: grid; }
+.auth-actions .auth-hint { font-size: var(--fs-foot); line-height: 1.4; margin-top: -6px; }
+.auth-actions .auth-notice { margin-top: var(--sp-3); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-disc > summary::after { transition: transform var(--motion) ease-out; }
+}

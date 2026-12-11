@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Training · Clarity</title>
+<link rel="stylesheet" href="clarity.css">
+</head>
+<body data-tab="workouts" class="has-split">
+<div class="app">
+  <aside class="sidebar"></aside>
+  <main class="main">
+    <div class="split">
+      <div class="split-list" aria-label="Trainingen">
+        <h2>Trainingen</h2>
+        <a href="#" aria-current="true"><div class="t"><span>Basketbal</span><span class="num">1:32</span></div><div class="s">Vr 20 nov · gem. 148 bpm</div></a>
+        <a href="#"><div class="t"><span>Yoga</span><span class="num">0:55</span></div><div class="s">Do 19 nov · gem. 92 bpm</div></a>
+        <a href="#"><div class="t"><span>Hardlopen</span><span class="num">8,4 km</span></div><div class="s">Wo 18 nov · gem. 151 bpm</div></a>
+        <a href="#"><div class="t"><span>Krachttraining</span><span class="num">0:48</span></div><div class="s">Ma 16 nov · gem. 112 bpm</div></a>
+        <a href="#"><div class="t"><span>Basketbal</span><span class="num">1:28</span></div><div class="s">Vr 13 nov · gem. 145 bpm</div></a>
+        <a href="#"><div class="t"><span>Yoga</span><span class="num">1:00</span></div><div class="s">Do 12 nov · gem. 90 bpm</div></a>
+      </div>
+
+      <div class="split-detail">
+        <div class="topbar">
+          <a class="back phone-only" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M15 5l-7 7 7 7"/></svg>Trainingen</a>
+          <span class="meta">Vrijdag 20 nov · 19:30–21:02</span>
+        </div>
+        <h1 class="large-title">Basketbal</h1>
+        <p style="font-size:20px;line-height:26px;font-weight:600;margin-top:10px;text-wrap:pretty">Een zware intervaltraining. <span style="color:var(--ink-2);font-weight:500">Je lichaam heeft er langer van nodig dan meestal.</span></p>
+
+        <div class="panel stats" style="margin-top:20px">
+          <div class="stat"><div class="k">Duur</div><div class="v num">1:32<small>u</small></div></div>
+          <div class="stat"><div class="k">Gem. hartslag</div><div class="v num">148<small>bpm</small></div></div>
+          <div class="stat"><div class="k">Max. hartslag</div><div class="v num">185<small>bpm</small></div></div>
+          <div class="stat"><div class="k">Trainingseffect</div><div class="v num">3,8<small>aeroob</small></div></div>
+        </div>
+
+        <div class="wide2" style="margin-top:24px">
+          <div>
+            <!-- Heart-rate chart -->
+            <section class="panel panel-pad" aria-labelledby="hrt">
+              <div class="small" style="display:flex;align-items:center;gap:8px;font-weight:600"><span class="mk rhr"></span>Hartslag tijdens de training</div>
+              <h2 id="hrt" class="takeaway" style="margin-top:6px">9 korte pieken boven 170, met één rustpauze halverwege.</h2>
+              <div style="margin-top:20px" data-hr='{"h":200,"min":88,"max":196,"avgHr":148,"zones":[[170,196,"Z5"],[153,170,"Z4"],[136,153,"Z3"],[118,136,"Z2"],[88,118,"Z1"]],"x":["19:30","20:00","20:30","21:00"]}'></div>
+              <p class="caption" style="margin-top:10px">Stroken: je hartslagzones, Z1 onderaan. Streeplijn: je gemiddelde over de hele training.</p>
+
+              <h3 style="font-size:17px;margin:20px 0 10px">Tijd per zone</h3>
+              <div class="zones">
+                <div class="zone"><span>Z5 · 170+</span><span class="zb"><i style="width:73%"></i></span><span class="zt num">19 min</span></div>
+                <div class="zone"><span>Z4 · 153</span><span class="zb"><i style="width:96%"></i></span><span class="zt num">25 min</span></div>
+                <div class="zone"><span>Z3 · 136</span><span class="zb"><i style="width:100%"></i></span><span class="zt num">26 min</span></div>
+                <div class="zone"><span>Z2 · 118</span><span class="zb"><i style="width:54%"></i></span><span class="zt num">14 min</span></div>
+                <div class="zone"><span>Z1</span><span class="zb"><i style="width:31%"></i></span><span class="zt num">8 min</span></div>
+              </div>
+            </section>
+          </div>
+
+          <div>
+            <!-- How your body responded -->
+            <section class="panel" aria-labelledby="mat">
+              <div class="panel-pad" style="padding-bottom:8px">
+                <div class="small" style="font-weight:600">De ochtenden erna</div>
+                <h2 id="mat" class="takeaway" style="margin-top:6px">Twee ochtenden later is je HRV nog niet terug.</h2>
+                <p class="small" style="margin-top:6px">Na basketbal is hij bij jou meestal na één ochtend terug (7 van 9 keer).</p>
+              </div>
+              <table class="mtable">
+                <thead><tr><th></th><th>Za 21 nov</th><th>Zo 22 nov</th></tr></thead>
+                <tbody>
+                  <tr><td class="m"><span class="mk hrv"></span> HRV</td>
+                    <td><div class="cell"><b class="num">47 ms</b><span class="dir down">lager</span></div></td>
+                    <td><div class="cell"><b class="num">44 ms</b><span class="dir down">lager</span></div></td></tr>
+                  <tr><td class="m"><span class="mk rhr"></span> Rust-HS</td>
+                    <td><div class="cell"><b class="num">56 bpm</b><span class="dir up">hoger</span></div></td>
+                    <td><div class="cell"><b class="num">53 bpm</b><span class="dir in">normaal</span></div></td></tr>
+                  <tr><td class="m"><span class="mk bb"></span> Body B.</td>
+                    <td><div class="cell"><b class="num">52</b><span class="dir down">lager</span></div></td>
+                    <td><div class="cell"><b class="num">48</b><span class="dir down">lager</span></div></td></tr>
+                  <tr><td class="m"><span class="mk sleep"></span> Slaap</td>
+                    <td><div class="cell"><b class="num">68</b><span class="dir in">normaal</span></div></td>
+                    <td><div class="cell"><b class="num">62</b><span class="dir down">lager</span></div></td></tr>
+                </tbody>
+              </table>
+              <p class="note" style="margin:0;padding:10px 16px 14px;border-top:1px solid var(--line)">Vergeleken met je normaal over 28 dagen. Normaal HRV: 49–63 ms.</p>
+            </section>
+
+            <!-- Comparison -->
+            <section class="section" style="margin-top:24px">
+              <div class="section-h"><h2>Vergeleken met eerder</h2><a href="#">Alle 9</a></div>
+              <p class="small" style="margin:0 4px 10px">Deze training was de zwaarste van je laatste vijf basketbaltrainingen.</p>
+              <div class="panel" style="overflow-x:auto">
+                <table class="cmp">
+                  <thead><tr><th>Sessie</th><th>Duur</th><th>Gem. HS</th><th>Z4–5</th><th>HRV erna</th></tr></thead>
+                  <tbody>
+                    <tr class="this"><td>20 nov · deze</td><td class="num">1:32</td><td class="num">148</td><td class="num">44 m</td><td class="num">−9 ms</td></tr>
+                    <tr><td>13 nov</td><td class="num">1:28</td><td class="num">145</td><td class="num">36 m</td><td class="num">−4 ms</td></tr>
+                    <tr><td>6 nov</td><td class="num">1:30</td><td class="num">142</td><td class="num">31 m</td><td class="num">−3 ms</td></tr>
+                    <tr><td>30 okt</td><td class="num">1:15</td><td class="num">146</td><td class="num">33 m</td><td class="num">−5 ms</td></tr>
+                    <tr><td>23 okt</td><td class="num">1:31</td><td class="num">139</td><td class="num">24 m</td><td class="num">−1 ms</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <nav class="tabbar"></nav>
+</div>
+<script src="clarity.js"></script>
+</body>
+</html>

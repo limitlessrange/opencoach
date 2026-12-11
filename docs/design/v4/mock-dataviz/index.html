@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v4 data-viz mock: drie antwoorden + genezing (synthetisch)</title>
+<style>
+:root { --bg:#ECEEF1; --surface:#FFFFFF; --surface2:#F3F4F6; --hair:#D5DAE0; --band:#E3E7EC; --edge:#7A8490;
+  --ink:#0E1116; --ink2:#454D59; --ink3:#5B6470; --sleep:#2D5BD2; --hrv:#08776C; --rhr:#BF2F3A; --bb:#4A7311; --load:#875F00;
+  --edge-w:1; --edge-dash:3 3; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0B0D10; --surface:#16191E; --surface2:#1E2228; --hair:#2B3139; --band:#262C34;
+  --edge:#7D8793; --ink:#F2F4F7; --ink2:#AEB6C1; --ink3:#8C96A3; --sleep:#7AA2FF; --hrv:#3FD0C0; --rhr:#FF8080; --bb:#B6DF5A; --load:#F2C84B; } }
+@media (prefers-contrast: more) { :root { --edge-w:2; --edge-dash:none; } }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.4 "Archivo", system-ui, -apple-system, sans-serif; -webkit-font-smoothing: antialiased; }
+b { font-weight: 650; } .num { font-variant-numeric: tabular-nums; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
+.note { font-size: 13px; color: var(--ink3); margin-bottom: 14px; }
+.panel { background: var(--surface); border-radius: 22px; overflow: hidden; }
+.ans { padding: 16px 20px; border-top: 1px solid var(--hair); display: grid; grid-template-columns: 1fr 120px; column-gap: 14px; }
+.ans:first-child { border-top: 0; }
+.dom { font-size: 15px; font-weight: 600; color: var(--ink2); display: flex; align-items: center; gap: 6px; }
+.word { font-size: 28px; line-height: 1.1; font-weight: 700; letter-spacing: -.01em; margin: 2px 0 6px; }
+.line { grid-column: 1 / -1; font-size: 15px; line-height: 20px; color: var(--ink2); }
+.line b { color: var(--ink); }
+.mini { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+.mini svg { display: block; overflow: visible; }
+.cap { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 600; color: var(--ink3); margin-top: 3px; white-space: nowrap; }
+.cap .k { display: inline-flex; align-items: center; gap: 4px; }
+.heal { grid-column: 1 / -1; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--hair); display: grid; gap: 8px; }
+.spot { display: grid; grid-template-columns: 18px 1fr; gap: 8px; font-size: 15px; line-height: 20px; align-items: start; }
+.spot .t { color: var(--ink2); } .spot .t b { color: var(--ink); }
+.spot .s { display: none; }
+.rail { display: none; }
+.rail svg { overflow: visible; display: block; }
+.lbl-wide, .wk-wide { display: none; }
+svg text { font: 600 11px "Archivo", system-ui, sans-serif; fill: var(--ink3); }
+@media (min-width: 900px) {
+  main { padding: 32px 40px; }
+  .panel { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .ans { border-top: 0; border-left: 1px solid var(--hair); grid-template-columns: 1fr; padding: 22px 24px; align-content: start; }
+  .ans:first-child { border-left: 0; }
+  .mini { grid-column: 1; grid-row: auto; margin-top: 16px; max-width: 360px; }
+  .line { grid-column: 1; }
+  .heal { grid-column: 1; }
+  .spot { grid-template-columns: 18px 1fr; }
+  .spot .s { display: block; color: var(--ink2); }
+  .rail { display: block; grid-column: 2; margin-top: 6px; }
+  .lbl-wide, .wk-wide { display: inline; }
+  .cap .narrow { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+  <p class="note">Mock data-viz v4 · synthetische data · zondag 22 november 2026</p>
+  <section class="panel" aria-label="Hoe het met je gaat">
+    <article class="ans">
+      <p class="dom"><svg width="8" height="14" aria-hidden="true"><rect x="1" y="1" width="6" height="12" rx="1" fill="var(--load)"/></svg>Presteren</p>
+      <p class="word">Je bouwt op</p>
+      <div class="mini" id="m-load"></div>
+      <p class="line"><b class="num">5 trainingen</b>, iets meer dan je normale week. Je conditie blijft gelijk.</p>
+    </article>
+    <article class="ans">
+      <p class="dom"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--hrv)"/></svg>Herstel</p>
+      <p class="word">Achter</p>
+      <div class="mini" id="m-hrv"></div>
+      <p class="line"><b class="num">HRV 44 ms</b>, onder je normaal; rusthartslag en Body Battery ook.</p>
+      <div class="heal">
+        <div class="spot"><span id="sev-calf"></span><div><p class="t"><b>Rechterkuit</b> stijf · dag 4 · <b>Op schema</b></p>
+          <p class="s">Gisteren iets beter. Bij jou meestal weg na 5–6 dagen.</p><div class="rail" id="r-calf"></div></div></div>
+        <div class="spot"><span id="sev-knee"></span><div><p class="t"><b>Linkerknie</b> spierpijn · dag 1 · <b>Nieuw</b></p>
+          <p class="s">De 1e keer dat we dit volgen.</p></div></div>
+      </div>
+    </article>
+    <article class="ans">
+      <p class="dom"><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="var(--sleep)"/></svg>Slaap &amp; stress</p>
+      <p class="word">Korte nacht</p>
+      <div class="mini" id="m-sleep"></div>
+      <p class="line"><b class="num">6 u 21</b>, 1 u 39 korter dan je lijf vroeg. Stress tot nu toe laag.</p>
+    </article>
+  </section>
+</main>
+<script>
+// Synthetic data only.
+const wide = () => matchMedia('(min-width: 900px)').matches;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const edge = (a) => Object.assign({ stroke: 'var(--edge)', 'stroke-width': 'var(--edge-w)', 'stroke-dasharray': getComputedStyle(document.documentElement).getPropertyValue('--edge-dash').trim() }, a);
+const bandSwatch = '<svg width="14" height="8"><rect x="0.5" y="0.5" width="13" height="7" fill="var(--band)" stroke="var(--edge)" stroke-dasharray="2 2"/></svg>';
+const tickSwatch = '<svg width="10" height="8"><line x1="0" x2="10" y1="4" y2="4" stroke="var(--ink)" stroke-width="1.5"/></svg>';
+const WD = ['zo','ma','di','wo','do','vr','za'];
+
+function frame(host, w, h, spokenLabel) {
+  const svg = el('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, role: 'img', 'aria-label': spokenLabel });
+  host.appendChild(svg); return svg;
+}
+function caption(host, left, right) {
+  const c = document.createElement('p'); c.className = 'cap'; c.setAttribute('aria-hidden', 'true');
+  c.innerHTML = `<span>${left}</span><span class="k">${right}</span>`; host.appendChild(c);
+}
+const plotW = (host) => wide() ? Math.min(360, host.clientWidth) : 120;
+const plotH = () => wide() ? 72 : 44;
+
+// 3.1 Presteren: weekly load bars on the normal-week band, ink cap = this week.
+function weekBars() {
+  const host = document.getElementById('m-load'); host.innerHTML = '';
+  const all = [420, 510, 470, 380, 560, 610, 450, 530, 640], norm = { low: 400, high: 560 };
+  const data = wide() ? all : all.slice(-6);
+  const w = plotW(host), h = plotH(), max = Math.max(...data, norm.high) * 1.12;
+  const y = (v) => h - (v / max) * h;
+  const svg = frame(host, w, h, `Presteren, ${data.length} weken: deze week boven je normale week.`);
+  const bw = Math.min(wide() ? 14 : 8, (w / data.length) / 2), step = w / data.length;
+  el('rect', { x: 0, y: y(norm.high), width: w, height: y(norm.low) - y(norm.high), fill: 'var(--band)' }, svg);
+  el('line', edge({ x1: 0, x2: w, y1: y(norm.high), y2: y(norm.high) }), svg);
+  el('line', edge({ x1: 0, x2: w, y1: y(norm.low), y2: y(norm.low) }), svg);
+  data.forEach((v, i) => {
+    const x = step * i + (step - bw) / 2;
+    el('rect', { x, y: y(v), width: bw, height: h - y(v), fill: 'var(--load)' }, svg);
+    if (i === data.length - 1) el('rect', { x: x - 2, y: y(v) - 2.5, width: bw + 4, height: 2.5, fill: 'var(--ink)' }, svg);
+  });
+  el('line', { x1: 0, x2: w, y1: h - .5, y2: h - .5, stroke: 'var(--ink3)', 'stroke-width': 1 }, svg);
+  caption(host, wide() ? '9 weken · <b style="color:var(--ink)">▮ deze week</b>' : '6 weken', `${bandSwatch} ${wide() ? 'je normaal' : 'normaal'}`);
+}
+
+// 3.2 Herstel: HRV line, no per-night dots, domain = union(band, data) +/- 12 %, today = big ink-outlined circle.
+function bandLine() {
+  const host = document.getElementById('m-hrv'); host.innerHTML = '';
+  const data = [58, 60, 57, 55, 54, 52, 44], band = { low: 52, high: 71 }, days = [1,2,3,4,5,6,0];
+  const w = plotW(host), h = plotH();
+  let lo = Math.min(band.low, ...data), hi = Math.max(band.high, ...data); const pad = (hi - lo) * .12; lo -= pad; hi += pad;
+  const y = (v) => h - ((v - lo) / (hi - lo)) * h, x = (i) => 6 + i * ((w - 12) / (data.length - 1));
+  const svg = frame(host, w, h, 'Herstel, 7 nachten HRV: vannacht 44 ms, onder je normaal 52 tot 71.');
+  el('rect', { x: 0, y: y(band.high), width: w, height: y(band.low) - y(band.high), fill: 'var(--band)' }, svg);
+  el('line', edge({ x1: 0, x2: w, y1: y(band.high), y2: y(band.high) }), svg);
+  el('line', edge({ x1: 0, x2: w, y1: y(band.low), y2: y(band.low) }), svg);
+  el('polyline', { points: data.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: 'var(--hrv)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, svg);
+  const n = data.length - 1;
+  el('circle', { cx: x(n), cy: y(data[n]), r: 7, fill: 'var(--surface)' }, svg);
+  el('circle', { cx: x(n), cy: y(data[n]), r: 5, fill: 'var(--hrv)', stroke: 'var(--ink)', 'stroke-width': 1.5 }, svg);
+  if (wide()) { const d = document.createElement('div'); d.className = 'cap'; d.setAttribute('aria-hidden', 'true'); d.style.position = 'relative'; d.style.height = '14px';
+    days.forEach((wd, i) => { const s = document.createElement('span'); s.textContent = WD[wd]; s.style.position = 'absolute'; s.style.left = (x(i) - 7) + 'px'; s.style.width = '14px'; s.style.textAlign = 'center'; if (i === n) s.style.color = 'var(--ink)'; d.appendChild(s); });
+    host.appendChild(d); }
+  caption(host, '7 nachten', `${bandSwatch} ${wide() ? 'je normaal' : 'normaal'}`);
+}
+
+// 3.3 Slaap (Today mini): bars diverge from each night's need (zero = need, ink rule "nodig"), down = short, up = extra.
+function needBars() {
+  const host = document.getElementById('m-sleep'); host.innerHTML = '';
+  const sleep = [452, 470, 430, 488, 445, 465, 381], need = [480, 480, 495, 470, 480, 490, 480], days = [1,2,3,4,5,6,0];
+  const diff = sleep.map((v, i) => v - need[i]);
+  const w = plotW(host), h = plotH(), span = Math.max(120, ...diff.map(Math.abs)) ;
+  const up = Math.max(30, ...diff.filter((d) => d > 0));
+  const zero = h * (up / (up + span)), k = (h - zero) / span;
+  const step = w / sleep.length, bw = Math.min(wide() ? 14 : 8, step / 2);
+  const svg = frame(host, w, h, 'Slaap, 7 nachten tegen wat je lijf nodig had: 6 van 7 korter, vannacht 1 u 39 korter.');
+  diff.forEach((d, i) => {
+    const x = step * i + (step - bw) / 2, hh = Math.abs(d) * k;
+    el('rect', { x, y: d < 0 ? zero : zero - hh, width: bw, height: Math.max(hh, 1.5), fill: 'var(--sleep)' }, svg);
+    if (i === diff.length - 1) el('rect', { x: x - 2, y: zero + hh, width: bw + 4, height: 2.5, fill: 'var(--ink)' }, svg);
+  });
+  el('line', { x1: 0, x2: w, y1: zero, y2: zero, stroke: 'var(--ink)', 'stroke-width': 1.5 }, svg);
+  if (wide()) {
+    const d = document.createElement('div'); d.className = 'cap'; d.setAttribute('aria-hidden', 'true'); d.style.position = 'relative'; d.style.height = '14px';
+    days.forEach((wd, i) => { const s = document.createElement('span'); s.textContent = WD[wd]; s.style.position = 'absolute'; s.style.left = (step * i + step / 2 - 7) + 'px'; s.style.width = '14px'; s.style.textAlign = 'center'; if (i === days.length - 1) s.style.color = 'var(--ink)'; d.appendChild(s); });
+    host.appendChild(d);
+  }
+  caption(host, wide() ? '7 nachten · ↓ korter' : '7 nachten', `${tickSwatch} nodig`);
+}
+
+// Severity marks: licht = ring, matig = half, ernstig = full; pending = dashed ring.
+function sev(kind, size = 14) {
+  const s = `<svg width="${size}" height="${size}" viewBox="0 0 14 14" aria-hidden="true">`;
+  if (kind === 'pending') return s + '<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="2 2"/></svg>';
+  if (kind === 'licht') return s + '<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--ink)" stroke-width="1.6"/></svg>';
+  if (kind === 'matig') return s + '<circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--ink)" stroke-width="1.6"/><path d="M7 1.5 A5.5 5.5 0 0 0 7 12.5 Z" fill="var(--ink)"/></svg>';
+  return s + '<circle cx="7" cy="7" r="5.5" fill="var(--ink)"/></svg>';
+}
+
+// 3.5 Day rail: only with usual and >= 2 days. Cells 1..max(day, usual.high + 1).
+function rail(hostId, days, usual) {
+  const host = document.getElementById(hostId); if (!host) return; host.innerHTML = '';
+  if (!usual || days.length < 2) return;
+  const n = Math.max(days.length, usual.high + 1), cw = 18, w = n * cw, h = 34;
+  host.style.paddingBottom = '14px';
+  const svg = frame(host, w, h, `Dag ${days.length} van meestal ${usual.low} tot ${usual.high} dagen.`);
+  el('rect', { x: cw * (usual.low - 1), y: 12, width: cw * (usual.high - usual.low + 1), height: 20, fill: 'var(--band)' }, svg);
+  el('line', edge({ x1: cw * (usual.low - 1), x2: cw * (usual.low - 1), y1: 10, y2: 33 }), svg);
+  const t = el('text', { x: cw * (usual.low - 1) + 3, y: 9 }, svg); t.textContent = 'meestal weg';
+  el('line', { x1: 0, x2: w, y1: 22, y2: 22, stroke: 'var(--hair)', 'stroke-width': 1 }, svg);
+  for (let i = 0; i < n; i++) {
+    const k = days[i];
+    if (k) { const g = el('g', { transform: `translate(${cw * i + 2},15)` }, svg); g.innerHTML = sev(k).replace(/<\/?svg[^>]*>/g, ''); }
+    else el('circle', { cx: cw * i + cw / 2, cy: 22, r: 1.5, fill: 'var(--ink3)' }, svg);
+  }
+  const d = el('text', { x: cw * (days.length - 1) + cw / 2, y: h + 12, 'text-anchor': 'middle', style: 'fill:var(--ink)' }, svg); d.textContent = `dag ${days.length}`;
+}
+
+function render() {
+  weekBars(); bandLine(); needBars();
+  document.getElementById('sev-calf').innerHTML = sev('licht', 16);
+  document.getElementById('sev-knee').innerHTML = sev('matig', 16);
+  rail('r-calf', ['matig', 'licht', 'licht', 'pending'], { low: 5, high: 6 });
+}
+render(); addEventListener('resize', render);
+</script>
+</body>
+</html>

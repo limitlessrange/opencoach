@@ -1,0 +1,223 @@
+package dev.garmincoach.core.planner
+
+import dev.garmincoach.core.coach.port.LanguageModel
+import dev.garmincoach.core.coach.port.LanguageModels
+import dev.garmincoach.core.coach.port.ModelException
+import dev.garmincoach.core.coach.port.ModelMessage
+import dev.garmincoach.core.coach.port.ModelPurpose
+import dev.garmincoach.core.coach.port.ModelRequest
+import dev.garmincoach.core.coach.port.ModelStatus
+import dev.garmincoach.core.coach.port.ModelStop
+import dev.garmincoach.core.model.UserId
+import dev.garmincoach.core.port.CoachProfileRepository
+import dev.garmincoach.core.port.MealPlanWriter
+import dev.garmincoach.core.port.WeekPlanRepository
+import org.slf4j.LoggerFactory
+import java.time.Clock
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * ADR 0021 sections 3.3 and 3.4: the draft workflow (model, repair, deterministic fix, FALLBACK) and the plan
+ * lifecycle. Slow work ([generate], [afterAccept], [syncMeals]) is meant to run on the coach executor; the app starts
+ * it, core never spawns a thread. Nothing here logs request text, model text or a Mealie address.
+ */
+class WeekPlannerService(
+    private val plans: WeekPlanRepository,
+    private val profiles: CoachProfileRepository,
+    private val contexts: PlannerContexts,
+    private val models: LanguageModels,
+    private val mealWriter: MealPlanWriter,
+    private val clock: Clock,
+    private val zone: ZoneId,
+    /** A plan whose generation started this long ago and never finished lost its work (ADR 0021 R25.5: 3 x model timeout + 2 min). */
+    private val staleAfter: Duration = DEFAULT_STALE_AFTER,
+) {
+    // ------------------------------------------------------------------------------------------------ draft
+
+    /**
+     * Creates the GENERATING plan (the 202 of `POST /api/week/draft`). [language] is stored on the profile (R5).
+     * @throws PlannerException PAST_WEEK, DRAFT_EXISTS, INVALID_LANGUAGE
+     */
+    fun startDraft(userId: UserId, weekStart: LocalDate, language: String?): Long {
+        if (weekStart.plusDays(6) < contexts.today()) throw PlannerException(PlannerError.PAST_WEEK)
+        failStale(userId) // a plan whose work was lost must not block the week for ever
+        if (language != null) {
+            if (language !in CoachProfile.LANGUAGES) throw PlannerException(PlannerError.INVALID_LANGUAGE)
+            profiles.saveLanguage(userId, language, clock.instant())
+        }
+        return plans.createGenerating(userId, weekStart, clock.instant()) ?: throw PlannerException(PlannerError.DRAFT_EXISTS)
+    }
+
+    /** A plan whose generation started more than [staleAfter] ago and never finished became FAILED. Returns how many. */
+    fun failStale(userId: UserId): Int = plans.failStale(userId, clock.instant().minus(staleAfter), clock.instant())
+
+    /** Fills a GENERATING plan: DRAFT with the result, or FAILED when something unexpected broke. Never throws. */
+    fun generate(userId: UserId, planId: Long) {
+        val plan = plans.plan(userId, planId) ?: return
+        // A task that was queued while its plan was failed (restart, stale) or discarded must not call the model at all.
+        if (!plans.markStarted(userId, planId, clock.instant())) return
+        try {
+            plans.complete(userId, planId, draft(userId, plan.weekStart), clock.instant())
+        } catch (e: Exception) {
+            log.warn("Week plan {} of user {} failed unexpectedly ({})", planId, userId.value, e.javaClass.simpleName)
+            plans.fail(userId, planId, clock.instant())
+        }
+    }
+
+    /** The workflow of section 3.3 without storing anything. */
+    fun draft(userId: UserId, weekStart: LocalDate): PlanContent {
+        val profile = profiles.find(userId) ?: CoachProfile()
+        val ctx = contexts.context(userId, weekStart, profile)
+        val model = models.forUser(userId)
+        val reason = when {
+            !profile.enabled -> FallbackReason.OFF
+            model.status != ModelStatus.AVAILABLE -> FallbackReason.NOT_CONFIGURED
+            else -> null
+        }
+        val content = if (reason != null) FallbackPlanner.plan(ctx, reason) else modelDraft(model, ctx) ?: FallbackPlanner.plan(ctx, FallbackReason.FAILED)
+        // ADR 0033 section 3.3: with Eten off the plan holds no meals (the context has no recipes or meal slots either).
+        return if (ctx.functions.food) content else content.copy(meals = emptyList())
+    }
+
+    private fun modelDraft(model: LanguageModel, ctx: CoachContext): PlanContent? {
+        val g = ctx.rules
+        val system = PlannerPrompts.withScope(PlannerPrompts.draftSystem(g.profile.language), ctx)
+        var messages: List<ModelMessage> = listOf(ModelMessage.User(PlannerPrompts.draftUser(ctx)))
+        var purpose = ModelPurpose.DRAFT_WEEK
+        var last: PlanContent? = null
+        var lastScore = Int.MAX_VALUE
+        for (round in 0..MAX_REPAIRS) {
+            val reply = try {
+                model.complete(ModelRequest(purpose, system, messages, responseSchema = PlannerPrompts.DRAFT_SCHEMA))
+            } catch (e: ModelException) {
+                log.info("Model call failed for a draft ({}: {})", e.javaClass.simpleName, e.message) // fixed adapter text (R38)
+                return last?.let { finalise(it, g) }
+            }
+            val text = reply.text?.takeIf { reply.stop == ModelStop.END || reply.stop == ModelStop.LENGTH }
+            val parsed = text?.let { PlanParser.parse(it, g) } ?: ParsedPlan(null, listOf("the reply was empty or refused"))
+            val violations = parsed.plan?.let { Guardrails.check(it, g) }.orEmpty()
+            // Keep the best reply of the rounds (fewest problems), not just the latest one.
+            parsed.plan?.let { if (parsed.issues.size + violations.size <= lastScore) { last = it; lastScore = parsed.issues.size + violations.size } }
+            if (parsed.plan != null && parsed.issues.isEmpty() && violations.isEmpty()) return finalise(parsed.plan, g)
+            if (round == MAX_REPAIRS) break
+            messages = messages + ModelMessage.Assistant(reply.text) + ModelMessage.User(PlannerPrompts.repairUser(parsed.issues, violations))
+            purpose = ModelPurpose.REPAIR_WEEK
+        }
+        return last?.let { finalise(it, g) }
+    }
+
+    /** Step 4: the deterministic fixes; meals get their recipe names from the list. */
+    private fun finalise(plan: PlanContent, g: GuardrailInput): PlanContent = PlanFixer.fix(plan, g)
+
+    // --------------------------------------------------------------------------------------------- lifecycle
+
+    /**
+     * DRAFT to ACCEPTED. Returns what [afterAccept] has to do.
+     * @throws PlannerException PLAN_NOT_FOUND, NOT_A_DRAFT
+     */
+    fun accept(userId: UserId, planId: Long): AcceptedPlan {
+        val plan = plans.plan(userId, planId) ?: throw PlannerException(PlannerError.PLAN_NOT_FOUND)
+        if (plan.status != PlanStatus.DRAFT) throw PlannerException(PlannerError.NOT_A_DRAFT)
+        val result = plans.accept(userId, planId, clock.instant()) ?: throw PlannerException(PlannerError.NOT_A_DRAFT)
+        return AcceptedPlan(plan.weekStart, result.archivedPlanIds)
+    }
+
+    /**
+     * After the accept, on the coach executor: deletes the Mealie entries of the plans this one replaced (their ids are read
+     * NOW, after any sync of those plans that was queued before this task), then writes this plan's meals.
+     */
+    fun afterAccept(userId: UserId, planId: Long, archivedPlanIds: List<Long>) {
+        archivedPlanIds.forEach { deleteEntriesOf(userId, it) }
+        syncMeals(userId, planId)
+    }
+
+    /**
+     * Discards a plan (only the status changes here). The Mealie entries GarminCoach created for it are deleted by the
+     * caller with [deleteEntriesOf] on the coach executor, never in the request.
+     * @throws PlannerException PLAN_NOT_FOUND
+     */
+    fun discard(userId: UserId, planId: Long) {
+        if (!plans.discard(userId, planId, clock.instant())) throw PlannerException(PlannerError.PLAN_NOT_FOUND)
+    }
+
+    /**
+     * Deletes the Mealie entries recorded for plan [planId] AT THIS MOMENT. Run on the coach executor after a discard: a
+     * sync of that plan queued earlier has ended (FIFO) and stops writing once the plan is not ACCEPTED any more.
+     */
+    fun deleteEntriesOf(userId: UserId, planId: Long) = deleteEntries(userId, plans.meals(userId, planId).mapNotNull { it.mealieEntryId })
+
+    /** R7: marks the meals that are not yet in Mealie PENDING; the caller runs [syncMeals]. @throws PlannerException PLAN_NOT_FOUND, NOT_ACCEPTED */
+    fun prepareMealieRetry(userId: UserId, planId: Long) {
+        val plan = plans.plan(userId, planId) ?: throw PlannerException(PlannerError.PLAN_NOT_FOUND)
+        if (plan.status != PlanStatus.ACCEPTED) throw PlannerException(PlannerError.NOT_ACCEPTED)
+        val open = plans.meals(userId, planId).filter { it.mealieStatus != MealieSync.DONE }
+        if (open.isEmpty()) return
+        open.forEach { plans.saveMeal(userId, it.copy(mealieStatus = MealieSync.PENDING)) }
+        plans.setMealieSync(userId, planId, MealieSync.PENDING)
+    }
+
+    /** Writes every meal that is not yet DONE into Mealie (ADR 0021 R7). The plan ends DONE, or FAILED when any meal failed. */
+    fun syncMeals(userId: UserId, planId: Long) {
+        val plan = plans.plan(userId, planId)
+        if (plan == null || plan.status != PlanStatus.ACCEPTED) return
+        // ADR 0033 section 3.3: with Eten off nothing is written to Mealie; stored planned meals stay as they are.
+        if (!contexts.active(userId).food) return
+        val meals = plans.meals(userId, planId)
+        if (meals.isEmpty()) {
+            plans.setMealieSync(userId, planId, MealieSync.NONE)
+            return
+        }
+        var failed = false
+        for (m in meals.filter { it.mealieStatus != MealieSync.DONE }) {
+            // The plan may have been discarded or replaced while we write: stop, nothing new may reach Mealie then.
+            if (plans.plan(userId, planId)?.status != PlanStatus.ACCEPTED) return
+            try {
+                val entryId = mealWriter.createEntry(userId, m.date, m.slot, m.recipeId)
+                plans.saveMeal(userId, m.copy(mealieEntryId = entryId, mealieStatus = MealieSync.DONE))
+            } catch (e: Exception) {
+                failed = true
+                log.info("Mealie write for plan {} of user {} failed ({})", planId, userId.value, e.javaClass.simpleName)
+                plans.saveMeal(userId, m.copy(mealieStatus = MealieSync.FAILED))
+            }
+        }
+        plans.setMealieSync(userId, planId, if (failed) MealieSync.FAILED else MealieSync.DONE)
+    }
+
+    private fun deleteEntries(userId: UserId, ids: List<String>) {
+        for (id in ids) {
+            try {
+                mealWriter.deleteEntry(userId, id)
+            } catch (e: Exception) {
+                log.info("Mealie delete for user {} failed ({})", userId.value, e.javaClass.simpleName)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- items
+
+    /**
+     * R9: the user sets DONE, SKIPPED or PLANNED by hand: [PlanWorkout.statusManual] becomes true and PLANNED clears the
+     * activity. @throws PlannerException PLANNED_WORKOUT_NOT_FOUND, INVALID_STATUS, NOT_ACCEPTED
+     */
+    fun setWorkoutStatus(userId: UserId, workoutId: Long, status: WorkoutStatus): PlanWorkout {
+        val stored = plans.workout(userId, workoutId) ?: throw PlannerException(PlannerError.PLANNED_WORKOUT_NOT_FOUND)
+        if (status == WorkoutStatus.MOVED) throw PlannerException(PlannerError.INVALID_STATUS)
+        if (stored.planStatus != PlanStatus.ACCEPTED) throw PlannerException(PlannerError.NOT_ACCEPTED)
+        val activityId = if (status == WorkoutStatus.PLANNED) null else stored.workout.activityId
+        plans.setWorkoutStatus(userId, workoutId, status)
+        // The user decided about this item: a suggestion for it is moot.
+        plans.proposalsOfWorkout(userId, workoutId).filter { it.status == ProposalStatus.OPEN }
+            .forEach { plans.resolveProposal(userId, it.id, ProposalStatus.EXPIRED, clock.instant()) }
+        return stored.workout.copy(status = status, statusManual = true, activityId = activityId)
+    }
+
+    class AcceptedPlan(val weekStart: LocalDate, val archivedPlanIds: List<Long>)
+
+    companion object {
+        private const val MAX_REPAIRS = 2
+        val DEFAULT_STALE_AFTER: Duration = Duration.ofSeconds(3 * 90L).plusMinutes(2)
+        private val log = LoggerFactory.getLogger(WeekPlannerService::class.java)
+    }
+}

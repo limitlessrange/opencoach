@@ -1,0 +1,11 @@
+{ "portions": [
+  { "name": "plakje", "singular": { "nl": "plakje", "en": "slice" }, "plural": { "nl": "plakjes", "en": "slices" } },
+  { "name": "stuk", "singular": { "nl": "stuk", "en": "piece" }, "plural": { "nl": "stuks", "en": "pieces" } },
+  { "name": "boterham", "singular": { "nl": "boterham", "en": "slice of bread" }, "plural": { "nl": "boterhammen", "en": "slices of bread" } },
+  { "name": "eetlepel", "singular": { "nl": "eetlepel", "en": "tablespoon" }, "plural": { "nl": "eetlepels", "en": "tablespoons" } },
+  { "name": "theelepel", "singular": { "nl": "theelepel", "en": "teaspoon" }, "plural": { "nl": "theelepels", "en": "teaspoons" } },
+  { "name": "kopje", "singular": { "nl": "kopje", "en": "cup" }, "plural": { "nl": "kopjes", "en": "cups" } },
+  { "name": "glas", "singular": { "nl": "glas", "en": "glass" }, "plural": { "nl": "glazen", "en": "glasses" } },
+  { "name": "schaaltje", "singular": { "nl": "schaaltje", "en": "small bowl" }, "plural": { "nl": "schaaltjes", "en": "small bowls" } },
+  { "name": "bord", "singular": { "nl": "bord", "en": "plate" }, "plural": { "nl": "borden", "en": "plates" } },
+  { "name": "portie", "singular": { "nl": "portie", "en": "serving" }, "plural": { "nl": "porties", "en": "servings" } } ] }
