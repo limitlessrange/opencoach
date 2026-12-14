@@ -60,7 +60,11 @@ data class ToolCall(val id: String, val name: String, val argumentsJson: String,
     override fun toString() = "ToolCall(id=$id, name=$name)"
 }
 
-data class ModelReply(val text: String?, val toolCalls: List<ToolCall>, val stop: ModelStop)
+/** ADR 0043: what the provider reported for ONE answered call. [model] = the model that answered. Counts only, never text. */
+data class ModelUsage(val model: String, val inputTokens: Long?, val outputTokens: Long?, val cachedTokens: Long? = null)
+
+/** [usage] (ADR 0043): set by the adapter that answered; core never reads it. A defaulted field, so positional `ModelReply(text, calls, stop)` stays valid. */
+data class ModelReply(val text: String?, val toolCalls: List<ToolCall>, val stop: ModelStop, val usage: ModelUsage? = null)
 
 sealed class ModelException(message: String) : RuntimeException(message) {
     /**

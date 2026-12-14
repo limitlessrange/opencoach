@@ -106,6 +106,9 @@ services:
       # OPENCOACH_SECRETS_KEY is a throw-away test key for the sealed integration secrets; real stacks never use it.
       OPENCOACH_COACH_PROVIDER: fake
       OPENCOACH_COACH_PROVIDERNAME: Demo coach
+      # ADR 0043 §8: a price for the fake model, so the stub shows a cost amount (gemini-3.5-flash-lite's, USD per million).
+      OPENCOACH_COACH_INPUTUSDPERMILLION: "0.30"
+      OPENCOACH_COACH_OUTPUTUSDPERMILLION: "2.50"
       OPENCOACH_MEALIE_URL: http://garmin-stub:8090/mealie
       OPENCOACH_INTEGRATIONS_ALLOWINSECUREFEEDS: "true"
       OPENCOACH_SECRETS_KEY: Z2FybWluY29hY2gtc3R1Yi1zZWNyZXRzLWtleS0wMDA=

@@ -537,6 +537,25 @@ class FixedMealsTest {
         assertEquals(listOf("GET", "PUT"), g.server.seen.filter { it.path == "/api/coach/profile" }.map { it.method }.takeLast(2))
     }
 
+    /** ADR 0041 V10, V11: the estimate-macros body never carries micros; the item keeps them for the fill and the PUT. */
+    @Test
+    fun `the estimate-macros body carries no micros while the item keeps them for the profile PUT`() = runTest {
+        val micros = mapOf("fibre" to 2.6, "potassium" to 358.0)
+        val g = gap(meal = { m -> m.copy(items = m.items.map { if (it.name == "Banaan") it.copy(micros = micros) else it }) })
+        assertEquals(micros, g.row(banana).opened.micros)
+        g.tap(this)
+        val body = ApiJson.parseToJsonElement(g.posts.single().body ?: "").jsonObject
+        val sentItem = body.getValue("item").jsonObject
+        assertEquals("Banaan", sentItem.getValue("name").toString().trim('"'))
+        assertTrue(sentItem["micros"] == null || sentItem["micros"] is kotlinx.serialization.json.JsonNull, "no micros to the estimate: ${sentItem["micros"]}")
+        assertEquals(micros, g.row(banana).opened.micros, "the filled item keeps its micros")
+        g.form.save {}
+        advanceUntilIdle()
+        val saved = ApiJson.decodeFromString(CoachProfile.serializer(), g.puts.single().body ?: "").fixedMeals.single().items.single { it.name == "Banaan" }
+        assertEquals(micros, saved.micros)
+        assertEquals(1.2, saved.proteinG)
+    }
+
     @Test
     fun `an answer after the item was removed or the editor closed is dropped`() = runTest {
         val removed = gap()

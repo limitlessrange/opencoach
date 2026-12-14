@@ -95,6 +95,7 @@ class OpenFoodFactsClient(
         if (!BARCODE.matches(code) || (expectedCode != null && code != expectedCode)) return null
         val servingLabel = text(node.path("serving_size"))?.let(::clean)?.take(MAX_LABEL)?.takeIf { it.isNotEmpty() }
         val nutriments = node.path("nutriments")
+        val raw = RawJson(mapper.writeValueAsString(node))
         return FoodProduct(
             code = code,
             name = listOf("product_name_nl", "product_name_en", "product_name").firstNotNullOfOrNull { text(node.path(it)) }
@@ -106,13 +107,24 @@ class OpenFoodFactsClient(
                 carbsG = number(nutriments.path("carbohydrates_100g")),
                 fatG = number(nutriments.path("fat_100g")),
                 alcoholG = alcoholGrams(nutriments.path("alcohol_100g")),
+                micros = OffMicros.fromNutrimentsJson(nutriments.takeIf { it.isObject }?.let(mapper::writeValueAsString)), // ADR 0041: the same mapper the cached-row read uses
             ),
             servingG = number(node.path("serving_quantity"))?.takeIf { it > 0.0 },
             servingLabel = servingLabel,
             unit = if (servingLabel != null && VOLUME.containsMatchIn(servingLabel)) FoodUnit.MILLILITRE else FoodUnit.GRAM,
-            raw = RawJson(mapper.writeValueAsString(node)),
+            raw = raw,
+            novaGroup = novaGroup(node.path("nova_group")), // ADR 0042: the same mapping the cached-row read uses
         )
     }
+
+    /** OFF's `nova_group` as [OffNova] reads it: a JSON number or a string; absent or anything else is unknown. */
+    private fun novaGroup(node: JsonNode): Int? = OffNova.group(
+        when {
+            node.isNumber -> node.decimalValue()
+            node.isString -> node.asString()
+            else -> null
+        },
+    )
 
     /**
      * ADR 0022 F27.3: OFF's `alcohol_100g` is in % vol, not grams. A JSON number above 0 and up to 100 becomes grams per 100
@@ -152,7 +164,7 @@ class OpenFoodFactsClient(
         private const val ETHANOL_G_PER_ML = 0.789
         private const val MAX_PERCENT = 100.0
         private const val TENTH = 10.0
-        const val PRODUCT_FIELDS = "code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments"
+        const val PRODUCT_FIELDS = "code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments,nova_group"
         private const val PAGE_SIZE = 20
         private const val NOT_FOUND_ID = "product_not_found"
         private const val MAX_LABEL = 80

@@ -192,12 +192,39 @@ class PhotoEndToEndTest {
         assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("items", "dropped", "assumption", "droppedNames")
         assertThat(json.read<List<String>>("$.droppedNames")).isEmpty() // ADR 0022 F17.1: [] when nothing was dropped
         assertThat(json.read<String>("$.assumption")).isEqualTo("ongeveer 1 bord, ~450 g")
-        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "product", "portion", "count", "alcoholG")
+        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "product", "portion", "count", "alcoholG", "micros", "nova")
         assertThat(json.read<Any?>("$.items[0].product")).isNull()
         assertThat(db.owner.queryForObject("SELECT count(*) FROM food_entry", Int::class.java)).isZero()
         val model = models.model as FakeLanguageModel
         assertThat(model.requests.single().purpose).isEqualTo(ModelPurpose.ESTIMATE_FOOD)
         assertThat((model.requests.single().messages.single() as ModelMessage.User).images.single().bytes).isEqualTo(png)
+    }
+
+    @Test
+    fun `a photo item has the model's cleaned micros, and one resolved to an OFF product has the label values first and the model's for the gaps (ADR 0041 V7)`() {
+        off.stubFor(
+            get(urlPathEqualTo("/search")).willReturn(
+                aResponse().withBody(
+                    """{"hits":[{"code":"8710000000017","product_name":"Pindakaas","brands":"Calvé","serving_size":"15 g","serving_quantity":15,
+                        "nutriments":{"energy-kcal_100g":600,"proteins_100g":25,"carbohydrates_100g":12,"fat_100g":50,"vitamin-e_100g":0.009,"salt_100g":0.5}}]}""",
+                ),
+            ),
+        )
+        val micros = """"micros":[{"id":"vitaminE","amount":99},{"id":"iron","amount":1.0},{"id":"calcium","amount":99999},{"id":"vitaminZ","amount":2}]"""
+        val plain = """{"name":"Pasta","amount":150,"unit":"g","kcal":90,"protein":4,"carbs":2,"fat":7,"product":null,$micros}"""
+        val resolved = """{"name":"Calvé Pindakaas","amount":15,"unit":"g","kcal":90,"protein":4,"carbs":2,"fat":7,"product":$calveHint,$micros}"""
+        models.model = FakeLanguageModel { _, _ -> answer("""{"items":[$plain,$resolved],"assumption":"x"}""") }
+
+        val r = estimate(text = "pasta en pindakaas")
+
+        assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
+        val json = JsonPath.parse(r.contentAsString)
+        assertThat(json.read<Map<String, Number>>("$.items[0].micros").mapValues { it.value.toDouble() }).describedAs("bound and id cleaning on a photo item").isEqualTo(mapOf("vitaminE" to 99.0, "iron" to 1.0))
+        val label = json.read<Map<String, Number>>("$.items[1].micros").mapValues { it.value.toDouble() }
+        assertThat(label.keys).containsExactlyInAnyOrder("vitaminE", "iron", "salt")
+        assertThat(label.getValue("vitaminE")).describedAs("OFF 9 mg per 100 g x 15 g, not the model's 99").isCloseTo(1.35, org.assertj.core.data.Offset.offset(0.01))
+        assertThat(label.getValue("salt")).isCloseTo(0.075, org.assertj.core.data.Offset.offset(0.01))
+        assertThat(label.getValue("iron")).describedAs("the model fills what OFF does not list").isEqualTo(1.0)
     }
 
     @Test

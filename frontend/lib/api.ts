@@ -1996,6 +1996,30 @@ export interface FixedMealItem {
   fatG: number | null;
   /** ADR 0022 F27: grams of alcohol for exactly this amount; absent = null = none. */
   alcoholG?: number | null;
+  /** ADR 0041 V15: the known fibre, vitamins and minerals for exactly this amount (wire ids); absent or null = none known. */
+  micros?: Record<string, number> | null;
+  /** ADR 0042 section 6: the NOVA group of this item; absent or null = unknown. */
+  nova?: Nova | null;
+}
+
+/** ADR 0042 section 6: where a NOVA group came from (USER only on stored entries and fixed meals; a client reads an unknown source as no chip). */
+export type NovaSource = "OFF" | "ESTIMATE" | "USER";
+
+/** ADR 0042 section 6: `group` 1..4; null = unknown (absent on an older server reads the same). */
+export interface Nova {
+  group: number;
+  source: NovaSource;
+}
+
+/** ADR 0042 section 7: the day's share of ultra-processed food, counted by the server (clients never sum). `percent` is null while `knownKcal` is 0. */
+export interface NovaDay {
+  state: "NONE" | "PARTIAL" | "FULL";
+  counted: number;
+  kcal: number;
+  knownKcal: number;
+  upfKcal: number;
+  percent: number | null;
+  knownPercent: number;
 }
 
 /** ADR 0022 F15.1: a meal eaten the same way on set weekdays. `id` is assigned by the server to a meal sent without one. */
@@ -3128,6 +3152,31 @@ export interface CoachConnection {
   /** ENV: set by the server configuration (owner only), read-only here. */
   managedBy: "ENV" | "UI" | null;
   lastCheck: { ok: boolean; at: string | null; errorCode: string | null } | null;
+  /** ADR 0043 C9: the user's (UI) or ENV price of the main model, USD per million tokens; null = none set. */
+  price: CoachPrice | null;
+  /** ADR 0043 C9: what the coach costs per month; null only when `provider` is "none". */
+  cost: CoachCost | null;
+}
+
+export interface CoachPrice {
+  inputUsdPerMillion: number;
+  outputUsdPerMillion: number;
+}
+
+/** ADR 0043 section 5. `days`/`calls`: MEASURED only; `priceSource` and the two prices: the main model's, null for LOCAL and UNKNOWN_PRICE. */
+export interface CoachCost {
+  basis: "MEASURED" | "ESTIMATE";
+  state: "PRICED" | "LOCAL" | "UNKNOWN_PRICE";
+  /** PRICED a number, LOCAL 0, UNKNOWN_PRICE null. */
+  eurPerMonth: number | null;
+  days: number | null;
+  calls: number | null;
+  priceSource: "USER" | "ENV" | "TABLE" | null;
+  inputUsdPerMillion: number | null;
+  outputUsdPerMillion: number | null;
+  /** ISO date of the price table. */
+  pricesAsOf: string;
+  usdToEur: number;
 }
 
 export interface CoachConnectionInput {
@@ -3140,11 +3189,22 @@ export interface CoachConnectionInput {
   /** null = keep the stored key. */
   apiKey: string | null;
   structuredOutput: boolean;
+  /** ADR 0043 C10: absent keeps the stored price (dropped when the model changes), both null clears, exactly one set is a 400. */
+  inputUsdPerMillion?: number | null;
+  outputUsdPerMillion?: number | null;
 }
 
 export const getCoachConnection = () => call<CoachConnection>("GET", "/api/coach/connection");
-/** 200 | 400 INVALID_URL | 422 COACH_KEY_REJECTED | 502 COACH_UNREACHABLE | 409 ENV_MANAGED | 503 SECRETS_KEY_MISSING. */
+/** 200 | 400 INVALID_URL | 400 INVALID_FORMAT (price) | 422 COACH_KEY_REJECTED | 502 COACH_UNREACHABLE | 409 ENV_MANAGED | 503 SECRETS_KEY_MISSING. */
 export const putCoachConnection = (input: CoachConnectionInput) => call<CoachConnection>("PUT", "/api/coach/connection", input);
+export interface CoachEstimateInput {
+  baseUrl: string;
+  model: string;
+  inputUsdPerMillion: number | null;
+  outputUsdPerMillion: number | null;
+}
+/** ADR 0043 C11: the link form's live estimate; pure computation, nothing stored, no 409. 200 {cost} (null for a blank model) | 400 INVALID_FORMAT. */
+export const estimateCoachCost = (input: CoachEstimateInput) => call<{ cost: CoachCost | null }>("POST", "/api/coach/connection/estimate", input);
 export interface CoachModelsInput {
   provider: string;
   baseUrl: string;
@@ -3267,6 +3327,8 @@ export interface Per100 {
   fatG: number | null;
   /** ADR 0022 F27: grams of alcohol per 100 (OFF: % vol x 0.789); absent = null. */
   alcoholG?: number | null;
+  /** ADR 0041 section 6: per 100 g or ml; null or absent = none known. */
+  micros?: Record<string, number> | null;
 }
 
 /** ADR 0030 section 5: what ONE portion (a name of the fixed list) weighs or holds; exactly one of `grams` and `ml` is set. */
@@ -3316,6 +3378,10 @@ export interface FoodEntry {
   /** ADR 0030: the portion the entry counts and how many; `amount` and `unit` stay the grams or ml. Both null without one. */
   portion?: FoodPortion | null;
   count?: number | null;
+  /** ADR 0041 section 6: the known fibre, vitamins and minerals of this entry (wire ids, its own amount); null or absent = none known. */
+  micros?: Record<string, number> | null;
+  /** ADR 0042 section 6: the NOVA group of this entry (never on a GARMIN entry); null or absent = unknown. */
+  nova?: Nova | null;
 }
 
 export interface FoodPlannedMeal {
@@ -3327,6 +3393,8 @@ export interface FoodPlannedMeal {
   kcalPerServing: number | null;
   proteinPerServingG: number | null;
   logged: boolean;
+  /** ADR 0022 F35: marked "not eaten" for this day; absent = false. True only while `logged` is false. */
+  skipped?: boolean;
 }
 
 export interface FoodDay {
@@ -3345,6 +3413,28 @@ export interface FoodDay {
   weekBalance?: WeekBalance | null;
   /** ADR 0033 section 9: what a missing target needs (BODY: body data; WEIGHT: a weigh-in of the last 30 days); null or absent = nothing. */
   targetNeeds?: "BODY" | "WEIGHT" | null;
+  /** ADR 0041 section 6: the day's vitamins and minerals, counted by the server (V12); null for intake GARMIN or NONE; absent on an older server. */
+  micros?: MicroDay | null;
+  /** ADR 0042 section 6: the day's ultra-processed share, counted by the server; null for intake GARMIN or NONE; absent on an older server. */
+  nova?: NovaDay | null;
+}
+
+/** ADR 0041 section 6: one nutrient of the day, always all 21 in section 1 order; `amount` and `percent` are null while `known` is 0. */
+export interface MicroNutrient {
+  id: string;
+  unit: string;
+  amount: number | null;
+  known: number;
+  reference: number;
+  kind: "GOAL" | "MAX";
+  percent: number | null;
+}
+
+/** ADR 0041 section 6: `counted` entries count, `withAny` of them know at least one value. */
+export interface MicroDay {
+  counted: number;
+  withAny: number;
+  nutrients: MicroNutrient[];
 }
 
 export interface WeekBalance {
@@ -3402,6 +3492,10 @@ export interface FoodRecentItem {
   carbsG: number | null;
   fatG: number | null;
   alcoholG?: number | null;
+  /** ADR 0041 section 6: for the item's amount; null or absent = none known. */
+  micros?: Record<string, number> | null;
+  /** ADR 0042 section 6: the NOVA group of the item; null or absent = unknown. */
+  nova?: Nova | null;
   /** ADR 0022 F28: the live own product of an OWN item. */
   ownProductId?: number | null;
   per100: Per100 | null;
@@ -3420,6 +3514,10 @@ export interface FoodEstimateItem {
   carbsG: number | null;
   fatG: number | null;
   alcoholG?: number | null;
+  /** ADR 0041 section 6: the known fibre, vitamins and minerals for exactly this amount (wire ids); null or absent = none known. */
+  micros?: Record<string, number> | null;
+  /** ADR 0042 section 6: OFF when the product gave it, else ESTIMATE; null or absent = unknown. */
+  nova?: Nova | null;
   /** ADR 0029 section 5: set when the item came from Open Food Facts. */
   product?: { code: string; name: string; brand: string | null } | null;
   /** ADR 0030: the natural portion and how many; `amount` = count x grams (g or ml). Both null for a plain item. */
@@ -3462,6 +3560,10 @@ export interface FoodEntryInput {
   fatG: number | null;
   /** ADR 0022 F27: QUICK and ESTIMATE only (computed sources ignore it); the five values are sent together. */
   alcoholG?: number | null;
+  /** ADR 0041 section 6: ESTIMATE only (the server cleans them; OFF computes its own, others ignore); never typed by hand, never on a PATCH. */
+  micros?: Record<string, number> | null;
+  /** ADR 0042 section 6: read for ESTIMATE and QUICK only (the server cleans it; OFF computes its own); null = none (an unknown source is never sent back). */
+  nova?: Nova | null;
   productCode?: string;
   /** ADR 0022 F28: source OWN; the server computes the nutrition from the product's per 100 and ignores the values here. */
   ownProductId?: number;
@@ -3474,7 +3576,11 @@ export interface FoodEntryInput {
 }
 
 /** PATCH: the same fields, all optional; a GARMIN entry only takes `hidden` (F5.2). */
-export type FoodEntryPatch = Partial<Omit<FoodEntryInput, "date" | "source">> & { hidden?: boolean };
+export type FoodEntryPatch = Partial<Omit<FoodEntryInput, "date" | "source" | "micros" | "nova">> & {
+  hidden?: boolean;
+  /** ADR 0042 section 6: `{group: 1..4}` sets it (source USER), `{group: null}` clears it; absent = unchanged; never a `source`. */
+  nova?: { group: number | null };
+};
 
 export const INVALID_NUTRITION = "INVALID_NUTRITION";
 export const INVALID_SOURCE = "INVALID_SOURCE";
@@ -3503,6 +3609,12 @@ export interface FixedMealEntryInput {
 }
 
 export const postFoodEntry = (input: FoodEntryInput | FixedMealEntryInput) => call<FoodEntry>("POST", "/api/food/entries", input);
+
+/** ADR 0022 F35: one meal of a day, by `plannedMealId` or by `fixedMealId`. */
+export type FoodSkipTarget = { plannedMealId: number } | { fixedMealId: string };
+/** 204 | 400 INVALID_PARAMETER / INVALID_DATE | 404 MEAL_NOT_FOUND (the meal is not on that day any more). */
+export const putFoodSkip = (date: string, target: FoodSkipTarget, skipped: boolean) =>
+  call<void>("PUT", `/api/food/days/${encodeURIComponent(date)}/skips`, { ...target, skipped });
 
 export const COPY_STALE = "COPY_STALE";
 /**
@@ -3554,7 +3666,9 @@ export const estimateMacros = (id: number, language: "nl" | "en") =>
  * code is an older server without the route).
  */
 export const estimateItemMacros = (item: FixedMealItem, language: "nl" | "en") =>
-  call<MacroEstimate>("POST", "/api/food/estimate-macros", { language, item }, ESTIMATE_TIMEOUT_MS);
+  // ADR 0041 V10/V11: the body never carries micros (the item is sent with micros null; the editor keeps them for the save).
+  // ADR 0042 row 18: nor the nova (the estimate does not touch it; the editor keeps the item's own for the save).
+  call<MacroEstimate>("POST", "/api/food/estimate-macros", { language, item: { ...item, micros: null, nova: null } }, ESTIMATE_TIMEOUT_MS);
 export const getFoodPortions = () => call<{ portions: FoodPortionWords[] }>("GET", "/api/food/portions");
 export const getTargetHistory =(weeks = 8) => call<{ days: TargetHistoryDay[] }>("GET", `/api/food/target/history?weeks=${weeks}`);
 

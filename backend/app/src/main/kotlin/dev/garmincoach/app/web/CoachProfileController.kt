@@ -58,6 +58,16 @@ data class FixedMealItemBody(
     val fatG: Double? = null,
     /** ADR 0022 F27: absent = null (no alcohol). */
     val alcoholG: Double? = null,
+    /**
+     * ADR 0041 V15: `{id: number}` for exactly this item's amount; absent or null = none known. Travels loosely (any JSON) and is cleaned with
+     * `MicroBounds.clean`: an unknown id, a bad or out-of-bound value is dropped, never INVALID_PROFILE.
+     */
+    val micros: Any? = null,
+    /**
+     * ADR 0042 section 6: `{group, source}`; absent or null = unknown. Travels loosely (any JSON) and is cleaned with `Nova.of`: an unreadable
+     * value is dropped, never INVALID_PROFILE.
+     */
+    val nova: Any? = null,
 )
 
 /** ADR 0022 F15.1/F15.2: [id] is empty for a new meal (the server assigns it); `weekdays` use `DayOfWeek` names. */
@@ -72,6 +82,10 @@ data class FixedMealItemResponse(
     val carbsG: Double?,
     val fatG: Double?,
     val alcoholG: Double? = null,
+    /** ADR 0041 V15: `{id: number}` of known values for this item's amount; null = none known. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042: the NOVA group of the item's food and its source; null = unknown. */
+    val nova: NovaResponse? = null,
 )
 
 /** [madeFrom] is server-set and read-only (ADR 0022 F15.4); a PUT ignores it. */
@@ -165,7 +179,7 @@ internal fun CoachProfile.toResponse() = CoachProfileResponse(
     fixedMeals.map { m ->
         FixedMealResponse(
             m.id, m.slot.name, m.name, m.weekdays.map { it.name },
-            m.items.map { FixedMealItemResponse(it.name, it.amount, it.unit.wire, it.kcal, it.proteinG, it.carbsG, it.fatG, it.alcoholG) },
+            m.items.map { FixedMealItemResponse(it.name, it.amount, it.unit.wire, it.kcal, it.proteinG, it.carbsG, it.fatG, it.alcoholG, it.micros?.wire(), it.nova.toResponse()) },
             m.madeFrom, m.since,
         )
     },
@@ -263,7 +277,7 @@ class CoachProfileController(private val service: CoachProfileService, private v
             items = (items ?: badMeals()).map {
                 EstimatedItem(
                     it.name ?: badMeals(), it.amount ?: badMeals(), FoodUnit.ofWire(it.unit ?: badMeals()) ?: badMeals(), it.kcal ?: badMeals(),
-                    it.proteinG, it.carbsG, it.fatG, alcoholG = it.alcoholG,
+                    it.proteinG, it.carbsG, it.fatG, alcoholG = it.alcoholG, micros = microsOf(it.micros), nova = novaOf(it.nova),
                 )
             },
         )

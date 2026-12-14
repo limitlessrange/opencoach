@@ -16,6 +16,7 @@ import dev.garmincoach.core.coach.port.ToolCall
 import dev.garmincoach.core.food.EstimatedItem
 import dev.garmincoach.core.food.FoodSlot
 import dev.garmincoach.core.food.FoodUnit
+import dev.garmincoach.core.journal.JournalItem
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -232,6 +233,22 @@ class CoachTalkTest {
         assertThat(ChatPrompts.HABIT_RULE).contains("Never say that you cannot put a meal in the plan")
         assertThat(f.actions.of(TEST_USER).single().payload).isInstanceOf(FixedMealPayload::class.java)
         assertThat(turn.extras.actions.map { it.kind }).containsExactly("FIXED_MEAL")
+    }
+
+    // ------------------------------------------------------------------------------------------------ journal guidance and tips (A25)
+
+    @Test
+    fun `the chat prompt guides the journal with every item and asks for one concrete tip from the person's own data`() {
+        val f = fixture { _, _ -> text("Hallo.") }
+
+        f.chat.send(TEST_USER, "moet er nog iets in het dagboek van gisteren?", null)
+
+        val system = f.model.requests.single().system
+        assertThat(system).contains(ChatPrompts.JOURNAL_RULE).contains(ChatPrompts.TIP_RULE)
+        assertThat(ChatPrompts.JOURNAL_RULE).contains(*JournalItem.entries.map { it.name }.toTypedArray())
+        assertThat(ChatPrompts.JOURNAL_RULE).contains("never answer that there is no button").contains("log_food").contains("LATE_MEAL")
+            .contains("read get_journal and get_food_day")
+        assertThat(ChatPrompts.TIP_RULE).contains("ONE concrete tip").contains("of we laten het hierbij")
     }
 
     // ------------------------------------------------------------------------------------------------ opinion (A14.5)

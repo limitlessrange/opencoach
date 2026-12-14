@@ -1,0 +1,5 @@
+{ "id": 55, "date": "2026-12-13", "slot": "LUNCH", "source": "ESTIMATE", "name": "Cola", "brand": null, "amount": 330, "unit": "ml",
+  "kcal": 139, "proteinG": 0.0, "carbsG": 35.0, "fatG": 0.0, "productCode": null, "recipeId": null, "plannedMealId": null,
+  "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false,
+  "portion": null, "count": null, "alcoholG": null, "ownProductId": null, "micros": null,
+  "nova": { "group": 4, "source": "ESTIMATE" } }

@@ -457,6 +457,27 @@ class FoodSameTest {
     }
 
     @Test
+    fun `the plus sends a recent estimate with its cleaned micros and no other source does`() = runTest {
+        val backend = SameBackend()
+        val r = addRig(backend)
+        val granola = recent("""{"name":"Granola","source":"ESTIMATE","amount":40,"unit":"g","kcal":140,"micros":{"vitaminC":0,"calcium":120.5,"bogus":3,"fibre":-1}}""")
+        val off = recent("""{"name":"Kaas","source":"OFF","productCode":"871","amount":30,"unit":"g","kcal":90,"micros":{"calcium":200}}""")
+        val quick = recent("""{"name":"Koffie","source":"QUICK","amount":1,"unit":"serving","kcal":30,"micros":{"calcium":200}}""")
+        r.add.addRecent(0, granola)
+        advanceUntilIdle()
+        r.add.addRecent(1, off)
+        advanceUntilIdle()
+        r.add.addRecent(2, quick)
+        advanceUntilIdle()
+        val posts = backend.postBodies().map { it.obj() }
+        val micros = posts[0]["micros"] as? kotlinx.serialization.json.JsonObject
+        assertEquals(setOf("vitaminC", "calcium"), micros?.keys, "unknown ids and negatives are dropped, a known 0 stays")
+        assertEquals(120.5, micros?.get("calcium")?.toString()?.toDoubleOrNull())
+        assertNull(posts[1].str("micros"), "OFF is computed by the server")
+        assertNull(posts[2].str("micros"), "a quick item carries none")
+    }
+
+    @Test
     fun `an item that needs a screen has no plus`() = runTest {
         val r = addRig(SameBackend())
         assertFalse(r.add.canQuickAdd(recent("""{"name":"Kaas","source":"OFF","productCode":"871","amount":30,"unit":"g"}""")), "OFF without kcal")

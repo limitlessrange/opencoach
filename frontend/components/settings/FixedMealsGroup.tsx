@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useDescribeAvailable } from "@/components/food/DescribePane";
+import { MicrosItemBlock } from "@/components/food/Micros";
+import { NovaExplain, NovaItemRow } from "@/components/food/Nova";
+import { novaSelected } from "@/lib/nova";
 import { useF } from "@/components/food/useF";
 import { useW } from "@/components/week/useW";
 import { estimateItemMacros, WEEKDAYS, type CoachProfile, type FixedMeal, type FixedMealItem, type MealSlot, type Weekday } from "@/lib/api";
 import { itemMacroNote, nb, numField, parseDecimal, previewText } from "@/lib/food";
-import { daysText, FIXED_NAME_MAX, fixedMealLine, itemAmountOk, itemFillFailure, itemMacrosEstimable, itemsTotal, overlapsOf, roundItem, saveFixedMeals, scaleItem, withFixedMeal, withItemFill } from "@/lib/fixedMeals";
+import { daysText, FIXED_NAME_MAX, fixedMealLine, itemAmountOk, itemFillFailure, itemMacrosEstimable, itemsTotal, overlapsOf, roundItem, saveFixedMeals, scaleItem, withFixedMeal, withItemFill, withNovaPick, withSentNova } from "@/lib/fixedMeals";
 import { DayGrid } from "./DayGrid";
 
 const SLOTS: MealSlot[] = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"];
@@ -67,7 +70,10 @@ function FixedMealEditor({ meal, others, busy, failed, onSave, onRemove, onCance
   const taken = overlapsOf(others, { slot, weekdays: days }, meal.id);
   /** An untouched item is sent exactly as it was; a changed or filled one is scaled and rounded to 0.1 (F28.7b, F34.6d). */
   const asSent = (r: ItemRow, amount: number): FixedMealItem => (!r.filled && r.text === numField(r.opened.amount) ? r.opened : roundItem(scaleItem(r.opened, amount)));
-  const items = (): FixedMealItem[] => rows.map((r, i) => asSent(r, amounts[i] as number));
+  const items = (): FixedMealItem[] => rows.map((r, i) => withSentNova(asSent(r, amounts[i] as number)));
+  /** ADR 0042 row 22 (N7, N18): a pick sets `{group, USER}` on the base of the scaling (an amount edit keeps it); the group the item opened with restores it. */
+  const pickNova = (key: number, choice: number | null) =>
+    setRows((cur) => cur.map((c) => (c.key === key ? { ...c, opened: withNovaPick(c.opened, meal.items[key]?.nova, choice) } : c)));
 
   /** F34.6c: one POST with the item as it reads now; the answer lands on the row by its key (a removed row drops it). */
   async function fillItem(r: ItemRow, amount: number) {
@@ -180,6 +186,10 @@ function FixedMealEditor({ meal, others, busy, failed, onSave, onRemove, onCance
                       {f(r.opened.unit === "serving" ? "error.INVALID_NUTRITION.amountServing" : "error.INVALID_NUTRITION.amount")}
                     </p>
                   )}
+                  {/* ADR 0042 N20: one disclosure row per item that opens the radio group; the explain is once, after the list */}
+                  <NovaItemRow id={`fm-nova-${r.key}`} itemName={r.opened.name} value={novaSelected(r.opened.nova)} onPick={(g) => pickNova(r.key, g)} busy={busy} />
+                  {/* ADR 0041 V15: the item's vitamins and minerals, read-only, at the typed amount (never typed by hand; saved with the item) */}
+                  <MicrosItemBlock micros={it.micros} />
                   {showLink && (
                     <button
                       type="button"
@@ -211,6 +221,7 @@ function FixedMealEditor({ meal, others, busy, failed, onSave, onRemove, onCance
               );
             })}
           </ul>
+          <NovaExplain />
           <p className="cs-hint cs-fitemtotal">
             {f("food.fixedItems.total", { preview: previewText(f, total) })}
           </p>

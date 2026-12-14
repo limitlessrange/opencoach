@@ -379,7 +379,7 @@ class SettingsFormsTest {
         form.setUrl("https://other.invalid/v1/")
         form.saveAndWait(this)
         form.errorAt(Slot.KEY).at(Slot.KEY, Msg.KEY_REQUIRED)
-        assertEquals(0, server.seen.size)
+        assertEquals(0, server.seen.count { it.path != "/api/coach/connection/estimate" }, "no save (the live estimate is its own pure request)")
         form.setKey(secret)
         form.saveAndWait(this)
         assertEquals(secret, ApiJson.decodeFromString(CoachConnectionInput.serializer(), server.seen.single { it.method == "PUT" }.body ?: "").apiKey)
@@ -403,6 +403,24 @@ class SettingsFormsTest {
         val ollamaBody = ApiJson.decodeFromString(CoachConnectionInput.serializer(), s2.seen.single { it.method == "PUT" }.body ?: "")
         assertEquals("Lokaal (Ollama)", ollamaBody.providerName)
         assertFalse(ollamaBody.structuredOutput)
+    }
+
+    @Test
+    fun `the model PUT carries both price keys every time and the key never goes to the estimate`() = runTest {
+        val (server, form, _) = model(linkedConnection) { _, _, _ -> savedAnswer() }
+        form.setKey(secret)
+        form.setInPrice("0,30")
+        form.setOutPrice("2,5")
+        form.saveAndWait(this)
+        val body = server.seen.single { it.method == "PUT" }.body ?: ""
+        val sent = ApiJson.decodeFromString(CoachConnectionInput.serializer(), body)
+        assertEquals(0.30, sent.inputUsdPerMillion)
+        assertEquals(2.5, sent.outputUsdPerMillion)
+        assertEquals(secret, sent.apiKey)
+        val ask = server.seen.single { it.path == "/api/coach/connection/estimate" }
+        assertEquals("POST", ask.method)
+        assertFalse((ask.body ?: "").contains(secret), "the estimate body has no key")
+        assertEquals(dev.garmincoach.mobile.api.APP_ORIGIN, ask.origin, "a POST carries the app origin")
     }
 
     @Test

@@ -44,7 +44,7 @@ class FakeFoodRepository : FoodRepository {
         date = e.date, slot = e.slot, name = e.name, amount = e.amount, unit = e.unit, kcal = e.kcal, proteinG = e.proteinG, carbsG = e.carbsG,
         fatG = e.fatG, productCode = e.productCode, recipeId = e.recipeId, plannedMealId = e.plannedMealId,
         fixedMealId = e.fixedMealId, portionName = e.portionName, portionCount = e.portionCount, portionNutrition = e.portionNutrition,
-        alcoholG = e.alcoholG,
+        alcoholG = e.alcoholG, micros = e.micros, nova = e.nova,
     )
 
     override fun insert(userId: UserId, entry: NewFoodEntry, now: Instant): FoodEntry {
@@ -84,6 +84,19 @@ class FakeFoodRepository : FoodRepository {
 
     override fun loggedPlannedMealIds(userId: UserId, date: LocalDate) =
         entries(userId, date).mapNotNull { it.plannedMealId }.toSet()
+
+    /** (user, date) -> skipped meals; a set per kind, so skipping twice keeps one. */
+    private val skipRows = mutableMapOf<Pair<UserId, LocalDate>, MealSkips>()
+
+    override fun mealSkips(userId: UserId, date: LocalDate) = skipRows[userId to date] ?: MealSkips()
+
+    override fun setMealSkipped(userId: UserId, date: LocalDate, meal: MealRef, skipped: Boolean, now: Instant) {
+        val old = mealSkips(userId, date)
+        skipRows[userId to date] = when (meal) {
+            is MealRef.Planned -> old.copy(plannedMealIds = if (skipped) old.plannedMealIds + meal.plannedMealId else old.plannedMealIds - meal.plannedMealId)
+            is MealRef.Fixed -> old.copy(fixedMealIds = if (skipped) old.fixedMealIds + meal.fixedMealId else old.fixedMealIds - meal.fixedMealId)
+        }
+    }
 
     override fun recentEntries(userId: UserId, limit: Int) =
         rows.filterKeys { it.first == userId }.values.filter { it.source != FoodSource.GARMIN }.sortedByDescending { it.id }.take(limit)
@@ -182,4 +195,5 @@ fun product(
     fat: Double? = 4.0,
     servingG: Double? = 35.0,
     unit: FoodUnit = FoodUnit.GRAM,
-) = FoodProduct(code, name, "Bakker", Per100(kcal, protein, carbs, fat), servingG, servingG?.let { "1 stuk ($it g)" }, unit, RawJson("{}"))
+    novaGroup: Int? = null,
+) = FoodProduct(code, name, "Bakker", Per100(kcal, protein, carbs, fat), servingG, servingG?.let { "1 stuk ($it g)" }, unit, RawJson("{}"), novaGroup)

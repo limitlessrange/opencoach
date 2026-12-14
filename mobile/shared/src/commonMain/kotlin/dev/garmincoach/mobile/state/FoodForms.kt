@@ -17,6 +17,8 @@ import dev.garmincoach.mobile.api.Per100
 import dev.garmincoach.mobile.i18n.Lang
 import dev.garmincoach.mobile.text.FoodField
 import dev.garmincoach.mobile.text.FoodText
+import dev.garmincoach.mobile.text.Micros
+import dev.garmincoach.mobile.text.Nova
 import dev.garmincoach.mobile.text.Portions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -474,6 +476,28 @@ class EstimateDraft(val key: Int, item: EstimateItem, private val lang: Lang) {
         return if (c.unit.value == FoodUnit.ML) FoodPortion(c.name.value, ml = size) else FoodPortion(c.name.value, grams = size)
     }
 
+    // ADR 0041 section 8, V8: the item's micros as the estimate gave them, with the kcal, amount and unit it had. "Aanpassen" makes them FOLLOW THE KCAL (one
+    // helper, `Micros.followKcal`, from these opening values, so no edit compounds): an amount edit that leaves the kcal alone leaves them alone;
+    // a unit change drops them. Never typed by hand.
+    private val openMicros = item.micros
+    private val openNova = item.nova
+    private val openAmount = item.amount
+    private val openUnit = item.unit
+    private val openKcal = item.kcal
+    private val openAmountText = fields.amount.value
+    private val openKcalText = fields.kcal.value
+
+    /**
+     * The micros of the item at the kcal the fields say now (what the read mode shows and the POST sends, next to that kcal and the macros); null when
+     * the item knows none, the unit changed or the typed kcal is not above 0. A text left as it opened is the opening value (the text is rounded to one
+     * decimal: 0.33 reads 0,3 and must not scale the item).
+     */
+    fun micros(): Map<String, Double>? {
+        val amount = if (fields.amount.value == openAmountText) openAmount else fields.amountValue()
+        val kcal = if (fields.kcal.value == openKcalText) openKcal else fields.kcalValue()
+        return Micros.followKcal(openMicros, openKcal, kcal, openAmount, openUnit, amount, fields.unit.value)
+    }
+
     /** The item as the current fields say (what the read mode shows and what is POSTed). */
     fun current(): EstimateItem = EstimateItem(
         name = fields.name.value.trim(), amount = fields.amountValue()?.takeIf { it.isFinite() } ?: 0.0, unit = fields.unit.value,
@@ -481,6 +505,9 @@ class EstimateDraft(val key: Int, item: EstimateItem, private val lang: Lang) {
         carbsG = fields.carbsValue()?.takeIf { it.isFinite() }, fatG = fields.fatValue()?.takeIf { it.isFinite() },
         alcoholG = fields.alcoholValue()?.takeIf { it.isFinite() },
         product = product, portion = currentPortion(), count = counted?.let { Portions.countOf(it.count.value) },
+        micros = micros(),
+        // ADR 0042 row 19 (N7): the group describes the food, never the amount: "Aanpassen" keeps it as the estimate gave it.
+        nova = openNova,
     )
 }
 
@@ -575,6 +602,10 @@ class EstimateConfirmForm(
                                 kcal = item.kcal, proteinG = item.proteinG, carbsG = item.carbsG, fatG = item.fatG, alcoholG = item.alcoholG,
                                 // ADR 0030: a counted item sends the portion and the count; the server computes amount = count x grams.
                                 portion = item.portion, count = item.count.takeIf { item.portion != null },
+                                // ADR 0041 V8: the micros of the amount sent here (scaled with it, dropped on a unit change); the server cleans them.
+                                micros = item.micros,
+                                // ADR 0042 row 19: `{group, source}` as the estimate gave it (UNKNOWN is never sent).
+                                nova = Nova.sent(item.nova),
                             ),
                         )
                         saved++
@@ -649,6 +680,24 @@ class EditForm(
     val fields = NutritionFields.of(entry.name, entry.amount, entry.unit, entry.kcal, entry.proteinG, entry.carbsG, entry.fatG, env.lang(), entry.alcoholG)
     val servings = MutableStateFlow(FoodText.field(entry.amount, env.lang()))
     private val opening = fields.snapshot() + entry.slot.name
+    private val openAmountText = fields.amount.value
+    private val openKcalText = fields.kcal.value
+    private val openUnitValue = fields.unit.value
+
+    /**
+     * ADR 0041 section 8: the editor's read-only micros block shows only while the amount, the unit and the kcal are as the entry opened (as typed text,
+     * so a rounded field never counts as an edit). Typed away, the stored values no longer describe what is typed (the server scales on save, V8): the
+     * block is hidden. It never sends anything: a PATCH has no micros.
+     */
+    fun microsShown(): Boolean = fields.amount.value == openAmountText && fields.kcal.value == openKcalText && fields.unit.value == openUnitValue
+
+    /** ADR 0042 section 8: the NOVA option chosen in the editor (1..4, null = Onbekend); it opens as the entry's stored group. */
+    val novaChoice = MutableStateFlow(Nova.selected(entry.nova))
+
+    /** The control exists for every entry but a GARMIN one. */
+    val novaShown: Boolean = Nova.editable(entry.source)
+
+    fun setNova(group: Int?) { novaChoice.value = group; touched() }
 
     /** The count of a COUNT entry, as typed. */
     val count = MutableStateFlow(Portions.field(entryCount ?: 1.0, env.lang()))
@@ -783,7 +832,7 @@ class EditForm(
     /** Marks the form dirty when something differs from its opening value; the screens call it after each edit. */
     fun touched() {
         dirtyFlow.value = (fields.snapshot() + slot.value?.name.orEmpty()) != opening || (kind == Kind.RECIPE && servings.value != FoodText.field(entry.amount, env.lang())) ||
-            (kind == Kind.COUNT && count.value != openingCount)
+            (kind == Kind.COUNT && count.value != openingCount) || (novaShown && Nova.patch(entry.nova, novaChoice.value) != null)
     }
 
     override fun unitNow(): FoodUnit = when (kind) {
@@ -866,7 +915,9 @@ class EditForm(
                 kcal = fields.kcalValue(), proteinG = fields.proteinValue(), carbsG = fields.carbsValue(), fatG = fields.fatValue(), alcoholG = fields.alcoholValue(),
             )
         }
-        onSaved(env.api.patchFoodEntry(entry.id, input))
+        // ADR 0042 row 10: `nova` only when the choice differs from the stored group (`{group: n}`, or `{group: null}` for Onbekend); any other edit leaves it out.
+        val nova = if (novaShown) Nova.patch(entry.nova, novaChoice.value) else null
+        onSaved(env.api.patchFoodEntry(entry.id, input.copy(nova = nova)))
     }
 
     /** "Verwijderen" after its confirmation: DELETE, then [onDone]; 404 closes like a save would. */

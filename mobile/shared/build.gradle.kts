@@ -74,6 +74,12 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.adr22", (findProperty("gc.adr22") as String?) ?: rootProject.file("../docs/adr/0022-food-log-and-target.md").absolutePath)
     // The ADR 0029 section 6 words (food from a photo) are read by PhotoWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr29", rootProject.file("../docs/adr/0029-food-from-a-photo.md").absolutePath)
+    // The ADR 0041 section 8 words (vitamins and minerals) are read by MicrosWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr41", rootProject.file("../docs/adr/0041-vitamins-and-minerals.md").absolutePath)
+    // The ADR 0042 section 8 words (NOVA group, ultra-processed share) are read by NovaWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr42", rootProject.file("../docs/adr/0042-nova-processing.md").absolutePath)
+    // The ADR 0043 section 6 words (the coach's cost per month) are read by CostWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr43", rootProject.file("../docs/adr/0043-coach-cost-estimate.md").absolutePath)
     // The ADR 0032 section 8.1 words (feedback as a GitHub issue) are read by FeedbackWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr32", rootProject.file("../docs/adr/0032-feedback-to-github.md").absolutePath)
     // The ADR 0033 section 13 words (without a Garmin) are read by NoGarminWordsParityTest; it fails when the file is missing.

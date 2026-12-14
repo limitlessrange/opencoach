@@ -15,6 +15,7 @@ import dev.garmincoach.core.coach.port.ModelStatus
 import dev.garmincoach.core.coach.port.ModelStop
 import dev.garmincoach.core.food.FoodPortions
 import dev.garmincoach.core.food.FoodProductService
+import dev.garmincoach.core.journal.JournalItem
 import dev.garmincoach.core.model.UserId
 import dev.garmincoach.core.port.ChatKind
 import dev.garmincoach.core.port.ChatTurnStore
@@ -540,6 +541,30 @@ object ChatPrompts {
     const val HABIT_RULE = "When the person says they eat a meal the same way every day or on set weekdays (\"dit eet ik iedere ochtend\"), " +
         "call set_fixed_meal in that turn (after log_food when they also ate it today). Never say that you cannot put a meal in the plan: a fixed meal is how it gets there."
 
+    /**
+     * ADR 0025 A25.1: the coach guides the journal. Something the person names is mapped to the nearest item or to the food log, never left with
+     * "there is no button for that", and "should anything go in the journal?" is answered by going through the day.
+     */
+    val JOURNAL_RULE = "The journal (Dagboek) knows only these items: ${JournalItem.entries.joinToString(", ") { it.name }}. " +
+        "When the person mentions something for the journal, map it yourself to the nearest item and prepare it with log_journal; " +
+        "never answer that there is no button or item for it and leave it there, and never tell them to look it up or enter it themselves when a tool can prepare it. " +
+        "What is not a journal item goes where it fits: heavy, fatty or a lot of food is what they ate, so prepare it with log_food (ask once in portions when you do not know how much, else log a usual portion and say so), " +
+        "and a meal in the late evening is also LATE_MEAL (ask the time when you do not know it). Say in one short clause where you put it and why. " +
+        "When the person asks whether anything should go in the journal of a day, read get_journal and get_food_day of that day, look through this conversation, " +
+        "prepare a card for each item the conversation or the data shows, and then ask in one short question about the two or three items that are likely but unknown " +
+        "(for example late coffee, a screen in bed, a stressful day), in plain words, never as ids."
+
+    /**
+     * ADR 0025 A25.2: a tip is specific to this person and this moment. The owner found "of we laten het hierbij" and "zoek het op in je eettabel"
+     * after a journal card too thin (2026-12-13).
+     */
+    const val TIP_RULE = "When you give advice, give ONE concrete tip for this person and this moment, never a general remark: tie it to their own data " +
+        "(sleep, HRV, body battery or readiness from the context or get_status, today's plan from get_day, today's food from get_food_day, what they told you) " +
+        "and say what to do and when (\"drink an extra glass of water before bed\", \"keep today's run easy: your HRV is below your usual\"). " +
+        "After alcohol, a late or heavy meal, little sleep or a stressful day, say what it likely does to tonight's sleep or today's recovery and what helps. " +
+        "When the person mentions a complaint (stomach, headache, tired), first react to it with one practical tip for today. " +
+        "Never close with letting it be (\"of we laten het hierbij\") and ask at most one question per answer."
+
     /** ADR 0025 A14.5. */
     const val OPINION_RULE = "When the person asks what you think (\"wat denk je ervan?\", \"wat is je mening?\"), answer with your own view in at least two sentences, " +
         "from the numbers of get_food_day or the context; a link may come as an extra but is never the answer, and you never end on \"bekijk ... hieronder\"."
@@ -605,6 +630,7 @@ object ChatPrompts {
         append("when they tell you where in the body they have stiffness, soreness or pain, use log_spot, and ask until the place is exact (which side, front or back, which joint or muscle): never guess. ")
         append("Both prepare a card the person taps; never say that you saved or logged it, and never claim it without calling the tool. ")
         append("Things like sauna, massage, alcohol or a stressful day, for today or yesterday, go into the journal with log_journal. ")
+        append(JOURNAL_RULE).append(' ')
         append("When they tell you they did a planned workout or skipped it (today or earlier), use set_workout_status with the id from get_week. ")
         append(FEEL_LINE).append(' ')
         append("When an entry in the food log is wrong, use edit_food (amount, unit, kcal or slot); to remove one, use delete_food. ")
@@ -612,7 +638,7 @@ object ChatPrompts {
         append("Use request_week_draft only when they ask for a new plan or want a change that is too big for propose_change; their accepted plan stays until they accept the new proposal. ")
         append("All of these prepare a card as well: say that you prepared it. ")
         append("With show_link you can add a button to a page of the app (at most 3). You cannot turn the coach on or off.\n")
-        append(CLAIM_RULE).append(' ').append(FOOD_RULE).append(' ').append(HABIT_RULE).append(' ').append(OPINION_RULE).append(' ').append(NO_REPEAT_RULE).append(' ').append(WEIGHT_DIRECTION_RULE).append('\n')
+        append(CLAIM_RULE).append(' ').append(FOOD_RULE).append(' ').append(HABIT_RULE).append(' ').append(OPINION_RULE).append(' ').append(TIP_RULE).append(' ').append(NO_REPEAT_RULE).append(' ').append(WEIGHT_DIRECTION_RULE).append('\n')
         append(PlannerPrompts.SPORT_BUSY).append(' ').append(PlannerPrompts.FEEL_RULE).append(' ').append(PlannerPrompts.COMPOSITION_RULE).append('\n')
         append(PlannerPrompts.MEDICAL_RULE).append('\n')
         PlannerPrompts.scopeRules(ctx).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }

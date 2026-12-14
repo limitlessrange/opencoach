@@ -123,6 +123,50 @@ class FoodEstimatePhotoTest {
         assertThat(estimate.assumption).isEqualTo("een gebruikelijke portie: 1 boterham, ~15 g")
     }
 
+    private fun entryWithMicros(micros: String) =
+        entry("Calvé Pindakaas", "15", "g", "90", "4", "2", "7", hint(brand = "Calvé", name = "Pindakaas")).removeSuffix("}") + ""","micros":$micros}"""
+
+    @Test
+    fun `per nutrient the label value of a resolved product wins over the model and the model fills the gaps (ADR 0041 V7)`() {
+        val labelled = peanutButter().let { it.copy(per100 = it.per100.copy(micros = Micros(mapOf(Micro.VITAMIN_E to 10.0, Micro.IRON to 2.0)))) }
+        val w = world(reply(null, entryWithMicros("""[{"id":"vitaminE","amount":99},{"id":"vitaminB3","amount":3},{"id":"calcium","amount":40}]""")), Source(listOf(labelled)))
+
+        val item = w.service.estimate(TEST_USER, "", "nl", photo).items.single()
+
+        assertThat(item.product?.code).isEqualTo("8710000000017")
+        // 15 g: vitamin E 10 x 15 / 100 = 1.5 (not the model's 99), iron 0.3 only from the label; B3 and calcium only from the model
+        assertThat(item.micros).isEqualTo(Micros(mapOf(Micro.VITAMIN_E to 1.5, Micro.IRON to 0.3, Micro.VITAMIN_B3 to 3.0, Micro.CALCIUM to 40.0)))
+    }
+
+    private fun entryWithNova(nova: String) =
+        entry("Calvé Pindakaas", "15", "g", "90", "4", "2", "7", hint(brand = "Calvé", name = "Pindakaas")).removeSuffix("}") + ""","nova":$nova}"""
+
+    @Test
+    fun `row 2 - a resolved product's own NOVA group wins over the model's with source OFF`() {
+        val w = world(reply(null, entryWithNova("1")), Source(listOf(peanutButter().copy(novaGroup = 4))))
+
+        assertThat(w.service.estimate(TEST_USER, "", "nl", photo).items.single().nova).isEqualTo(Nova(4, NovaSource.OFF))
+    }
+
+    @Test
+    fun `row 2 - a resolved product without a NOVA group keeps the model's as ESTIMATE, and none stays unknown`() {
+        val modelKnows = world(reply(null, entryWithNova("3")), Source(listOf(peanutButter())))
+        val nobodyKnows = world(reply(null, entryWithNova("null")), Source(listOf(peanutButter())))
+
+        assertThat(modelKnows.service.estimate(TEST_USER, "", "nl", photo).items.single().nova).isEqualTo(Nova(3, NovaSource.ESTIMATE))
+        assertThat(nobodyKnows.service.estimate(TEST_USER, "", "nl", photo).items.single().nova).isNull()
+    }
+
+    @Test
+    fun `a resolved product without label micros keeps the model's, and a label value above the bound falls back to the model's`() {
+        val plain = world(reply(null, entryWithMicros("""[{"id":"zinc","amount":0.5}]""")), Source(listOf(peanutButter())))
+        assertThat(plain.service.estimate(TEST_USER, "", "nl", photo).items.single().micros).isEqualTo(Micros(mapOf(Micro.ZINC to 0.5)))
+
+        val absurd = peanutButter().let { it.copy(per100 = it.per100.copy(micros = Micros(mapOf(Micro.ZINC to 90000.0)))) } // 15 g: 13500 mg, above the 100 mg bound
+        val bounded = world(reply(null, entryWithMicros("""[{"id":"zinc","amount":0.5}]""")), Source(listOf(absurd)))
+        assertThat(bounded.service.estimate(TEST_USER, "", "nl", photo).items.single().micros).isEqualTo(Micros(mapOf(Micro.ZINC to 0.5)))
+    }
+
     @Test
     fun `a barcode read from the label is looked up first`() {
         val source = Source(listOf(peanutButter()))

@@ -43,7 +43,9 @@ A changed response body of an existing route (a new nullable field counts) adds 
 the targeted run (`grep -rln '<route>' backend/*/src/test`): exact-key maps and strict fixtures there pin the body (retro
 029: `WeightEndToEndTest` failed only in the lead's full build).
 Report counts from `*/build/test-results/test/*.xml`. Order: fixes, then the revert checks (logged), then ONE final run
-that names every changed test class in one command; nothing is edited after it. Each run of a test task replaces that
+that names every test class changed since the ADR SHA in your brief, an earlier task's in this tree included
+(`git diff --name-only <sha> -- 'backend/*/src/test'`; a filtered run deletes the task's other XMLs: retro 040, B1b
+hid B1a's five core classes), in one command; nothing is edited after it. Each run of a test task replaces that
 task's result XMLs, and the reviewer audits those (retro 026). UP-TO-DATE/FROM-CACHE test tasks are not a pass. Before the
 first app test run: `docker info >/dev/null 2>&1; echo $?`; non-zero -> don't start Docker or Gradle, hand back at once:
 "app tests NOT run" (retro 037).

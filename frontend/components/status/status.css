@@ -196,6 +196,7 @@
 .v5-tile-val { display: grid; min-width: 0; }
 .v5-tile-val > .v5-tile-big, .v5-tile-val > .v5-tile-sub { display: block; } /* beats .v3-ib (D76) further down */
 .v5-tile-big { font-size: calc(var(--fs-stat) * var(--tile-scale, 1)); font-weight: 650; line-height: 1.15; color: var(--ink); white-space: nowrap; min-width: 0; overflow: hidden; }
+.v5-tile-big.v5-tile-wrap { white-space: normal; overflow: visible; overflow-wrap: anywhere; } /* too wide even at the floor: wrap at the floor size, never clip */
 .v5-tile-big.v5-tile-words { white-space: normal; overflow: visible; font-size: var(--fs-body); font-weight: 640; text-wrap: balance; } /* words ("Nog niets vandaag"): wrap, never step down */
 .v5-tile-sub { font-size: var(--fs-foot); line-height: 1.35; color: var(--ink2); overflow-wrap: anywhere; }
 .v5-tile-sep { display: none; }

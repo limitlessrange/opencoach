@@ -200,7 +200,7 @@ class NaturalPortionsEndToEndTest {
 
         assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
         val json = JsonPath.parse(r.contentAsString)
-        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "product", "portion", "count", "alcoholG")
+        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "product", "portion", "count", "alcoholG", "micros", "nova")
         assertThat(json.read<Map<String, Any?>>("$.items[0].portion")).containsOnlyKeys("name", "grams", "ml")
         assertThat(json.read<String>("$.items[0].portion.name")).isEqualTo("plakje")
         assertThat(json.read<Number>("$.items[0].portion.grams").toDouble()).isEqualTo(10.0)

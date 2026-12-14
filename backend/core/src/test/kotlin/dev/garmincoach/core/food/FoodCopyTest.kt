@@ -124,6 +124,45 @@ class FoodCopyTest {
     }
 
     @Test
+    fun `a copy that falls back to QUICK drops the micros, QUICK has none (ADR 0041 V8)`() {
+        val micros = Micros(mapOf(Micro.CALCIUM to 240.0))
+        profiles.rows[TEST_USER] = CoachProfile(fixedMeals = emptyList())
+        seed(FoodSource.PLANNED, "Boterham met kaas") { copy(fixedMealId = "fm-gone", kcal = 412.0, micros = micros) }
+        seed(FoodSource.PLANNED, "Restjes", slot = FoodSlot.LUNCH) { copy(recipeId = null, fixedMealId = null, plannedMealId = 77L, kcal = 530.0, micros = micros) }
+
+        assertThat(copy().single()).matches { it.source == FoodSource.QUICK && it.micros == null }
+        assertThat(copy(slot = FoodSlot.LUNCH).single()).matches { it.source == FoodSource.QUICK && it.micros == null }
+    }
+
+    @Test
+    fun `row 12 - a copy keeps the stored NOVA group and source for every source, also an unknown one`() {
+        val nova = Nova(4, NovaSource.USER)
+        seed(FoodSource.OFF, "Cola", slot = FoodSlot.LUNCH) { copy(productCode = "8710400000000", nova = Nova(4, NovaSource.OFF)) }
+        seed(FoodSource.ESTIMATE, "Chips", slot = FoodSlot.LUNCH) { copy(nova = nova) }
+        seed(FoodSource.QUICK, "Koek", slot = FoodSlot.LUNCH) { copy(nova = Nova(2, NovaSource.ESTIMATE)) }
+        seed(FoodSource.MEALIE, "Soep", slot = FoodSlot.LUNCH) { copy(recipeId = "r-soup", nova = Nova(1, NovaSource.USER)) }
+        seed(FoodSource.OWN, "Eigen", slot = FoodSlot.LUNCH) { copy(ownProductId = 7, ownSnapshot = OwnSnapshot(FoodUnit.GRAM, null, Per100(400.0, 10.0, 60.0, 14.0, null)), nova = nova) }
+        seed(FoodSource.ESTIMATE, "Onbekend", slot = FoodSlot.LUNCH)
+
+        val created = copy(slot = FoodSlot.LUNCH)
+
+        assertThat(created.map { it.name to it.nova }).containsExactly(
+            "Cola" to Nova(4, NovaSource.OFF), "Chips" to nova, "Koek" to Nova(2, NovaSource.ESTIMATE), "Soep" to Nova(1, NovaSource.USER), "Eigen" to nova, "Onbekend" to null,
+        )
+        assertThat(repository.entries(TEST_USER, today).map { it.nova }).containsExactlyElementsOf(created.map { it.nova })
+    }
+
+    @Test
+    fun `row 12 - the QUICK fallback of a gone fixed meal and of a recipe-less planned entry keeps the NOVA group`() {
+        profiles.rows[TEST_USER] = CoachProfile(fixedMeals = emptyList())
+        seed(FoodSource.PLANNED, "Boterham met kaas") { copy(fixedMealId = "fm-gone", kcal = 412.0, nova = Nova(3, NovaSource.ESTIMATE)) }
+        seed(FoodSource.PLANNED, "Restjes", slot = FoodSlot.LUNCH) { copy(recipeId = null, fixedMealId = null, plannedMealId = 77L, kcal = 530.0, nova = Nova(1, NovaSource.USER)) }
+
+        assertThat(copy().single()).matches { it.source == FoodSource.QUICK && it.nova == Nova(3, NovaSource.ESTIMATE) }
+        assertThat(copy(slot = FoodSlot.LUNCH).single()).matches { it.source == FoodSource.QUICK && it.nova == Nova(1, NovaSource.USER) }
+    }
+
+    @Test
     fun `a PLANNED entry without a recipe becomes QUICK with its name and nutrition`() {
         seed(FoodSource.PLANNED, "Restjes") { copy(amount = 2.0, recipeId = null, fixedMealId = null, plannedMealId = 77L, kcal = 530.0, proteinG = 31.0) }
 

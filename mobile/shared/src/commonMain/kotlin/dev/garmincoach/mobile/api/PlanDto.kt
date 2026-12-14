@@ -276,6 +276,10 @@ data class FixedMealItem(
     val fatG: Double? = null,
     /** ADR 0022 F27: grams of alcohol of this item's amount; absent = null. */
     val alcoholG: Double? = null,
+    /** ADR 0041 V15: fibre, vitamins and minerals of this item's amount; the editor keeps them on save (a PUT without them erases them), null = none known. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042 section 5 rows 21-22: the item's NOVA group and source; kept on save (a PUT without it erases it), null = none known. */
+    val nova: NovaDto? = null,
 )
 
 /** A meal eaten the same way on set weekdays (ADR 0022 F15): planned every such day, logged with one tap. `id` null = the server assigns one. */
@@ -311,7 +315,50 @@ data class CoachConnection(
     /** ENV (the owner's server configuration, read-only) or UI. */
     val managedBy: String? = null,
     val lastCheck: ModelCheck? = null,
+    /** ADR 0043 section 5: the user's (UI) or ENV price in dollars per million tokens; null = none set. */
+    val price: ModelPrice? = null,
+    /** ADR 0043 section 5: what the coach costs per month; null only when nothing is linked. */
+    val cost: CoachCost? = null,
 )
+
+/** ADR 0043: a model's price, dollars per million tokens. */
+@Serializable
+data class ModelPrice(val inputUsdPerMillion: Double, val outputUsdPerMillion: Double)
+
+/** ADR 0043: MEASURED = the person's own use (over `days`), ESTIMATE = typical use. A code the app does not know is UNKNOWN (no row). */
+@Serializable(with = CostBasis.S::class)
+enum class CostBasis { MEASURED, ESTIMATE, UNKNOWN; object S : LenientEnumSerializer<CostBasis>("CostBasis", entries, UNKNOWN) }
+
+/** ADR 0043: PRICED has an amount, LOCAL is free, UNKNOWN_PRICE has no amount. A code the app does not know is UNKNOWN (no row). */
+@Serializable(with = CostState.S::class)
+enum class CostState { PRICED, LOCAL, UNKNOWN_PRICE, UNKNOWN; object S : LenientEnumSerializer<CostState>("CostState", entries, UNKNOWN) }
+
+/** ADR 0043: whose price the amount used. */
+@Serializable(with = PriceSource.S::class)
+enum class PriceSource { USER, ENV, TABLE, UNKNOWN; object S : LenientEnumSerializer<PriceSource>("PriceSource", entries, UNKNOWN) }
+
+/** ADR 0043 section 5. `days`/`calls` are MEASURED only; `priceSource` and the prices are the MAIN model's, null for LOCAL and UNKNOWN_PRICE. */
+@Serializable
+data class CoachCost(
+    val basis: CostBasis = CostBasis.UNKNOWN,
+    val state: CostState = CostState.UNKNOWN,
+    val eurPerMonth: Double? = null,
+    val days: Int? = null,
+    val calls: Int? = null,
+    val priceSource: PriceSource? = null,
+    val inputUsdPerMillion: Double? = null,
+    val outputUsdPerMillion: Double? = null,
+    val pricesAsOf: String = "",
+    val usdToEur: Double = 0.0,
+)
+
+/** `POST /api/coach/connection/estimate` (ADR 0043 C11): never the key; the price fields null = the built-in price. */
+@Serializable
+data class CoachEstimateInput(val baseUrl: String, val model: String, val inputUsdPerMillion: Double? = null, val outputUsdPerMillion: Double? = null)
+
+/** The estimate's answer; `cost` null = nothing to show. */
+@Serializable
+data class CoachEstimateResponse(val cost: CoachCost? = null)
 
 @Serializable
 data class SetupStep(val id: String, val done: Boolean = false)

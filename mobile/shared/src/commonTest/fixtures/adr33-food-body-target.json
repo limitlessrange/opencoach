@@ -41,5 +41,6 @@
   "plannedMeals" : [ ],
   "offAttribution" : false,
   "weekBalance" : null,
-  "targetNeeds" : null
+  "targetNeeds" : null,
+  "micros" : null
 }

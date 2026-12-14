@@ -437,6 +437,225 @@ class FeedbackStoreTest {
         assertEquals(JsonNull, sentVersion("v".repeat(41)))
     }
 
+    // ---- ADR 0032 section 12: a screenshot the person took offers feedback ----
+
+    private val taken = PhotoAttachment("image/jpeg", "CAPTURE")
+
+    private fun TestScope.ready(server: FakeFeedbackServer = FakeFeedbackServer()): FeedbackStore {
+        val s = store(server)
+        s.info.reload()
+        advanceUntilIdle()
+        return s
+    }
+
+    @Test
+    fun `accepting the offer attaches the capture as the screenshot and sets the page`() = runTest {
+        val s = ready()
+        assertTrue(s.offerCapture(taken, "workout", "12345"))
+        assertTrue(s.offered.value)
+        assertNull(s.screenshot.value, "nothing is attached before the tap")
+        assertTrue(s.acceptCapture())
+        assertFalse(s.offered.value)
+        assertEquals(taken, s.screenshot.value)
+        assertEquals("workout", s.page.value, "the argument never reaches the page")
+        assertTrue(s.form.dirty.value)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a Vandaag domain page keeps its domain as the page of the capture`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "today", "herstel:hrv")
+        s.acceptCapture()
+        assertEquals("today/herstel", s.page.value)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the accepted capture goes with the request as the screenshot`() = runTest {
+        val server = FakeFeedbackServer()
+        val s = ready(server)
+        s.offerCapture(taken, "week", "")
+        s.acceptCapture()
+        s.setText("Dit klopt niet")
+        s.send()
+        advanceUntilIdle()
+        val body = server.postBody()
+        assertEquals(JsonPrimitive("week"), body["page"])
+        assertEquals("CAPTURE", body["screenshot"]?.jsonObject?.get("data")?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `Niet nu drops the capture and nothing is attached`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "week", "")
+        s.dropCapture()
+        assertFalse(s.offered.value)
+        assertFalse(s.acceptCapture())
+        assertNull(s.screenshot.value)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the offer goes after eight seconds`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "week", "")
+        testScheduler.advanceTimeBy(FeedbackStore.CAPTURE_OFFER_MS - 1)
+        testScheduler.runCurrent()
+        assertTrue(s.offered.value, "still there just before the eight seconds")
+        testScheduler.advanceTimeBy(2)
+        testScheduler.runCurrent()
+        assertFalse(s.offered.value)
+        assertFalse(s.acceptCapture())
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the offer stays while VoiceOver runs`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "week", "", autoHide = false)
+        testScheduler.advanceTimeBy(10 * FeedbackStore.CAPTURE_OFFER_MS)
+        testScheduler.runCurrent()
+        assertTrue(s.offered.value)
+        assertTrue(s.acceptCapture())
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a new capture replaces the one on offer and restarts the eight seconds`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "week", "")
+        testScheduler.advanceTimeBy(6_000)
+        testScheduler.runCurrent()
+        s.offerCapture(PhotoAttachment("image/jpeg", "SECOND"), "days", "")
+        testScheduler.advanceTimeBy(6_000)
+        testScheduler.runCurrent()
+        assertTrue(s.offered.value, "twelve seconds after the first but six after the second")
+        s.acceptCapture()
+        assertEquals("SECOND", s.screenshot.value?.data)
+        assertEquals("days", s.page.value)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the offer is dropped when the info stops allowing screenshots`() = runTest {
+        val server = FakeFeedbackServer()
+        val s = ready(server)
+        s.offerCapture(taken, "week", "", autoHide = false)
+        server.info = """{"available":true,"screenshots":false,"dailyLimit":5}"""
+        s.info.reload()
+        advanceUntilIdle()
+        assertFalse(s.offered.value)
+        assertFalse(s.acceptCapture())
+        assertNull(s.screenshot.value)
+    }
+
+    @Test
+    fun `accepting after the info stopped allowing screenshots drops the capture`() = runTest {
+        val server = FakeFeedbackServer()
+        val s = ready(server)
+        s.offerCapture(taken, "week", "", autoHide = false)
+        server.info = """{"available":false,"screenshots":false,"dailyLimit":5}"""
+        s.info.reload()
+        advanceUntilIdle()
+        assertFalse(s.acceptCapture())
+        assertNull(s.screenshot.value)
+        assertFalse(s.form.dirty.value)
+    }
+
+    @Test
+    fun `discard drops a capture that is still on offer`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "week", "")
+        s.discard()
+        assertFalse(s.offered.value)
+        assertFalse(s.acceptCapture())
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `a screenshot while the form is on top is ignored`() = runTest {
+        val s = ready()
+        assertFalse(s.captureWanted(formOnTop = true))
+        assertFalse(s.offerCapture(taken, "settings-feedback", "", formOnTop = true))
+        assertFalse(s.offered.value)
+        assertTrue(s.captureWanted(formOnTop = false))
+    }
+
+    @Test
+    fun `a screenshot is ignored while feedback is not available or screenshots are off`() = runTest {
+        val before = store()
+        assertFalse(before.captureWanted(formOnTop = false), "before the info was read")
+        assertFalse(before.offerCapture(taken, "week", ""))
+        assertFalse(before.offered.value)
+        val off = FakeFeedbackServer().apply { info = """{"available":true,"screenshots":false,"dailyLimit":5}""" }
+        val s = ready(off)
+        assertFalse(s.captureWanted(formOnTop = false))
+        assertFalse(s.offerCapture(taken, "week", ""))
+        val gone = FakeFeedbackServer().apply { info = """{"available":false,"screenshots":true,"dailyLimit":5}""" }
+        assertFalse(ready(gone).captureWanted(formOnTop = false))
+    }
+
+    @Test
+    fun `an ignored screenshot also takes the offer that was showing`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "week", "")
+        assertFalse(s.offerCapture(taken, "settings-feedback", "", formOnTop = true))
+        assertFalse(s.offered.value)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `new app stores after a logout hold no offer`() = runTest {
+        val server = FakeFeedbackServer()
+        val first = AppStores(this, server.api(this))
+        first.feedback.info.reload()
+        advanceUntilIdle()
+        first.feedback.offerCapture(taken, "week", "")
+        val second = AppStores(this, server.api(this))
+        assertFalse(second.feedback.offered.value)
+        assertFalse(second.feedback.acceptCapture())
+        first.feedback.dropCapture()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the form that opens over another form gives the bar back when it goes`() = runTest {
+        val s = ready()
+        val registry = dev.garmincoach.mobile.state.FormRegistry()
+        val under = FeedbackStore(this, FakeFeedbackServer().api(this), FakePhotoPicker(next = PhotoResult.Cancelled)).form
+        registry.register(under)
+        registry.register(s.form)
+        assertTrue(registry.active.value === s.form)
+        registry.unregister(s.form)
+        assertTrue(registry.active.value === under)
+        registry.unregister(under)
+        assertNull(registry.active.value)
+    }
+
+    @Test
+    fun `a form unregistered while it is not on top never becomes active again`() = runTest {
+        val s = ready()
+        val registry = dev.garmincoach.mobile.state.FormRegistry()
+        val under = FeedbackStore(this, FakeFeedbackServer().api(this), FakePhotoPicker(next = PhotoResult.Cancelled)).form
+        registry.register(under)
+        registry.register(s.form)
+        registry.unregister(under)
+        assertTrue(registry.active.value === s.form)
+        registry.unregister(s.form)
+        assertNull(registry.active.value)
+    }
+
+    @Test
+    fun `the feedback form appearing by any route drops the offer`() = runTest {
+        val s = ready()
+        s.offerCapture(taken, "week", "", autoHide = false)
+        s.formShown()
+        assertFalse(s.offered.value)
+        assertFalse(s.acceptCapture())
+        assertNull(s.screenshot.value)
+    }
+
     @Test
     fun `a second set of app stores does not share the draft of the first`() = runTest {
         val server = FakeFeedbackServer()

@@ -21,12 +21,13 @@ export const isGoalOrder = (d: WeightDirection | null): boolean => d === "LOSE" 
 
 /**
  * D78 section 3: "nog 4,5 kg tot 80,0 kg" / "streefgewicht bereikt", only for LOSE and GAIN with a goal weight and a weigh-in.
- * Reference = the 7-day average, else the latest; a goal on the far side of the direction counts as reached (D77).
+ * Reference = the latest weigh-in, the number the tile shows beside it (owner 2026-12-12: "94,1 kg, nog 4,9 kg tot 90,0 kg"
+ * from the 7-day average did not add up); a goal on the far side of the direction counts as reached (D77).
  * Never compares with the pace and never judges.
  */
 export function goalLine(g: GoalWords, wt: Weight, direction: WeightDirection | null): string | null {
   if (!isGoalOrder(direction) || wt.goalKg === null) return null;
-  const ref = wt.avg7Kg ?? wt.latestKg;
+  const ref = wt.latestKg;
   if (ref === null) return null;
   if (goalReached(direction, ref, wt.goalKg) || Math.abs(ref - wt.goalKg) < 0.1) return g.reached;
   return joinUnit(fill(g.toGo, { kg: formatNumber(Math.abs(ref - wt.goalKg), 1), goal: formatNumber(wt.goalKg, 1) }));

@@ -4,6 +4,10 @@
 .cs-group h2 { margin: 0; font-size: var(--fs-foot); font-weight: 560; color: var(--ink2); }
 .cs-grouphead { display: flex; align-items: center; justify-content: space-between; }
 .cs-hint { margin: 0; font-size: var(--fs-sub); color: var(--ink2); text-wrap: pretty; }
+/* R48 review: a link inside a hint ("Sleutel aanmaken") must read as a link; ui-shell's `a` reset leaves it ink2, 400, no
+   underline, the same as the sentence around it (WCAG 1.4.1). Ink, 600, underlined: the app's key-link style. */
+.cs-hint a { color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.cs-hint a:hover { text-decoration-thickness: 2px; }
 .cs-unavail { margin: 0; font-weight: 600; }
 .cs-dl { display: grid; gap: var(--sp-2); margin: 0; }
 .cs-dl > div { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); gap: var(--sp-3); }
@@ -121,6 +125,8 @@
 .cm-pick { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; text-align: left; cursor: pointer; }
 .cm-pick > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .cm-pick:disabled { color: var(--ink2); cursor: default; }
+/* R48.6: Perplexity's Model and backup are chosen for the user; waiting for the key must not look like "empty" */
+.cm-pick[data-preset="perplexity"]:disabled { color: var(--ink); }
 .cm-list { display: grid; gap: var(--sp-2); }
 .cm-list .cm-search { width: 100%; }
 .cm-options { scroll-padding-bottom: 44px; margin: 0; padding: 0; list-style: none; max-height: 14rem; overflow-y: auto; border: 1px solid var(--edge); border-radius: var(--r-control); background: var(--surface); }
@@ -131,6 +137,20 @@
 /* D66: "Ander model…" is pinned below the scrolling ids, never scrolled out of sight (Gemini lists about 40) */
 .cm-other { color: var(--ink2); position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--edge); }
 .cm-other[data-active] { background: var(--surface2); }
+
+/* ---- ADR 0043 W1 design review: Kosten, the price group and the live estimate ---- */
+/* the amount is its own line with tabular figures; each note under it is its own line (2 px apart, not one run-on paragraph) */
+.cs-cost { display: block; font-variant-numeric: tabular-nums lining-nums; }
+.cs-cost ~ .cs-hint { margin-top: 2px; }
+/* "Prijs van het model" is a group title like Soort's (ink 600, flush), not a third label in the labels' style */
+.cm-price { gap: var(--sp-2); }
+.cm-price > legend { padding: 0; margin-bottom: var(--sp-2); font-size: var(--fs-subhead); font-weight: 600; color: var(--ink); }
+/* two short number fields: side by side when both labels fit (>= 2 x 15rem), stacked at phone width */
+.cm-price-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--sp-3); align-items: start; }
+/* the live estimate: named "Kosten", in the labels' and hints' 16 inset; empty it takes no room but stays in the tree */
+.cm-estimate { display: grid; gap: 0; padding-left: var(--sp-4); }
+.cm-estimate:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; padding: 0; }
+.cm-estimate-h { margin: 0 0 2px; font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); }
 
 /* ADR 0022 section 5: Afvallen of aankomen, the single-choice settings track (D51 style), then its unit caption and note */
 .cs-pace { gap: var(--sp-2); }

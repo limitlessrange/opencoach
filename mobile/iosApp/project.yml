@@ -3,7 +3,8 @@
 # works for your own device); simulator builds need none.
 name: GarminCoach
 options:
-  bundleIdPrefix: dev.garmincoach
+  # Bundle IDs: com.limitlessrange.opencoach (owner, 2026-12-14, before the first App Store Connect upload; ADR 0039 §2 amendment).
+  bundleIdPrefix: com.limitlessrange
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
@@ -25,7 +26,7 @@ targets:
         basedOnDependencyAnalysis: false
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.garmincoach.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.limitlessrange.opencoach
         PRODUCT_NAME: GarminCoach
         INFOPLIST_FILE: GarminCoach/Info.plist
         # The OpenCoach mark (ADR 0039; docs/design/brand/): Assets.xcassets/AppIcon from frontend/app/icon.svg (rsvg-convert, 1024, no alpha).
@@ -51,7 +52,7 @@ targets:
       - target: GarminCoach
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.garmincoach.app.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.limitlessrange.opencoach.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: GarminCoach
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
@@ -65,7 +66,7 @@ targets:
       - path: GarminCoach/ShellModel.swift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.garmincoach.app.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.limitlessrange.opencoach.tests
         GENERATE_INFOPLIST_FILE: YES
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 schemes:

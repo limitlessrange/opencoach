@@ -127,8 +127,65 @@ data class FoodTotals(
 @Serializable
 data class FoodRemaining(val kcal: Double = 0.0, val proteinG: Double? = null, val carbsG: Double? = null)
 
+/** ADR 0041 section 6: per 100 g or ml; [micros] = wire id -> amount in the nutrient's own unit (known values only; null = none known). */
 @Serializable
-data class Per100(val kcal: Double? = null, val proteinG: Double? = null, val carbsG: Double? = null, val fatG: Double? = null, val alcoholG: Double? = null)
+data class Per100(
+    val kcal: Double? = null, val proteinG: Double? = null, val carbsG: Double? = null, val fatG: Double? = null, val alcoholG: Double? = null,
+    val micros: Map<String, Double>? = null,
+)
+
+/** ADR 0041 section 6: `GOAL` (reach it) or `MAX` (a ceiling, salt); an unknown code reads as UNKNOWN (shown as a goal, never as an alarm). */
+@Serializable(with = MicroKind.S::class)
+enum class MicroKind { GOAL, MAX, UNKNOWN; object S : LenientEnumSerializer<MicroKind>("MicroKind", entries, UNKNOWN) }
+
+/**
+ * ADR 0041 section 6: one nutrient of the day block. [amount] is the sum of the known values (null when [known] is 0), [percent] the
+ * server's whole percent of [reference] (null with the amount). The client never sums (V12).
+ */
+@Serializable
+data class MicroNutrientDto(
+    val id: String,
+    val unit: String = "",
+    val amount: Double? = null,
+    val known: Int = 0,
+    val reference: Double = 0.0,
+    val kind: MicroKind = MicroKind.GOAL,
+    val percent: Double? = null,
+)
+
+/** ADR 0041 section 6: the day's vitamins and minerals; null on the day for GARMIN or NONE intake and from an older server. */
+@Serializable
+data class MicroDayDto(val counted: Int = 0, val withAny: Int = 0, val nutrients: List<MicroNutrientDto> = emptyList())
+
+/** ADR 0042 section 6: where a NOVA group came from; an unknown code decodes to UNKNOWN and is shown as no label (the screens treat it as null). */
+@Serializable(with = NovaSource.S::class)
+enum class NovaSource { OFF, ESTIMATE, USER, UNKNOWN; object S : LenientEnumSerializer<NovaSource>("NovaSource", entries, UNKNOWN) }
+
+/**
+ * ADR 0042 section 6: `{group 1..4, source}` of an item (an entry, a recent item, an estimate item), null = unknown. The same shape is the
+ * body of a PATCH (`{group}`, `{group: null}` clears) and of the estimate confirm POST (`{group, source}`), hence both are nullable here.
+ */
+@Serializable
+data class NovaDto(val group: Int? = null, val source: NovaSource? = null)
+
+/** ADR 0042 section 6/7: `NONE` (no counted entry knows its group, also a day of only 0 kcal, N13), `PARTIAL` (a lower bound), `FULL`. The server decides; an unknown code reads as NONE. */
+@Serializable(with = NovaState.S::class)
+enum class NovaState { NONE, PARTIAL, FULL, UNKNOWN; object S : LenientEnumSerializer<NovaState>("NovaState", entries, UNKNOWN) }
+
+/**
+ * ADR 0042 section 7: the day's ultra-processed share as the server counted it (the client never sums or compares kcal). [percent] is whole,
+ * null when [knownKcal] is 0; [counted] the number of counted entries (N14); [knownPercent] the share of kcal whose group is known.
+ */
+@Serializable
+data class NovaDayDto(
+    val state: NovaState = NovaState.NONE,
+    val counted: Int = 0,
+    val kcal: Double = 0.0,
+    val knownKcal: Double = 0.0,
+    val upfKcal: Double = 0.0,
+    val percent: Int? = null,
+    val knownPercent: Int = 0,
+)
 
 /** ADR 0030 section 5: ONE portion (`name` of the fixed list) weighs [grams] or holds [ml]; exactly one of the two is set. */
 @Serializable
@@ -183,6 +240,10 @@ data class FoodEntry(
     /** ADR 0030: the portion the entry counts and how many; `amount` and `unit` stay the grams or ml. */
     val portion: FoodPortion? = null,
     val count: Double? = null,
+    /** ADR 0041: fibre, vitamins and minerals of exactly this amount (wire id -> number); null = none known. Read-only in the app. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042: the NOVA group of the item and where it came from; null = unknown. Shown as a chip in the day list, never on a GARMIN row. */
+    val nova: NovaDto? = null,
 ) {
     /** The [PlannedMealItem.key] of the planned or fixed meal this entry was logged from; null for any other entry. */
     val plannedKey: String? get() = fixedMealId?.let { "f:$it" } ?: plannedMealId?.let { "p:$it" }
@@ -201,10 +262,14 @@ data class PlannedMealItem(
     val kcalPerServing: Double? = null,
     val proteinPerServingG: Double? = null,
     val logged: Boolean = false,
+    /** ADR 0022 F35: marked "Niet gegeten" for this day (true only while not logged); absent = false (an older server). */
+    val skipped: Boolean = false,
 ) {
     /** One identity for both kinds: the busy and failed sets and the match with a logged entry ([FoodEntry.plannedKey]). */
     val key: String get() = fixedMealId?.let { "f:$it" } ?: "p:$plannedMealId"
     val fixed: Boolean get() = fixedMealId != null
+    /** F35.5d: asks "is there a pending planned meal here": not logged and not skipped (the add flow's Gepland list asks only `!logged`). */
+    val pending: Boolean get() = !logged && !skipped
 }
 
 /**
@@ -229,6 +294,10 @@ data class FoodDay(
     val weekBalance: WeekBalance? = null,
     /** ADR 0033 section 5.4: what the target still needs (BODY or WEIGHT); null = nothing. An older server sends none. */
     val targetNeeds: TargetNeeds? = null,
+    /** ADR 0041 section 6: the day's vitamins and minerals as the server counted them (V12: the client never sums); null = no block. */
+    val micros: MicroDayDto? = null,
+    /** ADR 0042 section 7: the day's ultra-processed share; null = no block (GARMIN or NONE intake, a stub scenario or an older server). */
+    val nova: NovaDayDto? = null,
 )
 
 /** An Open Food Facts product (barcode lookup and search). */
@@ -301,6 +370,10 @@ data class FoodRecentItem(
     val count: Double? = null,
     /** ADR 0022 F29: the meals this item was logged in; missing = empty (the list stays as the server sent it). */
     val slots: List<MealSlot> = emptyList(),
+    /** ADR 0041: for [amount], like [alcoholG]. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042: the item's NOVA group; a recent re-add keeps it (N16). */
+    val nova: NovaDto? = null,
 )
 
 @Serializable
@@ -333,6 +406,16 @@ data class FoodEntryInput(
     /** ADR 0030: with `source` ESTIMATE or OFF, a count of a portion (the server computes `amount` = count x grams); a PATCH may send `count` alone. */
     val portion: FoodPortion? = null,
     val count: Double? = null,
+    /**
+     * ADR 0041 V8: sent by the estimate confirm step only (source ESTIMATE), for [amount]; every other POST and every PATCH leaves it null (the server
+     * ignores a PATCH body's micros and scales the stored ones itself).
+     */
+    val micros: Map<String, Double>? = null,
+    /**
+     * ADR 0042 section 6: the estimate confirm POST sends `{group, source}`; a PATCH sends `{group}` (`{group: null}` clears). Null = not sent. The
+     * senders are A1b; the field is here so the ADR's request fixtures decode strictly.
+     */
+    val nova: NovaDto? = null,
 )
 
 /** ADR 0022 F20: `POST /api/food/days/{date}/copy`. */
@@ -349,6 +432,14 @@ data class FoodHiddenInput(val hidden: Boolean)
 
 @Serializable
 data class FoodDayInput(val incomplete: Boolean)
+
+/** ADR 0022 F35: `PUT /api/food/days/{date}/skips` of a plan meal; exactly one id is sent (the other key is absent, not null). */
+@Serializable
+data class FoodPlannedSkipInput(val plannedMealId: Long, val skipped: Boolean)
+
+/** ADR 0022 F35: the same PUT for a fixed meal. */
+@Serializable
+data class FoodFixedSkipInput(val fixedMealId: String, val skipped: Boolean)
 
 /** ADR 0029 section 5: `photo {mimeType: "image/jpeg"|"image/png", data: base64}` of `POST /api/food/estimate` and `POST /api/coach/messages`. */
 @Serializable
@@ -401,6 +492,10 @@ data class EstimateItem(
     /** ADR 0030: the natural portion of the item and how many (amount = count x grams); both null for a plain item. */
     val portion: FoodPortion? = null,
     val count: Double? = null,
+    /** ADR 0041: fibre, vitamins and minerals for exactly [amount] (known values only); null = none known. Unknown ids are kept and never shown. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042: OFF's group for a product item, else the model's (ESTIMATE); null = unknown. */
+    val nova: NovaDto? = null,
 )
 
 /** [assumption]: the model's one clause (at most 160 characters), e.g. "ongeveer 1 bord, ~450 g"; null when it said none. */

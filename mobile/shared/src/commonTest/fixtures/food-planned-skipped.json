@@ -1,0 +1,13 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null, "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 0, "proteinG": null, "carbsG": null, "fatG": null },
+  "remaining": { "kcal": 2250, "proteinG": 144 },
+  "intakeSource": "NONE",
+  "incomplete": false,
+  "entries": [],
+  "plannedMeals": [
+    { "plannedMealId": 40, "slot": "BREAKFAST", "recipeName": "Havermout met bessen", "kcalPerServing": 310, "proteinPerServingG": 14, "logged": false, "skipped": true },
+    { "plannedMealId": 41, "slot": "LUNCH", "recipeName": "Pompoensoep", "kcalPerServing": 205, "proteinPerServingG": 7, "logged": false, "skipped": false },
+    { "plannedMealId": null, "fixedMealId": "6f1c2d3e-0000-4000-8000-000000000002", "slot": "SNACK", "recipeName": "Yoghurt met noten", "kcalPerServing": 180, "proteinPerServingG": 13, "logged": false, "skipped": true }
+  ],
+  "offAttribution": false }

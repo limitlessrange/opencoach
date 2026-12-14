@@ -86,6 +86,23 @@ class CoachSecretsKeyTest {
     }
 
     @Test
+    fun `the 503 is judged before a bad price (ADR 0043 C10, 503 then 400), and a bad price without a key to store is 400`() {
+        val bad = ""","inputUsdPerMillion":-1,"outputUsdPerMillion":1}"""
+        fun putWithBadPrice(key: String?) = call(
+            "PUT", "/api/coach/connection",
+            """{"provider":"openai-compatible","baseUrl":"${server.loopbackUrl}/v1/","model":"m","providerName":null,"apiKey":${key?.let { "\"$it\"" }},"structuredOutput":true$bad""",
+        )
+
+        val withKey = putWithBadPrice("a-model-key")
+        assertThat(withKey.status).isEqualTo(503)
+        assertThat(JsonPath.read<String>(withKey.contentAsString, "$.code")).isEqualTo("SECRETS_KEY_MISSING")
+        val withoutKey = putWithBadPrice(null)
+        assertThat(withoutKey.status).isEqualTo(400)
+        assertThat(JsonPath.read<String>(withoutKey.contentAsString, "$.code")).isEqualTo("INVALID_FORMAT")
+        assertThat(server.allServeEvents).isEmpty()
+    }
+
+    @Test
     fun `a server without a key links fine, and unlinking needs no secrets key`() {
         assertThat(put(null).status).isEqualTo(200)
         assertThat(JsonPath.read<Boolean>(call("GET", "/api/coach/connection").contentAsString, "$.apiKeySet")).isFalse()

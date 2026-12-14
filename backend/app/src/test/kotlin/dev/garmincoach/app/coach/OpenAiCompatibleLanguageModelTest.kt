@@ -18,6 +18,7 @@ import dev.garmincoach.core.coach.port.ModelMessage
 import dev.garmincoach.core.coach.port.ModelPurpose
 import dev.garmincoach.core.coach.port.ModelRequest
 import dev.garmincoach.core.coach.port.ModelStop
+import dev.garmincoach.core.coach.port.ModelUsage
 import dev.garmincoach.core.coach.port.ToolCall
 import dev.garmincoach.core.coach.port.ToolSpec
 import org.assertj.core.api.Assertions.assertThat
@@ -432,6 +433,60 @@ class OpenAiCompatibleLanguageModelTest {
         }
         assertThat(model().toString()).doesNotContain(KEY).doesNotContain("127.0.0.1")
         assertThat(output.all).doesNotContain(KEY).doesNotContain(USER_TEXT)
+    }
+
+    // ----------------------------------------------------------------------------------------------- usage (ADR 0043)
+
+    private fun withUsage(usage: String) = ok("""{"choices":[{"index":0,"message":${text("hoi")},"finish_reason":"stop"}],"usage":$usage}""")
+
+    private fun usageOf(usage: String?): ModelUsage? {
+        server.resetAll()
+        stubChat(if (usage == null) ok(completion(text("hoi"))) else withUsage(usage))
+        return model().complete(simple).usage
+    }
+
+    @Test
+    fun `the counts the provider reports become the usage of the reply, under the model name the adapter sent`() {
+        val usage = usageOf("""{"prompt_tokens":1200,"completion_tokens":300,"total_tokens":1500,"prompt_tokens_details":{"cached_tokens":800}}""")
+
+        assertThat(usage).isEqualTo(ModelUsage("test-model", 1200, 300, 800))
+    }
+
+    @Test
+    fun `a model name in the reply does not change which model the usage is attributed to`() {
+        stubChat(ok("""{"model":"some-other-model","choices":[{"message":${text("hoi")},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}"""))
+
+        assertThat(model().complete(simple).usage?.model).isEqualTo("test-model")
+    }
+
+    @Test
+    fun `output is the larger of completion tokens and total minus prompt, for servers that report reasoning tokens outside completion`() {
+        assertThat(usageOf("""{"prompt_tokens":100,"completion_tokens":20,"total_tokens":420}""")?.outputTokens).isEqualTo(320)
+        assertThat(usageOf("""{"prompt_tokens":100,"completion_tokens":50,"total_tokens":120}""")?.outputTokens).describedAs("completion is the larger").isEqualTo(50)
+        assertThat(usageOf("""{"prompt_tokens":100,"total_tokens":130}""")?.outputTokens).describedAs("no completion count").isEqualTo(30)
+    }
+
+    @Test
+    fun `a reply without a usage object is still a reply, with both counts null`() {
+        assertThat(usageOf(null)).isEqualTo(ModelUsage("test-model", null, null, null))
+        assertThat(usageOf("""{}""")).isEqualTo(ModelUsage("test-model", null, null, null))
+        assertThat(usageOf("null")).isEqualTo(ModelUsage("test-model", null, null, null))
+    }
+
+    @Test
+    fun `a missing, negative, string or fractional count is null and the others stay`() {
+        assertThat(usageOf("""{"prompt_tokens":-5,"completion_tokens":20,"total_tokens":25}""")).isEqualTo(ModelUsage("test-model", null, 20, null))
+        assertThat(usageOf("""{"prompt_tokens":"120","completion_tokens":20}""")).isEqualTo(ModelUsage("test-model", null, 20, null))
+        assertThat(usageOf("""{"prompt_tokens":12.5,"completion_tokens":-1}""")).isEqualTo(ModelUsage("test-model", null, null, null))
+        assertThat(usageOf("""{"prompt_tokens":10,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":"many"}}""")).isEqualTo(ModelUsage("test-model", 10, 2, null))
+        assertThat(usageOf("""{"prompt_tokens":10,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":-3}}""")).isEqualTo(ModelUsage("test-model", 10, 2, null))
+    }
+
+    @Test
+    fun `a reply the adapter rejects as malformed gives no reply and so no usage`() {
+        stubChat(ok("""{"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":5,"total_tokens":10}}"""))
+
+        assertThatThrownBy { model().complete(simple) }.isInstanceOf(ModelException.Unavailable::class.java)
     }
 
     private fun catchThrowable(block: () -> Any?): Throwable = try {

@@ -10,6 +10,7 @@ import dev.garmincoach.core.coach.port.ModelReply
 import dev.garmincoach.core.coach.port.ModelRequest
 import dev.garmincoach.core.coach.port.ModelStatus
 import dev.garmincoach.core.coach.port.ModelStop
+import dev.garmincoach.core.coach.port.ModelUsage
 import dev.garmincoach.core.coach.port.ToolCall
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
@@ -144,8 +145,24 @@ class OpenAiCompatibleLanguageModel(
             "content_filter" -> ModelStop.REFUSED
             else -> if (calls.isNotEmpty()) ModelStop.TOOL_CALLS else ModelStop.END
         }
-        return ModelReply(text, calls, stop)
+        return ModelReply(text, calls, stop, usage(root.path("usage")))
     }
+
+    /**
+     * ADR 0043 section 1: counts only. `output` = the larger of `completion_tokens` and `total_tokens - prompt_tokens` (servers that
+     * report reasoning tokens outside `completion_tokens`; both are billed as output). A missing, non-integer or negative value is null;
+     * the model is the name this adapter sent, not the reply's `model` field.
+     */
+    private fun usage(node: JsonNode): ModelUsage {
+        val prompt = count(node.path("prompt_tokens"))
+        val completion = count(node.path("completion_tokens"))
+        val total = count(node.path("total_tokens"))
+        val remainder = if (prompt != null && total != null && total >= prompt) total - prompt else null
+        val output = listOfNotNull(completion, remainder).maxOrNull()
+        return ModelUsage(model, prompt, output, count(node.path("prompt_tokens_details").path("cached_tokens")))
+    }
+
+    private fun count(node: JsonNode): Long? = node.takeIf { it.isIntegralNumber && it.canConvertToLong() }?.asLong()?.takeIf { it >= 0 }
 
     /** `content` is a string; some servers send a list of parts with `text`. */
     private fun content(node: JsonNode): String? = when {

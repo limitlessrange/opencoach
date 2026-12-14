@@ -284,6 +284,68 @@ back. No app counterpart (the admin opens the link from GitHub in a browser).
    else no version. The ⚙ long-press item follows the live info (observed, not read once). The field and the store
    cap at the same 2000 UTF-16 units, so the field never shows text that is not sent.
 
+### 12. A screenshot in the app offers feedback (lead, 2026-12-07; owner: "The feedback should be recognized in the app when a screenshot is taken in the app", and chose "already attached" over "pick it yourself")
+Amends §3 "Picked, never captured" and the rejected "automatic screen capture": the app may keep its own picture of
+the screen, but **only at the moment the person takes a screenshot with the phone's buttons, and it is attached only
+after the person taps "Feedback geven"**. Nothing leaves the phone before Versturen. The form shows the thumbnail and
+the health-data warning as in §9, and the person can still remove it.
+
+1. **Trigger (app only; the web cannot see a screenshot).** iOS `UIApplication.userDidTakeScreenshotNotification`
+   counts only while all of these hold:
+   - someone is logged in and past onboarding;
+   - the feedback store says `available && screenshots`;
+   - the feedback form is not the screen on top.
+
+   Otherwise it is ignored: no capture, no bar.
+2. **Capture.** On the notification the shell draws the key window
+   (`UIGraphicsImageRenderer` + `drawHierarchy(in:afterScreenUpdates: false)`), before the bar appears, so the bar is
+   never in the picture. It goes through the ADR 0029 pipeline (≤ 1280 px on the long edge, JPEG ~0.8) to a
+   `PhotoAttachment`.
+   - Memory only, in the Kotlin feedback store (`FeedbackStore.offerCapture`): never written to disk, Photos or settings (§7).
+   - The page goes with it: the route key of the screen in the picture, by the §1 rules (the sheet's top route when a
+     sheet is open).
+3. **The bar.** A small bar at the bottom, above the tab bar and above an open sheet. It holds:
+   - the line `feedback.capture.prompt`;
+   - a secondary button `feedback.capture.notNow`;
+   - a primary button `feedback.title`.
+
+   It is announced politely to VoiceOver.
+
+   It goes after 8 seconds, or not at all while VoiceOver runs; it also goes on "Niet nu", when the app goes to the
+   background, and on logout. When it goes, the capture is dropped. A new screenshot while the bar shows replaces the
+   capture. Targets ≥ 44 pt; AX5 wraps, with no fixed height.
+4. **"Feedback geven"** opens the feedback form (the settings sheet's `feedback` page, as the ⚙ long press does) with
+   that page as `page` and the capture attached as the form's screenshot. Back and Klaar return to where the person was;
+   leaving the form clears it as §11.5 says.
+
+   If the info stops allowing screenshots before the tap, the capture is dropped and the bar goes (§11.5).
+5. **Words (app only; asserted by their own test, not by the §8.1 parity tests).**
+
+   | key | NL | EN |
+   |---|---|---|
+   | feedback.capture.prompt | Feedback geven met deze screenshot? | Send feedback with this screenshot? |
+   | feedback.capture.notNow | Niet nu | Not now |
+6. **Not in this ruling:** a setting to turn the bar off (add it when the owner asks), and the web.
+7. **Build rulings (lead, 2026-12-07).**
+   - With a sheet open, the form is pushed on that sheet's stack, and Back returns to the sheet's page.
+   - With no sheet open, it opens as the ⚙ long press does (§9). Back goes to the Instellingen root, and closing the
+     sheet returns to the page.
+   - While the entry editor (`foodEdit`) or the opt-in sheet is up, or while a sheet is closing, a screenshot is
+     ignored. Those sheets have no stack to push the form on.
+   - The bar is SwiftUI in its own pass-through window above the app window, so it also sits above sheets.
+   - `FormRegistry` became a stack, so the form under the pushed feedback form keeps a working Opslaan after Back.
+8. **Review rulings (lead, 2026-12-07).**
+   - "Feedback geven" checks the screen again. If the screen is now one §12.1 or §12.7 ignores, or the feedback form is
+     already open, the capture is dropped, the bar goes and nothing opens.
+   - The offer is dropped when the feedback form opens by any other route (Instellingen, the ⚙ long press), and when a
+     confirmation dialog appears. The bar never covers a dialog.
+   - When an encode finishes after the app has left the foreground, or after the screen became one that is ignored,
+     no offer is made.
+   - Closing a sheet that holds the feedback form, by swipe or otherwise, counts as leaving the form (§11.5): the draft
+     is cleared, the sent state too. A dirty feedback form blocks the swipe on every sheet, as other dirty forms do.
+   - The bar's buttons are ≥ 44 pt tap targets. Its announcement waits for VoiceOver's current speech.
+   - Only the bar's own frame takes touches.
+
 ## Consequences
 - Invited users can report problems from inside the app; the owner gets them as labelled issues with the page and
   version, and the sender's username.
@@ -294,7 +356,8 @@ back. No app counterpart (the admin opens the link from GitHub in a browser).
 ## Rejected
 - Screenshot via the contents API, a gist or GitHub's upload endpoint (§3).
 - Store-and-retry (§7).
-- A third global header button on the web; an automatic screen capture in the app.
+- A third global header button on the web; an automatic screen capture in the app (§12 allows a capture only at the
+  person's own screenshot, attached only after their tap).
 - A per-user GitHub identity or showing the issue link to the sender (the repo is private; they could not open it).
 
 ## Verification

@@ -265,6 +265,23 @@ class FeedbackScreenTest {
     }
 
     @Test
+    fun `the form opening by any route drops a screenshot that is on offer`() = runDesktopComposeUiTest(393, 2400) {
+        val open = mutableStateOf(false)
+        val out = arrayOfNulls<FeedbackStore>(1)
+        reopenable(ok, open, out)
+        waitUntil(timeoutMillis = 10_000) { out[0] != null }
+        val store = assertNotNull(out[0])
+        store.info.reload()
+        waitUntil(timeoutMillis = 10_000) { store.screenshotsAllowed() }
+        assertTrue(store.offerCapture(PhotoAttachment("image/jpeg", "AAEC"), "week", "", autoHide = false))
+        assertTrue(store.offered.value)
+        open.value = true
+        waitUntil(timeoutMillis = 10_000) { tagged(FeedbackTags.FIELD) }
+        assertFalse(store.offered.value, "the bar goes when the form is on screen")
+        assertNull(store.screenshot.value, "and nothing was attached")
+    }
+
+    @Test
     fun `Weggooien empties the store and reopening shows an empty form`() = runDesktopComposeUiTest(393, 2400) {
         val open = mutableStateOf(true)
         val out = arrayOfNulls<FeedbackStore>(1)

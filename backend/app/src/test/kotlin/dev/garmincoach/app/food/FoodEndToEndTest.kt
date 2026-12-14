@@ -95,7 +95,7 @@ class FoodEndToEndTest {
     @BeforeEach
     fun seed() {
         off.resetAll()
-        listOf("food_entry", "garmin_food_day", "food_day", "food_target_day", "food_product", "daily_summary", "weight_entry", "planned_meal", "planned_workout", "week_plan", "mealie_recipe", "coach_profile")
+        listOf("food_entry", "food_meal_skip", "garmin_food_day", "food_day", "food_target_day", "food_product", "daily_summary", "weight_entry", "planned_meal", "planned_workout", "week_plan", "mealie_recipe", "coach_profile")
             .forEach { db.owner.update("DELETE FROM $it") }
         owner = db.ownerId()
         // An existing user as V35 leaves them (ADR 0022 F23): LOSE with the pace they had (0.5). The tests of a new person delete this row.
@@ -200,6 +200,52 @@ class FoodEndToEndTest {
         assertThat(put("/api/food/days/nonsense", """{"incomplete":true}""").status()).isEqualTo(400)
     }
 
+    // ----------------------------------------------------------------------------------------------- ADR 0022 F35: Niet gegeten
+
+    @Test
+    fun `a planned meal is skipped and put back, skipped is always present and the skip is idempotent`() {
+        assertThat(getJson("/api/food").json<Boolean>("$.plannedMeals[0].skipped")).isFalse()
+
+        assertThat(put("/api/food/days/$today/skips", """{"plannedMealId":40,"skipped":true}""").status()).isEqualTo(204)
+        assertThat(put("/api/food/days/$today/skips", """{"plannedMealId":40,"skipped":true}""").status()).isEqualTo(204)
+        val skipped = getJson("/api/food")
+        assertThat(skipped.json<Boolean>("$.plannedMeals[0].skipped")).isTrue()
+        assertThat(skipped.json<Boolean>("$.plannedMeals[0].logged")).isFalse()
+        assertThat(skipped.json<Boolean>("$.plannedMeals[1].skipped")).describedAs("the other meal").isFalse()
+
+        assertThat(put("/api/food/days/$today/skips", """{"plannedMealId":40,"skipped":false}""").status()).isEqualTo(204)
+        assertThat(put("/api/food/days/$today/skips", """{"plannedMealId":40,"skipped":false}""").status()).describedAs("put back without a skip").isEqualTo(204)
+        assertThat(getJson("/api/food").json<Boolean>("$.plannedMeals[0].skipped")).isFalse()
+    }
+
+    @Test
+    fun `a skip that is logged afterwards reads logged and not skipped`() {
+        assertThat(put("/api/food/days/$today/skips", """{"plannedMealId":40,"skipped":true}""").status()).isEqualTo(204)
+        assertThat(post("/api/food/entries", """{"date":"$today","slot":"DINNER","source":"PLANNED","plannedMealId":40}""").status()).isEqualTo(201)
+
+        val day = getJson("/api/food")
+        assertThat(day.json<Boolean>("$.plannedMeals[0].logged")).isTrue()
+        assertThat(day.json<Boolean>("$.plannedMeals[0].skipped")).isFalse()
+    }
+
+    @Test
+    fun `a skip body or date that does not fit is a 400, an unknown meal a 404, in the order date, body, meal`() {
+        val path = "/api/food/days/$today/skips"
+        for (body in listOf("{}", """{"skipped":true}""", """{"plannedMealId":40}""", """{"plannedMealId":40,"skipped":null}""", """{"plannedMealId":40,"fixedMealId":"x","skipped":true}""")) {
+            val result = put(path, body)
+            assertThat(result.status()).describedAs(body).isEqualTo(400)
+            assertThat(result.code()).describedAs(body).isEqualTo("INVALID_PARAMETER")
+        }
+        val badDate = put("/api/food/days/nonsense/skips", """{"plannedMealId":999,"skipped":true}""")
+        assertThat(badDate.status()).isEqualTo(400)
+        assertThat(badDate.code()).describedAs("the date is checked before the meal").isEqualTo("INVALID_DATE")
+        val unknown = put(path, """{"plannedMealId":999,"skipped":true}""")
+        assertThat(unknown.status()).isEqualTo(404)
+        assertThat(unknown.code()).isEqualTo("MEAL_NOT_FOUND")
+        assertThat(put(path, """{"fixedMealId":"nope","skipped":true}""").code()).isEqualTo("MEAL_NOT_FOUND")
+        assertThat(put("/api/food/days/2026-11-29/skips", """{"plannedMealId":40,"skipped":true}""").code()).describedAs("not that day's meal").isEqualTo("MEAL_NOT_FOUND")
+    }
+
     // ------------------------------------------------------------------------------------------------- POST
 
     @Test
@@ -222,6 +268,8 @@ class FoodEndToEndTest {
             "portion", "count", // ADR 0030
             "alcoholG", // ADR 0022 F27
             "ownProductId", // ADR 0022 F28.3
+            "micros", // ADR 0041
+            "nova", // ADR 0042
         )
 
         val day = getJson("/api/food")
@@ -593,6 +641,113 @@ class FoodEndToEndTest {
         assertThat(long.status()).isEqualTo(400)
         assertThat(long.code()).isEqualTo("INVALID_PARAMETER")
         off.verify(1, getRequestedFor(urlPathEqualTo("/search")))
+    }
+
+    // ------------------------------------------------------------------------------------------------- micronutrients (ADR 0041)
+
+    private fun stubMilk() {
+        off.stubFor(
+            get(urlPathEqualTo("/api/v3/product/$MILK.json")).willReturn(
+                aResponse().withBody(
+                    """{"status":"success","result":{"id":"product_found"},"product":{"code":"$MILK","product_name_nl":"Halfvolle melk","brands":"Campina","serving_size":"200 ml",
+                    "nutriments":{"energy-kcal_100g":46,"proteins_100g":3.4,"carbohydrates_100g":4.8,"fat_100g":1.5,"calcium_100g":0.12,"vitamin-b12_100g":0.0000004,"salt_100g":0.1}}}""",
+                ),
+            ),
+        )
+    }
+
+    /** Every number as a double, so that 120 and 120.0 compare equal. */
+    private fun normalised(value: Any?): Any? = when (value) {
+        is Number -> value.toDouble()
+        is Map<*, *> -> value.entries.associate { (k, v) -> k to normalised(v) }
+        is List<*> -> value.map { normalised(it) }
+        else -> value
+    }
+
+    private fun fixture(name: String): String = java.nio.file.Files.readString(java.nio.file.Path.of("../../docs/adr/0041-fixtures/$name"))
+
+    @Test
+    fun `an OFF entry gets its micros from the cached product on the server, whatever the client sends, and every answer carries per100 micros`() {
+        stubMilk()
+        val product = getJson("/api/food/products/barcode/$MILK")
+        assertThat(normalised(product.json<Any?>("$.per100.micros"))).describedAs("OFF grams become mg and ug; salt_100g is read as it is")
+            .isEqualTo(mapOf("calcium" to 120.0, "vitaminB12" to 0.4, "salt" to 0.1))
+
+        val created = post(
+            "/api/food/entries",
+            """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$MILK","amount":200,"unit":"ml","micros":{"vitaminC":999,"calcium":1}}""",
+        )
+
+        assertThat(created.status()).isEqualTo(201)
+        assertThat(normalised(created.json<Any?>("$.micros"))).describedAs("200 ml = twice the per 100 values; the client's micros are not read")
+            .isEqualTo(mapOf("calcium" to 240.0, "vitaminB12" to 0.8, "salt" to 0.2))
+        val id = created.json<Int>("$.id")
+        assertThat(normalised(patch("/api/food/entries/$id", """{"amount":100}""").json<Any?>("$.micros"))).isEqualTo(mapOf("calcium" to 120.0, "vitaminB12" to 0.4, "salt" to 0.1))
+        val recent = getJson("/api/food/recent")
+        assertThat(normalised(recent.json<Any?>("$.items[0].micros"))).isEqualTo(mapOf("calcium" to 120.0, "vitaminB12" to 0.4, "salt" to 0.1))
+        assertThat(normalised(recent.json<Any?>("$.items[0].per100.micros"))).isEqualTo(mapOf("calcium" to 120.0, "vitaminB12" to 0.4, "salt" to 0.1))
+    }
+
+    @Test
+    fun `a cached product row has micros at once, derived from its raw node, and an entry from it is computed without calling Open Food Facts`() {
+        db.owner.update(
+            "INSERT INTO food_product (code, name, unit, kcal_per_100, fetched_at, raw) VALUES (?, 'Melk', 'ml', 46, '2026-11-29T00:00:00Z'::timestamptz, CAST(? AS jsonb))",
+            MILK, """{"code":"$MILK","nutriments":{"sodium_100g":0.04,"vitamin-b9_100g":0.0000001,"iron_100g":"0.1","calcium_100g":-1}}""",
+        )
+
+        val product = getJson("/api/food/products/barcode/$MILK")
+        assertThat(normalised(product.json<Any?>("$.per100.micros"))).describedAs("sodium x 2.5 = salt; a string and a negative are unknown")
+            .isEqualTo(mapOf("salt" to 0.1, "vitaminB9" to 0.1))
+        val created = post("/api/food/entries", """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$MILK","amount":300,"unit":"ml"}""")
+
+        assertThat(normalised(created.json<Any?>("$.micros"))).isEqualTo(mapOf("salt" to 0.3, "vitaminB9" to 0.3))
+        off.verify(0, getRequestedFor(urlPathEqualTo("/api/v3/product/$MILK.json")))
+    }
+
+    @Test
+    fun `the day micros block, the entry micros and the per100 micros equal the shapes of food-day-partial dot json`() {
+        stubMilk()
+        getJson("/api/food/products/barcode/$MILK")
+        assertThat(post("/api/food/entries", """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$MILK","amount":200,"unit":"ml"}""").status()).isEqualTo(201)
+        fun estimate(name: String, amount: Int, kcal: Int, p: String, c: String, f: String, micros: String) = post(
+            "/api/food/entries",
+            """{"date":"$today","slot":"DINNER","source":"ESTIMATE","name":"$name","amount":$amount,"unit":"g","kcal":$kcal,"proteinG":$p,"carbsG":$c,"fatG":$f,"micros":$micros}""",
+        )
+        assertThat(estimate("Zalm", 125, 260, "25.0", "0.0", "17.5", """{"vitaminB12":3.5,"vitaminD":11.0,"phosphorus":300,"potassium":450,"selenium":30,"salt":0.2}""").status()).isEqualTo(201)
+        assertThat(
+            estimate("Broccoli", 150, 51, "4.2", "6.0", "0.6", """{"fibre":4.5,"vitaminB9":90,"vitaminC":120,"vitaminK":150,"calcium":70,"potassium":450}""").status(),
+        ).isEqualTo(201)
+        assertThat(post("/api/food/entries", quick("80")).status()).isEqualTo(201)
+
+        val day = getJson("/api/food").body()
+        val expected = JsonPath.parse(fixture("food-day-partial.json"))
+        val actual = JsonPath.parse(day)
+
+        assertThat(normalised(actual.read<Any?>("$.micros"))).isEqualTo(normalised(expected.read<Any?>("$.micros")))
+        for (name in listOf("Halfvolle melk", "Zalm", "Broccoli")) {
+            assertThat(normalised(actual.read<List<Any?>>("$.entries[?(@.name=='$name')].micros").single())).describedAs(name)
+                .isEqualTo(normalised(expected.read<List<Any?>>("$.entries[?(@.name=='$name')].micros").single()))
+        }
+        assertThat(normalised(actual.read<List<Any?>>("$.entries[?(@.name=='Halfvolle melk')].per100.micros").single()))
+            .isEqualTo(normalised(expected.read<List<Any?>>("$.entries[?(@.name=='Halfvolle melk')].per100.micros").single()))
+        assertThat(actual.read<List<Any?>>("$.entries[?(@.source=='QUICK')].micros").single()).isNull()
+        assertThat(actual.read<Map<String, Any?>>("$").keys).containsAll(expected.read<Map<String, Any?>>("$").keys)
+        // ADR 0042: entries without a group (nothing here set one) and the day block of the same entries
+        assertThat(actual.read<List<Any?>>("$.entries[*].nova")).containsOnlyNulls().hasSize(4)
+        assertThat(expected.read<List<Any?>>("$.entries[*].nova")).containsOnlyNulls().hasSize(4)
+        assertThat(normalised(actual.read<Any?>("$.nova"))).isEqualTo(normalised(expected.read<Any?>("$.nova")))
+    }
+
+    @Test
+    fun `a day with no entry or only a Garmin total has no micros block`() {
+        assertThat(getJson("/api/food").json<Any?>("$.micros")).describedAs("intake NONE").isNull()
+        db.owner.update(
+            "INSERT INTO garmin_food_day (user_id, calendar_date, kcal, protein_g, carbs_g, fat_g, raw, synced_at) VALUES (?, '$today', 1800, 100, 200, 60, '{}', now())", owner,
+        )
+
+        val day = getJson("/api/food")
+        assertThat(day.json<String>("$.intakeSource")).isEqualTo("GARMIN")
+        assertThat(day.json<Any?>("$.micros")).describedAs("intake GARMIN: unknown (V9)").isNull()
     }
 
     @Test
@@ -1368,5 +1523,238 @@ class FoodEndToEndTest {
         val partial = getJson("/api/food")
         assertThat(partial.json<Int>("$.weekBalance.countedDays")).describedAs("the day marked not fully logged is left out").isEqualTo(6)
         assertThat(partial.json<Int>("$.weekBalance.kcal")).isEqualTo(-2700)
+    }
+
+    // ------------------------------------------------------------------------------------------------- NOVA (ADR 0042)
+
+    private fun stubNovaProduct(code: String, name: String, novaNode: String) {
+        off.stubFor(
+            get(urlPathEqualTo("/api/v3/product/$code.json")).willReturn(
+                aResponse().withBody(
+                    """{"status":"success","result":{"id":"product_found"},"product":{"code":"$code","product_name_nl":"$name","serving_size":"200 ml",
+                    "nutriments":{"energy-kcal_100g":46,"proteins_100g":3.4,"carbohydrates_100g":4.8,"fat_100g":1.5}$novaNode}}""",
+                ),
+            ),
+        )
+    }
+
+    /** A product that is already cached (fresh), with OFF's `nova_group` in its raw node as the fetch stores it: no call to OFF, so no token of the product bucket (15 for this class). */
+    private fun cacheNovaProduct(code: String, name: String, unit: String, novaNode: String) = db.owner.update(
+        "INSERT INTO food_product (code, name, unit, kcal_per_100, protein_per_100, carbs_per_100, fat_per_100, fetched_at, raw) " +
+            "VALUES (?, ?, ?, 46, 3.4, 4.8, 1.5, '2026-11-29T00:00:00Z'::timestamptz, CAST(? AS jsonb))",
+        code, name, unit, """{"code":"$code"$novaNode}""",
+    )
+
+    private fun estimateBody(nova: String?, name: String = "Cola") =
+        """{"date":"$today","slot":"LUNCH","source":"ESTIMATE","name":"$name","amount":330,"unit":"ml","kcal":139,"proteinG":0,"carbsG":35,"fatG":0${nova?.let { ""","nova":$it""" } ?: ""}}"""
+
+    private fun storedNova(id: Int): Pair<Int?, String?> = db.owner.queryForMap("SELECT nova_group, nova_source FROM food_entry WHERE id = ?", id).let {
+        (it["nova_group"] as Number?)?.toInt() to it["nova_source"] as String?
+    }
+
+    @Test
+    fun `a POST ESTIMATE or QUICK keeps the client's nova as sent, cleaned, and every response and the recent list carry it (ADR 0042 section 6)`() {
+        val estimate = post("/api/food/entries", estimateBody("""{"group":4,"source":"ESTIMATE"}"""))
+        assertThat(estimate.status()).describedAs(estimate.body()).isEqualTo(201)
+        assertThat(estimate.json<Map<String, Any?>>("$.nova")).isEqualTo(mapOf("group" to 4, "source" to "ESTIMATE"))
+        assertThat(storedNova(estimate.json("$.id"))).isEqualTo(4 to "ESTIMATE")
+
+        val quick = post("/api/food/entries", quick("80", ""","nova":{"group":2,"source":"USER"}"""))
+        assertThat(quick.status()).isEqualTo(201)
+        assertThat(quick.json<Map<String, Any?>>("$.nova")).describedAs("a recent re-add of a QUICK entry keeps what the person chose").isEqualTo(mapOf("group" to 2, "source" to "USER"))
+
+        val day = getJson("/api/food")
+        assertThat(day.json<List<Map<String, Any?>>>("$.entries[?(@.source=='ESTIMATE')].nova").single()).isEqualTo(mapOf("group" to 4, "source" to "ESTIMATE"))
+        assertThat(day.json<List<Map<String, Any?>>>("$.entries[?(@.source=='QUICK')].nova").single()).isEqualTo(mapOf("group" to 2, "source" to "USER"))
+        val recent = getJson("/api/food/recent")
+        assertThat(recent.json<List<Map<String, Any?>>>("$.items[?(@.source=='ESTIMATE')].nova").single()).isEqualTo(mapOf("group" to 4, "source" to "ESTIMATE"))
+        assertThat(recent.json<List<Map<String, Any?>>>("$.items[?(@.source=='QUICK')].nova").single()).isEqualTo(mapOf("group" to 2, "source" to "USER"))
+    }
+
+    @Test
+    fun `an unreadable nova on a POST is stored as unknown, never a 400, and group and source are never half set`() {
+        val bad = listOf(
+            """{"group":7,"source":"ESTIMATE"}""", """{"group":0,"source":"ESTIMATE"}""", """{"group":2.5,"source":"ESTIMATE"}""", """{"group":"x","source":"USER"}""",
+            """{"group":3}""", """{"source":"USER"}""", """{"group":3,"source":"GUESS"}""", """{"group":null,"source":"USER"}""", "\"4\"", "[4]", "4", "true", "null",
+        )
+        for (nova in bad) {
+            val created = post("/api/food/entries", estimateBody(nova))
+            assertThat(created.status()).describedAs("nova $nova: ${created.body()}").isEqualTo(201)
+            assertThat(created.json<Any?>("$.nova")).describedAs("nova $nova").isNull()
+            assertThat(storedNova(created.json("$.id"))).describedAs("nova $nova").isEqualTo(null to null)
+        }
+    }
+
+    @Test
+    fun `a POST of another source never reads the client's nova, OFF takes the cached product's group with source OFF or none (ADR 0042 section 2)`() {
+        val clientNova = """"nova":{"group":4,"source":"USER"}"""
+        val planned = post("/api/food/entries", """{"date":"$today","source":"PLANNED","plannedMealId":40,$clientNova}""")
+        assertThat(planned.status()).describedAs(planned.body()).isEqualTo(201)
+        assertThat(planned.json<Any?>("$.nova")).describedAs("PLANNED from a recipe").isNull()
+        val mealie = post("/api/food/entries", """{"date":"$today","slot":"DINNER","source":"MEALIE","recipeId":"r-soup",$clientNova}""")
+        assertThat(mealie.status()).describedAs(mealie.body()).isEqualTo(201)
+        assertThat(mealie.json<Any?>("$.nova")).describedAs("MEALIE").isNull()
+
+        stubNovaProduct(MILK, "Halfvolle melk", ""","nova_group":1""")
+        cacheNovaProduct(BREAD, "Volkoren brood", "g", "")
+        val fetched = getJson("/api/food/products/barcode/$MILK")
+        assertThat(fetched.status()).isEqualTo(200)
+        assertThat(db.owner.queryForObject("SELECT raw->'nova_group' FROM food_product WHERE code = ?", String::class.java, MILK)).describedAs("the fetch asked for and stored OFF's group").isEqualTo("1")
+        val withGroup = post("/api/food/entries", """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$MILK","amount":200,"unit":"ml",$clientNova}""")
+        assertThat(withGroup.status()).describedAs(withGroup.body()).isEqualTo(201)
+        assertThat(withGroup.json<Map<String, Any?>>("$.nova")).describedAs("the server's value, not the client's 4/USER").isEqualTo(mapOf("group" to 1, "source" to "OFF"))
+        assertThat(storedNova(withGroup.json("$.id"))).isEqualTo(1 to "OFF")
+        val without = post("/api/food/entries", """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$BREAD","amount":35,"unit":"g",$clientNova}""")
+        assertThat(without.status()).describedAs(without.body()).isEqualTo(201)
+        assertThat(without.json<Any?>("$.nova")).describedAs("OFF has no group for it: unknown, whatever the client sends").isNull()
+        off.verify(1, getRequestedFor(urlPathEqualTo("/api/v3/product/$MILK.json")).withQueryParam("fields", equalTo("code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments,nova_group")))
+    }
+
+    @Test
+    fun `a cached product row has its NOVA group at once, derived from its raw node, and an OFF entry from it is computed without calling Open Food Facts`() {
+        fun cache(code: String, raw: String) = db.owner.update(
+            "INSERT INTO food_product (code, name, unit, kcal_per_100, fetched_at, raw) VALUES (?, 'Melk', 'ml', 46, '2026-11-29T00:00:00Z'::timestamptz, CAST(? AS jsonb))", code, raw,
+        )
+        cache(MILK, """{"code":"$MILK","nova_group":4}""")
+        cache(BREAD, """{"code":"$BREAD","nova_group":"3"}""")
+        cache("6000000000010", """{"code":"6000000000010","nova_group":9}""")
+        cache("6000000000011", """{"code":"6000000000011"}""")
+        cache("6000000000012", """{"code":"6000000000012","nova_group":null}""")
+
+        val expected = mapOf(MILK to mapOf("group" to 4, "source" to "OFF"), BREAD to mapOf("group" to 3, "source" to "OFF"), "6000000000010" to null, "6000000000011" to null, "6000000000012" to null)
+        for ((code, nova) in expected) {
+            val created = post("/api/food/entries", """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$code","amount":100,"unit":"ml"}""")
+            assertThat(created.status()).describedAs("$code ${created.body()}").isEqualTo(201)
+            assertThat(created.json<Any?>("$.nova")).describedAs(code).isEqualTo(nova)
+        }
+        off.verify(0, getRequestedFor(urlPathEqualTo("/api/v3/product/$MILK.json")))
+    }
+
+    @Test
+    fun `PATCH nova sets the group with source USER, clears it with a null group, leaves it with an absent or null nova, and a source in the body is ignored (ADR 0042 N12)`() {
+        val id = post("/api/food/entries", estimateBody("""{"group":4,"source":"ESTIMATE"}""")).json<Int>("$.id")
+
+        val set = patch("/api/food/entries/$id", """{"nova":{"group":3,"source":"OFF"}}""")
+        assertThat(set.status()).describedAs(set.body()).isEqualTo(200)
+        assertThat(set.json<Map<String, Any?>>("$.nova")).describedAs("the person's choice is USER, whatever source the body claims").isEqualTo(mapOf("group" to 3, "source" to "USER"))
+        assertThat(storedNova(id)).isEqualTo(3 to "USER")
+
+        val absent = patch("/api/food/entries/$id", """{"name":"Cola light"}""")
+        assertThat(absent.json<Map<String, Any?>>("$.nova")).describedAs("absent = unchanged").isEqualTo(mapOf("group" to 3, "source" to "USER"))
+        val explicitNull = patch("/api/food/entries/$id", """{"nova":null,"slot":"DINNER"}""")
+        assertThat(explicitNull.json<Map<String, Any?>>("$.nova")).describedAs("null = unchanged").isEqualTo(mapOf("group" to 3, "source" to "USER"))
+        val noGroupKey = patch("/api/food/entries/$id", """{"nova":{}}""")
+        assertThat(noGroupKey.json<Map<String, Any?>>("$.nova")).describedAs("an object without group = unchanged").isEqualTo(mapOf("group" to 3, "source" to "USER"))
+
+        val cleared = patch("/api/food/entries/$id", """{"nova":{"group":null}}""")
+        assertThat(cleared.status()).describedAs(cleared.body()).isEqualTo(200)
+        assertThat(cleared.json<Any?>("$.nova")).isNull()
+        assertThat(storedNova(id)).isEqualTo(null to null)
+        assertThat(patch("/api/food/entries/$id", """{"amount":1}""").json<Any?>("$.nova")).describedAs("still unknown afterwards").isNull()
+        assertThat(patch("/api/food/entries/$id", """{"nova":{"group":4}}""").json<Map<String, Any?>>("$.nova")).isEqualTo(mapOf("group" to 4, "source" to "USER"))
+    }
+
+    @Test
+    fun `PATCH keeps the stored nova on every other edit and never re-derives it from the product, an OFF entry included (ADR 0042 N7)`() {
+        cacheNovaProduct(MILK, "Halfvolle melk", "ml", ""","nova_group":1""")
+        val offId = post("/api/food/entries", """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$MILK","amount":200,"unit":"ml"}""").json<Int>("$.id")
+        assertThat(patch("/api/food/entries/$offId", """{"nova":{"group":4}}""").json<Map<String, Any?>>("$.nova")).isEqualTo(mapOf("group" to 4, "source" to "USER"))
+
+        val resized = patch("/api/food/entries/$offId", """{"amount":400}""")
+        assertThat(resized.json<Double>("$.kcal")).describedAs("the product is recomputed").isEqualTo(184.0)
+        assertThat(resized.json<Map<String, Any?>>("$.nova")).describedAs("the product's group 1 is NOT read again").isEqualTo(mapOf("group" to 4, "source" to "USER"))
+
+        val estimate = post("/api/food/entries", estimateBody("""{"group":4,"source":"ESTIMATE"}""")).json<Int>("$.id")
+        val edited = patch("/api/food/entries/$estimate", """{"amount":660,"kcal":278,"name":"Grote cola","slot":"DINNER"}""")
+        assertThat(edited.status()).describedAs(edited.body()).isEqualTo(200)
+        assertThat(edited.json<Map<String, Any?>>("$.nova")).describedAs("NOVA never scales or changes with amount, kcal, name or slot").isEqualTo(mapOf("group" to 4, "source" to "ESTIMATE"))
+        assertThat(storedNova(estimate)).isEqualTo(4 to "ESTIMATE")
+    }
+
+    @Test
+    fun `a PATCH nova that is not an integer group 1 to 4 is 400 INVALID_PARAMETER and the entry is unchanged (ADR 0042 N12)`() {
+        val id = post("/api/food/entries", estimateBody("""{"group":4,"source":"ESTIMATE"}""")).json<Int>("$.id")
+
+        for (nova in listOf("""{"group":0}""", """{"group":5}""", """{"group":-1}""", """{"group":2.5}""", """{"group":"3"}""", """{"group":"x"}""", """{"group":true}""", """{"group":[3]}""", """{"group":{}}""", "\"3\"", "3", "[3]", "true")) {
+            val refused = patch("/api/food/entries/$id", """{"name":"Anders","nova":$nova}""")
+            assertThat(refused.status()).describedAs("nova $nova: ${refused.body()}").isEqualTo(400)
+            assertThat(refused.code()).describedAs("nova $nova").isEqualTo("INVALID_PARAMETER")
+        }
+        assertThat(storedNova(id)).describedAs("nothing was changed").isEqualTo(4 to "ESTIMATE")
+        assertThat(db.owner.queryForObject("SELECT name FROM food_entry WHERE id = ?", String::class.java, id)).isEqualTo("Cola")
+    }
+
+    @Test
+    fun `a GARMIN entry has no NOVA, and a PATCH with nova does not give it one`() {
+        val pasta = seedGarmin("g-nova", 500.0)
+
+        val day = getJson("/api/food")
+        assertThat(day.json<Any?>("$.entries[0].nova")).isNull()
+        val patched = patch("/api/food/entries/$pasta", """{"hidden":false,"nova":{"group":4}}""")
+        assertThat(patched.status()).describedAs(patched.body()).isEqualTo(200)
+        assertThat(patched.json<Any?>("$.nova")).isNull()
+        assertThat(storedNova(pasta.toInt())).isEqualTo(null to null)
+    }
+
+    /** The three day shapes of `docs/adr/0042-fixtures`, built from entries through the API: the server's numbers equal the fixture's. */
+    private fun novaFixture(name: String): String = java.nio.file.Files.readString(java.nio.file.Path.of("../../docs/adr/0042-fixtures/$name"))
+
+    private fun assertDayEqualsNovaFixture(day: MvcResult, name: String) {
+        val expected = JsonPath.parse(novaFixture(name))
+        val actual = JsonPath.parse(day.body())
+        assertThat(normalised(actual.read<Any?>("$.nova"))).describedAs("$name: the day nova block").isEqualTo(normalised(expected.read<Any?>("$.nova")))
+        assertThat(normalised(actual.read<Any?>("$.totals.kcal"))).describedAs("$name: totals.kcal").isEqualTo(normalised(expected.read<Any?>("$.totals.kcal")))
+        assertThat(actual.read<List<Any?>>("$.entries[*].nova").map { normalised(it) }).describedAs("$name: entries nova")
+            .containsExactlyInAnyOrderElementsOf(expected.read<List<Any?>>("$.entries[*].nova").map { normalised(it) })
+        assertThat(actual.read<Map<String, Any?>>("$").keys).describedAs("$name: every top-level key of the fixture is in the response").containsAll(expected.read<Map<String, Any?>>("$").keys)
+    }
+
+    @Test
+    fun `the day nova block equals the shapes of food-day-partial, food-day-full and food-day-none-known of ADR 0042`() {
+        // none-known: one 80 kcal QUICK entry without a group
+        assertThat(post("/api/food/entries", quick("80")).status()).isEqualTo(201)
+        assertDayEqualsNovaFixture(getJson("/api/food"), "food-day-none-known.json")
+
+        // full: a cola (ESTIMATE 4) and a salmon the person set to 1; the quick entry is gone
+        db.owner.update("DELETE FROM food_entry")
+        post("/api/food/entries", estimateBody("""{"group":4,"source":"ESTIMATE"}"""))
+        val zalm = post(
+            "/api/food/entries",
+            """{"date":"$today","slot":"DINNER","source":"ESTIMATE","name":"Zalm","amount":125,"unit":"g","kcal":260,"proteinG":25.0,"carbsG":0.0,"fatG":17.5,"nova":{"group":1,"source":"ESTIMATE"}}""",
+        )
+        assertThat(zalm.status()).isEqualTo(201)
+        assertDayEqualsNovaFixture(getJson("/api/food"), "food-day-full.json")
+
+        // partial: plus a milk from Open Food Facts (group 1) and the 80 kcal entry that has no group
+        cacheNovaProduct(MILK, "Halfvolle melk", "ml", ""","nova_group":1""")
+        assertThat(post("/api/food/entries", """{"date":"$today","slot":"BREAKFAST","source":"OFF","productCode":"$MILK","amount":200,"unit":"ml"}""").status()).isEqualTo(201)
+        assertThat(post("/api/food/entries", quick("80")).status()).isEqualTo(201)
+        patch("/api/food/entries/${zalm.json<Int>("$.id")}", """{"nova":{"group":1}}""")
+        val partial = getJson("/api/food")
+        assertDayEqualsNovaFixture(partial, "food-day-partial.json")
+        assertThat(partial.json<Map<String, Any?>>("$.nova")).containsOnlyKeys("state", "counted", "kcal", "knownKcal", "upfKcal", "percent", "knownPercent")
+    }
+
+    @Test
+    fun `the day nova block is null for a Garmin day and for an empty day, and a hidden or 0 kcal entry moves nothing`() {
+        assertThat(getJson("/api/food").json<Any?>("$.nova")).describedAs("intake NONE").isNull()
+        seedGarmin("g-n", 500.0)
+        db.owner.update("INSERT INTO garmin_food_day (user_id, calendar_date, kcal, raw, synced_at) VALUES (?, '2026-11-30', 800, '{}', now())", owner)
+        assertThat(getJson("/api/food").json<Any?>("$.nova")).describedAs("intake GARMIN").isNull()
+        db.owner.update("DELETE FROM food_entry")
+        db.owner.update("DELETE FROM garmin_food_day")
+
+        val cola = post("/api/food/entries", estimateBody("""{"group":4,"source":"ESTIMATE"}""")).json<Int>("$.id")
+        post("/api/food/entries", """{"date":"$today","slot":"SNACK","source":"QUICK","name":"Water","amount":1,"unit":"serving","kcal":0,"nova":{"group":1,"source":"USER"}}""")
+        val both = getJson("/api/food")
+        assertThat(both.json<Int>("$.nova.counted")).isEqualTo(2)
+        assertThat(both.json<String>("$.nova.state")).describedAs("a 0 kcal entry never makes the day partial").isEqualTo("FULL")
+        assertThat(both.json<Int>("$.nova.percent")).isEqualTo(100)
+
+        db.owner.update("UPDATE food_entry SET hidden = true WHERE id = ?", cola)
+        val left = getJson("/api/food")
+        assertThat(left.json<Int>("$.nova.counted")).describedAs("the hidden cola is not counted").isEqualTo(1)
+        assertThat(left.json<String>("$.nova.state")).describedAs("what is left is 0 kcal").isEqualTo("NONE")
+        assertThat(left.json<Any?>("$.nova.percent")).isNull()
     }
 }

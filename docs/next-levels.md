@@ -1,5 +1,105 @@
 # Next Levels
 
+## Beta, then launch (ADR 0044): STARTED 2026-12-14
+Owner: a long beta through TestFlight, then live (decided after the beta). The app is a client of a self-hosted
+server; releases instead of "main is production"; a demo server and a push relay on `opencoach.nl`.
+- [x] Paid Apple Developer account (individual), App ID `com.limitlessrange.opencoach` with Push, App Store Connect
+  app "OpenCoach" (2026-12-14). Bundle ID changed in `project.yml` (68f00437, ADR 0039 §2 amended).
+- [x] B0: first archive and upload from the owner's Mac, 2026-12-14: 0.1.0 (1) uploaded through Xcode Organizer
+  (the Release archive first ran out of Java heap: fixed in `build-kotlin.sh`, f75fd891). Every next upload needs a
+  higher `CFBundleVersion` in `Info.plist`.
+- [ ] B0: TestFlight groups; the owner invites testers.
+- [ ] B0: the household phones move from the old `dev.garmincoach.app` install to the TestFlight app (server address
+  and login once more), then delete the old app.
+- [ ] Before the first release tag: the owner's server `backend.env` gets `BACKEND_TAG=edge` and `FRONTEND_TAG=edge`
+  (ADR 0044 §3), and CI publishes `:edge` from main.
+- [ ] B1: releases (tags, image tags, changelog, upgrade check), the `server` block in `/api/auth/session` + the app's
+  "werk je server bij" screen, demo server on `demo.opencoach.nl` + "Probeer de demo" and an empty server field,
+  HTTPS self-host docs, privacy page on `opencoach.nl`, TestFlight public link.
+- [ ] B2: push relay on `push.opencoach.nl`, `ApnsPushSender`, Notification Service Extension (+ App Groups
+  capability on the App ID).
+- [ ] Rename the Xcode project, targets, schemes and the Kotlin framework from `GarminCoach`/`GarminCoachKit` to
+  `OpenCoach`/`OpenCoachKit` (owner, 2026-12-14). Not urgent: unlike the bundle ID, these names can change between
+  builds and users never see them (display name and store name are already OpenCoach). About 23 files under
+  `mobile/` (`project.yml`, `mobile/ui/build.gradle.kts` `baseName`, every `import GarminCoachKit`, scripts,
+  README); needs the full mobile verification. Record it as a second amendment to ADR 0039 §2, which kept these
+  names on purpose.
+
+## What the coach costs per month (ADR 0043): built 2026-12-13 (branch t3/coach-kosten-schatting, retro 042)
+Owner request: at the language-model link, show an average cost for using the coach. Every model call records its token
+counts; Settings › Coach › Taalmodel shows "≈ € x per maand" (measured from the first call, else an estimate for typical
+use), with a built-in price table (Gemini, OpenAI, Claude; 2026-12-13) and a price the person can enter in dollars. Open:
+- [x] B1 + fix round, W1 web, M1 app, reviews, full verification (backend, web, mobile incl. iOS), stub smoke test, retro 042.
+- [ ] Merge to main after CI; install the app on both household iPhones.
+- [ ] Retro 042 proposals for the owner: P1 (builders run `*HygieneTest` + every class in a file), P5 (new CSS classes
+  listed), P7 (deny `cat >`/`cat <<` in settings), P8 (raw-character rule for any non-ASCII test character).
+- [ ] C14: after 30 days of the owner's use, compare the measured month with the typical-use estimate; amend `TypicalUsage`.
+- [ ] Prices and `USD_TO_EUR` are dated constants: refresh when a provider changes prices (Gemini rise 2027-01-01 is in).
+- [ ] B1 re-check should-fixes (deferred): `forConnection` reads 90 days of rows per GET/PUT (filter/aggregate in SQL when
+  volume grows); `ModelUsageReads.firstRecordedAt` is unused in main code (remove); SourceHygieneTest's llama allowance
+  shares `lineAllowedIn` with the Origin rule (own Rule); a test for "only current-model rows older than 30 days → ESTIMATE".
+- [ ] W1 design should-fixes (deferred, both clients): a "$" unit before the price fields (`.cs-unit`); the price/rate
+  line behind the `.ui-explain` disclosure if the notes still feel long; recheck the table-price placeholder at the next user test.
+- [ ] M1 review should-fixes (deferred): a UI test that the TABLE price reaches both price fields' placeholder
+  (CostUi.kt PriceGroup); snapshot `form-user-price` should get a user-price estimate answer (now shows the TABLE 0,94);
+  the debug start routes ("estimate", "priceerror", like the older "error"/"saving") ship in release: gate them.
+- [ ] `backend/buildSrc/.gradle/` is tracked since 617083c7 and dirties the tree on every Gradle run: ignore + untrack.
+
+## "Niet gegeten" for a planned or fixed meal (ADR 0022 F35): built 2026-12-13 (main 85be6a88, retro 041)
+Owner report from the app's Eten page: an uneaten planned breakfast could not be dismissed. Now a quiet "Niet gegeten"
+link (app: also an end-to-start swipe) marks it for that date; the slot shows "Niet gegeten · {name} · Terugzetten".
+Backend V58 `food_meal_skip`, `PUT /api/food/days/{date}/skips`, `plannedMeals[].skipped`; coach reads leave it out.
+Deferred should-fixes (review a7498af3a9708283e):
+- `plannedMealId ?: 0L` (app `GarminCoachApi.setFoodMealSkipped`) and `?? 0` (web `PlannedRow.tsx`): unreachable
+  fallbacks; make them explicit failures.
+- The copy row of a slot holding only skipped meals: app shows it before the skipped line, web after. Rule one order.
+- App: the slot heading is focusable (for the 404 focus case); check it adds no needless VoiceOver stop.
+- Web `FoodPlannedMeal.skipped?` is optional while the server always sends it.
+Not verified: a tap-through on a device (closes at the owner's first skip after the 04:00 server update).
+
+## NOVA group and the day's ultra-processed share (ADR 0042): built 2026-12-13 (branch t3/nova-processing, retro 040)
+Owner request: show per food item which NOVA group it is and at day end how much ultra-processed food you had. Every
+estimate and scanned OFF product carries a NOVA group (OFF wins over the model; "±" for an estimate); the Eten day shows
+"Ultrabewerkt eten" (share of the day's kcal from group 4, "minstens" while not every kcal is known); the group is
+editable per entry and per fixed meal item. Open:
+- [ ] Merge to main after CI; install the app on both household iPhones (with ADR 0041, devices were unavailable).
+- [ ] Owner's real test: a photo of a plate with a can of cola on the iPhone (does the share look sensible?).
+- [ ] Should-fix (retro 040): app tests for three N21 points that hold in code but are untested (ink3 bar colour, 640
+  share number, NONE in the foot style) and for controls disabled while a save is in flight.
+- [ ] App N22 (final review): `knownPercent: Int?`, a PARTIAL block without it reads as NONE (web already does).
+- [ ] App AX5 hyphen test asserts `lineCount > 1` for "Keukeningrediënt" and explain row 4, so it can fail.
+- [ ] Nits (final review): web forced-colors mark for the checked radio; Entries.tsx:498 comment names the slot picker;
+  app disabled radios are not dimmed (web 0.6); comment at SettingsForms.kt:767 that keys are opening indices.
+- [ ] Untested ADR line: "a pick keeps focus on the picked option" (app: only a stable node; check with VoiceOver).
+- [ ] Fixture gap: `tools/fixtures/fixed-meal` has no `nova` on its items (the web shot needed a scripted pick).
+- [ ] Web radio dot changed to `background-clip` after the last shots: one 360 re-shot of the entry editor.
+- [ ] Later (v2): a week view of the share, the coach naming it (O1: not in v1), NOVA on search results before saving.
+
+## Vitamins and minerals on food (ADR 0041): built 2026-12-13, on main cbb849ef (retro 039)
+Owner request: vitamins and minerals on food from a photo. Every estimate (photo, describe, coach chat), Open Food Facts
+products with label values and fixed meals now carry fibre, 11 vitamins and 9 minerals per item; the Eten day shows a
+"Vitamines en mineralen" section with % of the EU label reference ("minstens" when not every item knows a value). Open:
+- [x] Merged to main after CI (cbb849ef, publish green). [ ] Install on both household iPhones (CoreDeviceError 4016:
+  devices unavailable; waits on the owner).
+- [ ] Owner's real test: a photo of a plate on the iPhone with the real coach model (do the values look sensible?).
+- [ ] OFF keys not yet seen in a real product: `vitamin-a` (retinol vs RE), `vitamin-pp`, `vitamin-b9`/`folates`
+  (ADR 0041 V14 note).
+- [ ] Should-fix (deferred, review A1): item rows use a client copy of the §1 units/references; a later §1 change
+  updates both clients with the server.
+- [ ] Possibly flaky: app `MicrosSnapshotTest` day-none failed once with NotDrawn, passed on rerun unchanged (retro 039).
+- [ ] Proposal (design review W1, not ruled): at >= 2200 px put the section in its own column next to the meals.
+- [ ] Later (v2 ideas): micros for Mealie recipes and own products; a weekly view; the coach reading micros (V11 now: never).
+
+## Perplexity as a coach model (ADR 0021 R48): built and live 2026-12-12 (main 8c78edeb, retro 038)
+A "Perplexity" kind in Settings > Coach > Language model (web and app) for a non-IT user: paste a key, save. It uses
+Perplexity's Orchestrator API through the existing OpenAI-compatible adapter; no server change. Open:
+- [ ] Real-key test (owner, after the build; R48.5): link, week draft, coach chat with a tool round, and a call on an
+  empty balance, for `google/gemini-3.8-flash` and `perplexity/glm-5.3`. Replace a failing default in R48.1.
+- [ ] What an empty balance returns (402?), then a plain "add credit" message if it is not one already (R48.4).
+- [ ] Photos through Perplexity: only if a real call shows inline base64 `image_url` works (R48.4).
+- [ ] Install the app on both household iPhones (owner away on 2026-12-12).
+- [ ] Owner decision: deny `gh run watch` in `.claude/settings.json` (retro 038 P3, deferred).
+
 ## Text drawn on text: check and fix round, 2026-12-09 (main 6a1ba8c5; retro 032 item 10)
 Both clients now report overlapping text (app `<shot>.overlaps.txt`, web `OVERLAP` line; verification.md "UI layout").
 Fixed: AX5 sheet bars (one `GcBarRow`: title under the row when it does not fit, actions stacked with space when both do
@@ -87,7 +187,8 @@ Owner chose Floodlight & Cobalt with volt (2026-12-08). Three steps, each on web
     login, zone Europe/Amsterdam, login role, feedback on. Its `backend.env` still uses `GARMINCOACH_*` names (one
     WARN at start; renaming is optional).
   - Phase 3 (R9): image home, `tools/run-local.sh` Amsterdam default, dev-only `GARMINCOACH_*` switches.
-- [ ] Phase 3 (rulings `docs/adr/0039-phase3-rulings.md`): the public tree is ready in the private repo, 2026-12-10.
+- [x] Phase 3 (rulings `docs/adr/0039-phase3-rulings.md`): the public tree is ready in the private repo, 2026-12-10;
+  public at `limitlessrange/opencoach` since 2026-12-11 (one commit from `695398a0`; CI green incl. publish).
   - Done: the Garmin spec is fetched from Garmin's docs at build and pinned by checksum (never committed); docs,
     specs, ADRs and retros neutralised (no names, family or health details of real people, no paths or server
     names); tests use a fictional user; private-only paths are export-ignored (`.gitattributes`);
@@ -99,8 +200,10 @@ Owner chose Floodlight & Cobalt with volt (2026-12-08). Three steps, each on web
     healthy.
   - Before the owner's server takes the new `compose.yml`: `OPENCOACH_IMAGE_PREFIX=ghcr.io/<owner>` in its
     `backend.env` (`docs/private/own-server.md`).
-  - Open: T9 create `limitlessrange/opencoach` from `git archive` (owner confirmed 2026-12-11; org `limitlessrange`
-    is the owner's home for all side projects); the exercise photos go in (owner did not object).
+  - T9 done 2026-12-11: `limitlessrange/opencoach` (the owner's org for all side projects) from `git archive`, exercise
+    photos included; private vulnerability reporting, fork-PR approval and secret scanning with push protection on.
+  - The `opencoach-backend` and `opencoach-frontend` packages are public (anonymous pull checked 2026-12-11; the org
+    first had to allow public packages under Settings > Packages). Later syncs: a new commit in the public repo from `git archive` of private `main`, after `tools/public-check.sh`.
 
 ## V5-2 "Floodlight" colours (docs/design/v5/system.md): built 2026-12-08 (web, app; retro 032)
 Owner 2026-12-07: v4 too grey; the owner asked for sporty and bright. V5-2: emerald for "goed", gold Body Battery, volt accent only on

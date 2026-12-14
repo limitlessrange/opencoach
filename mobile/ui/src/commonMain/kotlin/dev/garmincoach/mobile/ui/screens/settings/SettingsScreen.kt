@@ -391,23 +391,25 @@ private fun About(w: SettingsDict) {
  * sizes the value drops under the label instead of squeezing it (§5: nothing truncates, nothing breaks mid-word).
  */
 @Composable
-internal fun LabelValue(label: String, value: String, square: Boolean? = null) {
+internal fun LabelValue(label: String, value: String, square: Boolean? = null, spoken: String? = null, tag: String? = null) {
     val c = Gc.colors
     val valueContent: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // [spoken]: what a screen reader says instead of [value] (ADR 0043: never the approximately sign); the Text below is cleared, not the row.
+        Row(Modifier.then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken } else Modifier), verticalAlignment = Alignment.CenterVertically) {
             if (square != null) StateSquare(square)
             Text(value, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(start = if (square != null) 6.dp else 0.dp))
         }
     }
+    val rowTag = if (tag != null) Modifier.testTag(tag) else Modifier
     // A long value (a status sentence) drops under its label too: the label never breaks mid-word.
     if (Gc.a11y.accessibilitySize || value.length > 28) {
-        Column(Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).semantics(mergeDescendants = true) { }.padding(horizontal = Gc.spacing.panel, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).then(rowTag).semantics(mergeDescendants = true) { }.padding(horizontal = Gc.spacing.panel, vertical = 10.dp)) {
             Text(label, style = Gc.type.body, color = c.ink)
             valueContent()
         }
     } else {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).semantics(mergeDescendants = true) { }.padding(horizontal = Gc.spacing.panel),
+            Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).then(rowTag).semantics(mergeDescendants = true) { }.padding(horizontal = Gc.spacing.panel),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, style = Gc.type.body, color = c.ink, modifier = Modifier.weight(1f).padding(end = Gc.spacing.s8))

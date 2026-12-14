@@ -559,3 +559,21 @@ Settings › Coach form shows (ADR 0021 §10 `profile.*` keys); numbers in the c
      FEEL tap without it logs one WARN line before FAILED; the orphaned A14.1 KDoc and the `CLAIM_RULE =` spacing
      (`CoachChatService.kt:502-508`), the "five tools" class KDoc (`HubTools.kt:34`, now six) and the fully qualified
      type (`CoachConfiguration.kt:256`) are fixed.
+- **A25 (lead, 2026-12-13; owner screenshot of the chat): the coach guides the journal and gives concrete tips.** Asked
+  "should anything go in yesterday's journal?", the coach prepared an alcohol card; told "fatty food may go in too", it
+  answered that there is no button for fatty food, told the person to look the fries up themselves, and closed with "or
+  we leave it there". Two chat prompt rules (`ChatPrompts`, `CoachChatService.kt`), no new tool, kind or contract:
+  1. **`JOURNAL_RULE`**, appended to the `log_journal` line. It lists the journal items (`JournalItem`, catalogue
+     order), so the model knows what exists. Something the person names is mapped to the nearest item; what is not an
+     item goes where it fits: food through `log_food` (the A14.2 portion question, else a usual portion), a late
+     evening meal also as `LATE_MEAL`, with one clause saying where it went. Never "there is no button" and stop, never
+     "look it up yourself" when a tool can prepare it. "Should anything go in the journal of a day?" means: read
+     `get_journal` and `get_food_day` of that day (A21.4), go through the conversation, prepare a card per item shown,
+     then ask one short question about the two or three likely but unknown items, in plain words.
+  2. **`TIP_RULE`**, next to `OPINION_RULE`: one concrete tip tied to the person's own data (sleep, HRV, body battery,
+     readiness, today's plan or food) with what to do and when; after alcohol, a late or heavy meal, little sleep or a
+     stressful day it says what that likely does to tonight's sleep or today's recovery; a complaint is answered first
+     with one practical tip; no "or we leave it there"; at most one question per answer. The medical rule (A20) still
+     applies above it.
+  3. **Test:** `CoachTalkTest` checks that the chat system prompt carries both rules and that `JOURNAL_RULE` names every
+     item. The model's behaviour itself is checked by hand on the owner's phone (prompt rules have no fake-model proof).

@@ -575,6 +575,13 @@ opens the intake in an empty conversation (R37).
 | model.change | Koppeling wijzigen | Change link |
 | model.kind | Soort | Type |
 | model.preset.gemini | Google Gemini | Google Gemini |
+| model.preset.perplexity | Perplexity | Perplexity |
+| model.keyHelp.perplexity | Maak een sleutel aan bij Perplexity en plak hem hier. | Create a key at Perplexity and paste it here. |
+| model.keyLink.perplexity | Sleutel aanmaken | Get a key |
+| model.keyNeeded | Plak eerst je API-sleutel. | Paste your API key first. |
+| model.keyLink.newTab | (opent in een nieuw tabblad) | (opens in a new tab) |
+| model.chosenForYou | Al voor je gekozen; je hoeft hier niets te doen. | Already chosen for you; nothing to do here. |
+| error.COACH_UNREACHABLE.perplexity | Perplexity is nu niet bereikbaar. Probeer het later opnieuw. | Perplexity can't be reached right now. Try again later. |
 | model.preset.ollama | Lokaal (Ollama) | Local (Ollama) |
 | model.preset.other | Anders | Other |
 | model.preset.claude | Claude (later) | Claude (later) |
@@ -1286,3 +1293,41 @@ off §10/§11): web and app in parallel against this contract. Phase C: stub sta
   "update failed"), the error part of `feed.FAILED` for a phone source whose push the server refused (ADR 0023 R5). Both
   clients re-copy §10 once (`node tools/words.mjs`), which also settles the known `PlanDict.kt` drift
   (`docs/next-levels.md`, O1-O3 deferred list) or names the hand edit that causes it.
+- **R48 (lead, 2026-12-12; owner: "my friend is not in IT, this should be easy for him"): a Perplexity preset.**
+  Research (Perplexity docs, read 2026-12-12; nothing called yet): Sonar Chat Completions ended 2026-09-27 and never
+  took custom tools; the **Orchestrator API** is OpenAI Chat Completions compatible (`POST {base}chat/completions` with
+  `tools`, `role: tool`, `tool_calls`, `response_format: json_schema`, always strict) and lists models at
+  `GET {base}models` as `{data:[{id}]}` with ids like `google/gemini-3.8-flash`. So the existing `openai-compatible`
+  adapter and check fit unchanged: **no server or contract change.** It extends R15.5 (presets fill the form only).
+  1. Preset `perplexity`, label `model.preset.perplexity`, address `https://api.perplexity.ai/orchestrator/v1/`, provider
+     name "Perplexity", default model `google/gemini-3.8-flash`, default backup `perplexity/glm-5.3` (both callable at
+     Perplexity's lowest tier per its models page; neither verified with a real call yet, see 5). Order of the kinds:
+     Gemini, Perplexity, Ollama, Other. A saved address whose host is `api.perplexity.ai` opens as `perplexity`.
+  2. With `perplexity` the Address and Name rows are not shown (the address is the preset's). The key row shows
+     `model.keyHelp.perplexity` and a link `model.keyLink.perplexity` to `https://console.perplexity.ai` (opens outside
+     the app: a new tab on web, the browser on iPhone). R35's `model.keyFirst` disables the pickers for `perplexity`
+     as for Gemini (its hint: see 6.2).
+  3. Choosing `perplexity` fills Model and Backup model with the defaults of 1 (switching kinds still clears a backup
+     first, R39 review, then sets this one); a tap on the kind already shown keeps what is there; leaving
+     `perplexity` also clears Model (its ids mean nothing to another kind). A linked Perplexity connection opens with
+     its stored values. Saving works
+     without opening either picker. Saving with no typed and no stored key shows `model.keyNeeded` on the key row and
+     sends nothing (Perplexity only; other kinds keep today's behaviour).
+  4. Photos stay off for Perplexity (`garmincoach.coach.image-hosts` unchanged): inline base64 `image_url` is not
+     documented for the Orchestrator API. No speculative error mapping: Perplexity's documented 402 (model above the
+     account's tier) stays `ModelException.Rejected` until a real call shows what an empty balance returns.
+  5. Open until a real-key test (owner, after the build): the default and backup each pass a link, a week draft
+     (structured output), a coach chat with a tool round and an empty-balance call; a default that fails is replaced
+     here before the friend uses it. Recorded in `docs/next-levels.md`.
+  6. Review round 1 (2026-12-12; supersedes 2's keyFirst sentence for `perplexity`):
+     1. No error may target a row that is not shown. With `perplexity`, `COACH_UNREACHABLE` and `INVALID_URL` (list
+        or save) show on the key row as `error.COACH_UNREACHABLE.perplexity`.
+     2. With `perplexity` the `model.keyFirst` hint is not shown; Model and Backup model draw their values like normal
+        values (not greyed), stay disabled until a key is typed (R35 unchanged), and Model's hint is
+        `model.chosenForYou`.
+     3. `model.keySet` shows only while the stored key would be kept (R29.3 `keyKept`), on web as in the app.
+     4. The key link: web adds a visually hidden `model.keyLink.newTab` and the ↗ mark of the Garmin hint; the app
+        makes the link a whole row with a 44 pt minimum height and the ↗ mark (GarminPages pattern).
+     5. The app's host check never treats a backslash as part of userinfo (same result as the web's URL parser).
+     6. The app's kind control is one track, one kind per row, below 480 dp (designer, done); web links inside
+        `.cs-hint` are ink, semibold, underlined (designer, done).

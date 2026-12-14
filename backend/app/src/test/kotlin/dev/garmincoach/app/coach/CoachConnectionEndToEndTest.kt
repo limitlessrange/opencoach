@@ -35,6 +35,11 @@ import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.Path
 
 private const val KEY = "MODEL-KEY-SECRET-3b9d51"
 private const val KEY_2 = "MODEL-KEY-SECOND-77aa02"
@@ -73,7 +78,8 @@ class CoachConnectionEndToEndTest {
         modelServer.resetAll()
         otherServer.resetAll()
         bodies.clear()
-        listOf("coach_message", "coach_proposal", "planned_workout", "week_plan", "coach_profile", "coach_connection", "integration_secret").forEach { postgres.owner.update("DELETE FROM $it") }
+        listOf("coach_message", "coach_proposal", "planned_workout", "week_plan", "coach_profile", "coach_connection", "integration_secret", "coach_model_usage")
+            .forEach { postgres.owner.update("DELETE FROM $it") }
     }
 
     private fun call(method: String, path: String, body: String? = null): MockHttpServletResponse {
@@ -94,9 +100,11 @@ class CoachConnectionEndToEndTest {
     private fun put(
         key: String? = KEY, url: String = base, model: String? = "gemini-test", name: String? = "Google Gemini", structured: Boolean = true, provider: String = "openai-compatible",
         fallback: String? = null,
+        /** Raw JSON members appended to the body, e.g. `,"inputUsdPerMillion":0.35,"outputUsdPerMillion":2.8` (ADR 0043 C10); empty = the keys are absent. */
+        price: String = "",
     ) = call(
         "PUT", "/api/coach/connection",
-        """{"provider":"$provider","baseUrl":${str(url)},"model":${str(model)},"providerName":${str(name)},"apiKey":${str(key)},"structuredOutput":$structured,"fallbackModel":${str(fallback)}}""",
+        """{"provider":"$provider","baseUrl":${str(url)},"model":${str(model)},"providerName":${str(name)},"apiKey":${str(key)},"structuredOutput":$structured,"fallbackModel":${str(fallback)}$price}""",
     )
 
     private val enableCoach = """{"enabled":true,"intakeDone":true,"goalText":"","weightGoalKg":null,"weightGoalDate":null,"sessionsPerWeek":null,"fixedSessions":[],"earliest":"06:30","latestEnd":"21:30","bufferMinutes":30,"mealSlots":["DINNER"],"dislikes":"","notes":"","language":"nl"}"""
@@ -124,7 +132,7 @@ class CoachConnectionEndToEndTest {
     fun `unlinked, the connection is provider none with structuredOutput false and nothing else`() {
         val json = JsonPath.parse(call("GET", "/api/coach/connection").contentAsString)
 
-        assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("provider", "baseUrl", "model", "fallbackModel", "providerName", "apiKeySet", "structuredOutput", "managedBy", "lastCheck")
+        assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("provider", "baseUrl", "model", "fallbackModel", "providerName", "apiKeySet", "structuredOutput", "managedBy", "lastCheck", "price", "cost")
         assertThat(json.read<String>("$.provider")).isEqualTo("none")
         assertThat(json.read<Boolean>("$.apiKeySet")).isFalse()
         assertThat(json.read<Boolean>("$.structuredOutput")).isFalse()
@@ -133,6 +141,8 @@ class CoachConnectionEndToEndTest {
         assertThat(json.read<Any?>("$.providerName")).isNull()
         assertThat(json.read<Any?>("$.managedBy")).isNull()
         assertThat(json.read<Any?>("$.lastCheck")).isNull()
+        assertThat(json.read<Any?>("$.price")).isNull()
+        assertThat(json.read<Any?>("$.cost")).describedAs("cost is null only when nothing is linked").isNull()
     }
 
     // ------------------------------------------------------------------------------------------------ linking
@@ -146,7 +156,7 @@ class CoachConnectionEndToEndTest {
         assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
         modelServer.verify(getRequestedFor(urlPathEqualTo("/v1/models")).withHeader("Authorization", equalTo("Bearer $KEY")))
         val json = JsonPath.parse(r.contentAsString)
-        assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("provider", "baseUrl", "model", "fallbackModel", "providerName", "apiKeySet", "structuredOutput", "managedBy", "lastCheck")
+        assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("provider", "baseUrl", "model", "fallbackModel", "providerName", "apiKeySet", "structuredOutput", "managedBy", "lastCheck", "price", "cost")
         assertThat(json.read<String>("$.provider")).isEqualTo("openai-compatible")
         assertThat(json.read<String>("$.baseUrl")).isEqualTo(base)
         assertThat(json.read<String>("$.model")).isEqualTo("gemini-test")
@@ -716,5 +726,407 @@ class CoachConnectionEndToEndTest {
         assertThat(badKey.status).isEqualTo(400)
         assertThat(code(badKey)).isEqualTo("INVALID_FORMAT")
         assertThat(modelServer.allServeEvents).isEmpty()
+    }
+
+    // ------------------------------------------------------------------------------------------------ ADR 0043: price and cost
+
+    private val mapper = JsonMapper.builder().build()
+    private val fixtures: Path = Path.of("../../docs/adr/0043-fixtures")
+    private val google = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    private val ownerId get() = postgres.ownerId()
+
+    /** JSON as comparable data: keys in any order, a number by its value (0.30 equals 0.3) and never equal to a string. */
+    private fun canon(node: JsonNode): Any? = when {
+        node.isNull -> null
+        node.isObject -> node.properties().associate { (k, v) -> k to canon(v) }
+        node.isArray -> node.map { canon(it) }
+        node.isNumber -> "number:" + node.decimalValue().stripTrailingZeros().toPlainString()
+        else -> "text:" + node.asString()
+    }
+
+    private fun fixture(name: String): Any? = canon(mapper.readTree(Files.readString(fixtures.resolve(name))))
+
+    private fun answer(r: MockHttpServletResponse): Any? = canon(mapper.readTree(r.contentAsString))
+
+    private fun clearConnection() =
+        listOf("coach_model_usage", "coach_connection", "integration_secret").forEach { postgres.owner.update("DELETE FROM $it") }
+
+    /** A stored connection as another time would have left it (the check of 2026-12-13 08:00 UTC); a key is a sealed placeholder, never opened. */
+    private fun seedConnection(base: String, model: String, fallback: String?, name: String?, keySet: Boolean, structured: Boolean, price: Pair<String, String>? = null) {
+        if (keySet) {
+            postgres.owner.update(
+                "INSERT INTO integration_secret (user_id, kind, ref, ciphertext, nonce, created_at) VALUES (?, 'COACH_KEY', 'seed-ref', ?, ?, now())",
+                ownerId, "seed-cipher".toByteArray(), ByteArray(12),
+            )
+        }
+        postgres.owner.update(
+            """
+            INSERT INTO coach_connection (user_id, provider, base_url, model, provider_name, api_key_ref, structured_output, last_check_ok, last_check_at, updated_at,
+                                          fallback_model, input_usd_per_million, output_usd_per_million)
+            VALUES (?, 'openai-compatible', ?, ?, ?, ?, ?, true, '2026-12-13T08:00:00Z', now(), ?, ?, ?)
+            """.trimIndent(),
+            ownerId, base, model, name, if (keySet) "seed-ref" else null, structured, fallback, price?.first?.let(::BigDecimal), price?.second?.let(::BigDecimal),
+        )
+    }
+
+    /** [calls] rows spread over [days] days, the oldest [days] - 1 days before the test clock's day, all before the clock's now. */
+    private fun seedUsage(model: String, calls: Int, days: Int, input: Long, output: Long) {
+        postgres.owner.update(
+            """
+            INSERT INTO coach_model_usage (user_id, recorded_at, purpose, model, input_tokens, output_tokens)
+            SELECT ?, timestamptz '2026-11-29 08:00:00+00' - (g % CAST(? AS int)) * interval '1 day', 'CHAT', ?, ?, ?
+            FROM generate_series(0, CAST(? AS int) - 1) g
+            """.trimIndent(),
+            ownerId, days, model, input, output, calls,
+        )
+    }
+
+    private fun usageRows(): List<Map<String, Any?>> =
+        postgres.owner.queryForList("SELECT purpose, model, input_tokens, output_tokens, cached_tokens FROM coach_model_usage ORDER BY id")
+
+    @Test
+    fun `the six connection states equal the ADR 0043 fixtures strictly`() {
+        assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("unlinked").isEqualTo(fixture("connection-unlinked.json"))
+
+        // 214 calls over 18 days of the gemini-3.5-flash-lite table price: 0.87 euro a month
+        seedConnection(google, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "Google Gemini", keySet = true, structured = true)
+        seedUsage("gemini-3.5-flash-lite", calls = 214, days = 18, input = 7131, output = 200)
+        assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("measured").isEqualTo(fixture("connection-measured.json"))
+
+        // linked this morning: 9 calls on the first day
+        postgres.owner.update("DELETE FROM coach_model_usage")
+        seedUsage("gemini-3.5-flash-lite", calls = 9, days = 1, input = 28859, output = 400)
+        assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("measured, first day").isEqualTo(fixture("connection-measured-first-day.json"))
+
+        // no call yet, a price of the user's own
+        postgres.owner.update("DELETE FROM coach_model_usage")
+        postgres.owner.update("UPDATE coach_connection SET input_usd_per_million = 0.35, output_usd_per_million = 2.80")
+        assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("estimate").isEqualTo(fixture("connection-estimate.json"))
+
+        clearConnection()
+        seedConnection("https://api.perplexity.ai/", "sonar", null, "Perplexity", keySet = true, structured = false)
+        assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("unknown price").isEqualTo(fixture("connection-unknown-price.json"))
+
+        clearConnection()
+        seedConnection("http://localhost:11434/v1/", "llama3.1:8b", null, "Ollama", keySet = false, structured = true)
+        seedUsage("llama3.1:8b", calls = 96, days = 10, input = 5000, output = 100)
+        assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("local").isEqualTo(fixture("connection-local.json"))
+    }
+
+    @Test
+    fun `the estimate request of the ADR answers its estimate response, with no call to any model and nothing stored`() {
+        val r = call("POST", "/api/coach/connection/estimate", Files.readString(fixtures.resolve("estimate-request.json")))
+
+        assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
+        assertThat(answer(r)).isEqualTo(fixture("estimate-response.json"))
+        assertThat(modelServer.allServeEvents).isEmpty()
+        assertThat(count("coach_connection")).isZero()
+        assertThat(count("coach_model_usage")).isZero()
+    }
+
+    private fun estimate(model: String?, base: String? = google, price: String = "") =
+        call("POST", "/api/coach/connection/estimate", """{"baseUrl":${str(base)},"model":${str(model)}$price}""")
+
+    @Test
+    fun `the estimate is typical use only - a blank model is cost null, an unparsable address is not an error, a user price or a local server is honoured`() {
+        assertThat(estimate(model = null).also { assertThat(it.status).isEqualTo(200) }.contentAsString).isEqualTo("""{"cost":null}""")
+        assertThat(estimate(model = "   ").contentAsString).isEqualTo("""{"cost":null}""")
+        assertThat(call("POST", "/api/coach/connection/estimate", "{}").contentAsString).describedAs("everything missing").isEqualTo("""{"cost":null}""")
+
+        val typing = JsonPath.parse(estimate(model = "gemini-3.5-flash-lite", base = "https://generativ").also { assertThat(it.status).isEqualTo(200) }.contentAsString)
+        assertThat(typing.read<String>("$.cost.state")).isEqualTo("PRICED")
+        assertThat(typing.read<Double>("$.cost.eurPerMonth")).isEqualTo(1.28)
+        val garbage = JsonPath.parse(estimate(model = "sonar", base = "not a url ::").also { assertThat(it.status).isEqualTo(200) }.contentAsString)
+        assertThat(garbage.read<String>("$.cost.state")).describedAs("an unknown model on an address that is not local").isEqualTo("UNKNOWN_PRICE")
+        assertThat(garbage.read<Any?>("$.cost.eurPerMonth")).isNull()
+
+        val local = JsonPath.parse(estimate(model = "llama3.1:8b", base = "http://localhost:11434/v1/").contentAsString)
+        assertThat(local.read<String>("$.cost.state")).isEqualTo("LOCAL")
+        assertThat(local.read<Int>("$.cost.eurPerMonth")).isZero()
+
+        val own = JsonPath.parse(estimate(model = "sonar", base = "https://api.perplexity.ai/", price = ""","inputUsdPerMillion":1,"outputUsdPerMillion":5""").contentAsString)
+        assertThat(own.read<String>("$.cost.state")).isEqualTo("PRICED")
+        assertThat(own.read<String>("$.cost.priceSource")).isEqualTo("USER")
+        assertThat(own.read<String>("$.cost.basis")).isEqualTo("ESTIMATE")
+        assertThat(own.read<Any?>("$.cost.days")).isNull()
+        assertThat(own.read<Any?>("$.cost.calls")).isNull()
+        assertThat(modelServer.allServeEvents).isEmpty()
+    }
+
+    @Test
+    fun `the estimate takes the price fields like the PUT - one price, a negative, over 1000, more than 4 decimals or no number is 400 INVALID_FORMAT`() {
+        for (price in INVALID_PRICES) {
+            val r = estimate(model = "gemini-3.5-flash-lite", price = price)
+            assertThat(r.status).describedAs(price).isEqualTo(400)
+            assertThat(code(r)).describedAs(price).isEqualTo("INVALID_FORMAT")
+        }
+        for (price in listOf(""","inputUsdPerMillion":null,"outputUsdPerMillion":null""", ""","inputUsdPerMillion":0,"outputUsdPerMillion":1000""")) {
+            assertThat(estimate(model = "gemini-3.5-flash-lite", price = price).status).describedAs(price).isEqualTo(200)
+        }
+    }
+
+    private fun priceOf(r: MockHttpServletResponse): Pair<Double, Double>? =
+        JsonPath.parse(r.contentAsString).let { j -> j.read<Any?>("$.price")?.let { j.read<Double>("$.price.inputUsdPerMillion") to j.read<Double>("$.price.outputUsdPerMillion") } }
+
+    private fun storedPrice() = postgres.owner.queryForMap("SELECT input_usd_per_million AS i, output_usd_per_million AS o FROM coach_connection").let { it["i"] to it["o"] }
+
+    private val withPrice = ""","inputUsdPerMillion":0.35,"outputUsdPerMillion":2.8"""
+
+    @Test
+    fun `a PUT price is stored for the model and shown, absent keeps it, both null clears it, and a changed model drops it unless one is sent`() {
+        stubModels()
+
+        val set = put(price = withPrice)
+        assertThat(set.status).describedAs(set.contentAsString).isEqualTo(200)
+        assertThat(priceOf(set)).isEqualTo(0.35 to 2.8)
+        assertThat(JsonPath.read<String>(set.contentAsString, "$.cost.priceSource")).isEqualTo("USER")
+        assertThat(JsonPath.read<String>(set.contentAsString, "$.cost.state")).isEqualTo("PRICED")
+        assertThat(storedPrice()).isEqualTo(BigDecimal("0.3500") to BigDecimal("2.8000"))
+
+        val absent = put(key = null)
+        assertThat(priceOf(absent)).describedAs("absent keeps").isEqualTo(0.35 to 2.8)
+        assertThat(storedPrice()).isEqualTo(BigDecimal("0.3500") to BigDecimal("2.8000"))
+
+        val changed = put(key = null, model = "another-model")
+        assertThat(priceOf(changed)).describedAs("a price belongs to one model: dropped when the model changes").isNull()
+        assertThat(storedPrice()).isEqualTo(null to null)
+
+        put(key = null, model = "another-model", price = withPrice)
+        val sentWithChange = put(key = null, model = "third-model", price = withPrice)
+        assertThat(priceOf(sentWithChange)).describedAs("a price sent with the new model is the new model's").isEqualTo(0.35 to 2.8)
+
+        val cleared = put(key = null, model = "third-model", price = ""","inputUsdPerMillion":null,"outputUsdPerMillion":null""")
+        assertThat(priceOf(cleared)).describedAs("both null clears").isNull()
+        assertThat(storedPrice()).isEqualTo(null to null)
+        assertThat(JsonPath.read<String>(cleared.contentAsString, "$.cost.state")).describedAs("loopback model without a price").isEqualTo("LOCAL")
+    }
+
+    @Test
+    fun `a price with one value, below 0, above 1000, with more than 4 decimals or not a number is 400 INVALID_FORMAT, sends nothing and changes nothing`() {
+        stubModels()
+        put(price = withPrice)
+        modelServer.resetRequests()
+
+        for (price in INVALID_PRICES) {
+            val r = put(key = null, model = "must-not-change", price = price)
+            assertThat(r.status).describedAs(price).isEqualTo(400)
+            assertThat(code(r)).describedAs(price).isEqualTo("INVALID_FORMAT")
+        }
+
+        assertThat(modelServer.allServeEvents).describedAs("judged before the check").isEmpty()
+        assertThat(postgres.owner.queryForObject("SELECT model FROM coach_connection", String::class.java)).isEqualTo("gemini-test")
+        assertThat(storedPrice()).isEqualTo(BigDecimal("0.3500") to BigDecimal("2.8000"))
+    }
+
+    @Test
+    fun `the limits of a price are accepted - 0, 1000, 4 decimals and trailing zeros`() {
+        stubModels()
+
+        for ((price, expected) in listOf(
+            ""","inputUsdPerMillion":0,"outputUsdPerMillion":0""" to (BigDecimal("0.0000") to BigDecimal("0.0000")),
+            ""","inputUsdPerMillion":1000,"outputUsdPerMillion":1000.0""" to (BigDecimal("1000.0000") to BigDecimal("1000.0000")),
+            ""","inputUsdPerMillion":0.1234,"outputUsdPerMillion":0.30000""" to (BigDecimal("0.1234") to BigDecimal("0.3000")),
+        )) {
+            val r = put(key = null, price = price)
+            assertThat(r.status).describedAs("$price: ${r.contentAsString}").isEqualTo(200)
+            assertThat(storedPrice()).describedAs(price).isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun `the price is judged after the other 400s and before the check - a bad price is 400 even when the check would be 422`() {
+        stubModels(401)
+
+        val r = put(price = INVALID_PRICES.first())
+
+        assertThat(r.status).isEqualTo(400)
+        assertThat(code(r)).isEqualTo("INVALID_FORMAT")
+        assertThat(modelServer.allServeEvents).isEmpty()
+        assertThat(code(put(url = "ftp://x/", price = INVALID_PRICES.first()))).describedAs("the address is judged first").isEqualTo("INVALID_URL")
+        assertThat(code(put(price = withPrice))).describedAs("with a good price the check answers").isEqualTo("COACH_KEY_REJECTED")
+    }
+
+    private fun chatReply(content: String, usage: String? = null) =
+        aResponse().withBody("""{"choices":[{"message":{"role":"assistant","content":"$content"},"finish_reason":"stop"}]${usage?.let { ""","usage":$it""" } ?: ""}}""")
+
+    private fun linkedAndOn(fallback: String? = null) {
+        stubModels()
+        put(fallback = fallback)
+        call("PUT", "/api/coach/profile", enableCoach)
+    }
+
+    @Test
+    fun `an answered chat call is recorded with the provider's counts, and the connection is then measured from it`() {
+        linkedAndOn()
+        chatStub("gemini-test", chatReply("Hallo.", """{"prompt_tokens":1200,"completion_tokens":30,"total_tokens":1230,"prompt_tokens_details":{"cached_tokens":800}}"""))
+
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Hoi coach"}""").status).isEqualTo(200)
+
+        assertThat(usageRows().single()).containsEntry("purpose", "CHAT").containsEntry("model", "gemini-test").containsEntry("input_tokens", 1200L)
+            .containsEntry("output_tokens", 30L).containsEntry("cached_tokens", 800L)
+        val cost = JsonPath.parse(call("GET", "/api/coach/connection").contentAsString)
+        assertThat(cost.read<String>("$.cost.basis")).isEqualTo("MEASURED")
+        assertThat(cost.read<Int>("$.cost.days")).isEqualTo(1)
+        assertThat(cost.read<Int>("$.cost.calls")).isEqualTo(1)
+    }
+
+    @Test
+    fun `a provider reply without usage is still a call - one row with null counts, never failing the chat turn`() {
+        linkedAndOn()
+        chatStub("gemini-test", chatReply("Hallo."))
+
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Hoi coach"}""").status).isEqualTo(200)
+
+        assertThat(usageRows().single()).containsEntry("model", "gemini-test").containsEntry("input_tokens", null).containsEntry("output_tokens", null)
+    }
+
+    @Test
+    fun `usage counts that are negative or text are stored as null and the call is still recorded`() {
+        linkedAndOn()
+        chatStub("gemini-test", chatReply("Hallo.", """{"prompt_tokens":-4,"completion_tokens":"many","total_tokens":12.5}"""))
+
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Hoi coach"}""").status).isEqualTo(200)
+
+        assertThat(usageRows().single()).containsEntry("input_tokens", null).containsEntry("output_tokens", null).containsEntry("cached_tokens", null)
+    }
+
+    @Test
+    fun `when the backup model answers, the row is the backup's, and the failed main attempt leaves none`() {
+        linkedAndOn(fallback = "gemini-backup")
+        chatStub("gemini-test", aResponse().withStatus(503))
+        chatStub("gemini-backup", chatReply("Van de reserve.", """{"prompt_tokens":50,"completion_tokens":7,"total_tokens":57}"""))
+
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Hoi coach"}""").status).isEqualTo(200)
+
+        assertThat(usageRows().single()).containsEntry("model", "gemini-backup").containsEntry("input_tokens", 50L)
+    }
+
+    @Test
+    fun `a failed turn records nothing - a rejected key, a busy model and its busy backup`() {
+        linkedAndOn(fallback = "gemini-backup")
+        chatStub("gemini-test", aResponse().withStatus(401))
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Hoi coach"}""").status).isEqualTo(502)
+
+        modelServer.resetMappings()
+        chatStub("gemini-test", aResponse().withStatus(503))
+        chatStub("gemini-backup", aResponse().withStatus(503))
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Nog een"}""").status).isEqualTo(503)
+
+        assertThat(usageRows()).isEmpty()
+    }
+
+    @Test
+    fun `a user without a connection has no model to record - the chat is 503 COACH_UNAVAILABLE and no row exists`() {
+        call("PUT", "/api/coach/profile", enableCoach)
+
+        val r = call("POST", "/api/coach/messages", """{"text":"Hoi coach"}""")
+
+        assertThat(r.status).isEqualTo(503)
+        assertThat(code(r)).isEqualTo("COACH_UNAVAILABLE")
+        assertThat(usageRows()).isEmpty()
+    }
+
+    @Test
+    fun `no prompt or reply text reaches the usage table or the log`(output: CapturedOutput) {
+        linkedAndOn()
+        chatStub("gemini-test", chatReply("Het antwoord over je knie.", """{"prompt_tokens":10,"completion_tokens":5,"total_tokens":15}"""))
+
+        val turn = call("POST", "/api/coach/messages", """{"text":"Mijn geheime vraag over mijn knie"}""")
+
+        // the turn answered and left exactly one row: otherwise the checks below would pass on an empty table
+        assertThat(turn.status).describedAs(turn.contentAsString).isEqualTo(200)
+        assertThat(usageRows()).hasSize(1)
+        val stored = postgres.owner.queryForList("SELECT row_to_json(t)::text FROM coach_model_usage t", String::class.java).joinToString()
+        assertThat(stored).doesNotContain("geheime").doesNotContain("knie").doesNotContain(KEY)
+        // The app's own log lines (logger `d.g.…` = dev.garmincoach). Spring's request-body DEBUG lines are not ours: a privacy
+        // test earlier in the same JVM turns `org.springframework.web` to DEBUG, and that level outlives its context.
+        val appLog = output.all.lines().filter { Regex("""\s(d\.g\.|dev\.garmincoach\.)\S*\s+:""").containsMatchIn(it) }.joinToString("\n")
+        assertThat(appLog).describedAs("the app logged the turn").contains("Language model answered")
+        assertThat(appLog).doesNotContain("Mijn geheime vraag").doesNotContain("Het antwoord over je knie").doesNotContain(KEY)
+        assertThat(output.all).doesNotContain(KEY)
+    }
+
+    private fun measuredBasis(): String = JsonPath.read(call("GET", "/api/coach/connection").contentAsString, "$.cost.basis")
+
+    @Test
+    fun `after a switch to another model the old model's rows are no cost of the new one, a model that becomes the backup brings them back (C15)`() {
+        linkedAndOn()
+        chatStub("gemini-test", chatReply("Hallo.", """{"prompt_tokens":1200,"completion_tokens":30,"total_tokens":1230}"""))
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Hoi coach"}""").status).isEqualTo(200)
+        assertThat(measuredBasis()).isEqualTo("MEASURED")
+
+        val switched = put(key = null, model = "claude-sonnet-5-5", price = "")
+        assertThat(switched.status).describedAs(switched.contentAsString).isEqualTo(200)
+        assertThat(JsonPath.read<String>(switched.contentAsString, "$.cost.basis")).describedAs("old rows of another model").isEqualTo("ESTIMATE")
+        assertThat(measuredBasis()).isEqualTo("ESTIMATE")
+        assertThat(usageRows()).describedAs("the rows stay until the user unlinks").hasSize(1)
+
+        val asBackup = put(key = null, model = "claude-sonnet-5-5", fallback = "gemini-test")
+        assertThat(JsonPath.read<String>(asBackup.contentAsString, "$.cost.basis")).describedAs("the old model is now the backup: its rows count").isEqualTo("MEASURED")
+        assertThat(JsonPath.read<Int>(asBackup.contentAsString, "$.cost.calls")).isEqualTo(1)
+    }
+
+    @Test
+    fun `unlinking by provider none or by DELETE deletes the user's usage rows and nobody else's (C15)`() {
+        val other = checkNotNull(
+            postgres.owner.queryForObject(
+                "INSERT INTO app_user (username, password_hash, role, created_at) VALUES ('usage-other', '!', 'USER', now()) RETURNING id", Long::class.java,
+            ),
+        )
+        try {
+            fun seedOther() = postgres.owner.update(
+                "INSERT INTO coach_model_usage (user_id, recorded_at, purpose, model, input_tokens, output_tokens) VALUES (?, now(), 'CHAT', 'other-model', 1, 1)", other,
+            )
+            fun rowsOf(user: Long) = count("coach_model_usage", "user_id = $user")
+            seedOther()
+            stubModels()
+
+            put()
+            seedUsage("gemini-test", calls = 3, days = 2, input = 10, output = 5)
+            val none = call("PUT", "/api/coach/connection", """{"provider":"none","baseUrl":null,"model":null,"providerName":null,"apiKey":null,"structuredOutput":false}""")
+            assertThat(none.status).isEqualTo(200)
+            assertThat(rowsOf(ownerId)).describedAs("provider none").isZero()
+            assertThat(rowsOf(other)).describedAs("the other user's rows").isEqualTo(1)
+
+            put()
+            seedUsage("gemini-test", calls = 3, days = 2, input = 10, output = 5)
+            assertThat(call("DELETE", "/api/coach/connection").status).isEqualTo(204)
+            assertThat(rowsOf(ownerId)).describedAs("DELETE").isZero()
+            assertThat(rowsOf(other)).describedAs("the other user's rows").isEqualTo(1)
+        } finally {
+            postgres.owner.update("DELETE FROM app_user WHERE id = ?", other)
+        }
+    }
+
+    @Test
+    fun `a PUT with one price key null and the other absent clears the price like both null (C17)`() {
+        stubModels()
+        put(price = withPrice)
+        assertThat(storedPrice()).isEqualTo(BigDecimal("0.3500") to BigDecimal("2.8000"))
+
+        for (price in listOf(""","inputUsdPerMillion":null""", ""","outputUsdPerMillion":null""")) {
+            put(key = null, price = withPrice)
+            val r = put(key = null, price = price)
+            assertThat(r.status).describedAs(price).isEqualTo(200)
+            assertThat(priceOf(r)).describedAs(price).isNull()
+            assertThat(storedPrice()).describedAs(price).isEqualTo(null to null)
+        }
+    }
+
+    private companion object {
+        /** ADR 0043 C10: every body that is not a valid price pair. */
+        val INVALID_PRICES = listOf(
+            ""","inputUsdPerMillion":1""",
+            ""","outputUsdPerMillion":1""",
+            ""","inputUsdPerMillion":1,"outputUsdPerMillion":null""",
+            ""","inputUsdPerMillion":-0.01,"outputUsdPerMillion":1""",
+            ""","inputUsdPerMillion":1,"outputUsdPerMillion":-1""",
+            ""","inputUsdPerMillion":1000.0001,"outputUsdPerMillion":1""",
+            ""","inputUsdPerMillion":1,"outputUsdPerMillion":1001""",
+            ""","inputUsdPerMillion":0.12345,"outputUsdPerMillion":1""",
+            ""","inputUsdPerMillion":"0.3","outputUsdPerMillion":1""",
+            ""","inputUsdPerMillion":true,"outputUsdPerMillion":true""",
+            ""","inputUsdPerMillion":{},"outputUsdPerMillion":[]""",
+        )
     }
 }

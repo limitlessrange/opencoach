@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -304,6 +305,8 @@ private fun ColumnScope.ModelGroup(coach: CoachStore, open: (String, String) -> 
                 Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                 // R39.5: the backup, read-only here (and the only place an ENV-managed link shows it).
                 LabelValue(lang.plan["model.fallback"], conn.fallbackModel?.takeIf { it.isNotBlank() } ?: "—")
+                // ADR 0043 section 7: what the coach costs per month, after Reservemodel (also for a server-managed link).
+                CostSummaryRow(conn)
                 Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                 LabelValue(lang.plan["model.status"], PlanText.modelStatus(conn, today, lang), square = conn.lastCheck?.ok == true)
             }
@@ -353,8 +356,12 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.garmincoach.mobile.api.Ga
             "picked" -> { form.setKey("demo"); form.setModel("gemini-2.5-pro") }
             "longid" -> { form.setKey("demo"); form.setModel("llama3.1:70b-instruct-q4_K_M-with-a-long-suffix-for-the-test") }
             "other" -> form.chooseOther()
+            "perplexity" -> form.choosePreset(dev.garmincoach.mobile.state.ModelPreset.PERPLEXITY)
+            "perplexitykeyneeded" -> { form.choosePreset(dev.garmincoach.mobile.state.ModelPreset.PERPLEXITY); form.debugState(listOf(dev.garmincoach.mobile.state.FormError(dev.garmincoach.mobile.state.Slot.KEY, dev.garmincoach.mobile.state.Msg.KEY_NEEDED))) }
             "fallback" -> { form.setKey("demo"); form.setModel("gemini-2.5-pro"); form.setFallback("gemini-2.5-flash") }
             "fallbackother" -> { form.setKey("demo"); form.setModel("gemini-2.5-pro"); form.openPicker(PickTarget.FALLBACK) {}; form.chooseOther() }
+            "estimate" -> { form.setKey("demo"); form.setModel("gemini-3.1-flash-lite") }
+            "priceerror" -> { form.setInPrice("0,30"); form.debugState(listOf(dev.garmincoach.mobile.state.FormError(dev.garmincoach.mobile.state.Slot.PRICE, dev.garmincoach.mobile.state.Msg.PRICE_BOTH))) }
             "loading", "nomodels" -> { form.setKey("demo"); form.openPicker {} }
         }
     }
@@ -367,20 +374,42 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.garmincoach.mobile.api.Ga
     val noModels by form.noModels.collectAsState()
     val listState by form.list.collectAsState()
     val words = ErrorWords(admin = isAdmin, secretsReason = integrations?.secretsReason)
-    val presets = listOf(ModelPresetUi.GEMINI, ModelPresetUi.OLLAMA, ModelPresetUi.OTHER)
+    val presets = ModelPresetUi.entries
+    val native = dev.garmincoach.mobile.ui.LocalNativeNav.current
+    val uri = LocalUriHandler.current
     FormPage(p[if (form.linked) "model.change" else "model.connect"], form, onBack, words) {
         // D66 / R35: Soort, Adres, Naam (Anders), API-sleutel, Model.
-        dev.garmincoach.mobile.ui.components.GcSegmented(
-            presets.map { p[it.word] }, presets.indexOfFirst { it.preset == preset }.takeIf { it >= 0 }, { form.choosePreset(presets[it].preset) },
-            question = p["model.kind"], enabled = !saving,
-        )
-        FormTextField(p["model.url"], form.url, form::setUrl, enabled = !saving, error = form.errorText(dev.garmincoach.mobile.state.Slot.ADDRESS, words), keyboard = KeyboardType.Uri)
+        // R48 design review: four kinds do not fit one row on a phone; wrapped by label width they became two tracks of two that read as
+        // two separate controls. Below 480 pt (every iPhone, iPad split view) they stack as one track, one kind a row, like the web's
+        // `.cm-kind` below 30rem; wider (the iPad form column, ~500 pt) they stay one row.
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+            dev.garmincoach.mobile.ui.components.GcSegmented(
+                presets.map { p[it.word] }, presets.indexOfFirst { it.preset == preset }.takeIf { it >= 0 }, { form.choosePreset(presets[it].preset) },
+                question = p["model.kind"], enabled = !saving, columns = if (maxWidth < 480.dp) 1 else null,
+            )
+        }
+        val perplexity = preset == dev.garmincoach.mobile.state.ModelPreset.PERPLEXITY
+        // R48: with Perplexity the address is the preset's; its row (and the name row) are not shown.
+        if (preset.showsAddress) FormTextField(p["model.url"], form.url, form::setUrl, enabled = !saving, error = form.errorText(dev.garmincoach.mobile.state.Slot.ADDRESS, words), keyboard = KeyboardType.Uri)
         if (preset == dev.garmincoach.mobile.state.ModelPreset.OTHER) FormTextField(p["model.name"], form.name, form::setName, enabled = !saving, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences)
         // `model.keySet` only while the stored key could still be kept (R29.3: scheme, host and port unchanged).
         FormTextField(
             p["model.key"], form.key, form::setKey, enabled = !saving, error = form.errorText(dev.garmincoach.mobile.state.Slot.KEY, words), secret = true,
             help = if (url.isNotEmpty() && form.keyKept) p["model.keySet"] else null,
         )
+        if (perplexity) {
+            FieldHelp(p["model.keyHelp.perplexity"])
+            val open = { if (native != null) native.navigate("safari", PERPLEXITY_CONSOLE_URL) else uri.openUri(PERPLEXITY_CONSOLE_URL) }
+            // R48.6.4: a whole row (44 pt at least), the words underlined, then the "opens elsewhere" mark (GarminPages' hint).
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("perplexity-key-link")
+                    .gcClickable(role = Role.Button, onClick = open).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(p["model.keyLink.perplexity"], style = Gc.type.footnote, color = Gc.colors.ink, fontWeight = FontWeight(600), textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)
+                Box(Modifier.padding(start = 4.dp)) { ExternalMark() }
+            }
+        }
         // One control per value: the picker box, or after "Ander model..." and after a failed load the text input.
         if (freeText) {
             FormTextField(
@@ -392,8 +421,10 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.garmincoach.mobile.api.Ga
             val keyFirst = key.isEmpty() && form.keyFirst
             ModelPickerField(
                 label = p["model.model"], value = model.trim(), placeholder = p["model.pick"], loadingWord = p["model.loadingModels"],
-                loading = listState == dev.garmincoach.mobile.state.ModelList.LOADING, keyFirstHelp = if (keyFirst) p["model.keyFirst"] else null,
+                loading = listState == dev.garmincoach.mobile.state.ModelList.LOADING, keyFirstHelp = if (key.isEmpty() && form.showsKeyFirstHint) p["model.keyFirst"] else null,
                 enabled = !keyFirst && !saving, error = form.errorText(dev.garmincoach.mobile.state.Slot.MODEL, words),
+                // R48.6.2: with Perplexity the values are already chosen: no key-first hint, the values in normal ink, "Al voor je gekozen".
+                hint = if (perplexity) p["model.chosenForYou"] else null,
             ) { form.openPicker(PickTarget.MODEL) { form.picking = true; onOpen("coach-model-pick", "") } }
         }
         // R39.5: Reservemodel after Model, with its hint under it; the same list, loading and failure states (one load serves both).
@@ -413,6 +444,9 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.garmincoach.mobile.api.Ga
                 enabled = !keyFirst && !saving, error = null, hint = p["model.fallbackHint"],
             ) { form.openPicker(PickTarget.FALLBACK) { form.picking = true; onOpen("coach-model-pick", "") } }
         }
+        // ADR 0043 section 7: the model's price (empty = the built-in price) and, under it, what the model being picked would cost.
+        PriceGroup(form, opening, saving, words) { form.save(onBack) }
+        CostEstimate(form)
     }
 }
 
@@ -518,8 +552,12 @@ private fun ModelChoiceRow(id: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** R48: where a Perplexity key is made (opens outside the app). */
+const val PERPLEXITY_CONSOLE_URL = "https://console.perplexity.ai"
+
 private enum class ModelPresetUi(val preset: dev.garmincoach.mobile.state.ModelPreset, val word: String) {
     GEMINI(dev.garmincoach.mobile.state.ModelPreset.GEMINI, "model.preset.gemini"),
+    PERPLEXITY(dev.garmincoach.mobile.state.ModelPreset.PERPLEXITY, "model.preset.perplexity"),
     OLLAMA(dev.garmincoach.mobile.state.ModelPreset.OLLAMA, "model.preset.ollama"),
     OTHER(dev.garmincoach.mobile.state.ModelPreset.OTHER, "model.preset.other"),
 }

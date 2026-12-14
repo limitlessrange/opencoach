@@ -43,6 +43,8 @@ class FoodCopy(
             date, slot, e.source, e.name, e.amount, e.unit, kcal, e.proteinG, e.carbsG, e.fatG, e.productCode, e.recipeId, null,
             null, e.portionName, e.portionCount, e.portionNutrition, e.alcoholG,
             e.ownProductId, e.ownSnapshot, // ADR 0022 F28.3: an OWN entry is copied like an OFF one, with its snapshot and its link as stored
+            e.micros, // ADR 0041 V8: a copy keeps the stored micros as they are
+            e.nova, // ADR 0042 row 12: and the stored NOVA group and its source (also in the QUICK fallback below)
         )
         return when {
             e.source != FoodSource.PLANNED -> plain
@@ -57,6 +59,7 @@ class FoodCopy(
     private fun quick(e: NewFoodEntry) = e.copy(
         source = FoodSource.QUICK, amount = 1.0, unit = FoodUnit.SERVING, productCode = null, recipeId = null,
         portionName = null, portionCount = null, portionNutrition = null,
+        micros = null, // ADR 0041 V8: QUICK has none
     )
 
     private fun FoodEntry.counted() = !hidden && !invalid

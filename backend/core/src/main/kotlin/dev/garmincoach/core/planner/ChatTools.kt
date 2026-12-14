@@ -26,6 +26,11 @@ import dev.garmincoach.core.food.FoodSourceException
 import dev.garmincoach.core.food.FoodUnit
 import dev.garmincoach.core.food.Gtin
 import dev.garmincoach.core.food.InvalidFoodQueryException
+import dev.garmincoach.core.food.Micro
+import dev.garmincoach.core.food.MicroBounds
+import dev.garmincoach.core.food.Micros
+import dev.garmincoach.core.food.Nova
+import dev.garmincoach.core.food.NovaSource
 import dev.garmincoach.core.food.NutritionCandidate
 import dev.garmincoach.core.food.NutritionOrigin
 import dev.garmincoach.core.food.NutritionValidator
@@ -477,7 +482,7 @@ internal class ChatTools(
         // ADR 0025 A14.2: every item carries estimated macros, except an item of about 0 kcal. The error names the items so the model retries.
         // After the second refusal in one turn the items are accepted with kcal only, so that the person still gets a card.
         refusedItems(raw.take(MAX_FOOD_ITEMS), LOG_FOOD)?.let { return it }
-        val items = raw.take(MAX_FOOD_ITEMS).mapNotNull { (it as? Map<*, *>)?.let(::foodItem) }
+        val items = raw.take(MAX_FOOD_ITEMS).mapNotNull { (it as? Map<*, *>)?.let { m -> foodItem(m, withMicros = true) } }
         val dropped = raw.size - items.size
         if (items.isEmpty()) return error("NO_VALID_ITEMS", "None of the items could be used (name, amount, unit g/ml/serving and kcal are needed, and the numbers must add up); nothing is prepared")
         // ADR 0025 A21.2: an item that is already in the food log of that date (any meal) is left off the card, unless the person confirmed another portion.
@@ -601,7 +606,8 @@ internal class ChatTools(
         return kcal > ZERO_KCAL && listOf("proteinG", "carbsG", "fatG").any { m[it] == null }
     }
 
-    private fun foodItem(m: Map<*, *>): EstimatedItem? {
+    /** [withMicros] is true on the `log_food` path only: `set_fixed_meal` never carries micros (ADR 0041 V10), what a model sends there is ignored. */
+    private fun foodItem(m: Map<*, *>, withMicros: Boolean = false): EstimatedItem? {
         val name = (m["name"] as? String)?.let(PlanParser::clean)?.takeIf { it.isNotEmpty() } ?: return null
         // ADR 0030: an item that counts a portion ("4 plakjes") gives portion + count; amount and unit are computed here from the person's
         // remembered grams, else the model's, else the table (FoodPortions), and the nutrition is scaled to them.
@@ -615,12 +621,30 @@ internal class ChatTools(
         val carbs = macro(m["carbsG"]) ?: return null
         val fat = macro(m["fatG"]) ?: return null
         val alcohol = macro(m["alcoholG"]) ?: return null
-        val item = portions.apply(userId, EstimatedItem(name, amount, unit, kcal, protein.value, carbs.value, fat.value, portion = counted?.first, count = counted?.second, alcoholG = alcohol.value), null)
+        val item = portions.apply(
+            userId,
+            EstimatedItem(
+                name, amount, unit, kcal, protein.value, carbs.value, fat.value, portion = counted?.first, count = counted?.second, alcoholG = alcohol.value,
+                micros = if (withMicros) micros(m["micros"]) else null,
+                nova = Nova.of(m["nova"], NovaSource.ESTIMATE), // ADR 0042 N9: optional, a bad value is unknown, never a refusal
+            ),
+            null,
+        )
         val candidate = NutritionCandidate(name, item.amount, item.unit, item.kcal, item.proteinG, item.carbsG, item.fatG, item.alcoholG)
         val verdict = NutritionValidator.check(candidate, NutritionOrigin.ESTIMATED)
         if (verdict.violation != null) return null
         // ADR 0022 F16 and F27.2: kcal the macros cannot explain keeps the kcal and leaves the macros and the alcohol unknown.
         return if (verdict.macrosUnknown) item.copy(proteinG = null, carbsG = null, fatG = null, alcoholG = null) else item
+    }
+
+    /** ADR 0041 section 5: optional `[{id, amount}]`; a pair that is not readable is skipped and micros never cause a refusal; the bounds are [MicroBounds]'. */
+    private fun micros(raw: Any?): Micros? {
+        val pairs = (raw as? List<*>).orEmpty().mapNotNull { pair ->
+            val map = pair as? Map<*, *> ?: return@mapNotNull null
+            val id = map["id"] as? String ?: return@mapNotNull null
+            id to (amount(map["amount"]) ?: return@mapNotNull null)
+        }
+        return MicroBounds.clean(pairs)?.rounded()
     }
 
     /** `{name, grams, ml}` of ONE portion: a name of the fixed list (any language) and a positive number of grams or ml; anything else is no portion. */
@@ -735,6 +759,20 @@ internal class ChatTools(
 
         /** ADR 0022 F27.4: the optional alcohol of a food item; shared by `log_food`, `set_fixed_meal` and `edit_food_entry`. */
         val ALCOHOL_G = mapOf("type" to "number", "description" to "grams of alcohol for exactly that amount; only for a drink with alcohol, leave it out otherwise")
+
+        /** ADR 0041 section 5: the optional micros of a `log_food` item (the same `[{id, amount}]` shape as the estimate). */
+        val MICROS = mapOf(
+            "type" to "array",
+            "description" to "optional: fibre, vitamins and minerals for exactly that amount, only those you can reasonably estimate; units: " +
+                Micro.entries.joinToString(", ") { "${it.wire} ${it.unit.label}" },
+            "items" to mapOf(
+                "type" to "object",
+                "properties" to mapOf("id" to mapOf("type" to "string", "enum" to Micro.entries.map { it.wire }), "amount" to mapOf("type" to "number")),
+                "required" to listOf("id", "amount"),
+            ),
+        )
+        /** ADR 0042 N9: the optional NOVA group of a `log_food` and `set_fixed_meal` item. */
+        val NOVA = mapOf("type" to listOf("integer", "null"), "description" to "optional: the NOVA group 1-4 of the food (4 = ultra-processed), null when unsure")
         private val DATE = mapOf("type" to "string", "description" to "A date as YYYY-MM-DD")
 
         val SPECS: List<ToolSpec> = listOf(
@@ -815,7 +853,7 @@ internal class ChatTools(
                                 "type" to "object",
                                 "properties" to mapOf(
                                     "name" to STRING, "amount" to NUMBER, "unit" to mapOf("type" to "string", "enum" to listOf("g", "ml", "serving")),
-                                    "kcal" to NUMBER, "proteinG" to NUMBER, "carbsG" to NUMBER, "fatG" to NUMBER, "alcoholG" to ALCOHOL_G,
+                                    "kcal" to NUMBER, "proteinG" to NUMBER, "carbsG" to NUMBER, "fatG" to NUMBER, "alcoholG" to ALCOHOL_G, "micros" to MICROS, "nova" to NOVA,
                                     "portion" to mapOf(
                                         "type" to "object",
                                         "properties" to mapOf(
@@ -853,7 +891,7 @@ internal class ChatTools(
                                 "type" to "object",
                                 "properties" to mapOf(
                                     "name" to STRING, "amount" to NUMBER, "unit" to mapOf("type" to "string", "enum" to listOf("g", "ml", "serving")),
-                                    "kcal" to NUMBER, "proteinG" to NUMBER, "carbsG" to NUMBER, "fatG" to NUMBER, "alcoholG" to ALCOHOL_G,
+                                    "kcal" to NUMBER, "proteinG" to NUMBER, "carbsG" to NUMBER, "fatG" to NUMBER, "alcoholG" to ALCOHOL_G, "nova" to NOVA,
                                 ),
                                 "required" to listOf("name", "amount", "unit", "kcal"),
                             ),

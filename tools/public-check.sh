@@ -35,10 +35,22 @@ fi
 # 2. private names and paths
 DENY="$ROOT/tools/public-denylist.txt"
 if [[ -f "$DENY" ]]; then
-  grep -vE '^[[:space:]]*(#|$)' "$DENY" > "$TMP/deny.re"
-  if (cd "$OUT" && grep -rnIiE -f "$TMP/deny.re" .) > "$TMP/deny.hits"; then
-    fail "private names or paths ($(wc -l < "$TMP/deny.hits" | tr -d ' ') lines):"
-    sed 's#^\./#     #' "$TMP/deny.hits" | cut -c1-200
+  grep -vE '^[[:space:]]*(#|$|allow:)' "$DENY" > "$TMP/deny.re"
+  sed -n 's/^allow://p' "$DENY" > "$TMP/allow.re"
+  (cd "$OUT" && grep -rnIiE -f "$TMP/deny.re" .) > "$TMP/deny.hits" || true
+  if [[ -s "$TMP/allow.re" && -s "$TMP/deny.hits" ]]; then
+    # `allow:` lines are strings the owner chose to publish (e.g. the privacy contact address). A hit stays a hit only
+    # when a deny pattern still matches after every allowed string is cut out of the line.
+    awk 'NR == FNR { allow[++n] = tolower($0); next } { l = tolower($0); for (i = 1; i <= n; i++) gsub(allow[i], "", l); print l }' \
+      "$TMP/allow.re" "$TMP/deny.hits" > "$TMP/deny.stripped"
+    (grep -niE -f "$TMP/deny.re" "$TMP/deny.stripped" || true) | cut -d: -f1 > "$TMP/deny.keep"
+    awk 'NR == FNR { keep[$1] = 1; next } keep[FNR]' "$TMP/deny.keep" "$TMP/deny.hits" > "$TMP/deny.real"
+  else
+    cp "$TMP/deny.hits" "$TMP/deny.real"
+  fi
+  if [[ -s "$TMP/deny.real" ]]; then
+    fail "private names or paths ($(wc -l < "$TMP/deny.real" | tr -d ' ') lines):"
+    sed 's#^\./#     #' "$TMP/deny.real" | cut -c1-200
   else
     echo "ok   deny-list: no private names or paths"
   fi

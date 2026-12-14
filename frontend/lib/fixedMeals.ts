@@ -1,7 +1,9 @@
 // ADR 0022 ruling F15: fixed meals in the client (build one from a logged slot, merge it into the profile's list, words).
-import { ApiError, WEEKDAYS, getCoachProfile, putCoachProfile, type CoachProfile, type FixedMeal, type FixedMealItem, type FixedMealOut, type FoodEntry, type FoodSlot, type FoodUnit, type MacroEstimate, type MealSlot, type Weekday } from "@/lib/api";
+import { ApiError, WEEKDAYS, getCoachProfile, putCoachProfile, type CoachProfile, type FixedMeal, type FixedMealItem, type FixedMealOut, type FoodEntry, type FoodSlot, type FoodUnit, type MacroEstimate, type MealSlot, type Nova, type Weekday } from "@/lib/api";
+import { novaPicked, novaSelected, novaSent } from "@/lib/nova";
 import type { FoodKey, FoodWords } from "@/lib/foodWords";
 import { kcalN, lowerFirst } from "@/lib/food";
+import { cleanMicros, scaleMicros } from "@/lib/micros";
 import { activeLocale } from "@/lib/i18n";
 import { weekdayLabel } from "@/lib/planWeek";
 import type { W } from "@/lib/planWords";
@@ -28,12 +30,41 @@ export const fixedMealLine = (f: FoodWords, w: W, m: FixedMeal): string =>
 /** `{slot}` mid-sentence: the meal.* word lower-cased. */
 export const slotMid = (w: W, slot: MealSlot): string => lowerFirst(w(`meal.${slot}`));
 
+/** ADR 0041 V15 ("Maak dit je vaste ..."): a logged entry's known micros go with its item; none known = no key (a hand-typed item has none). */
+const microsPart = (micros: FoodEntry["micros"]): { micros?: Record<string, number> } => {
+  const clean = cleanMicros(micros);
+  return clean ? { micros: clean } : {};
+};
+
+/** ADR 0042 row 21/22: an item's nova as the PUT carries it, `{group, source}` as read (N16); none or one this client does not read = no key. */
+export const novaPart = (nova: FixedMealItem["nova"]): { nova?: Nova } => {
+  const sent = novaSent(nova);
+  return sent ? { nova: sent } : {};
+};
+
+/** The item as the editor's PUT sends it: its nova as `{group, source}`, a source this client does not read left out (N17). */
+export function withSentNova(item: FixedMealItem): FixedMealItem {
+  const { nova, ...rest } = item;
+  return { ...rest, ...novaPart(nova) };
+}
+
+/**
+ * ADR 0042 row 22 (N18): a pick in the fixed meal editor. `original` is the item as the editor opened it: a group sets `{group, USER}`, "Onbekend" (null)
+ * sets none, and picking the group the item opened with restores its original `{group, source}` (no change, no USER).
+ */
+export function withNovaPick(item: FixedMealItem, original: FixedMealItem["nova"], choice: number | null): FixedMealItem {
+  const { nova, ...rest } = item;
+  void nova;
+  const next = choice === novaSelected(original) ? original : novaPicked(choice);
+  return next ? { ...rest, nova: next } : rest;
+}
+
 /** The items a slot's entries make: only the person's own, visible entries that have kcal (S1 needs it); at most 10. */
 export function itemsOf(entries: readonly FoodEntry[]): FixedMealItem[] {
   return entries
     .filter((e) => e.source !== "GARMIN" && !e.hidden && !e.invalid && e.kcal !== null)
     .slice(0, FIXED_ITEMS_MAX)
-    .map((e) => ({ name: e.name.trim() || "-", amount: e.amount, unit: e.unit, kcal: e.kcal as number, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG, ...(e.alcoholG != null ? { alcoholG: e.alcoholG } : {}) }));
+    .map((e) => ({ name: e.name.trim() || "-", amount: e.amount, unit: e.unit, kcal: e.kcal as number, proteinG: e.proteinG, carbsG: e.carbsG, fatG: e.fatG, ...(e.alcoholG != null ? { alcoholG: e.alcoholG } : {}), ...microsPart(e.micros), ...novaPart(e.nova) }));
 }
 
 // ---- ADR 0022 F28.7: the items of a fixed meal in the editor (amount, scaling, the total) ----------------------------------
@@ -59,6 +90,8 @@ export function scaleItem(opened: FixedMealItem, amount: number): FixedMealItem 
     carbsG: s(opened.carbsG),
     fatG: s(opened.fatG),
     ...(opened.alcoholG === undefined ? {} : { alcoholG: s(opened.alcoholG) }),
+    // ADR 0041 V15: the micros scale with the amount, the same helper as the estimate list (a unit change, not possible here, would drop them)
+    ...(opened.micros === undefined ? {} : { micros: scaleMicros(opened.micros, opened.amount, opened.unit, amount, opened.unit) }),
   };
 }
 

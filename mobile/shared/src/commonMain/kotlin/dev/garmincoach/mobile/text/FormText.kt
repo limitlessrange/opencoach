@@ -2,6 +2,7 @@ package dev.garmincoach.mobile.text
 
 import dev.garmincoach.mobile.api.AdminUser
 import dev.garmincoach.mobile.i18n.Lang
+import dev.garmincoach.mobile.i18n.cost
 import dev.garmincoach.mobile.i18n.deviceCalendar
 import dev.garmincoach.mobile.i18n.forms
 import dev.garmincoach.mobile.i18n.plan
@@ -37,7 +38,11 @@ object FormText {
             Msg.COACH_UNREACHABLE -> p["error.COACH_UNREACHABLE"]
             Msg.COACH_KEY_REJECTED -> p["error.COACH_KEY_REJECTED"]
             Msg.MODEL_REQUIRED -> p["model.required"]
+            Msg.PRICE_BOTH -> lang.cost["model.price.both"]
+            Msg.PRICE_INVALID -> lang.cost["model.price.invalid"]
             Msg.KEY_REQUIRED -> p["model.keyRequired"]
+            Msg.KEY_NEEDED -> p["model.keyNeeded"]
+            Msg.COACH_UNREACHABLE_PERPLEXITY -> p["error.COACH_UNREACHABLE.perplexity"]
             Msg.SECRETS_MISSING -> secretsMissing(admin, secretsReason, lang)
             Msg.GARMIN_INVALID_FORMAT -> f["garmin.err.INVALID_FORMAT"]
             Msg.GARMIN_KEY_REJECTED -> f["garmin.err.KEY_REJECTED"]

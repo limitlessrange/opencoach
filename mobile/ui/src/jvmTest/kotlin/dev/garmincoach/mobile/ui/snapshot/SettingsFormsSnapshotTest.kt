@@ -110,6 +110,10 @@ class SettingsFormsSnapshotTest {
             shoot("model-form-linked", "coach/coach-model"),
             shoot("model-form-error", "coach/coach-model!error"),
             shoot("model-form-saving", "coach/coach-model!saving"),
+            // ADR 0021 R48: Perplexity selected (no Adres or Naam row, the key words and link), also asking for the key, and in English.
+            shoot("model-form-perplexity", "coach/coach-model!perplexity", mapOf("/api/coach/connection" to modelNone, "/api/integrations" to integrationsNone)),
+            shoot("model-form-perplexity-keyneeded", "coach/coach-model!perplexitykeyneeded", mapOf("/api/coach/connection" to modelNone, "/api/integrations" to integrationsNone)),
+            shoot("model-form-perplexity-en", "coach/coach-model!perplexity", mapOf("/api/coach/connection" to modelNone, "/api/integrations" to integrationsNone), lang = "en"),
         ).flatten()
         check(files)
     }

@@ -73,6 +73,8 @@ export function tileSegments(rich: Rich): TileSegments | null {
 export function TileValue({ seg, joined, shared = null, onFit }: { seg: TileSegments; joined: string; shared?: number | null; onFit?: (scale: number) => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [own, setOwn] = useState(1);
+  // still too wide at the floor ("1.299 kcal boven" on a 390 px phone): the value wraps at the floor size instead of clipping
+  const [wrap, setWrap] = useState(false);
   // V5-2: a value with no digit ("Nog niets vandaag") is words, not a figure: it wraps at body size and never steps down, so it
   // neither clips nor pulls its neighbour's numeral down through the shared scale
   const words = !/\d/.test(seg.big.text);
@@ -82,15 +84,21 @@ export function TileValue({ seg, joined, shared = null, onFit }: { seg: TileSegm
     if (!el) return;
     const measure = () => {
       let fit = 1;
+      let over = false;
       if (!words && document.documentElement.dataset.display !== "large") {
         const was = el.style.getPropertyValue("--tile-scale");
-        fit = fitScale((s) => {
+        el.style.whiteSpace = "nowrap"; // measure on one line, also while the wrap class is on (else it would flip back and forth)
+        const fits = (s: number) => {
           el.style.setProperty("--tile-scale", String(s));
           return el.scrollWidth <= el.clientWidth;
-        });
+        };
+        fit = fitScale(fits);
+        over = !fits(fit);
+        el.style.whiteSpace = "";
         if (was === "") el.style.removeProperty("--tile-scale");
         else el.style.setProperty("--tile-scale", was);
       }
+      setWrap(over);
       setOwn(fit);
       onFit?.(fit);
     };
@@ -103,7 +111,7 @@ export function TileValue({ seg, joined, shared = null, onFit }: { seg: TileSegm
   }, [joined, words]);
   return (
     <span className="v5-tile-val">
-      <span ref={ref} className={`v5-tile-big num${seg.big.ib ? " v3-ib" : ""}${words ? " v5-tile-words" : ""}`} data-scale={scale} style={scale < 1 ? ({ "--tile-scale": scale } as CSSProperties) : undefined}>
+      <span ref={ref} className={`v5-tile-big num${seg.big.ib ? " v3-ib" : ""}${words ? " v5-tile-words" : ""}${wrap && !words ? " v5-tile-wrap" : ""}`} data-scale={scale} style={scale < 1 ? ({ "--tile-scale": scale } as CSSProperties) : undefined}>
         {seg.big.text}
       </span>
       {seg.subs.map((p, i) => (

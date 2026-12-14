@@ -196,6 +196,9 @@ export const connection = (over: Partial<CoachConnection> = {}): CoachConnection
   structuredOutput: true,
   managedBy: "UI",
   lastCheck: { ok: true, at: "2026-12-01T10:30:00", errorCode: null },
+  // ADR 0043 section 5: gemini-2.5-flash is not in the price table, so a linked connection without a recorded call is an estimate with no price
+  price: null,
+  cost: { basis: "ESTIMATE", state: "UNKNOWN_PRICE", eurPerMonth: null, days: null, calls: null, priceSource: null, inputUsdPerMillion: null, outputUsdPerMillion: null, pricesAsOf: "2026-12-13", usdToEur: 0.9242 },
   ...over,
 });
-export const NO_CONNECTION: CoachConnection = { provider: "none", baseUrl: null, model: null, fallbackModel: null, providerName: null, apiKeySet: false, structuredOutput: true, managedBy: null, lastCheck: null };
+export const NO_CONNECTION: CoachConnection = { provider: "none", baseUrl: null, model: null, fallbackModel: null, providerName: null, apiKeySet: false, structuredOutput: true, managedBy: null, lastCheck: null, price: null, cost: null };

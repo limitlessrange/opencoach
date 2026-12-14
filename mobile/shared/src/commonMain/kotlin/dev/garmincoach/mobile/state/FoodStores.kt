@@ -26,6 +26,8 @@ import dev.garmincoach.mobile.scan.NoScanner
 import dev.garmincoach.mobile.scan.ScanResult
 import dev.garmincoach.mobile.text.CopyRow
 import dev.garmincoach.mobile.text.FoodText
+import dev.garmincoach.mobile.text.Micros
+import dev.garmincoach.mobile.text.Nova
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,12 @@ enum class AddMethod { PLANNED, SEARCH, DESCRIBE, QUICK }
 
 /** The polite line after an add: one item by name, or [count] items of an estimate ("3 onderdelen toegevoegd bij lunch."). */
 data class AddedLine(val name: String?, val slot: MealSlot, val count: Int = 1, /** An estimate: `estimate.saved.*` words, not `food.added`. */ val estimate: Boolean = false)
+
+/** F35.5c: the control that takes accessibility focus after a tapped skip (the skipped line's "Terugzetten"), put-back (the row's "Gegeten") or a 404 (the slot's heading). */
+enum class PlannedFocusTarget { UNSKIP, EAT, HEADING }
+
+/** [key] is the [PlannedMealItem.key] of the meal, [slot] its slot (the heading's). */
+data class PlannedFocus(val key: String, val slot: MealSlot, val target: PlannedFocusTarget)
 
 /**
  * D75: the undo of the result line [line]: the entries it created. It lives as long as [line] is the page's result line (compare with `===`
@@ -230,6 +238,9 @@ class FoodStore(val env: FoodEnv) {
     private val _failedPlanned = MutableStateFlow<Set<String>>(emptySet())
     /** Planned and fixed meals ([PlannedMealItem.key]) whose last "Gegeten" failed ("Niet opgeslagen · Opnieuw"). */
     val failedPlanned: StateFlow<Set<String>> = _failedPlanned.asStateFlow()
+    private val _failedSkip = MutableStateFlow<Set<String>>(emptySet())
+    /** The subset of [failedPlanned] whose failed request was a skip or put-back: the retry repeats that PUT, not "Gegeten" (F35.5c). */
+    val failedSkip: StateFlow<Set<String>> = _failedSkip.asStateFlow()
 
     private val _incompleteOverride = MutableStateFlow<Boolean?>(null)
     /** The box as the person set it while the PUT runs; null = what the day says. */
@@ -300,6 +311,8 @@ class FoodStore(val env: FoodEnv) {
         _yesterday.value = null
         yesterdayRead = null
         _failedPlanned.value = emptySet()
+        _failedSkip.value = emptySet()
+        _plannedFocus.value = null
         _incompleteFailed.value = false
         _incompleteOverride.value = null
         _hideFailed.value = emptySet()
@@ -338,6 +351,7 @@ class FoodStore(val env: FoodEnv) {
         val key = meal.key
         if (needsQuick(meal) || key in _busyPlanned.value) return
         _failedPlanned.value -= key
+        _failedSkip.value -= key
         _busyPlanned.value += key
         scope.launch {
             try {
@@ -357,6 +371,52 @@ class FoodStore(val env: FoodEnv) {
                 throw e
             } catch (_: ApiException) {
                 _failedPlanned.value += key
+            } finally {
+                _busyPlanned.value -= key
+            }
+        }
+    }
+
+    // ---- F35: "Niet gegeten" and "Terugzetten" ----
+
+    private val _plannedFocus = MutableStateFlow<PlannedFocus?>(null)
+    /** Where accessibility focus goes once the day is read again after a tapped skip or put-back (F35.5c); the row that takes it calls [plannedFocusTaken]. */
+    val plannedFocus: StateFlow<PlannedFocus?> = _plannedFocus.asStateFlow()
+    fun plannedFocusTaken() { _plannedFocus.value = null }
+
+    /**
+     * "Niet gegeten": PUT skipped true, then the day is read again. [focus] is true for the link (focus moves to the skipped line's
+     * "Terugzetten"), false for the swipe (focus moves only if it was already inside the row, which the row decides).
+     */
+    fun skipPlanned(meal: PlannedMealItem, focus: Boolean = true) = setSkipped(meal, true, focus)
+
+    /** "Terugzetten": PUT skipped false, then the day is read again. */
+    fun unskipPlanned(meal: PlannedMealItem, focus: Boolean = true) = setSkipped(meal, false, focus)
+
+    private fun setSkipped(meal: PlannedMealItem, skipped: Boolean, focus: Boolean) {
+        val key = meal.key
+        // One request per row: it shares the key of "Gegeten".
+        if (key in _busyPlanned.value) return
+        _failedPlanned.value -= key
+        _failedSkip.value -= key
+        _busyPlanned.value += key
+        val date = _date.value
+        scope.launch {
+            try {
+                api.setFoodMealSkipped(date, meal, skipped)
+                if (focus) _plannedFocus.value = PlannedFocus(key, meal.slot, if (skipped) PlannedFocusTarget.UNSKIP else PlannedFocusTarget.EAT)
+                reloadAll()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiException) {
+                if (e.code == "MEAL_NOT_FOUND") {
+                    // The plan changed meanwhile: the day is read again and the row may be gone, so focus goes to the slot's heading.
+                    if (focus) _plannedFocus.value = PlannedFocus(key, meal.slot, PlannedFocusTarget.HEADING)
+                    reloadAll()
+                } else {
+                    _failedPlanned.value += key
+                    _failedSkip.value += key
+                }
             } finally {
                 _busyPlanned.value -= key
             }
@@ -1155,10 +1215,16 @@ class FoodAddStore(
                 date = date, slot = slot, source = FoodSource.ESTIMATE, name = item.name, amount = item.amount, unit = item.unit,
                 kcal = item.kcal, proteinG = item.proteinG, carbsG = item.carbsG, fatG = item.fatG, alcoholG = item.alcoholG,
                 portion = item.portion, count = item.count.takeIf { item.portion != null },
+                // ADR 0041 section 8 (review W1): the recent item's micros are for its amount, and it is added with that amount and kcal; OFF is
+                // computed by the server, every other source sends none.
+                micros = Micros.followKcal(item.micros, item.kcal, item.kcal, item.amount, item.unit, item.amount, item.unit),
+                // ADR 0042 row 20 (N16): the item's `{group, source}` as it is (a USER choice stays USER); OFF is the server's, other sources send none.
+                nova = Nova.sent(item.nova),
             )
             else -> FoodEntryInput(
                 date = date, slot = slot, source = FoodSource.QUICK, name = item.name, amount = 1.0, unit = FoodUnit.SERVING,
                 kcal = item.kcal, proteinG = item.proteinG, carbsG = item.carbsG, fatG = item.fatG, alcoholG = item.alcoholG,
+                nova = Nova.sent(item.nova),
             )
         }
         _recentFailed.value -= position

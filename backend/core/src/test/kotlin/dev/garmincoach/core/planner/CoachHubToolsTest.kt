@@ -2,6 +2,8 @@ package dev.garmincoach.core.planner
 
 import dev.garmincoach.core.OTHER_USER
 import dev.garmincoach.core.TEST_USER
+import dev.garmincoach.core.coach.ActionKind
+import dev.garmincoach.core.coach.ActionPayloads
 import dev.garmincoach.core.coach.FakeLanguageModel
 import dev.garmincoach.core.coach.FoodLogPayload
 import dev.garmincoach.core.coach.port.ModelMessage
@@ -9,8 +11,13 @@ import dev.garmincoach.core.coach.port.ModelReply
 import dev.garmincoach.core.coach.port.ModelRequest
 import dev.garmincoach.core.coach.port.ModelStop
 import dev.garmincoach.core.coach.port.ToolCall
+import dev.garmincoach.core.food.EstimatedItem
 import dev.garmincoach.core.food.FoodSlot
 import dev.garmincoach.core.food.FoodUnit
+import dev.garmincoach.core.food.Micro
+import dev.garmincoach.core.food.Micros
+import dev.garmincoach.core.food.Nova
+import dev.garmincoach.core.food.NovaSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -131,6 +138,142 @@ class CoachHubToolsTest {
         assertThat(payload.items.map { it.name }).containsExactly("Brood met kaas")
         assertThat(payload.dropped).isEqualTo(4)
         assertThat(payload.date.toString()).isEqualTo("2026-11-29")
+    }
+
+    @Test
+    fun `log_food items may carry micros, the card keeps the plausible ones and nothing is refused for them (ADR 0041)`() {
+        val oats = """{"name":"Havermout","amount":50,"unit":"g","kcal":185,"proteinG":6.5,"carbsG":30,"fatG":3.5,
+            "micros":[{"id":"fibre","amount":5.3},{"id":"vitaminC","amount":99999},{"id":"vitaminQ","amount":1},"junk",{"id":"iron","amount":"2,2"},{"id":"zinc"}]}"""
+        val f = fixture(call("log_food", """{"slot":"breakfast","items":[$oats,$bread]}"""))
+
+        f.chat.send(TEST_USER, "havermout en brood", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as FoodLogPayload
+        assertThat(payload.dropped).isZero()
+        assertThat(payload.items.map { it.name }).containsExactly("Havermout", "Brood met kaas")
+        assertThat(payload.items[0].micros).isEqualTo(Micros(mapOf(Micro.FIBRE to 5.3, Micro.IRON to 2.2)))
+        assertThat(payload.items[1].micros).isNull()
+        assertThat(f.results().single().isError).isFalse()
+    }
+
+    @Test
+    fun `set_fixed_meal never carries micros, what a model sends there is ignored and the card item has none (ADR 0041 V10)`() {
+        val f = fixture(
+            call(
+                "set_fixed_meal",
+                """{"slot":"breakfast","name":"Havermout","items":[{"name":"Havermout","amount":50,"unit":"g","kcal":185,"proteinG":6.5,"carbsG":30,"fatG":3.5,
+                    "micros":[{"id":"fibre","amount":5.3}]}]}""",
+            ),
+        )
+
+        f.chat.send(TEST_USER, "elke ochtend havermout", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as dev.garmincoach.core.coach.FixedMealPayload
+        assertThat(payload.items.single()).matches { it.name == "Havermout" && it.kcal == 185.0 && it.micros == null }
+    }
+
+    @Test
+    fun `log_food with micros that are not a list still prepares the card`() {
+        val f = fixture(call("log_food", """{"slot":"breakfast","items":[{"name":"Koffie","amount":200,"unit":"ml","kcal":2,"micros":"veel"}]}"""))
+
+        f.chat.send(TEST_USER, "koffie", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as FoodLogPayload
+        assertThat(payload.items.single()).matches { it.name == "Koffie" && it.micros == null }
+        assertThat(payload.dropped).isZero()
+    }
+
+    @Test
+    fun `the log_food tool describes micros as an optional array of id and amount`() {
+        val f = fixture(call("log_food", """{"slot":"breakfast","items":[$bread]}"""))
+        f.chat.send(TEST_USER, "brood", null)
+
+        val schema = f.model.requests.first().tools.single { it.name == "log_food" }.parametersSchema
+        val setMeal = f.model.requests.first().tools.single { it.name == "set_fixed_meal" }.parametersSchema
+
+        assertThat(schema).contains("\"micros\"").contains("fibre g, vitaminA µg").contains("salt g").contains("\"enum\":[\"fibre\",\"vitaminA\"")
+        assertThat(schema).describedAs("optional, never required").doesNotContain("\"required\":[\"name\",\"amount\",\"unit\",\"kcal\",\"micros\"")
+        assertThat(setMeal).describedAs("V10: set_fixed_meal never asks the model for micros").doesNotContain("micros")
+    }
+
+    // ------------------------------------------------------------------------------------------------ ADR 0042 N9 (rows 14 and 15)
+
+    @Test
+    fun `log_food items may carry nova, the card gets group 1 to 4 as ESTIMATE and anything else is unknown, nothing is refused (ADR 0042)`() {
+        fun item(name: String, nova: String) = """{"name":"$name","amount":330,"unit":"ml","kcal":139,"proteinG":0,"carbsG":35,"fatG":0,"nova":$nova}"""
+        val items = listOf(item("a", "4"), item("b", "1"), item("c", "0"), item("d", "5"), item("e", "2.5"), item("f", "\"x\""), item("g", "null"), item("h", "true"), """{"name":"i","amount":200,"unit":"ml","kcal":2}""")
+        val f = fixture(call("log_food", """{"slot":"snack","items":[${items.joinToString(",")}]}"""))
+
+        f.chat.send(TEST_USER, "dingen", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as FoodLogPayload
+        assertThat(payload.dropped).isZero()
+        assertThat(payload.items.map { it.nova }).containsExactly(Nova(4, NovaSource.ESTIMATE), Nova(1, NovaSource.ESTIMATE), null, null, null, null, null, null, null)
+        assertThat(f.results().single().isError).isFalse()
+    }
+
+    @Test
+    fun `set_fixed_meal items may carry nova too, and a bad one never refuses the meal`() {
+        val f = fixture(
+            call(
+                "set_fixed_meal",
+                """{"slot":"breakfast","name":"Ontbijt","items":[
+                    {"name":"Granola","amount":50,"unit":"g","kcal":185,"proteinG":6.5,"carbsG":30,"fatG":3.5,"nova":4},
+                    {"name":"Kwark","amount":150,"unit":"g","kcal":90,"proteinG":15,"carbsG":6,"fatG":0.5,"nova":9}]}""",
+            ),
+        )
+
+        f.chat.send(TEST_USER, "elke ochtend granola met kwark", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as dev.garmincoach.core.coach.FixedMealPayload
+        assertThat(payload.items.map { it.nova }).containsExactly(Nova(4, NovaSource.ESTIMATE), null)
+        assertThat(f.results().single().isError).isFalse()
+    }
+
+    @Test
+    fun `log_food and set_fixed_meal describe nova as an optional nullable integer and edit_food_entry has none`() {
+        val f = fixture(call("log_food", """{"slot":"breakfast","items":[$bread]}"""))
+        f.chat.send(TEST_USER, "brood", null)
+
+        val tools = f.model.requests.first().tools.associate { it.name to it.parametersSchema }
+
+        for (name in listOf("log_food", "set_fixed_meal")) {
+            assertThat(tools.getValue(name)).contains("\"nova\":{\"type\":[\"integer\",\"null\"],\"description\":\"optional: the NOVA group 1-4 of the food (4 = ultra-processed), null when unsure\"}")
+            assertThat(tools.getValue(name)).describedAs("optional, never required").doesNotContain("\"nova\"]")
+        }
+        assertThat(tools.getValue("edit_food")).describedAs("N9: edit_food_entry never touches it").doesNotContain("nova")
+    }
+
+    @Test
+    fun `a food card payload keeps the NOVA group and source through its JSON and a card without it reads back without`() {
+        val withNova = EstimatedItem("Cola", 330.0, FoodUnit.MILLILITRE, 139.0, 0.0, 35.0, 0.0, nova = Nova(4, NovaSource.ESTIMATE))
+        val without = EstimatedItem("Brood", 35.0, FoodUnit.GRAM, 90.0, 3.0, 17.0, 1.0)
+        val payload = FoodLogPayload(java.time.LocalDate.parse("2026-11-30"), FoodSlot.SNACK, listOf(withNova, without), 0)
+
+        val json = ActionPayloads.toJson(payload)
+        val back = ActionPayloads.fromJson(ActionKind.FOOD_LOG, json) as FoodLogPayload
+
+        assertThat(json).contains("\"nova\":{\"group\":4,\"source\":\"ESTIMATE\"}")
+        assertThat(back.items.map { it.nova }).containsExactly(Nova(4, NovaSource.ESTIMATE), null)
+        val old = ActionPayloads.fromJson(ActionKind.FOOD_LOG, """{"date":"2026-11-30","slot":"SNACK","dropped":0,"items":[{"name":"Brood","amount":35,"unit":"g","kcal":90}]}""") as FoodLogPayload
+        assertThat(old.items.single().nova).isNull()
+        val bad = ActionPayloads.fromJson(ActionKind.FOOD_LOG, """{"date":"2026-11-30","slot":"SNACK","dropped":0,"items":[{"name":"X","amount":35,"unit":"g","kcal":90,"nova":{"group":7,"source":"ESTIMATE"}},{"name":"Y","amount":35,"unit":"g","kcal":90,"nova":{"group":2,"source":"WHO"}}]}""") as FoodLogPayload
+        assertThat(bad.items.map { it.nova }).describedAs("a bad stored value reads as unknown").containsExactly(null, null)
+    }
+
+    @Test
+    fun `a food card payload keeps the micros through its JSON and a card without them reads back without`() {
+        val withMicros = EstimatedItem("Appel", 100.0, FoodUnit.GRAM, 52.0, 0.3, 14.0, 0.2, micros = Micros(mapOf(Micro.VITAMIN_C to 4.6, Micro.FIBRE to 2.4)))
+        val without = EstimatedItem("Brood", 35.0, FoodUnit.GRAM, 90.0, 3.0, 17.0, 1.0)
+        val payload = FoodLogPayload(java.time.LocalDate.parse("2026-11-30"), FoodSlot.SNACK, listOf(withMicros, without), 0)
+
+        val json = ActionPayloads.toJson(payload)
+        val back = ActionPayloads.fromJson(ActionKind.FOOD_LOG, json) as FoodLogPayload
+
+        assertThat(json).contains("\"micros\":{\"fibre\":2.4,\"vitaminC\":4.6}")
+        assertThat(back.items.map { it.micros }).containsExactly(withMicros.micros, null)
+        val old = ActionPayloads.fromJson(ActionKind.FOOD_LOG, """{"date":"2026-11-30","slot":"SNACK","dropped":0,"items":[{"name":"Brood","amount":35,"unit":"g","kcal":90}]}""") as FoodLogPayload
+        assertThat(old.items.single().micros).isNull()
     }
 
     @Test

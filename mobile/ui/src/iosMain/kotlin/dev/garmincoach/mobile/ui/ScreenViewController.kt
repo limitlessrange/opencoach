@@ -14,6 +14,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.uikit.OnFocusBehavior
 import dev.garmincoach.mobile.i18n.builder
 import dev.garmincoach.mobile.i18n.feedback
+import dev.garmincoach.mobile.i18n.feedbackCapture
 import dev.garmincoach.mobile.i18n.dagboek
 import dev.garmincoach.mobile.i18n.noGarmin
 import dev.garmincoach.mobile.i18n.notify
@@ -405,6 +406,39 @@ fun ObserveFeedbackAvailable(onChange: (Boolean) -> Unit): AuthObservation = Aut
 fun ObserveFeedbackSent(onChange: (Boolean) -> Unit): AuthObservation = AuthObservation(
     CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
         iosHost.stores.feedback.sent.collect { onChange(it) }
+    },
+)
+
+/**
+ * ADR 0032 section 12.1: the shell asks BEFORE it draws the screen for a screenshot the person just took: false = no capture, no bar
+ * (feedback off, screenshots off, or the form is the screen on top). The shell itself has checked that someone is logged in, past onboarding.
+ */
+fun FeedbackCaptureWanted(formOnTop: Boolean): Boolean = iosHost.stores.feedback.captureWanted(formOnTop)
+
+/**
+ * ADR 0032 section 12.2: hands the encoded capture ([data] = the base64 JPEG of `photoJPEG`, ADR 0029) with the route of the screen in it to the
+ * store, in memory only. [autoHide] false while VoiceOver runs. Returns whether the bar shows (false: the rules no longer held).
+ */
+fun FeedbackCaptureOffer(data: String, routeKey: String, arg: String, formOnTop: Boolean, autoHide: Boolean): Boolean =
+    iosHost.stores.feedback.offerCapture(dev.garmincoach.mobile.photo.PhotoAttachment("image/jpeg", data), routeKey, arg, formOnTop, autoHide)
+
+/** "Feedback geven" on the bar: true = the capture is attached and its page set, the shell opens the form now. */
+fun FeedbackCaptureAccept(): Boolean = iosHost.stores.feedback.acceptCapture()
+
+/** "Niet nu", the background, a logout: the capture is dropped and the bar goes. */
+fun FeedbackCaptureDrop() = iosHost.stores.feedback.dropCapture()
+
+/**
+ * Whether the bar shows, now and on every change: the store's 8 seconds, a new info that no longer allows screenshots and a drop all end here.
+ * Through the host, so a logout or server change (new stores, nothing on offer) hides the bar too.
+ */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+fun ObserveFeedbackCapture(onChange: (Boolean) -> Unit): AuthObservation = AuthObservation(
+    CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+        combine(iosHost.auth.generation, iosHost.settings.serverUrl) { _, _ -> iosHost.stores }
+            .flatMapLatest { it.feedback.offered }
+            .distinctUntilChanged()
+            .collect { onChange(it) }
     },
 )
 
@@ -969,6 +1003,8 @@ fun ShellWords(): Map<String, String> {
         "manual-workout" to lang.noGarmin["nog.workout.add"], "food-body" to lang.noGarmin["nog.body.title"],
         "settings-feedback" to lang.feedback["feedback.title"], "feedbackTitle" to lang.feedback["feedback.title"],
         "feedbackSend" to lang.feedback["feedback.send"], "feedbackSending" to lang.feedback["feedback.sending"],
+        // ADR 0032 section 12.5: the screenshot bar (its primary button is `feedbackTitle`).
+        "feedbackCapturePrompt" to lang.feedbackCapture["feedback.capture.prompt"], "feedbackCaptureNotNow" to lang.feedbackCapture["feedback.capture.notNow"],
         "usersAddSubmit" to lang.forms["users.add.submit"],"logOut" to lang.auth.logOut, "firstLoginTitle" to lang.forms["password.title"],
         "saving" to lang.forms["form.saving"],
         // ADR 0022 food.md 4, 6: Eten, Dagdoel and the add flow's sheet (titles are fixed words; the product name never sits in the bar).

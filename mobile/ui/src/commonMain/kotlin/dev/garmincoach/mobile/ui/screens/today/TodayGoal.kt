@@ -47,7 +47,8 @@ internal object TodayGoal {
             // Day order (and a goal order without a goal weight): the trend as today, no goal sentence in the spoken label either.
             return WeightLines(trend, null, listOfNotNull(head, trend).joinToString(" "), goalLine = false)
         }
-        val reference = r.avg7Kg ?: latest
+        // The weight the tile shows (owner 2026-12-12: "94,1 kg, nog 4,9 kg tot 90,0 kg" from the 7-day average did not add up).
+        val reference = latest
         val goalText = formatNumber(goal, lang, 1)
         val atGoal = reached(reference, goal, direction)
         val diff = kg(reference - goal, lang)

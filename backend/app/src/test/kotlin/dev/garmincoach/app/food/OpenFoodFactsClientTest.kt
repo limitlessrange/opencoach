@@ -85,7 +85,7 @@ class OpenFoodFactsClientTest {
         assertThat(product.raw.json).contains("Volkoren brood", "energy-kcal_100g")
         server.verify(
             getRequestedFor(urlPathEqualTo("/api/v3/product/8710400000000.json"))
-                .withQueryParam("fields", equalTo("code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments")),
+                .withQueryParam("fields", equalTo("code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments,nova_group")),
         )
     }
 
@@ -96,6 +96,98 @@ class OpenFoodFactsClientTest {
             ),
         )
         return client().product(code).per100.alcoholG
+    }
+
+    private fun microsOf(code: String, nutriments: String): Map<String, Double>? {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v3/product/$code.json")).willReturn(
+                aResponse().withBody("""{"status":"success","product":{"code":"$code","product_name":"Product","nutriments":$nutriments}}"""),
+            ),
+        )
+        return client().product(code).per100.micros?.wire()
+    }
+
+    @Test
+    fun `micronutrient keys are read per 100 in OFF grams and converted to the wire units (ADR 0041 section 3)`() {
+        val micros = microsOf(
+            "6000000000001",
+            """{"fiber_100g":0.03,"vitamin-a_100g":0.0000008,"vitamin-b1_100g":0.0011,"vitamin-b2_100g":0.0014,"vitamin-pp_100g":0.016,
+               "vitamin-b6_100g":0.0014,"vitamin-b9_100g":0.0000002,"vitamin-b12_100g":0.0000000025,"vitamin-c_100g":0.08,"vitamin-d_100g":0.000005,
+               "vitamin-e_100g":0.012,"vitamin-k_100g":0.000075,"calcium_100g":0.8,"iron_100g":0.014,"magnesium_100g":0.375,"phosphorus_100g":0.7,
+               "potassium_100g":2.0,"zinc_100g":0.01,"iodine_100g":0.00015,"selenium_100g":0.000055,"salt_100g":1.5}""",
+        )
+
+        assertThat(micros).isEqualTo(
+            linkedMapOf(
+                "fibre" to 0.03, "vitaminA" to 0.8, "vitaminB1" to 1.1, "vitaminB2" to 1.4, "vitaminB3" to 16.0, "vitaminB6" to 1.4,
+                "vitaminB9" to 0.2, "vitaminB12" to 0.0025, "vitaminC" to 80.0, "vitaminD" to 5.0, "vitaminE" to 12.0, "vitaminK" to 75.0,
+                "calcium" to 800.0, "iron" to 14.0, "magnesium" to 375.0, "phosphorus" to 700.0, "potassium" to 2000.0, "zinc" to 10.0,
+                "iodine" to 150.0, "selenium" to 55.0, "salt" to 1.5,
+            ),
+        )
+    }
+
+    @Test
+    fun `salt comes from salt_100g, else from sodium_100g times 2,5, and never from sodium when salt is there`() {
+        assertThat(microsOf("6000000000002", """{"salt_100g":1.2,"sodium_100g":0.1}""")).isEqualTo(mapOf("salt" to 1.2))
+        assertThat(microsOf("6000000000003", """{"sodium_100g":0.4}""")).isEqualTo(mapOf("salt" to 1.0))
+        assertThat(microsOf("6000000000004", """{"energy-kcal_100g":10}""")).describedAs("no salt, no sodium").isNull()
+    }
+
+    @Test
+    fun `a fallback key is used only when the first key is absent or JSON null, never when it is present but unusable (ADR 0041)`() {
+        assertThat(microsOf("6000000000011", """{"salt_100g":"1.2","sodium_100g":0.4}""")).describedAs("a string salt is unknown, sodium is not consulted").isNull()
+        assertThat(microsOf("6000000000012", """{"vitamin-b9_100g":"x","folates_100g":9e-7}""")).describedAs("a string b9 is unknown, folates is not consulted").isNull()
+        assertThat(microsOf("6000000000013", """{"salt_100g":null,"sodium_100g":0.4}""")).describedAs("a JSON null counts as absent").isEqualTo(mapOf("salt" to 1.0))
+    }
+
+    @Test
+    fun `folate comes from vitamin-b9_100g, else from folates_100g`() {
+        assertThat(microsOf("6000000000005", """{"vitamin-b9_100g":0.0000001,"folates_100g":0.0000009}""")).isEqualTo(mapOf("vitaminB9" to 0.1))
+        assertThat(microsOf("6000000000006", """{"folates_100g":0.0000009}""")).isEqualTo(mapOf("vitaminB9" to 0.9))
+    }
+
+    @Test
+    fun `a micronutrient that is a string, negative or above 100 g per 100 g is unknown, the others stay and _value or _unit are never read`() {
+        val micros = microsOf(
+            "6000000000007",
+            """{"calcium_100g":"0.12","iron_100g":-0.01,"zinc_100g":101,"magnesium_100g":0.05,"potassium_value":300,"potassium_unit":"mg",
+               "vitamin-c_100g":null,"selenium_100g":true,"sodium_100g":50}""",
+        )
+
+        assertThat(micros).describedAs("only magnesium is a usable number; sodium 50 g x 2.5 passes 100 g").isEqualTo(mapOf("magnesium" to 50.0))
+    }
+
+    @Test
+    fun `a value of exactly zero is a known zero and a product with no micronutrient at all has none`() {
+        assertThat(microsOf("6000000000008", """{"calcium_100g":0}""")).isEqualTo(mapOf("calcium" to 0.0))
+        assertThat(microsOf("6000000000009", """{"energy-kcal_100g":10}""")).isNull()
+    }
+
+    private fun novaOf(code: String, node: String): Int? {
+        server.stubFor(
+            get(urlPathEqualTo("/api/v3/product/$code.json")).willReturn(
+                aResponse().withBody("""{"status":"success","product":{"code":"$code","product_name":"Product"$node}}"""),
+            ),
+        )
+        return client().product(code).novaGroup
+    }
+
+    @Test
+    fun `nova_group is read as an integer 1 to 4, or the string 1 to 4, and keeps the raw node untouched (ADR 0042 section 2)`() {
+        assertThat(novaOf("6100000000001", ""","nova_group":4""")).isEqualTo(4)
+        assertThat(novaOf("6100000000002", ""","nova_group":1""")).isEqualTo(1)
+        assertThat(novaOf("6100000000003", ""","nova_group":"3"""")).describedAs("OFF has sent it as a string").isEqualTo(3)
+        assertThat(novaOf("6100000000004", ""","nova_group":2.0""")).describedAs("an integral number").isEqualTo(2)
+        server.stubFor(get(urlPathEqualTo("/api/v3/product/6100000000005.json")).willReturn(aResponse().withBody("""{"status":"success","product":{"code":"6100000000005","nova_group":4}}""")))
+        assertThat(client().product("6100000000005").raw.json).contains("\"nova_group\":4")
+    }
+
+    @Test
+    fun `an absent, out of range, fractional or non-number nova_group is unknown and never costs the product (ADR 0042 section 1)`() {
+        for ((i, node) in listOf("", ""","nova_group":0""", ""","nova_group":5""", ""","nova_group":2.5""", ""","nova_group":"x"""", ""","nova_group":null""", ""","nova_group":true""", ""","nova_group":[4]""", ""","nova_group":-1""").withIndex()) {
+            assertThat(novaOf("620000000000$i", node)).describedAs("nova_group node: $node").isNull()
+        }
     }
 
     @Test
@@ -266,8 +358,23 @@ class OpenFoodFactsClientTest {
                 .withQueryParam("q", equalTo("volkoren brood"))
                 .withQueryParam("langs", equalTo("nl,en"))
                 .withQueryParam("page_size", equalTo("20"))
-                .withQueryParam("fields", equalTo("code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments")),
+                .withQueryParam("fields", equalTo("code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments,nova_group")),
         )
+    }
+
+    @Test
+    fun `search hits carry OFF's nova_group as an integer too, and a hit without it has none (ADR 0042 N5)`() {
+        server.stubFor(
+            get(urlPathEqualTo("/search")).willReturn(
+                aResponse().withBody(
+                    """{"hits":[{"code":"5449000000996","product_name":"Cola","nova_group":4},{"code":"8710400058519","product_name":"Melk","nova_group":1},{"code":"7172417736261","product_name":"Zonder"}]}""",
+                ),
+            ),
+        )
+
+        val products = client().search("cola melk")
+
+        assertThat(products.map { it.novaGroup }).containsExactly(4, 1, null)
     }
 
     @Test

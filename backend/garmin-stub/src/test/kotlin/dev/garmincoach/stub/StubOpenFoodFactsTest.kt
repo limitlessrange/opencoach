@@ -59,6 +59,30 @@ class StubOpenFoodFactsTest {
     }
 
     @Test
+    fun `the milk lists micro nutriments in grams per 100 and the bread none (ADR 0041)`() {
+        val milk = mapper.readTree(get("/off/api/v3/product/8710000000028.json").text).path("product").path("nutriments")
+        assertThat(milk.path("calcium_100g").asDouble()).isEqualTo(0.12)
+        assertThat(milk.path("vitamin-b12_100g").asDouble()).isEqualTo(0.0000004)
+        assertThat(milk.path("sodium_100g").asDouble()).isEqualTo(0.04)
+        assertThat(milk.has("salt_100g")).describedAs("salt is derived from sodium by the app").isFalse()
+        val bread = mapper.readTree(get("/off/api/v3/product/8710000000011.json").text).path("product").path("nutriments")
+        assertThat(bread.has("calcium_100g")).isFalse()
+    }
+
+    @Test
+    fun `the products carry nova_group as an integer on the product read and on search hits, and the bar without nutrition has none (ADR 0042)`() {
+        fun nova(path: String) = mapper.readTree(get(path).text).path("product").path("nova_group")
+        assertThat(nova("/off/api/v3/product/8710000000028.json").isIntegralNumber).isTrue()
+        assertThat(nova("/off/api/v3/product/8710000000028.json").asInt()).describedAs("milk").isEqualTo(1)
+        assertThat(nova("/off/api/v3/product/8710000000011.json").asInt()).describedAs("bread").isEqualTo(3)
+        assertThat(nova("/off/api/v3/product/8710000000042.json").asInt()).describedAs("peanut butter").isEqualTo(4)
+        assertThat(nova("/off/api/v3/product/8710000000073.json").isMissingNode).describedAs("the bar: OFF could not compute one").isTrue()
+        val hits = mapper.readTree(get("/off-search/search?q=Stub&page_size=50").text).path("hits")
+        assertThat(hits.filter { it.has("nova_group") }.map { it.path("code").asString() }).doesNotContain("8710000000073").contains("8710000000028", "8710000000042")
+        assertThat(hits.filter { it.has("nova_group") }.all { it.path("nova_group").isIntegralNumber }).isTrue()
+    }
+
+    @Test
     fun `an unknown barcode is a 404 with product_not_found, as Open Food Facts answers a miss`() {
         val reply = get("/off/api/v3/product/9999999999999.json")
         val root = mapper.readTree(reply.text)

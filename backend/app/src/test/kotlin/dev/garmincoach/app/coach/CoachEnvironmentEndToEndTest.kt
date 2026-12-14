@@ -26,6 +26,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint
@@ -61,6 +63,8 @@ private const val PROFILE =
         "garmincoach.coach.provider=fake",
         "garmincoach.coach.provider-name=Demo Coach",
         "garmincoach.coach.fallback-model=demo-backup",
+        "garmincoach.coach.input-usd-per-million=0.30",
+        "garmincoach.coach.output-usd-per-million=2.50",
         "garmincoach.sync.zone=UTC",
         "garmincoach.sync.run-on-startup=false",
         "garmincoach.scheduling.enabled=false",
@@ -80,6 +84,7 @@ class CoachEnvironmentEndToEndTest {
         mealie.resetAll()
         listOf(
             "coach_message", "coach_proposal", "planned_meal", "planned_workout", "week_plan", "coach_profile", "mealie_recipe", "mealie_connection", "integration_secret",
+            "coach_model_usage",
         ).forEach { postgres.owner.update("DELETE FROM $it") }
         postgres.owner.update("DELETE FROM server_setting")
     }
@@ -131,6 +136,46 @@ class CoachEnvironmentEndToEndTest {
         assertThat(status.read<String>("$.coach.provider")).isEqualTo("fake")
         assertThat(status.read<String>("$.coach.providerName")).isEqualTo("Demo Coach")
         assertThat(status.read<Boolean>("$.coach.available")).isTrue()
+    }
+
+    @Test
+    fun `the ENV price is the connection's price with source ENV, an estimate before any call and measured from the owner's own rows after one`() {
+        val before = JsonPath.parse(call("GET", "/api/coach/connection").contentAsString)
+        assertThat(before.read<Double>("$.price.inputUsdPerMillion")).isEqualTo(0.3)
+        assertThat(before.read<Double>("$.price.outputUsdPerMillion")).isEqualTo(2.5)
+        assertThat(before.read<String>("$.cost.basis")).isEqualTo("ESTIMATE")
+        assertThat(before.read<String>("$.cost.state")).isEqualTo("PRICED")
+        assertThat(before.read<String>("$.cost.priceSource")).isEqualTo("ENV")
+        assertThat(before.read<Double>("$.cost.eurPerMonth")).isEqualTo(1.28)
+
+        assertThat(call("PUT", "/api/coach/profile", PROFILE.format(true)).status).isEqualTo(200)
+        assertThat(call("POST", "/api/coach/messages", """{"text":"Hoe ziet mijn week eruit?"}""").status).isEqualTo(200)
+
+        val rows = postgres.owner.queryForList("SELECT user_id, purpose, model, input_tokens FROM coach_model_usage")
+        assertThat(rows).isNotEmpty().allSatisfy { assertThat(it["user_id"]).isEqualTo(postgres.ownerId()) }
+        assertThat(rows.map { it["model"] }).containsOnly("fake")
+        assertThat(rows.map { it["purpose"] }).contains("CHAT")
+        val after = JsonPath.parse(call("GET", "/api/coach/connection").contentAsString)
+        assertThat(after.read<String>("$.cost.basis")).isEqualTo("MEASURED")
+        assertThat(after.read<String>("$.cost.priceSource")).describedAs("the fake model's rows take the ENV price of the main model").isEqualTo("ENV")
+        assertThat(after.read<Int>("$.cost.days")).isEqualTo(1)
+        assertThat(after.read<Int>("$.cost.calls")).isEqualTo(rows.size)
+    }
+
+    @Test
+    fun `a bad price on the owner's PUT is 400 INVALID_FORMAT before the 409, and the estimate is allowed for the ENV owner`() {
+        val link = """{"provider":"openai-compatible","baseUrl":"http://127.0.0.1:1/v1/","model":"m","providerName":null,"apiKey":null,"structuredOutput":true"""
+
+        val bad = call("PUT", "/api/coach/connection", """$link,"inputUsdPerMillion":-1,"outputUsdPerMillion":1}""")
+        assertThat(bad.status).isEqualTo(400)
+        assertThat(code(bad)).isEqualTo("INVALID_FORMAT")
+        val good = call("PUT", "/api/coach/connection", """$link,"inputUsdPerMillion":1,"outputUsdPerMillion":1}""")
+        assertThat(good.status).isEqualTo(409)
+        assertThat(code(good)).isEqualTo("ENV_MANAGED")
+
+        val estimate = call("POST", "/api/coach/connection/estimate", """{"baseUrl":"https://generativelanguage.googleapis.com/v1beta/openai/","model":"gemini-3.1-flash-lite"}""")
+        assertThat(estimate.status).isEqualTo(200)
+        assertThat(JsonPath.read<Double>(estimate.contentAsString, "$.cost.eurPerMonth")).isEqualTo(0.94)
     }
 
     @Test
@@ -221,6 +266,45 @@ class CoachEnvironmentEndToEndTest {
     }
 }
 
+/** ADR 0043 C17: an environment price that is not a valid pair is no price, with one WARN at start that never carries the values. */
+abstract class CoachEnvironmentBadPriceBase {
+    @Autowired lateinit var mvc: MockMvc
+
+    @Test
+    fun `an invalid environment price is no price, the cost has none of it, and the start logged one WARN without the values`(output: CapturedOutput) {
+        val view = JsonPath.parse(mvc.perform(MockMvcRequestBuilders.get("/api/coach/connection")).andReturn().response.contentAsString)
+
+        assertThat(view.read<Any?>("$.price")).isNull()
+        assertThat(view.read<Any?>("$.cost.priceSource")).describedAs("not the ENV price").isNull()
+        assertThat(view.read<String>("$.cost.state")).isEqualTo("UNKNOWN_PRICE")
+        val warnings = output.all.lines().filter { "coach price in the environment is ignored" in it }
+        assertThat(warnings).hasSize(1)
+        assertThat(warnings.single()).contains("WARN").doesNotContain("2000").doesNotContain("7.5")
+    }
+}
+
+@SpringBootTest(
+    properties = [
+        "garmincoach.coach.provider=fake", "garmincoach.coach.input-usd-per-million=7.5",
+        "garmincoach.sync.zone=UTC", "garmincoach.sync.run-on-startup=false", "garmincoach.scheduling.enabled=false",
+    ],
+)
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+@ExtendWith(OwnerScopeExtension::class, OutputCaptureExtension::class)
+@Import(PostgresTestContainer::class, IntegrationsTestClock::class)
+class CoachEnvironmentHalfPriceTest : CoachEnvironmentBadPriceBase()
+
+@SpringBootTest(
+    properties = [
+        "garmincoach.coach.provider=fake", "garmincoach.coach.input-usd-per-million=2000", "garmincoach.coach.output-usd-per-million=1",
+        "garmincoach.sync.zone=UTC", "garmincoach.sync.run-on-startup=false", "garmincoach.scheduling.enabled=false",
+    ],
+)
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+@ExtendWith(OwnerScopeExtension::class, OutputCaptureExtension::class)
+@Import(PostgresTestContainer::class, IntegrationsTestClock::class)
+class CoachEnvironmentOutOfRangePriceTest : CoachEnvironmentBadPriceBase()
+
 /**
  * R16.2: the environment applies to the OWNER only. With auth on, the owner has the fake model (managedBy ENV) and a USER
  * has none: they link their own, so their chat is COACH_UNAVAILABLE.
@@ -301,6 +385,10 @@ class CoachEnvironmentOwnerOnlyTest {
         val denied = call("POST", "/api/coach/messages", user, """{"text":"hoi"}""")
         assertThat(denied.status).isEqualTo(503)
         assertThat(JsonPath.read<String>(denied.contentAsString, "$.code")).isEqualTo("COACH_UNAVAILABLE")
+        // ADR 0043: the owner's environment model recorded the owner's call; the user without a model has no row and no cost.
+        assertThat(db.owner.queryForObject("SELECT count(*) FROM coach_model_usage WHERE user_id = ?", Int::class.java, db.ownerId())).isPositive()
+        assertThat(db.owner.queryForObject("SELECT count(*) FROM coach_model_usage WHERE user_id = ?", Int::class.java, userId)).isZero()
+        assertThat(JsonPath.read<Any?>(call("GET", "/api/coach/connection", user).contentAsString, "$.cost")).isNull()
         // The user's setup lists COACH_MODEL as not done, and no COACH_ON.
         assertThat(JsonPath.read<List<String>>(call("GET", "/api/setup", user).contentAsString, "$.steps[*].id")).containsExactly("GARMIN_KEY", "GOAL", "MEALIE_TOKEN", "CALENDAR", "COACH_MODEL")
     }

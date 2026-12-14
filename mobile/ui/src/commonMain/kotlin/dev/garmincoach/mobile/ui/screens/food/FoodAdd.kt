@@ -27,7 +27,11 @@ import androidx.compose.ui.semantics.testTag
 import dev.garmincoach.mobile.ui.components.gcClickable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.fillMaxSize
+import dev.garmincoach.mobile.state.PlannedFocusTarget
+import dev.garmincoach.mobile.text.PlannedRowMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +71,7 @@ import dev.garmincoach.mobile.state.ScanState
 import dev.garmincoach.mobile.state.SearchState
 import dev.garmincoach.mobile.text.FoodField
 import dev.garmincoach.mobile.text.FoodText
+import dev.garmincoach.mobile.text.Nova
 import dev.garmincoach.mobile.text.Portions
 import dev.garmincoach.mobile.i18n.portion
 import dev.garmincoach.mobile.ui.LocalLang
@@ -178,45 +183,155 @@ private fun PlannedPane(add: FoodAddStore, food: FoodStore) {
     }
 }
 
-/** One planned meal: "Gepland  Linzensoep" + line 2 + the outline "Gegeten" capsule (the spinner in its place while it runs). */
+/** What the day page adds to a planned row (F35); the add flow's pane passes none. [onSkip] gets true for the swipe. */
+internal class PlannedSkipActions(
+    val onSkip: (viaSwipe: Boolean) -> Unit,
+    val onUnskip: () -> Unit,
+    /** The failed line's retry repeats the failed skip or put-back instead of "Gegeten". */
+    val retryIsSkip: Boolean,
+    /** Where accessibility focus goes in this row, once it is on screen in the matching state. */
+    val focus: PlannedFocusTarget? = null,
+    val onFocusTaken: () -> Unit = {},
+)
+
+fun plannedRowTag(key: String) = "food.planned.row.$key"
+fun plannedEatTag(key: String) = "food.planned.eat.$key"
+fun plannedSkipTag(key: String) = "food.planned.skip.$key"
+fun plannedUnskipTag(key: String) = "food.planned.unskip.$key"
+fun plannedSkippedTextTag(key: String) = "food.planned.skipped.$key"
+
+/**
+ * One planned meal: "Gepland  Linzensoep" + line 2 + the outline "Gegeten" capsule (the spinner in its place while it runs).
+ * On the day page ([skip] set, [pane] false) it also has the "Niet gegeten" link under line 2 and the end-to-start swipe, and a
+ * skipped meal reads as one quiet line with "Terugzetten" (F35.5).
+ */
+// confirmValueChange is deprecated upstream, but F35.5a is built on it: the PUT starts and the veto (false) snaps the row back.
+@Suppress("DEPRECATION")
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlannedMealRow(meal: PlannedMealItem, pane: Boolean, busy: Boolean, failed: Boolean, onEat: () -> Unit) {
+internal fun PlannedMealRow(meal: PlannedMealItem, pane: Boolean, busy: Boolean, failed: Boolean, skip: PlannedSkipActions? = null, onEat: () -> Unit) {
     val lang = LocalLang.current
     val c = Gc.colors
+    val mode = if (skip == null) PlannedRowMode.EAT else FoodText.plannedRowMode(meal, pane)
+    val stacked = Gc.a11y.accessibilitySize
+    val key = meal.key
+    val eatFocus = remember { FocusRequester() }
+    val unskipFocus = remember { FocusRequester() }
+    // F35.5c: after a tapped skip focus goes to "Terugzetten", after a put-back to "Gegeten" (once the row shows that state).
+    LaunchedEffect(skip?.focus, mode) {
+        val s = skip ?: return@LaunchedEffect
+        val target = when {
+            s.focus == PlannedFocusTarget.UNSKIP && mode == PlannedRowMode.SKIPPED -> unskipFocus
+            s.focus == PlannedFocusTarget.EAT && mode != PlannedRowMode.SKIPPED -> eatFocus
+            else -> null
+        }
+        if (target != null) { runCatching { target.requestFocus() }; s.onFocusTaken() }
+    }
+    val failedLine: @Composable () -> Unit = {
+        if (failed) Row(verticalAlignment = Alignment.CenterVertically) {
+            Polite(lang.food["food.saveFailed"] + " · ", style = Gc.type.footnote)
+            val retry = if (skip != null && skip.retryIsSkip) ({ if (meal.skipped) skip.onUnskip() else skip.onSkip(false) }) else onEat
+            Verb(lang.food["food.saveRetry"], onClick = retry)
+        }
+    }
+    if (skip != null && mode == PlannedRowMode.SKIPPED) {
+        val spoken = FoodText.plain("${lang.food["food.planned.skipped"]}: ${meal.recipeName}")
+        val unskipSpoken = "${lang.food["food.planned.unskip"]}: ${meal.recipeName}"
+        val unskip: @Composable () -> Unit = {
+            Verb(lang.food["food.planned.unskip"], Modifier.focusRequester(unskipFocus).testTag(plannedUnskipTag(key)), enabled = !busy, spoken = unskipSpoken) { skip.onUnskip() }
+        }
+        Column(Modifier.fillMaxWidth().testTag(plannedRowTag(key))) {
+            if (stacked) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.testTag(plannedSkippedTextTag(key)).clearAndSetSemantics { contentDescription = spoken }) {
+                    Text(lang.food["food.planned.skipped"], style = Gc.type.subhead, color = c.ink2)
+                    dev.garmincoach.mobile.ui.components.BreakText(meal.recipeName, style = Gc.type.subheadRegular, color = c.ink2)
+                }
+                unskip()
+            } else Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).padding(end = 8.dp).testTag(plannedSkippedTextTag(key)).clearAndSetSemantics { contentDescription = spoken }) {
+                    Text(lang.food["food.planned.skipped"], style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(end = 8.dp))
+                    dev.garmincoach.mobile.ui.components.BreakText(meal.recipeName, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.weight(1f))
+                }
+                unskip()
+            }
+            failedLine()
+        }
+        return
+    }
     val second = FoodText.plannedSecondLine(meal, lang, pane)
     val spoken = FoodText.plain("${lang.plan["today.planned"]}: ${meal.recipeName}, $second")
-    val stacked = Gc.a11y.accessibilitySize
     val eat: @Composable () -> Unit = {
         Box(Modifier.widthIn(min = 96.dp), contentAlignment = if (stacked) Alignment.CenterStart else Alignment.CenterEnd) {
             // §8.3/§8.4: the outline Gegeten, a spinner in its place (same width) while the post runs.
-            GcButton(lang.food["food.planned.eat"], onEat, kind = ActionKind.Secondary, busy = busy, spoken = "${lang.food["food.planned.eat"]}: ${meal.recipeName}")
+            GcButton(
+                lang.food["food.planned.eat"], onEat, Modifier.focusRequester(eatFocus).testTag(plannedEatTag(key)), kind = ActionKind.Secondary, busy = busy,
+                spoken = "${lang.food["food.planned.eat"]}: ${meal.recipeName}",
+            )
         }
     }
-    Column(Modifier.fillMaxWidth()) {
-        // At accessibility sizes the capsule goes under the text: beside it the name would get a letter per line (F6 review M3).
-        if (stacked) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Column(Modifier.clearAndSetSemantics { contentDescription = spoken }) {
-                Text(lang.plan["today.planned"], style = Gc.type.subhead, color = c.ink2)
-                dev.garmincoach.mobile.ui.components.BreakText(meal.recipeName, style = Gc.type.subheadRegular, color = c.ink)
-                Text(second, style = Gc.type.footnote, color = c.ink2)
-            }
-            eat()
-        } else Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 8.dp).clearAndSetSemantics { contentDescription = spoken }) {
-                Row {
-                    Text(lang.plan["today.planned"], style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(end = 8.dp))
+    // The "Niet gegeten" link: its own line under line 2, left aligned, inside the text column so the capsule column does not move.
+    val skipLink: @Composable () -> Unit = {
+        if (skip != null) Verb(
+            lang.food["food.planned.skip"], Modifier.testTag(plannedSkipTag(key)), enabled = !busy,
+            spoken = "${lang.food["food.planned.skip"]}: ${meal.recipeName}",
+        ) { skip.onSkip(false) }
+    }
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().testTag(plannedRowTag(key))) {
+            // At accessibility sizes the capsule goes under the text: beside it the name would get a letter per line (F6 review M3).
+            if (stacked) Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(Modifier.clearAndSetSemantics { contentDescription = spoken }) {
+                    Text(lang.plan["today.planned"], style = Gc.type.subhead, color = c.ink2)
                     dev.garmincoach.mobile.ui.components.BreakText(meal.recipeName, style = Gc.type.subheadRegular, color = c.ink)
+                    Text(second, style = Gc.type.footnote, color = c.ink2)
                 }
-                Text(second, style = Gc.type.footnote, color = c.ink2)
+                skipLink()
+                eat()
+            } else Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(Modifier.clearAndSetSemantics { contentDescription = spoken }) {
+                        Row {
+                            Text(lang.plan["today.planned"], style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(end = 8.dp))
+                            dev.garmincoach.mobile.ui.components.BreakText(meal.recipeName, style = Gc.type.subheadRegular, color = c.ink)
+                        }
+                        Text(second, style = Gc.type.footnote, color = c.ink2)
+                    }
+                    skipLink()
+                }
+                eat()
             }
-            eat()
+            failedLine()
         }
-        if (failed) Row(verticalAlignment = Alignment.CenterVertically) {
-            Polite(lang.food["food.saveFailed"] + " · ", style = Gc.type.footnote)
-            Verb(lang.food["food.saveRetry"], onClick = onEat)
-        }
+    }
+    if (skip == null || mode != PlannedRowMode.EAT_SKIP) { body(); return }
+    // F35.5a: swipe from the trailing to the leading edge; the PUT starts and the row snaps back (it never leaves an empty background).
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { v ->
+            if (v == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart && !busy) skip.onSkip(true)
+            false
+        },
+        positionalThreshold = { total -> total * SWIPE_THRESHOLD },
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        modifier = Modifier.testTag(plannedSwipeTag(key)),
+        enableDismissFromStartToEnd = false,
+        gesturesEnabled = !busy,
+        backgroundContent = {
+            // Only while dragging: surface2 with the word at the trailing edge (no icon, no red: nothing is deleted).
+            if (state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
+                Box(Modifier.fillMaxSize().background(c.surface2).clearAndSetSemantics { }, contentAlignment = Alignment.CenterEnd) {
+                    Text(lang.food["food.planned.skip"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink, modifier = Modifier.padding(end = 16.dp))
+                }
+            }
+        },
+    ) {
+        Box(Modifier.background(c.bg)) { body() }
     }
 }
+
+private const val SWIPE_THRESHOLD = 0.4f
+fun plannedSwipeTag(key: String) = "food.planned.swipe.$key"
 
 // ---- Zoeken ----
 
@@ -784,14 +899,19 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
                 Text(item.name, style = Gc.type.subheadRegular.hyphenated(), color = c.ink, modifier = Modifier.weight(1f))
                 Text(FoodText.kcalText(item.kcal, lang), style = entryNum(), color = c.ink, softWrap = false)
             }
-            if (counted == null) Foot(FoodText.estimateItemLine(item, lang))
+            // ADR 0042 section 8, N19: the item's NOVA chip, read-only ("± NOVA 4" for the model's estimate), inline at the end of the note line (it drops under at AX); "Aanpassen" keeps it.
+            if (counted == null) EntryNoteLine(FoodText.estimateItemLine(item, lang), Nova.chipOf(item.nova, lang), 0L, chipTag = novaEstimateChipTag(d.key), noteColor = c.ink2)
         }
         if (counted != null) {
             CountStepper("$word ${item.name}", counted.count, word, enabled = !saving, onText = d::setCount, onStep = d::step)
-            Foot(FoodText.estimateItemLine(item, lang), Modifier.clearAndSetSemantics { })
+            // The count's note line carries the chip at its end (spoken with the item above, so this node is silent).
+            EntryNoteLine(FoodText.estimateItemLine(item, lang), Nova.chipOf(item.nova, lang), 0L, Modifier.clearAndSetSemantics { }, novaEstimateChipTag(d.key), c.ink2)
             // The amount line belongs to the count here; a size out of range has its own line under the size field (PortionFields).
             if (!sizeBad) errors[FoodField.AMOUNT]?.let { Polite(lang.food[it], style = Gc.type.footnote) }
         }
+        // ADR 0041 section 8: the item's vitamins and minerals, collapsed, read-only; they follow the kcal ("Aanpassen" scales them with it, a unit change
+        // drops them). Open for editing, the block moves below the fields (review A1 S8), above "Weglaten".
+        if (!editing) MicrosItemBlock(item.micros, "estimate.${d.key}")
         general?.let { Polite(lang.food[it], style = Gc.type.footnote) }
         // An open item hides "Aanpassen" (F5 review): its fields are already there, and "Weglaten" moves below them (F6 nit).
         // The two verbs stack at an accessibility size: side by side "Weglaten" breaks inside its word.
@@ -814,6 +934,7 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
                 }
                 FoodInput(lang.food["food.quick.kcal"], d.fields.kcal, { d.fields.kcal.value = it; d.errors.value -= FoodField.KCAL; d.typedNutrition() }, FoodField.KCAL, errors, KeyboardType.Decimal, enabled = !saving)
                 MacroRow(d.fields, errors, saving) { d.errors.value -= it; d.typedNutrition() }
+                MicrosItemBlock(item.micros, "estimate.${d.key}")
                 Verb(lang.food["estimate.remove"], Modifier.clearAndSetSemantics { contentDescription = "${lang.food["estimate.remove"]}: ${item.name}" }, enabled = !saving, onClick = onLeave)
             }
         }

@@ -17,13 +17,13 @@ import kotlinx.coroutines.launch
  */
 
 /** Where an error is shown: at the top of the form or under one field (the web's code to field mapping, section 16.1). */
-enum class Slot { TOP, ADDRESS, LINK, TOKEN, KEY, MODEL, USERNAME, PASSWORD, CURRENT, NEW, REPEAT }
+enum class Slot { TOP, ADDRESS, LINK, TOKEN, KEY, MODEL, PRICE, USERNAME, PASSWORD, CURRENT, NEW, REPEAT }
 
 /** What a form says about a failure; the page turns it into words ([dev.garmincoach.mobile.text.FormText]). */
 enum class Msg {
     NOT_SAVED, NETWORK, BACKEND_UNREACHABLE, SOMETHING_WRONG,
     INVALID_URL_FEED, INVALID_URL_MEALIE, INVALID_URL_MODEL, MEALIE_UNREACHABLE, MEALIE_TOKEN_REJECTED,
-    COACH_UNREACHABLE, COACH_KEY_REJECTED, MODEL_REQUIRED, KEY_REQUIRED, SECRETS_MISSING,
+    COACH_UNREACHABLE, COACH_KEY_REJECTED, MODEL_REQUIRED, PRICE_BOTH, PRICE_INVALID, KEY_REQUIRED, KEY_NEEDED, COACH_UNREACHABLE_PERPLEXITY, SECRETS_MISSING,
     GARMIN_INVALID_FORMAT, GARMIN_KEY_REJECTED, GARMIN_UNREACHABLE,
     WRONG_CURRENT, WRONG_INITIAL, TOO_SHORT, TOO_LONG, MISMATCH, UNCHANGED, TOO_MANY, REFUSED,
     INVALID_USERNAME, USERNAME_TAKEN, INVALID_USER,
@@ -127,12 +127,18 @@ class FormRegistry {
     private val _active = MutableStateFlow<SaveForm?>(null)
     val active: StateFlow<SaveForm?> = _active.asStateFlow()
 
+    /** The forms on screen, the one on top last: a form pushed over another (ADR 0032 section 12: the feedback form over a sheet's form) gives the bar back when it goes. */
+    private val stack = mutableListOf<SaveForm>()
+
     fun register(form: SaveForm) {
+        stack.removeAll { it === form }
+        stack.add(form)
         _active.value = form
     }
 
     fun unregister(form: SaveForm) {
-        if (_active.value === form) _active.value = null
+        stack.removeAll { it === form }
+        if (_active.value === form) _active.value = stack.lastOrNull()
     }
 
     fun save(onDone: () -> Unit) {

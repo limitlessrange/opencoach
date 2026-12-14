@@ -11,6 +11,9 @@ import dev.garmincoach.core.builder.WorkoutStep
 import dev.garmincoach.core.food.EstimatedItem
 import dev.garmincoach.core.food.FoodEntry
 import dev.garmincoach.core.food.FoodSlot
+import dev.garmincoach.core.food.MicroBounds
+import dev.garmincoach.core.food.Nova
+import dev.garmincoach.core.food.NovaSource
 import dev.garmincoach.core.food.Portion
 import dev.garmincoach.core.food.PortionSize
 import dev.garmincoach.core.journal.JournalItem
@@ -316,6 +319,10 @@ object ActionPayloads {
             map["portion"] = linkedMapOf("name" to portion.name, "grams" to portion.grams, "ml" to portion.ml)
             map["count"] = count
         }
+        // ADR 0041: the card carries the micros (wire ids, known values only); a card without them reads back without them.
+        it.micros?.let { micros -> map["micros"] = micros.wire() }
+        // ADR 0042: the card carries the NOVA group and its source; a card without it reads back without it.
+        it.nova?.let { nova -> map["nova"] = linkedMapOf("group" to nova.group, "source" to nova.source.name) }
         return map
     }
 
@@ -454,6 +461,8 @@ object ActionPayloads {
             number("kcal") ?: throw IllegalArgumentException("kcal"),
             number("proteinG"), number("carbsG"), number("fatG"),
             portion = portion, alcoholG = number("alcoholG"), count = if (portion != null) number("count") else null,
+            micros = (m["micros"] as? Map<*, *>)?.let { raw -> MicroBounds.clean(raw.entries.mapNotNull { (k, v) -> (k as? String)?.let { it to v } }) },
+            nova = (m["nova"] as? Map<*, *>)?.let { n -> (n["source"] as? String)?.let { s -> NovaSource.entries.firstOrNull { it.name == s } }?.let { s -> Nova.of(n["group"], s) } },
         )
     }
 }

@@ -2,6 +2,8 @@ package dev.garmincoach.app.persistence
 
 import dev.garmincoach.core.food.EstimatedItem
 import dev.garmincoach.core.food.FoodUnit
+import dev.garmincoach.core.food.Nova
+import dev.garmincoach.core.food.NovaSource
 import dev.garmincoach.core.json.MiniJson
 import dev.garmincoach.core.model.UserId
 import dev.garmincoach.core.planner.CoachProfile
@@ -149,11 +151,24 @@ class JdbcCoachProfileRepository(private val jdbc: NamedParameterJdbcTemplate) :
             mapOf(
                 "id" to m.id, "slot" to m.slot.name, "name" to m.name, "madeFrom" to m.madeFrom?.toString(), "since" to m.since?.toString(), "weekdays" to m.weekdays.map { it.name },
                 "items" to m.items.map {
-                    mapOf("name" to it.name, "amount" to it.amount, "unit" to it.unit.wire, "kcal" to it.kcal, "proteinG" to it.proteinG, "carbsG" to it.carbsG, "fatG" to it.fatG, "alcoholG" to it.alcoholG)
+                    linkedMapOf<String, Any?>(
+                        "name" to it.name, "amount" to it.amount, "unit" to it.unit.wire, "kcal" to it.kcal, "proteinG" to it.proteinG, "carbsG" to it.carbsG, "fatG" to it.fatG,
+                        "alcoholG" to it.alcoholG,
+                    ).also { item ->
+                        MicrosJson.embed(it.micros)?.let { micros -> item["micros"] = micros } // ADR 0041 V15: absent = none known
+                        it.nova?.let { nova -> item["nova"] = linkedMapOf("group" to nova.group, "source" to nova.source.name) } // ADR 0042: absent = unknown
+                    }
                 },
             )
         },
     )
+
+    /** `{"group": 4, "source": "ESTIMATE"}` of a stored fixed meal item through [Nova.of]; anything unreadable is unknown. */
+    private fun novaFromStored(value: Any?): Nova? {
+        val map = value as? Map<*, *> ?: return null
+        val source = NovaSource.entries.firstOrNull { it.name == map["source"] } ?: return null
+        return Nova.of(map["group"], source)
+    }
 
     private fun fixedMeals(json: String?): List<FixedMeal> {
         val list = json?.let { MiniJson.parse(it) } as? List<*> ?: return emptyList()
@@ -173,6 +188,8 @@ class JdbcCoachProfileRepository(private val jdbc: NamedParameterJdbcTemplate) :
                         item["name"] as String, checkNotNull(number(item, "amount")), checkNotNull(FoodUnit.ofWire(item["unit"] as String)),
                         checkNotNull(number(item, "kcal")), number(item, "proteinG"), number(item, "carbsG"), number(item, "fatG"),
                         alcoholG = number(item, "alcoholG"),
+                        micros = MicrosJson.fromValue(item["micros"]), // held to the bounds again; a bad stored key is ignored
+                        nova = novaFromStored(item["nova"]), // ADR 0042: a bad stored value reads as unknown
                     )
                 },
             )

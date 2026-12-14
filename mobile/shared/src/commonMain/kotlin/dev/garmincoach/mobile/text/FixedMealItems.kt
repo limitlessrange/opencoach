@@ -28,8 +28,17 @@ object FixedMealItems {
         if (opened.amount <= 0 || amount == opened.amount) return opened.copy(amount = amount)
         val f = amount / opened.amount
         fun s(v: Double?): Double? = v?.let { r1(it * f) }
-        return opened.copy(amount = amount, kcal = s(opened.kcal), proteinG = s(opened.proteinG), carbsG = s(opened.carbsG), fatG = s(opened.fatG), alcoholG = s(opened.alcoholG))
+        // ADR 0041 V15: the item's micros follow the amount through the one shared helper (it drops them on a unit change; this editor has none).
+        val unit = unitOf(opened)
+        return opened.copy(
+            amount = amount, kcal = s(opened.kcal), proteinG = s(opened.proteinG), carbsG = s(opened.carbsG), fatG = s(opened.fatG), alcoholG = s(opened.alcoholG),
+            micros = Micros.scale(opened.micros, opened.amount, unit, amount, unit),
+        )
     }
+
+    /** ADR 0041: the micros of [opened] at the typed [amount] (what the read-only block shows; null amount = as opened); null when the item knows none. */
+    fun microsAt(opened: FixedMealItem, amount: Double?): Map<String, Double>? =
+        if (amount == null) Micros.clean(opened.micros) else Micros.scale(opened.micros, opened.amount, unitOf(opened), amount, unitOf(opened))
 
     /** The unrounded nutrition shown on the line while typing (the rounding is for the save). */
     fun shown(opened: FixedMealItem, amount: Double?): FoodText.Nutrition {

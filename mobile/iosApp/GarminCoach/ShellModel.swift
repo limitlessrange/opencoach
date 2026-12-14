@@ -205,6 +205,46 @@ struct SheetCoordinator {
     }
 }
 
+// MARK: - ADR 0032 section 12: a screenshot offers feedback (the shell's rules as pure functions)
+
+enum ScreenshotRules {
+    /// The route key of the feedback form (settings page `feedback`).
+    static let feedbackForm = "settings-feedback"
+
+    /// The screen a screenshot would show, as the route whose key becomes the issue's `page` (section 12.2). nil = ignore the screenshot
+    /// (section 12.7): the entry editor and the opt-in sheet have no stack to push the form on, and a sheet that is closing is not a screen.
+    /// [sheet] is the sheet the binding shows (nil = none asked), [sheetBusy] one still on screen or going away, [sheetTop] the top of its
+    /// stack, [tabTop] the top of the selected tab's stack (its root when empty).
+    static func screen(sheet: ShellSheet?, sheetBusy: Bool, sheetTop: Route?, tabTop: Route) -> Route? {
+        guard let sheet else { return sheetBusy ? nil : tabTop }
+        switch sheet {
+        case .foodEdit, .optIn: return nil
+        case .settings: return sheetTop ?? Route(key: "settings", arg: "")
+        case .foodAdd: return sheetTop ?? Route(key: "food-add", arg: "")
+        case .form(let r): return sheetTop ?? r
+        }
+    }
+
+    /// Whether a capture counts (section 12.1) and whether "Feedback geven" may still open (section 12.8): the app is active, past onboarding,
+    /// the screen is one that counts and it is not the feedback form itself. The same answer is asked before drawing, after encoding and at the tap.
+    static func counts(appActive: Bool, onboarding: Bool, screen: Route?) -> Bool {
+        guard appActive, !onboarding, let screen else { return false }
+        return screen.key != feedbackForm
+    }
+
+    /// A sheet that closed (by Klaar, a swipe or a save) held the feedback form: leaving it clears its draft (section 11.5, 12.8).
+    static func closingLeavesFeedbackForm(closed: ShellSheet?, path: [Route]) -> Bool {
+        if path.contains(where: { $0.key == feedbackForm }) { return true }
+        if case .form(let r)? = closed { return r.key == feedbackForm }
+        return false
+    }
+
+    /// A dirty feedback form blocks the swipe on any sheet that can hold it (section 12.8).
+    static func blocksSwipe(formDirty: Bool, sheetTop: Route?) -> Bool {
+        formDirty && sheetTop?.key == feedbackForm
+    }
+}
+
 // MARK: - ADR 0033 section 9 (D94): the first-run flow's cover
 
 /// The presentation logic of the onboarding cover: the stack of steps for the step the shared store says, what a native back means, where the

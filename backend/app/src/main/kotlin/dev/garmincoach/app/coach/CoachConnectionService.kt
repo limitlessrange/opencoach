@@ -1,7 +1,15 @@
 package dev.garmincoach.app.coach
 
 import dev.garmincoach.app.auth.AuthRepository
+import dev.garmincoach.app.coach.cost.CoachCostService
+import dev.garmincoach.app.coach.cost.Cost
+import dev.garmincoach.app.coach.cost.OwnPrice
+import dev.garmincoach.app.coach.cost.Price
+import dev.garmincoach.app.coach.cost.PriceSource
+import dev.garmincoach.app.coach.cost.plain
 import dev.garmincoach.app.coach.model.FakeLanguageModel
+import dev.garmincoach.app.coach.model.MeteredLanguageModel
+import dev.garmincoach.app.coach.model.ModelUsageRecorder
 import dev.garmincoach.app.coach.model.NotConfiguredLanguageModel
 import dev.garmincoach.app.coach.model.OpenAiCompatibleLanguageModel
 import dev.garmincoach.app.coach.model.Pause
@@ -25,6 +33,7 @@ import dev.garmincoach.core.coach.port.LanguageModels
 import dev.garmincoach.core.model.UserId
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
 import java.net.URI
 import java.time.Clock
 import java.time.Instant
@@ -42,9 +51,37 @@ data class CoachConnectionInput(
     val fallbackModel: String? = null,
     /** R39 review: the request did not carry the field (an older client): keep the stored backup, ignore [fallbackModel]. */
     val keepFallback: Boolean = false,
+    /** ADR 0043 C10: the price of [model] as sent; [PriceInput.ABSENT] keeps the stored one (dropped when the model changes). */
+    val price: PriceInput = PriceInput.ABSENT,
 ) {
     override fun toString() = "CoachConnectionInput(***)"
 }
+
+/**
+ * ADR 0043 C10: the two price fields of a PUT or an estimate request, in USD per million tokens. [sent] = at least one of the keys was in the body;
+ * both null (sent) = clear; [malformed] = a value that is not a JSON number.
+ */
+data class PriceInput(val input: BigDecimal?, val output: BigDecimal?, val sent: Boolean, val malformed: Boolean = false) {
+    /**
+     * The price to use, null when none: both null is none; otherwise both must be numbers from 0 to 1000 with at most 4 decimals.
+     * @throws IntegrationException INVALID_FORMAT
+     */
+    fun validated(): Price? {
+        if (malformed || (input == null) != (output == null)) throw IntegrationException(IntegrationError.INVALID_FORMAT)
+        if (input == null || output == null) return null
+        if (listOf(input, output).any { it < BigDecimal.ZERO || it > MAX_PRICE || it.stripTrailingZeros().scale() > MAX_DECIMALS }) throw IntegrationException(IntegrationError.INVALID_FORMAT)
+        return Price(input, output)
+    }
+
+    companion object {
+        val ABSENT = PriceInput(null, null, sent = false)
+        val MAX_PRICE = BigDecimal(1000)
+        private const val MAX_DECIMALS = 4
+    }
+}
+
+/** `price` of the connection view: the user's (UI) or the server's (ENV) price of the main model, USD per million tokens. */
+data class ModelPriceView(val inputUsdPerMillion: BigDecimal, val outputUsdPerMillion: BigDecimal)
 
 data class LastCheck(val ok: Boolean, val at: Instant?, val errorCode: String?)
 
@@ -61,6 +98,10 @@ data class CoachConnectionView(
     /** ENV: configured in the server environment (the owner only), read-only; UI: linked by the user; null: not linked. */
     val managedBy: String?,
     val lastCheck: LastCheck?,
+    /** ADR 0043 C9: the user's or ENV price of [model]; null = none set. */
+    val price: ModelPriceView? = null,
+    /** ADR 0043 C9: null only when nothing is linked (`provider: none`). */
+    val cost: Cost? = null,
 )
 
 /**
@@ -81,6 +122,9 @@ class CoachConnectionService(
     private val properties: CoachProperties,
     private val mapper: JsonMapper,
     private val clock: Clock,
+    /** ADR 0043: where every answered model call is recorded (counts only). */
+    private val usageRecorder: ModelUsageRecorder,
+    private val costs: CoachCostService,
     /** The pause before the retry of R39.3; tests pass one that does not sleep. */
     private val pause: Pause = Pause.SLEEP,
 ) : LanguageModels {
@@ -90,30 +134,76 @@ class CoachConnectionService(
     private fun managedByEnv(userId: UserId): Boolean = properties.configured && users.findOwner()?.id == userId.value
 
     /** What `GET /api/coach/connection` and `PUT` answer. */
-    fun view(userId: UserId): CoachConnectionView = UserScope.run(userId.value) {
+    fun view(userId: UserId): CoachConnectionView = view(userId, withCost = true)
+
+    private fun view(userId: UserId, withCost: Boolean): CoachConnectionView = UserScope.run(userId.value) {
         if (managedByEnv(userId)) {
+            val model = properties.model?.takeIf { it.isNotBlank() }
+            val base = properties.baseUrl?.takeIf { it.isNotBlank() }
+            val own = envPrice()
             return@run CoachConnectionView(
-                provider = properties.provider, baseUrl = properties.baseUrl?.takeIf { it.isNotBlank() }, model = properties.model?.takeIf { it.isNotBlank() },
+                provider = properties.provider, baseUrl = base, model = model,
                 fallbackModel = envFallback(), providerName = properties.providerName?.takeIf { it.isNotBlank() }, apiKeySet = !properties.apiKey.isNullOrBlank(),
                 structuredOutput = properties.structuredOutput, managedBy = "ENV", lastCheck = null,
+                price = own?.price?.toView(), cost = if (withCost) costs.forConnection(userId, base, model ?: FAKE.takeIf { properties.provider == FAKE }, own, envFallback()) else null, // the fake model records as "fake"
             )
         }
         val row = repository.find(userId) ?: return@run UNLINKED
+        val own = storedPrice(row)
         CoachConnectionView(
             provider = row.provider, baseUrl = row.baseUrl, model = row.model, fallbackModel = row.fallbackModel, providerName = row.providerName, apiKeySet = row.apiKeyRef != null,
             structuredOutput = row.structuredOutput, managedBy = "UI",
             lastCheck = row.lastCheckOk?.let { LastCheck(it, row.lastCheckAt, row.lastCheckError) },
+            price = own?.price?.toView(), cost = if (withCost) costs.forConnection(userId, row.baseUrl, row.model, own, row.fallbackModel) else null,
         )
     }
 
-    /** The model of [userId]: their own connection, or the owner's environment configuration; NOT_CONFIGURED otherwise (R16.4). */
+    /** The owner's environment price (C5, C17): both, each from 0 to 1000; else none, with one WARN at start (never the values). */
+    private val envPriceAtStart: OwnPrice? = run {
+        val input = properties.inputUsdPerMillion
+        val output = properties.outputUsdPerMillion
+        val priced = if (input != null && output != null && listOf(input, output).all { it >= BigDecimal.ZERO && it <= PriceInput.MAX_PRICE }) {
+            OwnPrice(Price(input, output), PriceSource.ENV)
+        } else {
+            null
+        }
+        if (priced == null && (input != null || output != null)) log.warn("The coach price in the environment is ignored: set both prices, each from 0 to 1000")
+        priced
+    }
+
+    private fun envPrice(): OwnPrice? = envPriceAtStart
+
+    private fun storedPrice(row: ConnectionRow): OwnPrice? {
+        val input = row.inputUsdPerMillion ?: return null
+        val output = row.outputUsdPerMillion ?: return null
+        return OwnPrice(Price(input, output), PriceSource.USER)
+    }
+
+    private fun Price.toView() = ModelPriceView(inputUsdPerMillion.plain(), outputUsdPerMillion.plain())
+
+    /**
+     * `POST /api/coach/connection/estimate` (ADR 0043 C11): the typical-use cost of the model being picked in the link form. Pure computation:
+     * no model call, nothing stored, no 409. A blank [model] is `null`; an unparsable [baseUrl] is simply not local.
+     * @throws IntegrationException INVALID_FORMAT for a bad price
+     */
+    fun estimate(baseUrl: String?, model: String?, price: PriceInput): Cost? {
+        val own = price.validated()?.let { OwnPrice(it, PriceSource.USER) }
+        val name = model?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return costs.estimate(baseUrl, name, own)
+    }
+
+    /** The model of [userId]: their own connection, or the owner's environment configuration; NOT_CONFIGURED otherwise (R16.4). Every configured model records its usage (ADR 0043 C1). */
     override fun forUser(userId: UserId): LanguageModel = UserScope.run(userId.value) {
-        if (managedByEnv(userId)) return@run fromEnvironment()
-        val row = repository.find(userId) ?: return@run NotConfiguredLanguageModel
-        if (row.provider != OPENAI_COMPATIBLE) return@run NotConfiguredLanguageModel
-        val base = urls.modelBase(row.baseUrl, checkHost = false) ?: return@run NotConfiguredLanguageModel
-        val key = row.apiKeyRef?.let { open(userId, it) ?: return@run NotConfiguredLanguageModel } // a key that does not open: link again
-        resilient(base, row.model, row.fallbackModel?.takeIf { it != row.model }, key, row.structuredOutput)
+        val model = if (managedByEnv(userId)) fromEnvironment() else fromConnection(userId)
+        if (model === NotConfiguredLanguageModel) model else MeteredLanguageModel(model, userId, usageRecorder, clock)
+    }
+
+    private fun fromConnection(userId: UserId): LanguageModel {
+        val row = repository.find(userId) ?: return NotConfiguredLanguageModel
+        if (row.provider != OPENAI_COMPATIBLE) return NotConfiguredLanguageModel
+        val base = urls.modelBase(row.baseUrl, checkHost = false) ?: return NotConfiguredLanguageModel
+        val key = row.apiKeyRef?.let { open(userId, it) ?: return NotConfiguredLanguageModel } // a key that does not open: link again
+        return resilient(base, row.model, row.fallbackModel?.takeIf { it != row.model }, key, row.structuredOutput)
     }
 
     /** The adapter for [model] and, if any, [fallback] (same server and key, R39.1), behind the one wrapper of R39.3. */
@@ -139,7 +229,7 @@ class CoachConnectionService(
 
     /** `provider`/`providerName` of the coach status (R4): the adapter id and the name clients show; `none` and null without a model. */
     fun summary(userId: UserId): Pair<String, String?> {
-        val view = view(userId)
+        val view = view(userId, withCost = false)
         return view.provider to view.providerName
     }
 
@@ -169,17 +259,21 @@ class CoachConnectionService(
         val fallback = sent?.takeIf { it.isNotBlank() }?.let { it.clean(MAX_MODEL_LENGTH) ?: throw IntegrationException(IntegrationError.INVALID_FORMAT) }
             ?.takeIf { it != model }
         val providerName = input.providerName?.takeIf { it.isNotBlank() }?.let { it.clean(MAX_NAME_LENGTH) ?: throw IntegrationException(IntegrationError.INVALID_FORMAT) }
+        val sentPrice = input.price.validated() // ADR 0043 C10: after the name checks, before the 409
         if (managedByEnv(userId)) throw IntegrationException(IntegrationError.ENV_MANAGED)
 
         val key = keyFor(userId, base, newKey)
         check(base, key)
 
+        val stored = repository.find(userId)
+        // A price belongs to one model: absent keeps the stored one, unless the model changed; both null (sent) clears.
+        val price = if (input.price.sent) sentPrice else stored?.takeIf { it.model == model }?.let { storedPrice(it)?.price }
         val now = clock.instant()
         val ref = newKey?.let { UUID.randomUUID().toString() }
         val sealed = if (ref != null && cipher != null) ref to cipher.seal(newKey, userId.value, ref) else null
         repository.save(
             userId,
-            ConnectionRow(OPENAI_COMPATIBLE, base.toString(), model, providerName, null, input.structuredOutput ?: true, true, now, null, fallback),
+            ConnectionRow(OPENAI_COMPATIBLE, base.toString(), model, providerName, null, input.structuredOutput ?: true, true, now, null, fallback, price?.inputUsdPerMillion, price?.outputUsdPerMillion),
             sealed, now,
         )
         view(userId)

@@ -191,6 +191,8 @@ class CoachActionService(
                     date = p.date, slot = p.slot, source = FoodSource.ESTIMATE, name = i.name, amount = i.amount, unit = i.unit,
                     kcal = i.kcal, proteinG = i.proteinG, carbsG = i.carbsG, fatG = i.fatG, alcoholG = i.alcoholG,
                     portion = i.portion, count = i.count, // ADR 0030: the entry counts the portion and teaches its grams
+                    micros = i.micros, // ADR 0041: the card's micros go on as the estimate's (the service bounds them again)
+                    nova = i.nova, // ADR 0042 N9: the card's group goes on as the estimate's (the service cleans it again)
                 ),
             )
         }

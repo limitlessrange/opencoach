@@ -84,6 +84,10 @@ private const val OTHER_USER_FOOD = "Other user secret pizza"
 
 /** The grams of alcohol of the stored beer of 2026-11-28; a number no other value of the scenario has. */
 private const val ALCOHOL_SENTINEL = "23.7"
+
+/** ADR 0041 V11: the stored micronutrients of that beer (vitamin B6 mg, calcium mg); numbers no other value of the scenario has. They never reach a model. */
+private const val MICRO_SENTINEL_B6 = "37.4"
+private const val MICRO_SENTINEL_CALCIUM = "4321.7"
 private const val FEEL_NOTE = "feel-note-sentinel my knee and my boss 6d1"
 
 private val server: WireMockServer by lazy { loopbackWireMock() }
@@ -199,6 +203,25 @@ class DataMinimisationEndToEndTest {
         coach.submit {}.get(30, TimeUnit.SECONDS)
     }
 
+    /** ADR 0043 C3: what is kept of a model call is counts, a model id, a purpose and a time. The text of a prompt or a reply has no column. */
+    @Test
+    fun `the usage of a model call has exactly the eight columns of ADR 0043 and no column for text`() {
+        val columns = postgres.owner.queryForList(
+            "SELECT column_name || ' ' || data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'coach_model_usage' ORDER BY column_name",
+            String::class.java,
+        )
+
+        assertThat(columns).containsExactlyInAnyOrder(
+            "user_id bigint", "id bigint", "recorded_at timestamp with time zone", "purpose text", "model text",
+            "input_tokens bigint", "output_tokens bigint", "cached_tokens bigint",
+        )
+        // `purpose` and `model` are the only text columns and are bounded by CHECKs: an enum of six names and at most 200 characters.
+        val checks = postgres.owner.queryForList(
+            "SELECT conname FROM pg_constraint WHERE conrelid = 'coach_model_usage'::regclass AND contype = 'c'", String::class.java,
+        )
+        assertThat(checks).contains("coach_model_usage_purpose_check", "coach_model_usage_model_length")
+    }
+
     @Test
     fun `no calendar title, location, token, link, username, Garmin raw field or other user's data reaches the model in a draft, an adjust or a chat turn`() {
         val owner = testUser()
@@ -223,9 +246,10 @@ class DataMinimisationEndToEndTest {
         // ---- a beer of the day before, with its alcohol (ADR 0022 F27.7): the chat reads that day with get_food_day, the draft and the note
         //      read the context; none of them may carry the grams of alcohol
         postgres.owner.update(
-            "INSERT INTO food_entry (user_id, calendar_date, slot, source, name, amount, unit, kcal, protein_g, carbs_g, fat_g, alcohol_g, created_at, updated_at) " +
-                "VALUES (?, '2026-11-28', 'DINNER', 'ESTIMATE', 'Pils', 500, 'ml', 215, 2.5, 18, 0, ?, now(), now())",
-            owner.value, ALCOHOL_SENTINEL.toBigDecimal(),
+            // ADR 0042: the beer also carries a stored NOVA group (3, estimated); the words below must stay out of every model request
+            "INSERT INTO food_entry (user_id, calendar_date, slot, source, name, amount, unit, kcal, protein_g, carbs_g, fat_g, alcohol_g, micros, nova_group, nova_source, created_at, updated_at) " +
+                "VALUES (?, '2026-11-28', 'DINNER', 'ESTIMATE', 'Pils', 500, 'ml', 215, 2.5, 18, 0, ?, CAST(? AS jsonb), 3, 'ESTIMATE', now(), now())",
+            owner.value, ALCOHOL_SENTINEL.toBigDecimal(), """{"vitaminB6":$MICRO_SENTINEL_B6,"calcium":$MICRO_SENTINEL_CALCIUM}""",
         )
         // ---- a week of Garmin calories, so today has a target (the coach context reaches S2 through TargetService)
         (1L..7L).forEach { back ->
@@ -327,6 +351,8 @@ class DataMinimisationEndToEndTest {
             server.loopbackUrl, "127.0.0.1", USERNAME, "example.test", "minimiser", GARMIN_SENTINEL, ACTIVITY_NAME,
             "\"typeKey\"", "\"trainingLoad\"", "\"activityId\"", "summary_raw", "first_synced_at", "firstSyncedAt", "garminOnlyField", OTHER_USER_GOAL, OTHER_USER_CHAT, "other-person",
             ALCOHOL_SENTINEL, "alcohol_g", "alcohol_per_100",
+            "\"nova_group\"", "\"nova_source\"", "\"novaSource\"", "\"upfKcal\"", "\"knownKcal\"", "\"knownPercent\"", "\"nova\":{\"group\"", "\"nova\": {\"group\"", "\"nova\":3", "\"nova\": 3", // ADR 0042 N10: a stored NOVA group is in no coach request (the bare word "nova" is in the estimate prompt, so only the keys are listed)
+            MICRO_SENTINEL_B6, MICRO_SENTINEL_CALCIUM, // ADR 0041 V11: a stored micronutrient value is in no coach request (the word "micros" is in the estimate prompt, so only the values are listed)
             FOOD_SENTINEL, "Stroopwafel", OTHER_USER_FOOD, "Other user secret", FEEL_NOTE, "feel-note-sentinel", "my boss",
             // ADR 0037 §3 C6: body water stays out of every model request
             "waterPct", "bodyWater",

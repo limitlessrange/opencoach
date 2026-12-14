@@ -49,6 +49,9 @@ enum class FoodField { NAME, AMOUNT, KCAL, PROTEIN, CARBS, FAT, ALCOHOL, MACROS,
 /** What a failed write says: a line above the commit, lines under fields, and whether the entry is gone (ENTRY_NOT_FOUND). */
 data class WriteIssue(val general: String?, val fields: Map<FoodField, String>, val gone: Boolean = false)
 
+/** What a planned row offers (F35.5), see [FoodText.plannedRowMode]. */
+enum class PlannedRowMode { EAT, EAT_SKIP, SKIPPED }
+
 /** One slot of the day page: its title, its total and what is in it (food.md 3.1). */
 data class SlotGroup(val slot: MealSlot, val entries: List<FoodEntry>, val planned: List<PlannedMealItem>, val totalKcal: Double?)
 
@@ -62,7 +65,7 @@ data class CopyRow(val slot: MealSlot, val entries: List<FoodEntry>) {
 data class Meter(val fill: Float, val tick: Float)
 
 /** One entry row as words: the shared column set is name | amount | kcal, line 2 is [note]. */
-data class EntryRow(val entry: FoodEntry, val name: String, val amount: String?, val kcal: String, val note: String?, val spoken: String)
+data class EntryRow(val entry: FoodEntry, val name: String, val amount: String?, val kcal: String, val note: String?, val spoken: String, val chip: Nova.Chip? = null)
 
 /** One row of the target ledger (food.md 8.1). */
 data class LedgerRow(val label: String, val value: String, val note: String?, val rule: Boolean = false, val strong: Boolean = false, val extraNote: String? = null)
@@ -234,8 +237,10 @@ object FoodText {
         val macros = if (marker && !e.hidden && !e.invalid) macroNote(e, lang) else null
         val notes = listOfNotNull(base, macros)
         val note = notes.joinToString(" · ").takeIf { it.isNotEmpty() }
-        val spoken = plain(listOfNotNull(name, amount, kcal).plus(notes).joinToString(", ") + ". " + lang.food["food.edit.title"])
-        return EntryRow(e, name, amount, kcal, note, spoken)
+        // ADR 0042 section 8: the NOVA chip sits at the end of the note line and is read with the row (its sentence names the group); none on a GARMIN row.
+        val chip = Nova.chip(e.nova, e.source, lang)
+        val spoken = plain(listOfNotNull(name, amount, kcal).plus(notes).plus(listOfNotNull(chip?.spoken)).joinToString(", ") + ". " + lang.food["food.edit.title"])
+        return EntryRow(e, name, amount, kcal, note, spoken, chip)
     }
 
     // ---- macros per slot (F19.1) ----
@@ -341,6 +346,17 @@ object FoodText {
         else -> emptyList()
     }
 
+    /**
+     * F35.5: what a planned row offers. [PlannedRowMode.SKIPPED]: the quiet "Niet gegeten" line with "Terugzetten" (day page only);
+     * [PlannedRowMode.EAT_SKIP]: "Gegeten" plus the "Niet gegeten" link and the swipe (day page only); [PlannedRowMode.EAT]: "Gegeten"
+     * alone (the add flow's pane lists a skipped meal as a normal row, so it can still be logged from there).
+     */
+    fun plannedRowMode(meal: PlannedMealItem, pane: Boolean): PlannedRowMode = when {
+        pane -> PlannedRowMode.EAT
+        meal.skipped && !meal.logged -> PlannedRowMode.SKIPPED
+        else -> PlannedRowMode.EAT_SKIP
+    }
+
     /** Slots in fixed order, only where there is an entry or an unlogged planned meal; invalid/hidden Garmin never here. */
     fun slotGroups(day: FoodDay): List<SlotGroup> {
         val shown: (FoodEntry) -> Boolean = { e ->
@@ -379,7 +395,8 @@ object FoodText {
 
     /** Conditions 1, 2 and 4 of D75 section 2 (what today knows): empty slots without a planned meal that have started. */
     fun copySlots(today: FoodDay, minuteOfDay: Int): List<MealSlot> {
-        val groups = slotGroups(today).associateBy { it.slot }
+        // F35.5d: a slot with only skipped planned meals is empty for the copy row (the skipped line still shows in the slot).
+        val groups = slotGroups(today).filter { g -> g.entries.isNotEmpty() || g.planned.any { it.pending } }.associateBy { it.slot }
         // The server counts every non-hidden, non-invalid entry of the slot whatever its source (a copy then answers 409), so any such entry fills the slot.
         val taken = today.entries.filter { !it.hidden && !it.invalid }.map { it.slot }.toSet()
         return SLOTS.filter { slot -> groups[slot] == null && slot !in taken && minuteOfDay >= slotStartMinute(slot) }
@@ -631,7 +648,7 @@ object FoodText {
     fun estimateItemSpoken(i: dev.garmincoach.mobile.api.EstimateItem, lang: Lang, portions: List<PortionWords> = Portions.FALLBACK): String {
         // ADR 0030: "kalkoenfilet, 4 plakjes, 40 g, 44 kcal, ..."
         val counted = if (i.portion != null && i.count != null && i.count > 0) "${Portions.countText(portions, i.portion.name, i.count, lang)}, " else ""
-        return plain("${i.name}, $counted${amountText(i.amount, i.unit, lang)}, ${kcalText(i.kcal, lang)}, ${alcoholPart(i.alcoholG, lang)?.let { "$it, " }.orEmpty()}${if (i.product != null) lang.photo["estimate.fromProduct"] else lang.food["food.entry.note.ESTIMATE"]}")
+        return plain("${i.name}, $counted${amountText(i.amount, i.unit, lang)}, ${kcalText(i.kcal, lang)}, ${alcoholPart(i.alcoholG, lang)?.let { "$it, " }.orEmpty()}${if (i.product != null) lang.photo["estimate.fromProduct"] else lang.food["food.entry.note.ESTIMATE"]}${Nova.chipOf(i.nova, lang)?.let { ", ${it.spoken}" }.orEmpty()}")
     }
 
     /** The coach's text of a USER message that went with a photo, without the `[foto] ` / `[photo] ` marker (ADR 0029 section 4); other text unchanged. */

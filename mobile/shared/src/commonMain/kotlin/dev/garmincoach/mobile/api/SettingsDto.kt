@@ -59,6 +59,9 @@ data class CoachConnectionInput(
     val structuredOutput: Boolean = false,
     /** R39: null = none. The form always sends it (an absent field would keep the stored backup). */
     val fallbackModel: String? = null,
+    /** ADR 0043 C10: the model's price in dollars per million tokens; the form always sends both (null when empty: an absent pair would keep the stored one). */
+    val inputUsdPerMillion: Double? = null,
+    val outputUsdPerMillion: Double? = null,
 ) {
     override fun toString() = "CoachConnectionInput(provider=$provider, baseUrl=$baseUrl, model=$model, apiKey=${if (apiKey == null) "null" else "***"})"
 }

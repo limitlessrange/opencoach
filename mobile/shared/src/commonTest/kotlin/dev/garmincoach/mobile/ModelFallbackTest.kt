@@ -58,6 +58,27 @@ class ModelFallbackTest {
     }
 
     @Test
+    fun `switching Soort clears the backup and the prices together and a tap on the same Soort keeps both`() = runTest {
+        val priced = ApiJson.decodeFromString(CoachConnection.serializer(), Fixtures.adr43ConnectionEstimate)
+        val r = rig(priced)
+        assertEquals("gemini-3.1-flash-lite", r.form.fallback.value)
+        assertEquals("0,35", r.form.inPrice.value)
+        r.form.choosePreset(ModelPreset.GEMINI)
+        assertEquals("gemini-3.1-flash-lite", r.form.fallback.value)
+        assertEquals("0,35", r.form.inPrice.value)
+        r.form.choosePreset(ModelPreset.OLLAMA)
+        assertEquals("", r.form.fallback.value)
+        assertEquals("", r.form.inPrice.value)
+        assertEquals("", r.form.outPrice.value)
+        r.form.setModel("llama3")
+        r.form.setKey("k")
+        r.form.save {}
+        advanceUntilIdle()
+        assertEquals(JsonNull, r.putBody()["inputUsdPerMillion"], "the old server's price is not sent to the new Soort")
+        assertEquals(JsonNull, r.putBody()["fallbackModel"])
+    }
+
+    @Test
     fun `picking the backup from the list and Geen are sent as the value and as null`() = runTest {
         val r = rig(linked())
         r.form.setKey("k")

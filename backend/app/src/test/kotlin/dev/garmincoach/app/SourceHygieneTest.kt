@@ -40,11 +40,18 @@ class SourceHygieneTest {
         Rule(
             "localhost as a URL host: use 127.0.0.1 (only Origin-header values in the security tests)",
             Regex("""//localhost\b"""),
-            emptySet(),
-            lineAllowed = Regex("""origin""", RegexOption.IGNORE_CASE),
+            // ADR 0043 C5: the cost tests pass `localhost` base URLs as INPUT to the local-server check; no server is addressed.
+            setOf(
+                "src/test/kotlin/dev/garmincoach/app/coach/cost/ModelPricesTest.kt",
+                "src/test/kotlin/dev/garmincoach/app/coach/cost/CoachCostServiceTest.kt",
+            ),
+            // Origin values; and ADR 0043's local-model fixture (`connection-local.json`: Ollama on localhost), a stored base URL
+            // that is costed, never called.
+            lineAllowed = Regex("""origin|"llama3\.1:8b"""", RegexOption.IGNORE_CASE),
             lineAllowedIn = setOf(
                 "src/test/kotlin/dev/garmincoach/app/web/ApiSecurityFilterTest.kt",
                 "src/test/kotlin/dev/garmincoach/app/support/WebTestSupport.kt",
+                "src/test/kotlin/dev/garmincoach/app/coach/CoachConnectionEndToEndTest.kt",
             ),
         ),
     )

@@ -7,6 +7,7 @@ import dev.garmincoach.core.coach.port.ModelReply
 import dev.garmincoach.core.coach.port.ModelRequest
 import dev.garmincoach.core.coach.port.ModelStatus
 import dev.garmincoach.core.coach.port.ModelStop
+import dev.garmincoach.core.coach.port.ModelUsage
 import dev.garmincoach.core.coach.port.ToolCall
 import dev.garmincoach.core.food.EstimatePrompts
 import dev.garmincoach.core.json.MiniJson
@@ -29,12 +30,29 @@ class FakeLanguageModel : LanguageModel {
     /** ADR 0029: the stub stack's model "reads" a photo like the text (it ignores the pixels), so the photo flow can be tried without a key. */
     override val acceptsImages: Boolean = true
 
-    override fun complete(request: ModelRequest): ModelReply = when (request.purpose) {
-        ModelPurpose.DRAFT_WEEK, ModelPurpose.REPAIR_WEEK -> text(week(request))
-        ModelPurpose.ADJUST -> text(adjust(request))
-        ModelPurpose.CHAT -> chat(request)
-        ModelPurpose.ESTIMATE_FOOD -> text(estimate(request))
-        ModelPurpose.DAILY_NOTE -> text(dailyNote(request))
+    override fun complete(request: ModelRequest): ModelReply {
+        val reply = when (request.purpose) {
+            ModelPurpose.DRAFT_WEEK, ModelPurpose.REPAIR_WEEK -> text(week(request))
+            ModelPurpose.ADJUST -> text(adjust(request))
+            ModelPurpose.CHAT -> chat(request)
+            ModelPurpose.ESTIMATE_FOOD -> text(estimate(request))
+            ModelPurpose.DAILY_NOTE -> text(dailyNote(request))
+        }
+        return reply.copy(usage = usage(request, reply))
+    }
+
+    /** ADR 0043 section 1: counts like a provider would report them, about one token per four characters of what went in and came out (counts only, no text kept). */
+    private fun usage(request: ModelRequest, reply: ModelReply): ModelUsage {
+        val sent = request.system.length + request.messages.sumOf(::length) +
+            request.tools.sumOf { it.name.length + it.description.length + it.parametersSchema.length }
+        val received = (reply.text?.length ?: 0) + reply.toolCalls.sumOf { it.argumentsJson.length }
+        return ModelUsage("fake", (sent / CHARS_PER_TOKEN).toLong(), (received / CHARS_PER_TOKEN).toLong())
+    }
+
+    private fun length(message: ModelMessage): Int = when (message) {
+        is ModelMessage.User -> message.text.length
+        is ModelMessage.Assistant -> (message.text?.length ?: 0) + message.toolCalls.sumOf { it.argumentsJson.length }
+        is ModelMessage.ToolResult -> message.json.length
     }
 
     /** ADR 0027 section 9: a fixed synthetic note per part of day, Dutch unless the prompt asks for English. No claims, no numbers. */
@@ -60,9 +78,12 @@ class FakeLanguageModel : LanguageModel {
      */
     private fun estimate(request: ModelRequest): String {
         val en = request.system == EstimatePrompts.system("en") || request.system == EstimatePrompts.photoSystem("en")
-        fun item(name: String, amount: Int, unit: String, kcal: Int, protein: Int, carbs: Int, fat: Int, portion: Map<String, Any?>? = null, count: Int? = null) =
-            mapOf("name" to name, "amount" to amount, "unit" to unit, "kcal" to kcal, "protein" to protein, "carbs" to carbs, "fat" to fat, "alcohol" to null) +
-                (if (portion != null) mapOf("portion" to portion, "count" to count) else emptyMap())
+        fun item(
+            name: String, amount: Int, unit: String, kcal: Int, protein: Int, carbs: Int, fat: Int, portion: Map<String, Any?>? = null, count: Int? = null,
+            micros: List<Map<String, Any?>> = emptyList(), nova: Int? = null,
+        ) = mapOf("name" to name, "amount" to amount, "unit" to unit, "kcal" to kcal, "protein" to protein, "carbs" to carbs, "fat" to fat, "alcohol" to null, "micros" to micros) +
+            (if (portion != null) mapOf("portion" to portion, "count" to count) else emptyMap()) +
+            (if (nova != null) mapOf("nova" to nova) else emptyMap())
         // ADR 0022 F27: a drink with alcohol keeps its carbs, so the clients' stub stack shows the alcohol part (half a litre of 5 % beer).
         val described = request.messages.filterIsInstance<ModelMessage.User>().joinToString(" ") { it.text }.lowercase()
         if (BEER.containsMatchIn(described)) {
@@ -73,9 +94,19 @@ class FakeLanguageModel : LanguageModel {
         return MiniJson.write(
             mapOf(
                 "items" to listOf(
-                    item(if (en) "Wholemeal bread" else "Volkorenbrood", 70, "g", 170, 7, 30, 2),
+                    // ADR 0041: the bread carries micros the way a model sends them (list of id/amount pairs), with two the server must clean
+                    // away: calcium 99999 mg is above the per-item bound, `vitaminZ` is not a nutrient. The cheese carries none.
+                    item(
+                        if (en) "Wholemeal bread" else "Volkorenbrood", 70, "g", 170, 7, 30, 2,
+                        micros = listOf(
+                            mapOf("id" to "fibre", "amount" to 5.0), mapOf("id" to "vitaminB1", "amount" to 0.2),
+                            mapOf("id" to "calcium", "amount" to 99999), mapOf("id" to "vitaminZ", "amount" to 3),
+                        ),
+                        // ADR 0042: the bread has a model NOVA group (4), the cheese one the parser must clean away (7 = unknown), the bar none at all.
+                        nova = 4,
+                    ),
                     // ADR 0030: the cheese is counted in plakjes (2 x 20 g), so the clients' stub stack shows the count stepper
-                    item(if (en) "Cheese" else "Kaas", 40, "g", 160, 10, 0, 13, mapOf("name" to "plakje", "grams" to 20, "ml" to null), 2),
+                    item(if (en) "Cheese" else "Kaas", 40, "g", 160, 10, 0, 13, mapOf("name" to "plakje", "grams" to 20, "ml" to null), 2, nova = 7),
                     item(if (en) "Mystery bar" else "Mysterieuze reep", 1, "serving", 100, 50, 50, 50),
                 ),
             ),
@@ -306,6 +337,7 @@ class FakeLanguageModel : LanguageModel {
     override fun toString() = "FakeLanguageModel"
 
     private companion object {
+        const val CHARS_PER_TOKEN = 4
         const val CONTEXT_MARK = "The context follows as JSON.\n"
         const val ENGLISH = "Answer in English"
         const val MAX_GOAL = 400

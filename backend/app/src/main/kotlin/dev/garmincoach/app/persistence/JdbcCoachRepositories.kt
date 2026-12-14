@@ -18,6 +18,7 @@ import dev.garmincoach.core.port.CoachReplyDraft
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
+import java.math.BigDecimal
 import java.sql.ResultSet
 import java.time.Instant
 
@@ -34,6 +35,9 @@ data class ConnectionRow(
     val lastCheckError: String?,
     /** ADR 0021 R39: the backup model (same provider, URL and key); null = none. */
     val fallbackModel: String? = null,
+    /** ADR 0043 (V59): the user's own price of [model] in USD per million tokens; both or neither. */
+    val inputUsdPerMillion: BigDecimal? = null,
+    val outputUsdPerMillion: BigDecimal? = null,
 )
 
 /** `coach_connection` of V17. Every statement names `user_id` itself (ADR 0019); the key's ciphertext is stored as bytes, a plaintext never passes through. */
@@ -42,7 +46,8 @@ class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate
 
     fun find(userId: UserId): ConnectionRow? = jdbc.query(
         """
-        SELECT provider, base_url, model, provider_name, api_key_ref, structured_output, last_check_ok, last_check_at, last_check_error, fallback_model
+        SELECT provider, base_url, model, provider_name, api_key_ref, structured_output, last_check_ok, last_check_at, last_check_error, fallback_model,
+               input_usd_per_million, output_usd_per_million
         FROM coach_connection WHERE user_id = :userId
         """.trimIndent(),
         mapOf("userId" to userId.value),
@@ -58,6 +63,8 @@ class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate
             lastCheckAt = rs.instantOrNull("last_check_at"),
             lastCheckError = rs.getString("last_check_error"),
             fallbackModel = rs.getString("fallback_model"),
+            inputUsdPerMillion = rs.getBigDecimal("input_usd_per_million"),
+            outputUsdPerMillion = rs.getBigDecimal("output_usd_per_million"),
         )
     }.firstOrNull()
 
@@ -77,10 +84,13 @@ class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate
         jdbc.update(
             """
             INSERT INTO coach_connection (user_id, provider, base_url, model, provider_name, api_key_ref, structured_output,
-                                          last_check_ok, last_check_at, last_check_error, updated_at, fallback_model)
-            VALUES (:userId, :provider, :baseUrl, :model, :providerName, :ref, :structured, :ok, :checkedAt, :error, :now, :fallbackModel)
+                                          last_check_ok, last_check_at, last_check_error, updated_at, fallback_model,
+                                          input_usd_per_million, output_usd_per_million)
+            VALUES (:userId, :provider, :baseUrl, :model, :providerName, :ref, :structured, :ok, :checkedAt, :error, :now, :fallbackModel,
+                    :inputPrice, :outputPrice)
             ON CONFLICT (user_id) DO UPDATE SET
                 provider = EXCLUDED.provider, base_url = EXCLUDED.base_url, model = EXCLUDED.model, fallback_model = EXCLUDED.fallback_model,
+                input_usd_per_million = EXCLUDED.input_usd_per_million, output_usd_per_million = EXCLUDED.output_usd_per_million,
                 provider_name = EXCLUDED.provider_name, structured_output = EXCLUDED.structured_output,
                 api_key_ref = COALESCE(:newRef, coach_connection.api_key_ref),
                 last_check_ok = EXCLUDED.last_check_ok, last_check_at = EXCLUDED.last_check_at,
@@ -90,17 +100,18 @@ class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate
                 "userId" to userId.value, "provider" to row.provider, "baseUrl" to row.baseUrl, "model" to row.model,
                 "providerName" to row.providerName, "ref" to newKey?.first, "newRef" to newKey?.first, "structured" to row.structuredOutput,
                 "ok" to row.lastCheckOk, "checkedAt" to row.lastCheckAt?.toUtc(), "error" to row.lastCheckError, "now" to now.toUtc(),
-                "fallbackModel" to row.fallbackModel,
+                "fallbackModel" to row.fallbackModel, "inputPrice" to row.inputUsdPerMillion, "outputPrice" to row.outputUsdPerMillion,
             ),
         )
         dropUnreferencedKeys(userId)
     }
 
-    /** Unlinks the model: the connection and its key. */
+    /** Unlinks the model: the connection, its key and the user's recorded usage (ADR 0043 C15), in one transaction. */
     @Transactional
     fun delete(userId: UserId) {
         jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
         jdbc.update("DELETE FROM coach_connection WHERE user_id = :userId", mapOf("userId" to userId.value))
+        jdbc.update("DELETE FROM coach_model_usage WHERE user_id = :userId", mapOf("userId" to userId.value))
         dropUnreferencedKeys(userId)
     }
 

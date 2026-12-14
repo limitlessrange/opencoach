@@ -428,6 +428,8 @@ class GarminCoachApi(
     suspend fun putCoachConnection(input: CoachConnectionInput): CoachConnection = put("/api/coach/connection", input)
     /** R34: the provider's model list. 200 | 400 INVALID_URL, INVALID_FORMAT | 409 ENV_MANAGED | 422 COACH_KEY_REJECTED | 502 COACH_UNREACHABLE | 503 SECRETS_KEY_MISSING. Stores nothing. */
     suspend fun coachModels(input: CoachModelsInput): CoachModelsResponse = post("/api/coach/connection/models", input)
+    /** ADR 0043 C11: the link form's live estimate; pure computation on the server, nothing stored, never the key. */
+    suspend fun estimateCoachCost(input: CoachEstimateInput): CoachEstimateResponse = post("/api/coach/connection/estimate", input)
     suspend fun deleteCoachConnection() { send(HttpMethod.Delete, "/api/coach/connection") { header(HttpHeaders.Origin, APP_ORIGIN) } }
 
     /** ADMIN: the server's own Mealie address (403 for a USER). */
@@ -563,6 +565,13 @@ class GarminCoachApi(
     suspend fun deleteFoodEntry(id: Long) { send(HttpMethod.Delete, "/api/food/entries/$id") { header(HttpHeaders.Origin, APP_ORIGIN) } }
     /** 204. */
     suspend fun putFoodDay(date: String, incomplete: Boolean) { sendJson(HttpMethod.Put, "/api/food/days/${date.encodeURLPathPart()}", FoodDayInput(incomplete)) }
+    /** ADR 0022 F35: marks a plan or fixed meal of [date] "Niet gegeten" (or puts it back). 204 | 400 INVALID_PARAMETER/INVALID_DATE | 404 MEAL_NOT_FOUND. */
+    suspend fun setFoodMealSkipped(date: String, meal: PlannedMealItem, skipped: Boolean) {
+        val path = "/api/food/days/${date.encodeURLPathPart()}/skips"
+        val fixed = meal.fixedMealId
+        if (fixed != null) sendJson(HttpMethod.Put, path, FoodFixedSkipInput(fixed, skipped))
+        else sendJson(HttpMethod.Put, path, FoodPlannedSkipInput(meal.plannedMealId ?: 0L, skipped))
+    }
     /** 200 | 404 PRODUCT_NOT_FOUND | 429 FOOD_RATE_LIMIT | 502 FOOD_SOURCE_UNAVAILABLE. */
     suspend fun foodProductByBarcode(code: String): FoodProduct = get("/api/food/products/barcode/${code.encodeURLPathPart()}") {
         // The person waits at the scanner's step: give up after 8 s (both timeouts: the Darwin engine maps only the socket one, R24.7).

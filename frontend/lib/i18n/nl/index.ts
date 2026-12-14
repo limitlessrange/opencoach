@@ -5,6 +5,7 @@ import { builder } from "./builder";
 import { calendar } from "./calendar";
 import { coach } from "./coach";
 import { composition } from "./composition";
+import { cost } from "./cost";
 import { common } from "./common";
 import { day } from "./day";
 import { energy } from "./energy";
@@ -13,8 +14,10 @@ import { food } from "./food";
 import { home } from "./home";
 import { insights } from "./insights";
 import { journal } from "./journal";
+import { micros } from "./micros";
 import { nogarmin } from "./nogarmin";
 import { notify } from "./notify";
+import { nova } from "./nova";
 import { onboarding } from "./onboarding";
 import { photo } from "./photo";
 import { portion } from "./portion";
@@ -27,5 +30,5 @@ import { week } from "./week";
 import { weigh } from "./weigh";
 
 /** The source type of every dictionary: `en` must satisfy `Dict`, so a missing key fails `tsc`. */
-export const nl = { admin, auth, batteries, builder, calendar, coach, common, composition, day, energy, feedback, food, home, insights, journal, nogarmin, notify, onboarding, photo, portion, workouts, settings, strength, v2, status, week, weigh };
+export const nl = { admin, auth, batteries, builder, calendar, coach, common, composition, cost, day, energy, feedback, food, home, insights, journal, micros, nogarmin, notify, nova, onboarding, photo, portion, workouts, settings, strength, v2, status, week, weigh };
 export type Dict = typeof nl;

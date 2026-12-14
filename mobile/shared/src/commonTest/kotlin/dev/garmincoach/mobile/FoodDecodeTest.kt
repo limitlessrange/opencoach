@@ -96,6 +96,15 @@ class FoodDecodeTest {
     }
 
     @Test
+    fun `every ADR 0041 fixture and the re-copied ADR 0033 food fixtures decode strictly`() {
+        listOf(Fixtures.adr41FoodDayPartial, Fixtures.adr41FoodDayNoneKnown, Fixtures.foodDayMicrosFull, Fixtures.adr33FoodBodyTarget, Fixtures.adr33FoodTargetNeedsBody, Fixtures.adr33FoodTargetNeedsWeight)
+            .forEach { strict.decodeFromString(FoodDay.serializer(), it) }
+        assertEquals(3, strict.decodeFromString(EstimateResponse.serializer(), Fixtures.adr41EstimatePhoto).items.size)
+        assertEquals(52L, strict.decodeFromString(dev.garmincoach.mobile.api.FoodEntry.serializer(), Fixtures.adr41Entry).id)
+        assertEquals(125.0, strict.decodeFromString(dev.garmincoach.mobile.api.FoodEntryInput.serializer(), Fixtures.adr41EntryPostEstimate).amount)
+    }
+
+    @Test
     fun `the food unit goes out in lower case`() {
         assertEquals("\"serving\"", ApiJson.encodeToString(FoodUnit.serializer(), FoodUnit.SERVING))
         assertEquals("\"ml\"", ApiJson.encodeToString(FoodUnit.serializer(), FoodUnit.ML))

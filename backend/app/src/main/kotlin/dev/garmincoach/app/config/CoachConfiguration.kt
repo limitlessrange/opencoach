@@ -3,6 +3,7 @@ package dev.garmincoach.app.config
 import dev.garmincoach.app.coach.AfterCommitWork
 import dev.garmincoach.app.coach.CoachTriggers
 import dev.garmincoach.app.coach.CoachConnectionService
+import dev.garmincoach.app.coach.cost.CoachCostService
 import dev.garmincoach.app.coach.CoachWork
 import dev.garmincoach.app.coach.MealieDefaultService
 import dev.garmincoach.app.coach.SetupService
@@ -15,6 +16,7 @@ import dev.garmincoach.app.integrations.UrlPolicy
 import dev.garmincoach.app.persistence.JdbcCoachConnectionRepository
 import dev.garmincoach.app.persistence.JdbcCoachProfileRepository
 import dev.garmincoach.app.persistence.JdbcIntegrationRepository
+import dev.garmincoach.app.persistence.JdbcModelUsageRepository
 import dev.garmincoach.app.persistence.JdbcServerSettings
 import dev.garmincoach.app.scheduling.CoachTriggerHook
 import dev.garmincoach.core.builder.BuilderPorts
@@ -131,9 +133,16 @@ class CoachConfiguration {
         integrationProperties: IntegrationProperties,
         mapper: JsonMapper,
         clock: Clock,
+        usage: JdbcModelUsageRepository,
+        costs: CoachCostService,
     ) = CoachConnectionService(
         repository, integrations, secrets, urls, checkHttp, OutboundHttp(properties.timeout, integrationProperties.maxBodyBytes), users, properties, mapper, clock,
+        usage, costs,
     )
+
+    /** ADR 0043: what the coach costs per month; the day count is in `garmincoach.sync.zone` (C8). */
+    @Bean
+    fun coachCostService(usage: JdbcModelUsageRepository, sync: SyncProperties, clock: Clock) = CoachCostService(usage, sync.zone, clock)
 
     /**
      * R4, R16: `enabled` is the user's opt-in from `coach_profile`; `available` is whether the user's model can serve;

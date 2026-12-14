@@ -7,8 +7,10 @@ import dev.garmincoach.app.coach.CoachConnectionService
 import dev.garmincoach.app.coach.CoachConnectionView
 import dev.garmincoach.app.coach.MealieDefaultService
 import dev.garmincoach.app.coach.MealieDefaultView
+import dev.garmincoach.app.coach.PriceInput
 import dev.garmincoach.app.coach.SetupService
 import dev.garmincoach.app.coach.CoachActionTransactions
+import dev.garmincoach.app.coach.cost.Cost
 import dev.garmincoach.core.coach.ActionCard
 import dev.garmincoach.core.coach.ActionOutcome
 import dev.garmincoach.core.coach.MessageExtras
@@ -32,6 +34,8 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
+import java.math.BigDecimal
 import java.time.Instant
 
 /** `PUT /api/coach/connection` (ADR 0021 R16.3). `toString` hides the key, so that logging the request can never leak it. [apiKey] null = keep. */
@@ -58,8 +62,69 @@ data class CoachConnectionRequest(
     var fallbackModelSent: Boolean = false
         private set
 
+    private val priceFields = PriceFields()
+
+    /** ADR 0043 C10: the user's price of [model], USD per million tokens; absent = keep (dropped when the model changes), both null = clear. */
+    var inputUsdPerMillion: JsonNode?
+        get() = null
+        @JsonSetter("inputUsdPerMillion") set(value) = priceFields.input(value)
+
+    var outputUsdPerMillion: JsonNode?
+        get() = null
+        @JsonSetter("outputUsdPerMillion") set(value) = priceFields.output(value)
+
+    fun price(): PriceInput = priceFields.toInput()
+
     override fun toString() = "CoachConnectionRequest(***)"
 }
+
+/**
+ * The two optional price keys of a request as sent (ADR 0043 C10): a JSON number, null, or something else (malformed, answered 400 in the
+ * contract's order by [PriceInput.validated]); "sent" is true when at least one key was in the body.
+ */
+class PriceFields {
+    private var input: BigDecimal? = null
+    private var output: BigDecimal? = null
+    private var sent = false
+    private var malformed = false
+
+    fun input(node: JsonNode?) {
+        input = number(node)
+    }
+
+    fun output(node: JsonNode?) {
+        output = number(node)
+    }
+
+    private fun number(node: JsonNode?): BigDecimal? {
+        sent = true
+        if (node == null || node.isNull) return null
+        if (node.isNumber) return node.decimalValue()
+        malformed = true
+        return null
+    }
+
+    fun toInput() = if (sent) PriceInput(input, output, sent = true, malformed = malformed) else PriceInput.ABSENT
+}
+
+/** `POST /api/coach/connection/estimate` (ADR 0043 C11): the link form's model, address and optional price; nothing is stored. */
+class CoachEstimateRequest(val baseUrl: String?, val model: String?) {
+    private val priceFields = PriceFields()
+
+    var inputUsdPerMillion: JsonNode?
+        get() = null
+        @JsonSetter("inputUsdPerMillion") set(value) = priceFields.input(value)
+
+    var outputUsdPerMillion: JsonNode?
+        get() = null
+        @JsonSetter("outputUsdPerMillion") set(value) = priceFields.output(value)
+
+    fun price(): PriceInput = priceFields.toInput()
+
+    override fun toString() = "CoachEstimateRequest(***)"
+}
+
+data class CoachEstimateResponse(val cost: Cost?)
 
 /** `POST /api/coach/connection/models` (R34). `toString` hides the key. */
 data class CoachModelsRequest(val provider: String?, val baseUrl: String?, val apiKey: String?) {
@@ -83,8 +148,12 @@ class CoachConnectionController(private val service: CoachConnectionService) {
     fun save(@RequestBody body: CoachConnectionRequest, request: HttpServletRequest): CoachConnectionView =
         service.save(request.userId(), CoachConnectionInput(
             body.provider, body.baseUrl, body.model, body.providerName, body.apiKey, body.structuredOutput, body.fallbackModel,
-            keepFallback = !body.fallbackModelSent,
+            keepFallback = !body.fallbackModelSent, price = body.price(),
         ))
+
+    /** ADR 0043 C11: pure computation for the link form (no model call, nothing stored, no 409). */
+    @PostMapping("/estimate")
+    fun estimate(@RequestBody body: CoachEstimateRequest): CoachEstimateResponse = CoachEstimateResponse(service.estimate(body.baseUrl, body.model, body.price()))
 
     @PostMapping("/models")
     fun models(@RequestBody body: CoachModelsRequest, request: HttpServletRequest): CoachModelsResponse =

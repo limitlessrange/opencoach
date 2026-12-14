@@ -1,10 +1,12 @@
 // Pure logic of the food log and daily target screens (ADR 0022, docs/design/v4/food.md). No React, no fetch.
-import { ApiError, type FoodDay, type FoodEntry, type FoodEntryInput, type FoodRecentItem, type FoodSlot, type FoodUnit, type FoodProduct, type Per100, type TargetHistoryDay, type WeekBalance, type WeightDirection, type WeightPace } from "@/lib/api";
+import { ApiError, type FoodDay, type FoodEntry, type FoodEntryInput, type FoodRecentItem, type FoodSlot, type FoodUnit, type FoodProduct, type Nova, type Per100, type TargetHistoryDay, type WeekBalance, type WeightDirection, type WeightPace } from "@/lib/api";
 import { addDays } from "@/lib/dates";
+import { novaSent } from "@/lib/nova";
 import { DASH } from "@/lib/format";
 import { activeLocale } from "@/lib/i18n";
 import type { Vars } from "@/lib/planWords";
 import type { FoodKey } from "@/lib/foodWords";
+import { followKcal } from "@/lib/micros";
 
 export type F = (key: FoodKey, vars?: Vars) => string;
 
@@ -175,7 +177,10 @@ export interface SlotGroup {
   total: number | null;
 }
 
-/** food.md 3.1: slots in fixed order, only where there is an entry or an unlogged planned meal; invalid/hidden Garmin never here. */
+/** ADR 0022 F35.5d: a planned meal that still waits to be eaten (not logged, not marked "Niet gegeten"). */
+export const pendingPlanned = (p: FoodDay["plannedMeals"][number]): boolean => !p.logged && !p.skipped;
+
+/** food.md 3.1: slots in fixed order, only where there is an entry or an unlogged planned meal (skipped ones too, F35.5b); invalid/hidden Garmin never here. */
 export function slotGroups(day: FoodDay): SlotGroup[] {
   const shown = (e: FoodEntry) => (day.intakeSource === "GARMINCOACH" ? e.source !== "GARMIN" : e.source !== "GARMIN" || counted(e));
   return SLOTS.map((slot) => {
@@ -206,7 +211,8 @@ export const copyable = (e: FoodEntry): boolean => e.source !== "GARMIN" && !e.h
 
 /** Today's slots that may offer "Ook vandaag": nothing shown in them, no unlogged planned or fixed meal, and the slot has started. */
 export function sameCandidates(day: FoodDay, now: Date): FoodSlot[] {
-  const held = new Set(slotGroups(day).map((g) => g.slot));
+  // F35.5d: a skipped planned meal is not pending, so it does not hold the slot
+  const held = new Set(slotGroups(day).filter((g) => g.entries.length > 0 || g.planned.some(pendingPlanned)).map((g) => g.slot));
   for (const e of day.entries) if (!e.hidden && !e.invalid) held.add(e.slot);
   return SLOTS.filter((s) => !held.has(s) && slotStarted(s, now));
 }
@@ -235,6 +241,9 @@ export function sameRows(today: FoodDay, yesterday: FoodDay | null, now: Date): 
   });
 }
 
+/** The `nova` key of a POST: absent when the item has none; `{group, source}` as read (N16); null when it has one this client does not read (N17). */
+const novaPart = (nova: FoodRecentItem["nova"]): { nova?: Nova | null } => (nova == null ? {} : { nova: novaSent(nova) });
+
 /** The POST body that adds a recent item again with its last amount, or null when that needs a screen (no kcal, F12.1 / F1.6). */
 export function recentInput(r: FoodRecentItem, date: string, slot: FoodSlot): FoodEntryInput | null {
   if (r.kcal === null) return null;
@@ -252,8 +261,13 @@ export function recentInput(r: FoodRecentItem, date: string, slot: FoodSlot): Fo
     if (r.recipeId === null) return null;
     return { ...base, source: "MEALIE", unit: "serving", proteinG: null, carbsG: null, fatG: null, recipeId: r.recipeId, servings: r.amount };
   }
-  if (r.source === "ESTIMATE") return { ...base, source: "ESTIMATE", ...(r.portion && r.count ? { portion: r.portion, count: r.count } : {}) };
-  if (r.source === "QUICK") return { ...base, source: "QUICK", amount: 1, unit: "serving" };
+  if (r.source === "ESTIMATE") {
+    // ADR 0041 (review W1): the item's micros for the amount it is added with, following the kcal (same kcal and amount: as they are)
+    const micros = followKcal(r.micros, r.kcal, r.kcal, r.amount, r.unit, r.amount, r.unit);
+    // ADR 0042 N16/N18: the item's `{group, source}` as it is (a USER choice stays USER); a source this client does not know goes as null
+    return { ...base, source: "ESTIMATE", ...(micros ? { micros } : {}), ...novaPart(r.nova), ...(r.portion && r.count ? { portion: r.portion, count: r.count } : {}) };
+  }
+  if (r.source === "QUICK") return { ...base, source: "QUICK", amount: 1, unit: "serving", ...novaPart(r.nova) };
   return null;
 }
 

@@ -20,6 +20,22 @@ class SoftHyphensTest {
     }
 
     @Test
+    fun `the micros footnote words break at their curated points`() {
+        // "referentie-inname" already breaks at its own hyphen; Gezondheidsraad needs the table (it broke inside at AX5).
+        assertEquals("Dagwaarden: EU-referentie-inname van etiketten, vezels: Gezondheids${s}raad.", SoftHyphens.insert("Dagwaarden: EU-referentie-inname van etiketten, vezels: Gezondheidsraad."))
+        assertEquals("Gezondheids${s}raad", SoftHyphens.insert("Gezondheidsraad"))
+    }
+
+    @Test
+    fun `the NOVA option labels and the explain text break at their curated points`() {
+        assertEquals("Onbe${s}werkt", SoftHyphens.insert("Onbewerkt"))
+        assertEquals("Ultra${s}bewerkt", SoftHyphens.insert("Ultrabewerkt"))
+        assertEquals("Keuken${s}ingrediënt", SoftHyphens.insert("Keukeningrediënt"))
+        assertEquals("2 Keuken${s}ingrediënten: olie, boter.", SoftHyphens.insert("2 Keukeningrediënten: olie, boter."))
+        assertEquals("ultra${s}bewerkte", SoftHyphens.insert("ultrabewerkte"))
+    }
+
+    @Test
     fun `food names split before the longest head`() {
         assertEquals("Eiwit${s}pannenkoek", SoftHyphens.insert("Eiwitpannenkoek"))
         assertEquals("Oven${s}gebakken kip", SoftHyphens.insert("Ovengebakken kip"))

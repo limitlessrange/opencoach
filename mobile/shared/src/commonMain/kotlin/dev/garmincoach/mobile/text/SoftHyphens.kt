@@ -33,6 +33,10 @@ object SoftHyphens {
         "notifi·cations", "physio·therapist", "measure·ments", "milli·seconds", "appoint·ments",
         // Added by the builder (2026-12-02): words the AX5 break test found broken inside at 320 pt (Meldingen, Verloop, Dagdoel).
         "weeg·moment", "begin·scherm", "bij·gehouden", "voor·zichtig", "basket·bal", "pijn·dagen",
+        // ADR 0041 design review A1 (M3): the micros footnote "Gezondheidsraad" broke inside its word at AX5.
+        "gezondheids·raad",
+        // ADR 0042 design review A1: the NOVA option labels and the explain text broke inside their words at AX5.
+        "onbe·werkt", "ultra·bewerkt", "ultra·bewerkte", "keuken·ingrediënt", "keuken·ingrediënten",
     )
 
     /** Food heads (polish-b1.md §4, "Ovengebakken" is in the estimate fixture). */

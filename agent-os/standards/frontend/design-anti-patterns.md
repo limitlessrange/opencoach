@@ -15,7 +15,9 @@ The Level 1-2 UI shows most of these (screenshot 2026-11-19), so the first desig
 - Generic sparklines in the accent colour, no reference line or labels.
 - Page titles like "Daily dashboard" that describe the widget instead of speaking to the user.
 - Emoji, decorative gradients, glow, glassmorphism. Colour surfaces are flat fills (the day panel, domain tints),
-  never a gradient or a glow, and the volt accent never gets a halo.
+  never a gradient or a glow, and the volt accent never gets a halo. No `gradient(` in any stylesheet, a radio dot
+  or ring included (`frontend/tests/look.test.ts:420` fails; a dot is `background-clip: content-box`; retro 040: a
+  design review's radial-gradient reached a brief).
 - Pill badges for everything.
 - Centred empty states with generic copy ("No data yet").
 - Equal visual weight for everything; the morning question ("can I train hard today?") isn't answered first.
@@ -198,3 +200,19 @@ decisions D92-D94):
   AX5; he loses his place just as he taps again. Reserve in lines (`minLines`) or measure at the current size, keep a
   label's line count the same in every state, stack the verb under the line, and let a swapped slot take its tallest
   state (retro 028).
+
+Added 2026-12-12 (retro 038, Perplexity preset design review):
+- A link in hint or helper text that a reset styles as the text around it (colour inherit, no underline): it reads
+  as plain text (WCAG 1.4.1), and the one action on the screen disappears into the sentence. Links in running text
+  keep an underline or weight as well as colour, in both themes (`.cs-hint a`; the web Garmin hint `.settingsHint a`
+  still lacks the underline: next Garmin-card round).
+
+Added 2026-12-13 (retro 042, coach cost design reviews, web and app):
+- A group legend styled exactly like its field labels (same colour, weight, inset): "Prijs van het model" over
+  "Invoer, …" reads as one two-line label. Give a legend the group-title style and space the group's fields like the
+  form's fields.
+- A live result line (an estimate, a total) under a hint with no name and at another inset ("≈ € 0,94 per maand" flush
+  left under an inset hint). Name it with the word of its summary row and align it with the column it answers.
+- A group's fields wrapped in their own container inside a page that spaces its children (Compose `spacedBy`, CSS
+  `gap`): the wrapper drops the parent's rhythm and the second label sits on the first box. The group sets the form's
+  field gap itself.

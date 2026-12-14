@@ -1,0 +1,13 @@
+{ "items": [
+    { "name": "Zalm", "amount": 125, "unit": "g", "kcal": 260, "proteinG": 25.0, "carbsG": 0.0, "fatG": 17.5,
+      "product": null, "portion": null, "count": null, "alcoholG": null,
+      "micros": { "vitaminB12": 3.5, "vitaminD": 11.0, "phosphorus": 300, "potassium": 450, "selenium": 30, "salt": 0.2 } },
+    { "name": "Broccoli", "amount": 150, "unit": "g", "kcal": 51, "proteinG": 4.2, "carbsG": 6.0, "fatG": 0.6,
+      "product": null, "portion": null, "count": null, "alcoholG": null,
+      "micros": { "fibre": 4.5, "vitaminB9": 90, "vitaminC": 120, "vitaminK": 150, "calcium": 70, "potassium": 450 } },
+    { "name": "Aardappelen", "amount": 200, "unit": "g", "kcal": 154, "proteinG": 4.0, "carbsG": 34.0, "fatG": 0.2,
+      "product": null, "portion": null, "count": null, "alcoholG": null,
+      "micros": null } ],
+  "dropped": 0,
+  "assumption": "1 bord, ~475 g",
+  "droppedNames": [] }

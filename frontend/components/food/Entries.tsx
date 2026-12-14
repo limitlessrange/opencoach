@@ -26,6 +26,9 @@ import { countBad, maxCount, portionSize } from "@/lib/portions";
 import { CountStepper } from "./CountStepper";
 import { useDescribeAvailable } from "./DescribePane";
 import { Attribution, Field, Nums, SlotPicker, Spinner } from "./FoodBits";
+import { MicrosItemBlock } from "./Micros";
+import { NovaChip, NovaField, useNovaChip } from "./Nova";
+import { novaEditable, novaPatch, novaSelected } from "@/lib/nova";
 import { formOf, hasAlcohol, inputOf, NutritionFields, type NutritionForm } from "./NutritionFields";
 import { countOf, formWithCount, nutritionEdited, perOf, steppedText, type Per } from "./portionForm";
 import { useF } from "./useF";
@@ -69,7 +72,8 @@ export function EntryRow({ entry, onOpen, focusOnMount = false }: { entry: FoodE
   const amount = entry.portion && entry.count ? portions.countText(entry.portion.name, entry.count, numField(entry.count)) : amountOf(f, w, entry);
   const kcal = kcalOrDash(f, entry.kcal);
   const line = entryLine(f, entry);
-  const spoken = [name, amount, kcal, entry.source !== "OFF" ? sourceLine(f, entry) : null, entryMacroNote(f, entry)].filter(Boolean).join(", ");
+  const chip = useNovaChip(entry.source === "GARMIN" ? null : entry.nova); // ADR 0042: never on a Garmin row; an unknown source draws none
+  const spoken = [name, amount, kcal, entry.source !== "OFF" ? sourceLine(f, entry) : null, entryMacroNote(f, entry), chip?.spoken].filter(Boolean).join(", ");
   return (
     <li className="fd-entry">
       <button ref={button} type="button" className="fd-entrybtn" aria-label={`${spoken}. ${f("food.edit.title")}`} onClick={onOpen}>
@@ -82,9 +86,11 @@ export function EntryRow({ entry, onOpen, focusOnMount = false }: { entry: FoodE
         <span className="fd-ekcal num" aria-hidden="true">
           {kcal}
         </span>
-        {line && (
+        {(line || chip) && (
           <span className="fd-eline" aria-hidden="true">
             {line}
+            {line && chip && " "}
+            {chip && <NovaChip chip={chip} />}
           </span>
         )}
       </button>
@@ -158,6 +164,7 @@ export function EntryEditor({
   const offRecompute = (entry.source === "OFF" || entry.source === "OWN") && entry.per100 !== null;
   const needsProduct = offRecompute && entry.unit === "serving";
   const [form, setForm] = useState<NutritionForm>(() => formOf({ ...entry, kcal: entry.kcal }));
+  const [opened] = useState<NutritionForm>(() => formOf({ ...entry, kcal: entry.kcal })); // what the stored entry says (ADR 0041: the micros block hides while this differs)
   // ADR 0030: an ESTIMATE or OFF entry that counts a portion shows and edits the count; a count-only change is a PATCH with `count` alone
   const pSize = entry.portion ? portionSize(entry.portion) : null;
   const portioned = pSize !== null && !!entry.count && entry.count > 0 && (entry.source === "ESTIMATE" || entry.source === "OFF" || entry.source === "OWN");
@@ -179,6 +186,9 @@ export function EntryEditor({
     setForm(next);
   };
   const [slot, setSlot] = useState<FoodSlot>(entry.slot);
+  // ADR 0042 section 8: the NOVA option chosen here (1..4, null = Onbekend); it opens as the stored group and is a PATCH key only when it differs
+  const [novaChoice, setNovaChoice] = useState<number | null>(() => novaSelected(entry.nova));
+  const novaShown = novaEditable(entry.source);
   const [servings, setServings] = useState(numField(entry.amount));
   const [amountTextValue, setAmountText] = useState(numField(entry.amount));
   const [unit, setUnit] = useState<FoodUnit>(entry.unit);
@@ -338,6 +348,9 @@ export function EntryEditor({
       patch = { name: v.name, ...(quick ? {} : { amount: v.amount as number, unit: v.unit }), kcal: v.kcal, proteinG: v.protein, carbsG: v.carbs, fatG: v.fat, alcoholG: v.alcohol ?? null, slot };
       checkUnit = v.unit;
     }
+    // ADR 0042 row 10: `nova` goes only when the choice differs from the stored group (`{group: n}`, or `{group: null}` for Onbekend); never `{}`
+    const nova = novaShown ? novaPatch(entry.nova, novaChoice) : null;
+    if (nova) patch = { ...patch, nova };
     setErrors({});
     setBusy(true);
     try {
@@ -369,6 +382,13 @@ export function EntryEditor({
     }
   }
 
+  const microsShown =
+    form.amount === opened.amount &&
+    form.kcal === opened.kcal &&
+    form.unit === opened.unit &&
+    amountTextValue === numField(entry.amount) &&
+    unit === entry.unit &&
+    servings === numField(entry.amount);
   const name = entryName(f, entry);
   return (
     <li className="fd-entry fd-editing">
@@ -475,6 +495,12 @@ export function EntryEditor({
           </>
         )}
         <SlotPicker id="fe-slot" value={slot} onChange={setSlot} missing={false} />
+        {/* ADR 0042 section 8: the NOVA group after the nutrition fields, before the vitamins and minerals; none for a GARMIN entry */}
+        {novaShown && <NovaField id={`fe-nova-${entry.id}`} stored={entry.nova} value={novaChoice} onPick={setNovaChoice} busy={busy} />}
+        {/* ADR 0041 section 8: the entry's vitamins and minerals after every editable control, read-only (never typed by hand, never on the PATCH).
+            Hidden while the amount, kcal or unit in the editor differ from the stored entry: the stored values no longer describe what is typed
+            (the server scales them on save). */}
+        {microsShown && <MicrosItemBlock micros={entry.micros} />}
         {general && (
           <p className="fa-err" role="alert" tabIndex={-1} ref={errorLine}>
             {general}

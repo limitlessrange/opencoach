@@ -353,3 +353,31 @@ describe("Taalmodel: the model picker", () => {
     expect(screen.getByRole("textbox", { name: "Model" })).toBeInTheDocument();
   });
 });
+
+describe("Taalmodel: the picked model's estimate (ADR 0043 section 7)", () => {
+  const ESTIMATE = "POST /api/coach/connection/estimate";
+  const cost = JSON.parse(readFileSync(resolve(__dirname, "../../../docs/adr/0043-fixtures/estimate-response.json"), "utf8")) as { cost: unknown };
+
+  it("picking a model from the list asks the estimate for THAT model and shows it under the price fields", async () => {
+    const fetch = await open(NO_CONNECTION, { [ESTIMATE]: (b) => json((b as { model: string }).model === "gemini-2.5-pro" ? cost : { cost: null }) });
+    await userEvent.type(screen.getByLabelText("API-sleutel"), "k");
+    await userEvent.click(row());
+    await userEvent.click(await screen.findByRole("option", { name: "gemini-2.5-pro" }));
+    expect(await screen.findByText("≈ € 0,94 per maand")).toBeInTheDocument();
+    expect(sent(fetch, "POST", "/estimate")).toEqual({
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      model: "gemini-2.5-pro",
+      inputUsdPerMillion: null,
+      outputUsdPerMillion: null,
+    });
+  });
+
+  it("a failed list falls back to the text box and the estimate follows what is typed there", async () => {
+    const fetch = await open(NO_CONNECTION, { [LIST]: problem(502, "COACH_UNREACHABLE"), [ESTIMATE]: json(cost) });
+    await userEvent.type(screen.getByLabelText("API-sleutel"), "k");
+    await userEvent.click(row());
+    await userEvent.type(await screen.findByRole("textbox", { name: "Model" }), "gemini-3.1-flash-lite");
+    expect(await screen.findByText("≈ € 0,94 per maand")).toBeInTheDocument();
+    expect(sent(fetch, "POST", "/estimate")).toMatchObject({ model: "gemini-3.1-flash-lite" });
+  });
+});

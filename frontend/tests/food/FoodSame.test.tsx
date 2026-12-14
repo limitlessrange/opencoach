@@ -120,6 +120,17 @@ describe("F20: the Gisteren row (D75 section 2)", () => {
     expect(sameButton(/ontbijt/)).toBeNull();
   });
 
+  it("a skipped planned meal is not pending: the slot keeps its Niet gegeten line and offers the copy row", async () => {
+    vi.useRealTimers();
+    clockAt("12:00");
+    serve(page(emptyDay({ plannedMeals: [planned({ slot: "BREAKFAST", skipped: true })] }), yesterdayWith([yoghurt()])));
+    render(<FoodView />);
+    await ready();
+    expect(await screen.findByRole("button", { name: "Terugzetten: Linzensoep" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Ook vandaag: ontbijt zoals gisteren" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Gegeten/ })).toBeNull();
+  });
+
   it("a yesterday with only GARMIN items (or hidden ones) in the slot offers nothing", async () => {
     serve(page(emptyDay(), yesterdayWith([entry({ id: 110, date: YESTERDAY, source: "GARMIN", name: "Ontbijt van Garmin", editable: false }), yoghurt({ id: 111, hidden: true })])));
     const fetch = serve(page(emptyDay(), yesterdayWith([entry({ id: 110, date: YESTERDAY, source: "GARMIN", name: "Ontbijt van Garmin", editable: false }), yoghurt({ id: 111, hidden: true })])));

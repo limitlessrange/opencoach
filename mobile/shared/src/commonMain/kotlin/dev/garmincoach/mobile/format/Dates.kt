@@ -168,6 +168,12 @@ fun formatDayMonth(date: String?, lang: Lang): String {
     return "${d.day} ${MONTH_LONG.getValue(lang)[d.month - 1]}"
 }
 
+/** "2026-12-13" -> "13 december 2026" / "13 December 2026". */
+fun formatDayMonthYear(date: String?, lang: Lang): String {
+    val d = CalendarDate.parse(date) ?: return date ?: DASH
+    return "${d.day} ${MONTH_LONG.getValue(lang)[d.month - 1]} ${d.year}"
+}
+
 /** The ISO 8601 week number (Monday weeks; week 1 holds the year's first Thursday). */
 fun isoWeek(date: String?): Int? {
     val d = CalendarDate.parse(date) ?: return null

@@ -56,6 +56,9 @@ class CoachStore(
     /** The Taalmodel form while it is on screen (R34): the pushed model list reads and sets it from here. Never persisted. */
     val modelForm = MutableStateFlow<ModelForm?>(null)
 
+    /** The app language, for the separator the price fields are prefilled with (ADR 0043 section 7). */
+    internal fun appLang(): dev.garmincoach.mobile.i18n.Lang = dev.garmincoach.mobile.i18n.Lang.parse(language())
+
     /** A new Taalmodel form on a child of this store's scope (it outlives the page); an older one is released first (its key goes). */
     fun newModelForm(opening: dev.garmincoach.mobile.api.CoachConnection?, ollamaName: String): ModelForm {
         modelForm.value?.release()

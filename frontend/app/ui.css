@@ -198,9 +198,12 @@
 .ui-seg legend { padding: 0; margin-bottom: var(--sp-2); font-size: var(--fs-subhead); font-weight: 600; }
 .ui-seg > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; background: var(--seg-track); border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--hair); }
 .ui-seg > div > span { position: relative; display: block; min-width: 0; }
-.ui-seg input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.ui-seg label { display: grid; place-items: center; min-height: var(--tap-min); padding: 0 2px; text-align: center; font-size: var(--fs-footnote); font-weight: 500; line-height: 1.1; color: var(--ink2); border-radius: var(--r-inner); pointer-events: none; transition: background-color var(--motion) ease-out; overflow-wrap: break-word; }
-.ui-seg input:not(:checked):hover + label { color: var(--ink); }
+/* The visible label takes the tap (its `for` selects the radio). The invisible radio under it once took the taps instead,
+   but iPhone Safari sized it to its own small box, so only the top-left corner of a segment reacted (2026-12-13:
+   Perplexity could not be chosen). */
+.ui-seg input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; margin: 0; }
+.ui-seg label { position: relative; display: grid; place-items: center; min-height: var(--tap-min); padding: 0 2px; text-align: center; font-size: var(--fs-footnote); font-weight: 500; line-height: 1.1; color: var(--ink2); border-radius: var(--r-inner); cursor: pointer; transition: background-color var(--motion) ease-out; overflow-wrap: break-word; }
+.ui-seg input:not(:checked) + label:hover { color: var(--ink); }
 .ui-seg input:checked + label { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
 .ui-seg input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ui-seg-energy label { min-height: 56px; font-size: var(--fs-subhead); }
@@ -258,7 +261,7 @@
 .ui-seg.ui-seg-text > div { display: flex; flex-wrap: wrap; gap: var(--sp-5); padding: 0; background: none; border-radius: 0; box-shadow: none; }
 .ui-seg-text label { min-height: var(--tap-min); padding: 0; font-size: var(--fs-title3); font-weight: 500; line-height: 1.2; color: var(--ink2); border-radius: 0; background: none; overflow-wrap: normal; }
 .ui-seg-text input:checked + label { background: none; box-shadow: none; color: var(--ink); font-weight: 680; text-decoration: underline 2px; text-underline-offset: 8px; }
-.ui-seg-text input:not(:checked):hover + label { color: var(--ink); }
+.ui-seg-text input:not(:checked) + label:hover { color: var(--ink); }
 .ui-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .ui-chip { min-height: var(--tap-min); display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--edge); background: var(--surface); color: var(--ink); font-size: var(--fs-subhead); font-weight: 500; cursor: pointer; }
 .ui-chip:hover:not(:disabled) { background: var(--surface2); }

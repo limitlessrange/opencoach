@@ -1,6 +1,7 @@
 package dev.garmincoach.app.config
 
 import org.springframework.boot.context.properties.ConfigurationProperties
+import java.math.BigDecimal
 import java.time.Duration
 
 /**
@@ -29,6 +30,9 @@ data class CoachProperties(
     val imageHosts: List<String> = listOf("generativelanguage.googleapis.com"),
     /** ADR 0021 R43 (backlog B12): count the days on which an open card disagrees with Vandaag's call (`OPENCOACH_ONE_VOICE_CHECK`). Off by default; temporary. */
     val oneVoiceCheck: Boolean = false,
+    /** ADR 0043 C5: the owner's price of [model] in USD per million tokens (`OPENCOACH_COACH_INPUTUSDPERMILLION` / `OUTPUTUSDPERMILLION`); both or neither, else none. */
+    val inputUsdPerMillion: BigDecimal? = null,
+    val outputUsdPerMillion: BigDecimal? = null,
 ) {
     /** True when the environment configures the owner's model (ADR 0021 R16.2): `managedBy: ENV`, read-only in the UI. */
     val configured: Boolean get() = provider.isNotBlank() && provider != "none"

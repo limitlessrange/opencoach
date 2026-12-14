@@ -9,13 +9,15 @@ import { GlobalActions } from "@/components/ui/GlobalActions";
 import { useWidth } from "@/components/week/useWidth";
 import { ApiError, COPY_STALE, copyFood, getFoodDay, patchFoodEntry, putFoodDay, type FoodDay, type FoodEntry, type FoodPlannedMeal, type FoodSlot } from "@/lib/api";
 import { addDays, isIsoDate, localToday } from "@/lib/dates";
-import { dateLabel, dayLede, garminGroups, kcalN, kcalOrDash, knownSource, lowerFirst, macroLine, mealNames, meter, nb, SLOTS, sameCandidates, sameRows, slotGroups, slotMacroParts, unknownMacrosLine, weekLine, type SameRow } from "@/lib/food";
+import { dateLabel, dayLede, garminGroups, kcalN, kcalOrDash, knownSource, lowerFirst, macroLine, mealNames, meter, nb, pendingPlanned, SLOTS, sameCandidates, sameRows, slotGroups, slotMacroParts, unknownMacrosLine, weekLine, type SameRow } from "@/lib/food";
 import { loadError } from "@/lib/errors";
 import { onRefresh } from "@/lib/refresh";
 import { AddPanel } from "./AddPanel";
 import { useDescribeAvailable } from "./DescribePane";
 import { EntryEditor, EntryRow, GarminRow } from "./Entries";
 import { Attribution, Nums } from "./FoodBits";
+import { MicrosDay } from "./Micros";
+import { NovaDay } from "./Nova";
 import type { NutritionForm } from "./NutritionFields";
 import { MakeFixed } from "./MakeFixed";
 import { PlannedRow } from "./PlannedRow";
@@ -392,8 +394,10 @@ function FoodDayPage({ date }: { date: string | null }) {
           <ul className="fd-entries">
             {/* ADR 0022 F31.3 (D95): an unlogged planned or fixed meal is the first row of its slot */}
             {g.planned.map((p) => (
-              <PlannedRow key={p.fixedMealId ?? p.plannedMealId} meal={p} date={day.date} variant="page" onAdded={added} onNoKcal={noKcal} />
+              <PlannedRow key={p.fixedMealId ?? p.plannedMealId} meal={p} date={day.date} variant="page" onAdded={added} onNoKcal={noKcal} onChanged={reread} />
             ))}
+            {/* F35.5d: a slot that only holds skipped meals still offers the copy row */}
+            {s && <SameRowView row={s} busy={copying === slot} error={copyFailed === slot} onCopy={() => void copy(s)} />}
             {g.entries.map((e) =>
               e.source === "GARMIN" ? (
                 <GarminRow key={e.id} entry={e} verb="hide" onToggle={toggleGarmin} counts={day.intakeSource === "GARMIN"} />
@@ -419,7 +423,7 @@ function FoodDayPage({ date }: { date: string | null }) {
               ),
             )}
           </ul>
-          {g.entries.length > 0 && <MakeFixed slot={g.slot} entries={g.entries} planned={g.planned} onMade={made} />}
+          {g.entries.length > 0 && <MakeFixed slot={g.slot} entries={g.entries} planned={g.planned.filter(pendingPlanned)} onMade={made} />}
         </section>
         ) : null,
       )}
@@ -517,6 +521,10 @@ function FoodDayPage({ date }: { date: string | null }) {
         />
       )}
       {day.intakeSource !== "NONE" && <IncompleteToggle key={`${day.date}-${day.incomplete}`} day={day} />}
+      {/* ADR 0041 section 8: vitamins and minerals after the meals (the meter, "Je dagdoel" and the add row stay the first read), before the OFF credit */}
+      {/* ADR 0042 section 8: the ultra-processed share goes directly before the vitamins and minerals */}
+      <NovaDay day={day} />
+      <MicrosDay day={day} wide={docked} />
       {day.offAttribution && <Attribution />}
     </>
   );

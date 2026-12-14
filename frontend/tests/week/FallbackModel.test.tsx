@@ -103,4 +103,27 @@ describe("Taalmodel: the backup model row", () => {
     expect(screen.queryByRole("textbox", { name: "Reservemodel" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Koppeling wijzigen/ })).toBeNull();
   });
+
+  it("the backup and the model's price travel in the same PUT; the backup is not priced on its own (no field, no estimate for it)", async () => {
+    const fetch = await open(connection(), { "POST /api/coach/connection/estimate": json({ cost: null }) });
+    await userEvent.type(screen.getByLabelText("Invoer, dollar per miljoen tokens"), "0,5");
+    await userEvent.type(screen.getByLabelText("Uitvoer, dollar per miljoen tokens"), "3");
+    await userEvent.click(row());
+    await userEvent.click(await screen.findByRole("option", { name: "gemini-2.5-pro" }));
+    await new Promise((r) => setTimeout(r, 600));
+    const asked = fetch.mock.calls.filter((c) => String(c[0]).endsWith("/estimate")).map((c) => JSON.parse(String((c[1] as RequestInit).body)));
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((b: { model: string }) => b.model === "gemini-2.5-flash")).toBe(true);
+    await save();
+    expect(putBody(fetch)).toMatchObject({ model: "gemini-2.5-flash", fallbackModel: "gemini-2.5-pro", inputUsdPerMillion: 0.5, outputUsdPerMillion: 3 });
+  });
+
+  it("switching Soort clears the backup AND the price fields together", async () => {
+    await open(connection({ fallbackModel: "gemini-2.0-flash", price: { inputUsdPerMillion: 0.35, outputUsdPerMillion: 2.8 } }));
+    expect(screen.getByLabelText("Invoer, dollar per miljoen tokens")).toHaveValue("0,35");
+    await userEvent.click(screen.getByRole("radio", { name: "Lokaal (Ollama)" }));
+    expect(row()).toHaveTextContent("Geen");
+    expect(screen.getByLabelText("Invoer, dollar per miljoen tokens")).toHaveValue("");
+    expect(screen.getByLabelText("Uitvoer, dollar per miljoen tokens")).toHaveValue("");
+  });
 });

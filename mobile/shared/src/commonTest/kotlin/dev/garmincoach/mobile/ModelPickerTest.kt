@@ -12,6 +12,9 @@ import dev.garmincoach.mobile.state.Slot
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -66,6 +69,30 @@ class ModelPickerTest {
         assertEquals("https://generativelanguage.googleapis.com/v1beta/openai/", body.baseUrl)
         assertEquals(secret, body.apiKey)
         assertEquals(secret, r.form.key.value, "the key stays in the form for the PUT")
+    }
+
+    @Test
+    fun `a model picked from the list is the one the live estimate asks for and the backup pick is not`() = runTest {
+        val estimate = "/api/coach/connection/estimate"
+        val cost = """{"cost":{"basis":"ESTIMATE","state":"PRICED","eurPerMonth":0.94,"days":null,"calls":null,"priceSource":"TABLE","inputUsdPerMillion":0.25,"outputUsdPerMillion":1.5,"pricesAsOf":"2026-12-13","usdToEur":0.9242}}"""
+        val r = rig(linked) { _, p -> if (p == estimate) Answer(body = cost) else Answer(body = listJson) }
+        r.form.setKey(secret)
+        advanceUntilIdle()
+        assertEquals(listOf("gemini-2.5-flash"), r.server.seen.filter { it.path == estimate }.map { Json.parseToJsonElement(it.body ?: "").jsonObject["model"]?.jsonPrimitive?.content })
+        r.form.openPicker(dev.garmincoach.mobile.state.PickTarget.MODEL) {}
+        advanceUntilIdle()
+        r.form.pick("gemma-3-27b")
+        assertNull(r.form.liveCost.value, "the old model's amount is gone when another is picked")
+        advanceUntilIdle()
+        assertEquals("gemma-3-27b", r.server.seen.last { it.path == estimate }.body?.let { Json.parseToJsonElement(it).jsonObject["model"]?.jsonPrimitive?.content })
+        assertEquals(0.94, r.form.liveCost.value?.eurPerMonth)
+        val asked = r.server.seen.count { it.path == estimate }
+        r.form.openPicker(dev.garmincoach.mobile.state.PickTarget.FALLBACK) {}
+        advanceUntilIdle()
+        r.form.pick("gemini-2.5-pro")
+        advanceUntilIdle()
+        assertEquals(asked, r.server.seen.count { it.path == estimate }, "the backup is not what the estimate prices")
+        assertNotNull(r.form.liveCost.value)
     }
 
     @Test

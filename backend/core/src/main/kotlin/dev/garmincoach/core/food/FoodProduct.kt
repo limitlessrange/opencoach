@@ -4,7 +4,15 @@ import dev.garmincoach.core.model.RawJson
 import java.time.Instant
 
 /** Nutrition per 100 g or 100 ml; null = unknown (ADR 0022 ruling F1.5). */
-data class Per100(val kcal: Double?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val alcoholG: Double? = null)
+data class Per100(
+    val kcal: Double?,
+    val proteinG: Double?,
+    val carbsG: Double?,
+    val fatG: Double?,
+    val alcoholG: Double? = null,
+    /** ADR 0041: the micronutrients per 100 g or 100 ml (an OFF product's label values, wire units); null = none known. */
+    val micros: Micros? = null,
+)
 
 /**
  * An Open Food Facts product (ADR 0022 sections 4 and 7). OFF data only, never mixed with another source and never
@@ -19,6 +27,8 @@ data class FoodProduct(
     val servingLabel: String?,
     val unit: FoodUnit,
     val raw: RawJson,
+    /** ADR 0042: Open Food Facts' own `nova_group` (1..4, cleaned by the adapter); null = OFF has none. */
+    val novaGroup: Int? = null,
 ) {
     init {
         require(unit != FoodUnit.SERVING) { "A product is per 100 g or 100 ml" }

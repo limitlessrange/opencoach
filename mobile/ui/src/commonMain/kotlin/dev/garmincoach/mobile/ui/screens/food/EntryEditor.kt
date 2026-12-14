@@ -181,6 +181,18 @@ fun EntryEditorContent(form: EditForm, inline: Boolean, onClose: () -> Unit) {
             }
         }
         SlotPicker(slot, missing, { form.slotChosen(it); form.touched() })
+        // ADR 0042 section 8 + N21: the NOVA group after the nutrition fields AND the slot picker (the slot is edited often, NOVA rarely), before the micros
+        // block; none for a GARMIN entry. A pick is sent only when it differs from the stored group.
+        if (form.novaShown) {
+            val novaChoice by form.novaChoice.collectAsState()
+            NovaControl("entry.${entry.id}", novaChoice, entry.nova, enabled = !busy, onPick = { form.setNova(it) })
+        }
+        // ADR 0041 section 8 (design review A1 S7): the entry's vitamins and minerals come after every editable control, read-only (never typed by hand).
+        // Hidden while the amount, unit or kcal differ from the entry (the stored values no longer describe what is typed; the server scales on save).
+        val amountText by form.fields.amount.collectAsState()
+        val kcalTyped by form.fields.kcal.collectAsState()
+        val unitTyped by form.fields.unit.collectAsState()
+        if (remember(amountText, kcalTyped, unitTyped) { form.microsShown() }) MicrosItemBlock(entry.micros, "entry.${entry.id}")
         general?.let { Polite(lang.food[it]) }
         if (inline) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             dev.garmincoach.mobile.ui.components.GcButton(lang.v4.cancel, { onClose() }, Modifier.weight(1f), kind = dev.garmincoach.mobile.ui.components.ActionKind.Secondary, enabled = !busy)

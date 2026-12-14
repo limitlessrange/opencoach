@@ -39,3 +39,9 @@ Ruled by the lead BEFORE the first brief, in the ADR, per invariant:
 A reviewer's counterexample becomes a seed or named case in that test; the fix changes the one function, never a
 special case beside it (retro 022: ADR 0021 R24-R27 + P6 took five rounds; the R26 property test used
 `Guardrails.check` as its own oracle and could not see a masked G7 overlap).
+
+- Log assertions (backend): a `logging.level.*` test property sets the JVM-wide Logback level and outlives its Spring
+  context in the same test JVM (several app classes set `org.springframework.web=DEBUG`, which logs request bodies:
+  `grep -rl 'logging.level' backend/app/src/test`). A test that asserts what the log does NOT contain filters to the
+  app's loggers (`dev.garmincoach.`, as `CoachConnectionEndToEndTest` "no prompt or reply text…") and first asserts one
+  expected app line, so the filter is shown to match. A pass alone says nothing about the suite (retro 042).

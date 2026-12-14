@@ -48,7 +48,7 @@ class FoodPortions(private val memory: FoodPortionMemory? = null) {
         return item.copy(
             amount = amount, unit = size.unit, portion = size,
             kcal = (item.kcal * ratio * TENTH).roundToLong() / TENTH, proteinG = scaled(item.proteinG), carbsG = scaled(item.carbsG), fatG = scaled(item.fatG),
-            alcoholG = scaled(item.alcoholG),
+            alcoholG = scaled(item.alcoholG), micros = item.micros.scaledBy(ratio)?.rounded(),
         )
     }
 

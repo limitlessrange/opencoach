@@ -7,13 +7,19 @@ The lead that owns the area decides (see Three-lead setup); implementers impleme
 Goal:            one paragraph, the outcome
 Read first:      exact files (ADR sections, ports, standards from index.yml)
 Contract:        signatures / schema / endpoints that are FIXED; what the agent may add or change internally;
-                 rulings on edge cases the ADR leaves open (precedence, boundaries, error-check order, UI wording,
+                 rulings on edge cases the ADR leaves open (precedence, boundaries, error-check order and the VISIBLE
+                 row each error code shows on, re-selecting the current option (retro 038: errors on a hidden row;
+                 re-tap ruled mid-flight), UI wording,
                  what "once"/"per day" counts and in which zone);
                  a guarantee the code must keep (guardrail, limit, isolation) as in test-levels.md "Safety invariants";
-                 also in ADR rulings and resume messages: a ruling or claim that rests on a fact (what the spec or the
+                 also in ADR rulings (text pasted from a sign-off or review included) and resume messages: a ruling or claim that rests on a fact (what the spec or the
                  CURRENT CODE says or draws: a pool size, a guard, a row's existing hairline; what a tool can do; live
                  state such as a DB's schema version or a running process) cites the file:line or spec line read or
-                 the command run (live state: run now, not remembered), else "verify X; if so do Y, else report"
+                 the command run (live state: run now, not remembered); a ruling that a client path sends or shows
+                 something cites the gate that makes it reachable (the caller's condition; retro 040: N18 ruled a
+                 PLANNED quick re-add that `canQuickAdd` never offers); every class, tool, Gradle project or path a
+                 brief or ADR names is pasted from this session's `git ls-files` / `settings.gradle.kts` output (retro
+                 040: `:ui`, `tools/overlap`, `CoachReadsTest`), else "verify X; if so do Y, else report"
                  (retro 023: ADR 0001 "pool of 1" vs SchedulerPoolConfigTest's 4; batch 6 added a Hairline to rows
                  that had one)
 Acceptance:      observable criteria, incl. failure modes to test (4xx/5xx, timeouts, interrupts, empty pages),
@@ -34,8 +40,11 @@ Verify with:     an implementer in its own module gets "your agent file's Verifi
                  032: a "15:30" cut-off after the check itself; `days/` named for `v3-cijfers/`)
 Out of scope:    paths/modules not to touch; decisions reserved for the lead. If shared fixtures or a REST response body must change (a new nullable field counts; retro 029), say so
                  and name every copy and every test class that reads them or hard-codes a list they change
-                 (`grep -rl <fixture dir or table>`; a NEW key matches nothing, so grep a sibling key of the same
-                 body across `docs/adr/*-fixtures tools/fixtures mobile frontend/tests`; retro 033: 17
+                 (`grep -rl <fixture dir or table>`; a NEW key matches nothing, so grep a key EVERY copy of that
+                 body carries (a required top-level key, never an optional one) across `docs/adr/*-fixtures
+                 tools/fixtures mobile frontend/tests backend/*/src/test`, and `grep -rl '<fixture dir>' backend
+                 mobile frontend` per hit dir (retro 039: `droppedNames` missed the 0033 day fixtures that
+                 BodyTargetEndToEndTest reads STRICT); retro 033: 17
                  `tools/fixtures/*/GET_weight.json` unnamed; retro 026: `O5ClientFixturesTest`, `MultiUserSchemaTest`, the
                  exact `hidden` lists). A rule that changes which input wins (ADR 0037 G1: the app's goal over
                  Garmin's) lists the test classes and `tools/stub/*.sql` seeds that set that input
@@ -44,7 +53,10 @@ Out of scope:    paths/modules not to touch; decisions reserved for the lead. If
                  every test asserting the OLD text: `grep -rn '<old text>' <test dirs> docs/adr`; an ADR hit adds the
                  tests reading that ADR file (`grep -rl '<adr file>' frontend/tests mobile backend`; e.g.
                  `weekWordsParity` reads ADR 0021 §10), and the ADR row edit is the lead's, before the brief. A ruling
-                 calling a test "untouched" cites that grep (retro 036: `AuthStartupTest`). A build-input change
+                 calling a test "untouched" cites that grep (retro 036: `AuthStartupTest`). A new request a screen
+                 sends without a tap (on open, while typing), or a new input on it, lists the tests that count that
+                 screen's requests or inputs (`grep -rnE 'seen|toHaveBeenCalledTimes|onAllNodes' <its tests>`; retro
+                 041: the estimate on open broke three settings tests). A build-input change
                  (`buildSrc`, settings, version catalog, wrapper, plugins) names every file that runs that build
                  (`git ls-files '*Dockerfile' .github/workflows`); a ruling that moves, hides or export-ignores a
                  file cites its referrers (`git grep -l <name>`) (retro 037: `garmin-stub/Dockerfile`, `run-local.sh`)
@@ -111,7 +123,12 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   between Bash calls: use `git -C <worktree>` and explicit SHAs, never a bare `HEAD` (retro 005: `worktree add ...
   HEAD` resolved to main's HEAD). Worktrees see only committed files: `git show --stat <sha>` must list every file a
   brief says to read (gitignore can drop one silently).
-- Preflight, by the lead (each check in its own call): before EVERY brief whose classes include Testcontainers, `docker
+- Preflight, by the lead in every setup (each check in its own call): `tools/ci-wait.sh --runners` before the first
+  brief of a deliverable that will push (exit 3: tell the owner now, so the runner is back before the push; retro 038:
+  gone since <= Dec 11, found 36 min after the push); `df -h /` before every build brief (< 15 GiB: delete the K/N
+  leftovers, verification.md "Mobile", and what the owner allowed in the up-front question; still short: ask the owner
+  BEFORE the brief; retro 038: the app builder wrote its code, then stopped at 6.7 GiB); before EVERY brief whose
+  classes include Testcontainers, `docker
   info >/dev/null 2>&1; echo $?` (Docker Desktop can stop mid-session, retro 037) (non-zero: start Docker Desktop, `open -a
   Docker`, and re-check; never brief "app tests" into a down daemon); and `npm ci` in `<worktree>/frontend` when a
   frontend brief or build will run there (never a symlinked `node_modules`: Turbopack refuses one outside the root).
@@ -143,7 +160,9 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   holding the backend builder). A fix round re-reviews only the routes/widths of its findings; a non-visual change needs no design review. The designer edits only `frontend/` styles/tokens/markup and `docs/design/`, in the lead's worktree.
   A UI step for both clients is built on both before the next step (web k, app k, then ONE design review of both side
   by side at 393 and 1440 / iPhone and iPad); every designer "Other client: differs" row gets a lead ruling for both
-  clients before the next brief (retro 032: web steps 1-3 before app 1-2b; two parity rounds before main).
+  clients before the next brief (retro 032: web steps 1-3 before app 1-2b; two parity rounds before main); a
+  both-clients design ruling names the values (colour token, weight, gap), never "as <another element>" (retro 042:
+  "styled as the Soort title" is ink 600 on the web, ink2 560 in the app).
 - architect integrates: real frontend against real backend on the merged `main` (own ports/containers), final review,
   retro.
 - main (team-lead): user decisions, the hand-back stall guard, the browser check on the user's real stack. Main sends
@@ -212,7 +231,15 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
 - Implementers never edit ADRs, port signatures or applied migrations unless the brief says so: stop and report.
 - A new value in an existing code set (call/advice reason, verdict, push), a restyled shared class/token/helper, or a
   field newly drawn or spoken that existing fixtures already carry: the foundation greps every consumer of that
-  type (backend, web, app) and the ADR says how each treats the value (counts, ledes, movers, receipts). Client and
+  type (backend, web, app) and the ADR says how each treats the value (counts, ledes, movers, receipts). A new field
+  on an existing record (a column, a DTO field) gets one ADR table: every path that creates, copies or re-sends that
+  record, with what the field does there (keep, scale and by which input, drop, ignore), per editor what re-picking
+  the opening value does, and whether a prefilled form counts as a re-send (retro 040: fixed-meal pick-back,
+  quick-form prefill) (server:
+  `grep -rn '<Record>(\|\.copy(' backend/core/src/main`; each client: its POST/PUT/PATCH body builders, re-add, copy and
+  fill calls), and the invariant it keeps with its siblings (e.g. "micros always describe the same quantity as the
+  kcal") (retro 039: set_fixed_meal, PATCH without kcal, QUICK copy, Aanpassen, the estimate-macros body and recent
+  re-add were each found by a review; 6 ADR amendments). Client and
   reviewer briefs list those files even when the diff does not touch them (retro 020: WEEK_CAREFUL reached the Alle
   cijfers receipt (W17, must-fix), the Kracht lede (W18) and the after-session because-line; the diff-scoped web
   review missed W17). The ADR lists the screens a shared class reaches (`grep -rn '<class>' frontend mobile`) and the
@@ -253,7 +280,8 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   codes arrived after client start; parity red 3x).
 - Before the first brief, main asks the user once, in one explicit question and before the owner leaves, whether it may
   spawn builders, commit on the deliverable branch and push it for CI, and whether the build folders of finished
-  worktrees (listed with `du -sh`) may be deleted (retro 032: disk full at 709 MB mid-run, 19 GB in them) (retro 026: the first spawn was denied twice on a
+  worktrees, the simulators' contents, DerivedData and the Docker build cache (each listed with `du -sh` /
+  `docker system df`; retro 039: two owner questions at 14 GiB) may be deleted (retro 032: disk full at 709 MB mid-run, 19 GB in them) (retro 026: the first spawn was denied twice on a
   relayed "build it"; CLAUDE.md "Commit
   only when asked" is enforced by the auto-mode classifier; retro 022: blocked until "You can do mainline
   development"). Then in every setup: rulings and words edits are committed BEFORE they are announced; never leave an
@@ -267,7 +295,9 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   ~270k; revert.log keeps the evidence, retro 025); another task (A2 -> A3) goes to a fresh agent briefed by reference
   (retro 022: one agent ran A3 and the A2 fixes, 759k). A lead fix is limited to ≤ 10 lines from a review finding, with its revert line in `revert.log`; its SHA goes into the next review brief of that module before any push to main (retro 019: d11d880; retro 026: `45027261` reached main unreviewed). Spawn the reviewer with `model: opus` only when
   the diff touches an ADR/REST contract, a migration, key/secret handling, sync scheduling, or > 400 changed lines
-  incl. tests (`git diff --shortstat`); otherwise sonnet (retro 008: a 1,080-line core diff got sonnet; I11 passed as a
+  of main code (`git diff --shortstat <range> -- . ':!*[Tt]est*' ':!*fixtures*'`); otherwise sonnet, always passed as
+  `model:` explicitly (retro 040: four client reviews of 219-337 main lines, 644-1106 with tests, ran on the unnamed
+  default and found real should-fixes) (retro 008: a 1,080-line core diff got sonnet; I11 passed as a
   should-fix). The final cross-module review of a level is opus. Implementers, fix rounds included, run on their agent
   file's model (retro 025: opus implementers were 25 % of $eq; the opus O3 fix rounds still needed a third round).
 - A must-fix of a CLASS (leak, injection, missing check) is fixed repo-wide: fixer and reviewer both grep for the
@@ -276,24 +306,28 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   findings came back in the app review; retro 031: F7 web-only left the app's 8-week line ink until the build review): its ruling (numbered, also when it only amends the design doc; a client not yet built gets
   the number in its brief) names the other client's code (file:line) and fixes it there with a test, or says "not
   affected because …" (retro 023: the barcode erase was in web and app; B5 fixed sessions; retro 028: web S1 amended
-  design §2.2 unnumbered and the app drew the pending answer wrong twice, numbered B7 was right first time).
+  design §2.2 unnumbered and the app drew the pending answer wrong twice, numbered B7 was right first time). A guard a
+  fix round adds beyond its ruling (hand-back or diff), and a visible choice a builder reports making where the ADR is
+  silent ("I chose", "the brief lacked"; retro 040: the app put NOVA before the slot picker, the web after; N21 moved
+  the app), becomes a ruling line before the other client's brief, and a
+  client brief that points at the other client as reference names that client's LATEST commit on the shared files
+  (`git log -1 --format=%h -- <files>`), never its first (retro 039: db568271's opened-text guard, missed by W1).
 - An item from the owner's real use gets, before its rulings are final, a fixture scenario that reproduces the reported
   state (shape from the owner's data with consent, counts only, never values). Acceptance and the design review include
   it: the symptom is visible before and gone after (retro 023: B24 was judged on `_base`; the owner's empty picked-meal
   group stayed unchanged until 51df9668).
-- To main: push the integration branch and watch its backend and frontend runs in the FOREGROUND (`gh run list
-  --branch <b> --limit 4`; repeat `timeout 590 gh run watch <id> --exit-status`; no run for the SHA after 2 min = paths
-  filter or `gh workflow run <wf> --ref <b>`; a push of an existing branch is filtered on the diff to its previous
-  push, so a merge of main that brings only mobile/ or docs changes starts nothing: then `gh workflow run <wf> --ref
-  <b>` for both at once, no 2-min wait (retro 033); a watch that exits on a connection error is not a result: re-read
-  `gh run view <id> --json status,conclusion`; a job still `queued` after 5 min: `gh api
-  repos/{owner}/{repo}/actions/runners --jq '.runners[]|"\(.name) \(.status) busy=\(.busy)"'`, and `offline`
-  is a dead runner, not a slow queue: tell the owner at once with deploy/README.md "CI runner" commands. A background
-  wait loop (where the harness blocks a foreground wait) checks the runner the same way and exits on `offline`, not
-  only on the run's status (retro 036: 40 min queued, 42 runner restarts, the owner asked for the status)). ff main only when EVERY job of that branch run is green (`gh run watch --exit-status` exit 0), push, watch main
-  through `publish` (`reuse` sees only a finished green run; retro 028: pushed 3.5 min early, main re-ran every backend
-  gate and the web publish queued behind them; "backend unchanged" missed the `docs/adr/**` test input), and report the
-  result with the run URLs before the owner can ask; delete the remote branch after the merge. Build/CI config changes
+- To main: push the integration branch, then wait with `tools/ci-wait.sh <branch> <sha>` only: in the FOREGROUND
+  repeat `timeout 590 tools/ci-wait.sh <b> <sha>` while it exits 124, or once with `run_in_background` where the harness
+  blocks a foreground wait, with `timeout: 7200000` (retro 040: a 60-min background limit stopped one wait on a
+  queued runner; at the limit check `gh run list`, then wait again); never a hand-made `gh run watch` loop (retros 036, 038: such loops never checked the runner;
+  40 and 36 min queued on a dead runner, both found only when the owner asked). Exit 0 = every run green; 1 = a run
+  failed; 3 = a runner is offline: a dead runner, not a slow queue: tell the owner at once with
+  docs/private/own-server.md "CI runner"; 4 = no run for the SHA after 2 min: a paths filter (a push of an existing
+  branch is filtered on the diff to its previous push; a merge of main bringing only mobile/ or docs starts nothing;
+  retro 033): `gh workflow run <wf> --ref <b>` for both, then wait again. ff main only on exit 0, push, wait on main the
+  same way through `publish` (`reuse` sees only a finished green run; retro 028: pushed 3.5 min early, main re-ran every
+  backend gate and the web publish queued behind them; "backend unchanged" missed the `docs/adr/**` test input), and
+  report the result with the run URLs before the owner can ask; delete the remote branch after the merge. Build/CI config changes
   (heap, timeouts, workflows) take the same branch run and a reviewer, never trial and error on main (retro 023:
   58a3af9b, 99544565, d1b54c27; the owner saw "CI fails" first, twice).
 - Actions minutes (private repo, 2,000 per month; 2026-12-06: 1,884 used in five days, 1,664 of them from 46 pushes
@@ -305,6 +339,8 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   untested), so it pays full price: use it only when there is no branch to push. Keep test pushes to a branch few:
   run the verification commands locally first, so that one branch run is enough.
 - Server config (`backend.env`, `up -d` on the owner's server) is the owner's: give the exact commands, don't attempt them
-  (retro 024: the auto-mode classifier denied the U8 flag change).
+  (retro 024: the auto-mode classifier denied the U8 flag change). Another agent's session (the homelab agent) acts
+  only on the owner's words in its own thread: send it the request and give the owner the one line to approve there;
+  never relay "the owner approved" (retro 038: refused twice, correctly).
 - Must fix: fixed, then re-reviewed or re-verified by the lead. Should fix: fixed or deferred in
   `docs/next-levels.md` with the reason.

@@ -236,7 +236,7 @@ class FoodEstimateServiceTest {
         }
         val schemaKeys = keys(dev.garmincoach.core.json.MiniJson.parse(EstimatePrompts.SCHEMA))
 
-        assertThat(schemaKeys).containsExactlyInAnyOrder("items", "name", "amount", "unit", "kcal", "protein", "carbs", "fat", "alcohol", "portion", "count", "grams", "ml") // ADR 0030: portion {name, grams, ml} and count
+        assertThat(schemaKeys).containsExactlyInAnyOrder("items", "name", "amount", "unit", "kcal", "protein", "carbs", "fat", "alcohol", "portion", "count", "grams", "ml", "micros", "id", "nova") // ADR 0030: portion {name, grams, ml} and count; ADR 0041: micros [{id, amount}]; ADR 0042: nova
         for (language in listOf("nl", "en")) {
             val prompt = EstimatePrompts.system(language)
             for (key in schemaKeys) assertThat(prompt).describedAs("the $language prompt names the key $key").contains("\"$key\"")
@@ -370,7 +370,8 @@ class FoodEstimateServiceTest {
         assertThat(nl.system).contains("Nederlands", "realistische Nederlandse porties")
         assertThat(en.system).contains("in English", "realistic Dutch portions")
         assertThat(nl.responseSchema).contains(""""additionalProperties":false""", """"enum":["g","ml","serving"]""")
-        assertThat(nl.responseSchema).doesNotContain("maxItems")
+        // The item list itself is not capped by the schema (the parser caps it at 10); only ADR 0041's micros array has maxItems 21.
+        assertThat(nl.responseSchema).doesNotContainPattern(""""maxItems"\s*:\s*10\b""").containsPattern(""""maxItems"\s*:\s*21\b""")
         assertThat(en.messages).containsExactly(ModelMessage.User("bread with cheese"))
     }
 
@@ -459,5 +460,175 @@ class FoodEstimateServiceTest {
         assertThat(world.service.estimate(OTHER_USER, "brood", "nl").items.single().name).isEqualTo("Van hen")
         assertThat(mine.requests).hasSize(1)
         assertThat(theirs.requests).hasSize(1)
+    }
+
+    // ------------------------------------------------------------------------------------------------ ADR 0041: micronutrients
+
+    private fun withMicros(micros: String, name: String = "Brood") =
+        """{"name":${quote(name)},"amount":70,"unit":"g","kcal":170,"protein":7,"carbs":30,"fat":2,"micros":$micros}"""
+
+    @Test
+    fun `micros pairs are read through the bounds, an out-of-bound value and an unknown id are left out`() {
+        val micros = """[{"id":"fibre","amount":4.2},{"id":"vitaminC","amount":99999},{"id":"vitaminX","amount":3},{"id":"salt","amount":0.9},{"id":"iron","amount":-1},{"id":"zinc","amount":0}]"""
+
+        val item = World(answering(reply(withMicros(micros)))).service.estimate(TEST_USER, "brood", "nl").items.single()
+
+        assertThat(item.micros).isEqualTo(Micros(mapOf(Micro.FIBRE to 4.2, Micro.SALT to 0.9, Micro.ZINC to 0.0)))
+    }
+
+    @Test
+    fun `a bad pair is skipped, never the item`() {
+        val micros = """["rubbish",{"id":"calcium"},{"id":5,"amount":1},{"amount":3},{"id":"iron","amount":"2"},{"id":"magnesium","amount":40}]"""
+
+        val estimate = World(answering(reply(withMicros(micros)))).service.estimate(TEST_USER, "brood", "nl")
+
+        assertThat(estimate.dropped).isZero()
+        assertThat(estimate.items.single().micros).isEqualTo(Micros(mapOf(Micro.MAGNESIUM to 40.0)))
+        assertThat(estimate.items.single()).matches { it.kcal == 170.0 && it.proteinG == 7.0 }
+    }
+
+    @Test
+    fun `micros missing, not a list or empty leave the item whole with none known`() {
+        val estimate = World(answering(reply(item(), withMicros("\"lots\""), withMicros("{\"iron\":3}"), withMicros("[]"), withMicros("null")))).service.estimate(TEST_USER, "brood", "nl")
+
+        assertThat(estimate.dropped).isZero()
+        assertThat(estimate.items).hasSize(5).allMatch { it.micros == null && it.kcal == 170.0 }
+    }
+
+    @Test
+    fun `micros never decide S1 and stay with an item whose macros do not add up`() {
+        val beer = """{"name":"Pils","amount":500,"unit":"ml","kcal":215,"protein":2.5,"carbs":18,"fat":0,"alcohol":null,"micros":[{"id":"potassium","amount":150}]}"""
+
+        val item = World(answering(reply(beer))).service.estimate(TEST_USER, "een pils", "nl").items.single()
+
+        assertThat(item.proteinG).describedAs("macros unknown, F16").isNull()
+        assertThat(item.micros).isEqualTo(Micros(mapOf(Micro.POTASSIUM to 150.0)))
+    }
+
+    @Test
+    fun `both schemas require micros per item as an array of id and amount pairs with the 21 ids`() {
+        for (schema in listOf(EstimatePrompts.SCHEMA, EstimatePrompts.PHOTO_SCHEMA)) {
+            val root = dev.garmincoach.core.json.MiniJson.parse(schema) as Map<*, *>
+            val items = ((root["properties"] as Map<*, *>)["items"] as Map<*, *>)["items"] as Map<*, *>
+            assertThat(items["required"] as List<*>).contains("micros")
+            val micros = (items["properties"] as Map<*, *>)["micros"] as Map<*, *>
+            assertThat(micros["type"]).isEqualTo("array")
+            assertThat(micros["maxItems"]).isEqualTo(java.math.BigDecimal(21))
+            val pair = micros["items"] as Map<*, *>
+            assertThat(pair["additionalProperties"]).isEqualTo(false)
+            assertThat(pair["required"] as List<*>).containsExactly("id", "amount")
+            val props = pair["properties"] as Map<*, *>
+            assertThat((props["id"] as Map<*, *>)["enum"] as List<*>).containsExactlyElementsOf(Micro.entries.map { it.wire })
+            assertThat((props["amount"] as Map<*, *>)["type"]).isEqualTo("number")
+        }
+    }
+
+    @Test
+    fun `every spelled-out shape shows micros after count`() {
+        for (prompt in listOf(EstimatePrompts.system("nl"), EstimatePrompts.system("en"), EstimatePrompts.photoSystem("nl"), EstimatePrompts.photoSystem("en"))) {
+            assertThat(prompt).contains("\"count\": number or null, \"micros\": [{\"id\": \"fibre\" | \"vitaminA\" |").contains("| \"salt\", \"amount\": number}]")
+        }
+    }
+
+    @Test
+    fun `all four prompts carry the micros sentence of the ADR after the alcohol sentence`() {
+        val list = "fibre g, vitaminA µg, vitaminB1 mg, vitaminB2 mg, vitaminB3 mg, vitaminB6 mg, vitaminB9 µg, vitaminB12 µg, vitaminC mg, vitaminD µg, vitaminE mg, vitaminK µg, " +
+            "calcium mg, iron mg, magnesium mg, phosphorus mg, potassium mg, zinc mg, iodine µg, selenium µg, salt g"
+        val nl = "Geef per onderdeel bij micros alleen de vezels, vitamines en mineralen die je redelijk kunt schatten, voor precies die hoeveelheid, in deze eenheden: $list; " +
+            "laat weg wat je niet weet (nooit 0 als je het niet weet), een lege lijst mag."
+        val en = "For each item put in micros only the fibre, vitamins and minerals you can reasonably estimate, for exactly that amount, in these units: $list; " +
+            "leave out what you do not know (never 0 when you do not know), an empty list is fine."
+        for (prompt in listOf(EstimatePrompts.system("nl"), EstimatePrompts.photoSystem("nl"))) {
+            assertThat(prompt).contains(nl)
+            assertThat(prompt.indexOf(nl)).isGreaterThan(prompt.indexOf(EstimatePrompts.ALCOHOL_NL))
+        }
+        for (prompt in listOf(EstimatePrompts.system("en"), EstimatePrompts.photoSystem("en"))) {
+            assertThat(prompt).contains(en)
+            assertThat(prompt.indexOf(en)).isGreaterThan(prompt.indexOf(EstimatePrompts.ALCOHOL_EN))
+        }
+    }
+
+    @Test
+    fun `a counted portion rescaled to the person's grams scales its micros with the kcal`() {
+        val memory = FakePortionMemory().also { it.remember(TEST_USER, FoodKeys.of("Kalkoenfilet"), "plakje", 12.0, FoodUnit.GRAM, clockAt().instant()) }
+        val turkey = """{"name":"Kalkoenfilet","amount":20,"unit":"g","kcal":22,"protein":4.4,"carbs":0.2,"fat":0.4,"portion":{"name":"plakje","grams":10,"ml":null},"count":2,"micros":[{"id":"vitaminB3","amount":2.0}]}"""
+        val model = answering(reply(turkey))
+        val item = FoodEstimateService(
+            FakeProfiles().also { it.rows[TEST_USER] = CoachProfile(enabled = true) }, FakeLanguageModels(model), EstimateLimits(), clockAt(), ZONE, 30, portions = FoodPortions(memory),
+        ).estimate(TEST_USER, "twee plakjes kalkoenfilet", "nl").items.single()
+
+        assertThat(item.amount).isEqualTo(24.0) // 12 g instead of 10 g per plakje
+        assertThat(item.micros).isEqualTo(Micros(mapOf(Micro.VITAMIN_B3 to 2.4)))
+    }
+
+    // ------------------------------------------------------------------------------------------------ ADR 0042 NOVA (section 4, §5 rows 1 and 3)
+
+    private fun withNova(nova: String, name: String = "Cola") =
+        """{"name":${quote(name)},"amount":330,"unit":"ml","kcal":139,"protein":0,"carbs":35,"fat":0,"nova":$nova}"""
+
+    @Test
+    fun `row 1 - the model's nova 1 to 4 becomes an ESTIMATE group and anything else is unknown without dropping the item`() {
+        val reply = reply(
+            withNova("4", "a"), withNova("1", "b"), withNova("0", "c"), withNova("5", "d"), withNova("2.5", "e"), withNova("\"x\"", "f"),
+            withNova("null", "g"), withNova("true", "h"), withNova("[4]", "i"), item(name = "zonder"),
+        )
+
+        val estimate = World(answering(reply)).service.estimate(TEST_USER, "cola", "nl")
+
+        assertThat(estimate.dropped).isZero()
+        assertThat(estimate.items.map { it.nova }).containsExactly(
+            Nova(4, NovaSource.ESTIMATE), Nova(1, NovaSource.ESTIMATE), null, null, null, null, null, null, null, null,
+        )
+    }
+
+    @Test
+    fun `both schemas require nova per item as a nullable integer without enum or bounds, after micros`() {
+        for (schema in listOf(EstimatePrompts.SCHEMA, EstimatePrompts.PHOTO_SCHEMA)) {
+            val root = dev.garmincoach.core.json.MiniJson.parse(schema) as Map<*, *>
+            val items = ((root["properties"] as Map<*, *>)["items"] as Map<*, *>)["items"] as Map<*, *>
+            val required = items["required"] as List<*>
+            assertThat(required.indexOf("nova")).isEqualTo(required.indexOf("micros") + 1)
+            val nova = (items["properties"] as Map<*, *>)["nova"] as Map<*, *>
+            assertThat(nova).hasSize(1)
+            assertThat(nova["type"] as List<*>).containsExactly("integer", "null")
+        }
+    }
+
+    @Test
+    fun `every spelled-out shape shows nova right after micros`() {
+        for (prompt in listOf(EstimatePrompts.system("nl"), EstimatePrompts.system("en"), EstimatePrompts.photoSystem("nl"), EstimatePrompts.photoSystem("en"))) {
+            assertThat(prompt).contains("\"amount\": number}], \"nova\": 1 | 2 | 3 | 4 | null")
+        }
+    }
+
+    @Test
+    fun `all four prompts carry the NOVA sentence of the ADR after the micros sentence`() {
+        val nl = "Geef per onderdeel bij nova de NOVA-groep van het eten: 1 onbewerkt of weinig bewerkt (groente, fruit, vlees, vis, eieren, melk, rijst; " +
+            "ook een zelfgemaakt gerecht daarvan met olie, boter of zout), 2 keukeningrediënt (olie, boter, suiker, zout), 3 bewerkt (kaas, vers brood, groente in blik, " +
+            "gezouten noten) of 4 ultrabewerkt (frisdrank, chips, koek, snoep, gezoete ontbijtgranen, kant-en-klaarmaaltijden); null als je het niet weet."
+        val en = "For each item put in nova the NOVA group of the food: 1 unprocessed or minimally processed (vegetables, fruit, meat, fish, eggs, milk, rice; " +
+            "also a home-made dish of those with oil, butter or salt), 2 culinary ingredient (oil, butter, sugar, salt), 3 processed (cheese, fresh bread, canned vegetables, " +
+            "salted nuts) or 4 ultra-processed (soft drinks, crisps, biscuits, sweets, sweetened breakfast cereals, ready meals); null when you do not know."
+        for (prompt in listOf(EstimatePrompts.system("nl"), EstimatePrompts.photoSystem("nl"))) {
+            assertThat(prompt).contains(nl)
+            assertThat(prompt.indexOf(nl)).isGreaterThan(prompt.indexOf("een lege lijst mag."))
+        }
+        for (prompt in listOf(EstimatePrompts.system("en"), EstimatePrompts.photoSystem("en"))) {
+            assertThat(prompt).contains(en)
+            assertThat(prompt.indexOf(en)).isGreaterThan(prompt.indexOf("an empty list is fine."))
+        }
+    }
+
+    @Test
+    fun `row 3 - the portion memory rescale keeps the item's nova`() {
+        val memory = FakePortionMemory().also { it.remember(TEST_USER, FoodKeys.of("Kalkoenfilet"), "plakje", 12.0, FoodUnit.GRAM, clockAt().instant()) }
+        val turkey = """{"name":"Kalkoenfilet","amount":20,"unit":"g","kcal":22,"protein":4.4,"carbs":0.2,"fat":0.4,"portion":{"name":"plakje","grams":10,"ml":null},"count":2,"nova":3}"""
+        val item = FoodEstimateService(
+            FakeProfiles().also { it.rows[TEST_USER] = CoachProfile(enabled = true) }, FakeLanguageModels(answering(reply(turkey))), EstimateLimits(), clockAt(), ZONE, 30,
+            portions = FoodPortions(memory),
+        ).estimate(TEST_USER, "twee plakjes kalkoenfilet", "nl").items.single()
+
+        assertThat(item.amount).isEqualTo(24.0)
+        assertThat(item.nova).isEqualTo(Nova(3, NovaSource.ESTIMATE))
     }
 }

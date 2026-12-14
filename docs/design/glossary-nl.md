@@ -160,6 +160,7 @@ or sparkle language. "Voorstel" keeps its Kracht meaning: something suggested th
 | Intensity (form label) | Zwaarte | values Rust / Rustig / Gewoon / Zwaar; never "intensiteit", "licht/matig" or "hard" |
 | Fixed session | vaste training | profile list "Vaste trainingen"; line suffix "· vaste training" |
 | Planned / Done / Skipped / Moved | Gepland / Gedaan / Overgeslagen / Verplaatst | track and labels; in a running line lower case: "✓ gedaan", "overgeslagen", "verplaatst" |
+| Not eaten (a planned or fixed meal; ADR 0022 F35) | Niet gegeten | food only; never "overgeslagen" or "skip"; put back = "Terugzetten" |
 | Made easier / moved (guardrail) | Rustiger gemaakt voor je herstel / … : pas deze week op jezelf / … voor een plek in je lichaam / Verschoven naar een vrij moment | one line per cause; never "aangepast door regels", never a guardrail id |
 | Busy / free time | bezet / vrije tijd, vrij moment | "Hele dag bezet", spoken "Bezet 09:00 tot 17:30"; never show or invent event titles |
 | Calendar / calendar link | agenda / agendalink, geheime iCal-link | "Agenda's" (heading), help line explains ".ics"; never "ICS-feed" in a heading |

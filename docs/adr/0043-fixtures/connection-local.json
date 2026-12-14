@@ -1,0 +1,5 @@
+{"provider": "openai-compatible", "baseUrl": "http://localhost:11434/v1/", "model": "llama3.1:8b",
+ "fallbackModel": null, "providerName": "Ollama", "apiKeySet": false, "structuredOutput": true, "managedBy": "UI",
+ "lastCheck": {"ok": true, "at": "2026-12-13T08:00:00Z", "errorCode": null}, "price": null,
+ "cost": {"basis": "MEASURED", "state": "LOCAL", "eurPerMonth": 0, "days": 10, "calls": 96, "priceSource": null,
+          "inputUsdPerMillion": null, "outputUsdPerMillion": null, "pricesAsOf": "2026-12-13", "usdToEur": 0.9242}}

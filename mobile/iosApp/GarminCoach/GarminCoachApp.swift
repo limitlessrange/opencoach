@@ -323,13 +323,16 @@ struct Shell: View {
     @State private var confirmAsk: ConfirmAsk?
     @State private var safari: SafariItem?
     @State private var canSave = false
-    @State private var confirmDiscardForm = false
+    /// The route whose "discard this form?" question is open (one binding per route, `discardBinding`).
+    @State private var discardAsk: Route?
     @State private var canSaveObservation: AuthObservation?
     /// ADR 0032 §11.5: whether the feedback info allows the ⚙ long-press item (observed, not read once), and whether the form shows its sent line.
     @State private var feedbackAvailable = false
     @State private var feedbackAvailableObservation: AuthObservation?
     @State private var feedbackSent = false
     @State private var feedbackSentObservation: AuthObservation?
+    /// ADR 0032 §12.3: whether the shared store offers a screenshot (the bar shows exactly then).
+    @State private var feedbackCaptureObservation: AuthObservation?
     @State private var foodStepObservation: AuthObservation?
     @State private var commitLabel = ""
     @State private var commitObservation: AuthObservation?
@@ -397,6 +400,19 @@ struct Shell: View {
             if feedbackSentObservation == nil {
                 feedbackSentObservation = ScreenViewControllerKt.ObserveFeedbackSent { s in feedbackSent = s.boolValue }
             }
+            if feedbackCaptureObservation == nil {
+                feedbackCaptureObservation = ScreenViewControllerKt.ObserveFeedbackCapture { offered in
+                    if offered.boolValue {
+                        FeedbackCaptureBarController.shared.show(
+                            words: ScreenViewControllerKt.ShellWords(),
+                            onNotNow: { ScreenViewControllerKt.FeedbackCaptureDrop() },
+                            onAccept: { openFeedbackWithCapture() }
+                        )
+                    } else {
+                        FeedbackCaptureBarController.shared.hide()
+                    }
+                }
+            }
             if commitObservation == nil {
                 commitObservation = ScreenViewControllerKt.ObserveFormCommit { label in commitLabel = label }
             }
@@ -435,7 +451,11 @@ struct Shell: View {
             }
         }
         .onDisappear {
-            for o in [commitObservation, canSaveObservation, dirtyObservation, savingObservation, foodStepObservation, feedbackAvailableObservation, feedbackSentObservation] { o?.cancel() }
+            for o in [commitObservation, canSaveObservation, dirtyObservation, savingObservation, foodStepObservation, feedbackAvailableObservation, feedbackSentObservation, feedbackCaptureObservation] { o?.cancel() }
+            // ADR 0032 §12.3: a logout (the Shell goes) drops the bar and with it the capture.
+            ScreenViewControllerKt.FeedbackCaptureDrop()
+            FeedbackCaptureBarController.shared.hide()
+            feedbackCaptureObservation = nil
             feedbackAvailableObservation = nil
             feedbackSentObservation = nil
             commitObservation = nil
@@ -445,7 +465,13 @@ struct Shell: View {
             foodStepObservation = nil
         }
         // Back in the foreground: Vandaag, Week and the coach state are read again.
-        .onChange(of: scenePhase) { _, phase in if phase == .active { ScreenViewControllerKt.AppForeground() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { ScreenViewControllerKt.AppForeground() }
+            // ADR 0032 §12.3: going to the background drops the offered screenshot.
+            if phase == .background { ScreenViewControllerKt.FeedbackCaptureDrop() }
+        }
+        // ADR 0032 §12: the person took a screenshot with the phone's buttons.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in screenshotTaken() }
         // C6: Vandaag counts a visit on tab selection (not on a pop: the check-in must not collapse, D5); its Eten readout is
         // read again whenever Vandaag is on top again; the Eten root re-reads on selection.
         .onChange(of: tab) { _, new in
@@ -583,6 +609,10 @@ struct Shell: View {
     private func sheetDismissed() {
         let (closed, next) = sheets.dismissed()
         defer { selectVisibleTab() }
+        // ADR 0032 §12.8: a sheet that held the feedback form closed (Klaar, a swipe, a save): leaving the form clears its draft (§11.5).
+        // The sheetPath is still the closed sheet's here (it is reset below).
+        if ScreenshotRules.closingLeavesFeedbackForm(closed: closed, path: sheetPath) { ScreenViewControllerKt.FeedbackLeft() }
+        discardAsk = nil
         switch closed {
         case .settings:
             // A Taal change: the shell's words and the menu's command titles follow (step-B review nit).
@@ -641,7 +671,7 @@ struct Shell: View {
             // Only Garmin's own token page (the one external link, R32).
             if let url = URL(string: next.arg), url.scheme == "https", url.host == "connect.garmin.com" { safari = SafariItem(url: url) }
         case "confirm":
-            confirmAsk = confirmFrom(next.arg)
+            askConfirm(confirmFrom(next.arg))
         case "optin", "settings-coach-optin":
             sheetPath.append(Route(key: "optin", arg: ""))
         case "coach":
@@ -682,6 +712,22 @@ struct Shell: View {
         let parts = arg.components(separatedBy: "\u{1F}")
         guard parts.count >= 2 else { return nil }
         return ConfirmAsk(title: parts[0], verb: parts[1], message: parts.count > 2 && !parts[2].isEmpty ? parts[2] : nil)
+    }
+
+    /// A confirmation dialog is about to show: the screenshot bar never covers one (ADR 0032 §12.8).
+    private func askConfirm(_ ask: ConfirmAsk?) {
+        if ask != nil { ScreenViewControllerKt.FeedbackCaptureDrop() }
+        confirmAsk = ask
+    }
+
+    /// The "discard this form?" question of [r]'s own Annuleren; the bar goes first, as for any dialog.
+    private func askDiscard(_ r: Route) {
+        ScreenViewControllerKt.FeedbackCaptureDrop()
+        discardAsk = r
+    }
+
+    private func discardBinding(_ r: Route) -> Binding<Bool> {
+        Binding(get: { discardAsk == r }, set: { if !$0 && discardAsk == r { discardAsk = nil } })
     }
 
     private func confirmDialog(cancel: String, active: Bool = true) -> some View {
@@ -802,13 +848,13 @@ struct Shell: View {
                 }
                 ToolbarItem(placement: .cancellationAction) {
                     Button(words["cancel"] ?? "") {
-                        if formDirty { confirmDiscardForm = true } else { cancel() }
+                        if formDirty { askDiscard(r) } else { cancel() }
                     }
                     .disabled(saving)
-                    // The question is asked from Annuleren itself (on iPad its popover points at the button). One
-                    // `confirmDiscardForm` serves every form page: FormRegistry holds one active form, and no flow stacks two form
-                    // pages in one sheet (the fixed session and the model list are not form routes). A stacked form would need its own.
-                    .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: $confirmDiscardForm, titleVisibility: .visible) {
+                    // The question is asked from Annuleren itself (on iPad its popover points at the button). One binding per route
+                    // (`discardBinding`): forms can stack in one sheet (the feedback form over another form, ADR 0032 §12), and a shared
+                    // flag would show the question on every page's button at once.
+                    .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: discardBinding(r), titleVisibility: .visible) {
                         Button(words["formDiscard"] ?? "", role: .destructive) { cancel() }
                         Button(words["formKeepEditing"] ?? "", role: .cancel) {}
                     }
@@ -865,7 +911,8 @@ struct Shell: View {
             }
             .presentationDetents([.large])
             // A changed own-product form is not swiped away (Annuleren asks first).
-            .interactiveDismissDisabled(formDirty && sheetPath.last?.key == "food-own")
+            // A changed own-product form, and a changed feedback form pushed on this sheet (ADR 0032 §12.8), are not swiped away.
+            .interactiveDismissDisabled((formDirty && sheetPath.last?.key == "food-own") || ScreenshotRules.blocksSwipe(formDirty: formDirty, sheetTop: sheetPath.last))
             .onAppear {
                 if scanOnAppear {
                     scanOnAppear = false
@@ -897,9 +944,9 @@ struct Shell: View {
             .toolbar {
                 if own {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(words["foodCancel"] ?? "") { if formDirty { confirmDiscardForm = true } else { _ = sheetPath.popLast() } }
+                        Button(words["foodCancel"] ?? "") { if formDirty { askDiscard(r) } else { _ = sheetPath.popLast() } }
                             .disabled(saving)
-                            .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: $confirmDiscardForm, titleVisibility: .visible) {
+                            .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: discardBinding(r), titleVisibility: .visible) {
                                 Button(words["formDiscard"] ?? "", role: .destructive) { _ = sheetPath.popLast() }
                                 Button(words["formKeepEditing"] ?? "", role: .cancel) {}
                             }
@@ -926,9 +973,9 @@ struct Shell: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(words["foodCancel"] ?? "") { if formDirty { confirmDiscardForm = true } else { closeSheet() } }
+                            Button(words["foodCancel"] ?? "") { if formDirty { askDiscard(Route(key: "food-edit", arg: entry)) } else { closeSheet() } }
                                 .disabled(saving)
-                                .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: $confirmDiscardForm, titleVisibility: .visible) {
+                                .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: discardBinding(Route(key: "food-edit", arg: entry)), titleVisibility: .visible) {
                                     Button(words["formDiscard"] ?? "", role: .destructive) { closeSheet() }
                                     Button(words["formKeepEditing"] ?? "", role: .cancel) {}
                                 }
@@ -1003,7 +1050,7 @@ struct Shell: View {
             let parts = next.arg.split(separator: "|")
             if let id = parts.first.flatMap({ Int64($0) }) { discard = DiscardAsk(id: id, keep: parts.count > 1 && parts[1] == "keep") }
         case "confirm":
-            confirmAsk = confirmFrom(next.arg)
+            askConfirm(confirmFrom(next.arg))
         default:
             if formRoutes.contains(next.key) {
                 present(.form(next))
@@ -1186,6 +1233,66 @@ struct Shell: View {
     private func rememberPageBehindSettings() {
         let top = (paths[tab] ?? []).last ?? Route(key: tab.rawValue, arg: "")
         ScreenViewControllerKt.FeedbackOver(routeKey: top.key, arg: top.arg)
+    }
+
+    // ---- ADR 0032 §12: a screenshot offers feedback ----
+
+    /// The screen the person is looking at, as a route: the top of the open sheet's stack (or the sheet's root) while a sheet is up, else the
+    /// top of the selected tab's stack. Nil while a sheet that cannot hold the form is up (the entry editor, the opt-in: they have no stack
+    /// of their own to push the form on) or is going away: the screenshot is then ignored.
+    private func routeOnScreen() -> Route? {
+        ScreenshotRules.screen(
+            sheet: sheets.active,
+            sheetBusy: sheets.busy,
+            sheetTop: sheetPath.last,
+            tabTop: (paths[tab] ?? []).last ?? Route(key: tab.rawValue, arg: "")
+        )
+    }
+
+    /// The rules of ADR 0032 §12.1 and §12.8 that the shell owns, asked before drawing, after encoding and at the tap: the app is active
+    /// (`UIApplication.applicationState`, not the SwiftUI phase, which lags), past onboarding, on a screen that counts and not the form.
+    private func screenshotCounts() -> Route? {
+        let route = routeOnScreen()
+        let active = UIApplication.shared.applicationState == .active
+        return ScreenshotRules.counts(appActive: active, onboarding: bus.onboardingShow, screen: route) ? route : nil
+    }
+
+    /// The system says a screenshot was taken. The rules of §12.1 are checked here (logged in: this Shell exists; past onboarding; the app is
+    /// active; a screen that can hold the form) and in Kotlin (`available && screenshots`, the form not on top) BEFORE anything is drawn.
+    private func screenshotTaken() {
+        guard screenshotCounts() != nil else { return }
+        guard ScreenViewControllerKt.FeedbackCaptureWanted(formOnTop: false) else { return }
+        // Drawn now, before the bar is on screen, so the bar is never in the picture.
+        guard let image = FeedbackCapture.snapshot() else { return }
+        let autoHide = !UIAccessibility.isVoiceOverRunning
+        // ADR 0029's encoder (≤ 1280 px, JPEG 0.8), off the main thread; the bytes go to Kotlin in memory and nowhere else.
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let data = photoJPEG(image) else { return }
+            let base64 = data.base64EncodedString()
+            DispatchQueue.main.async {
+                // Asked again (§12.8): the app may have left the foreground, the screen may now be one that is ignored or the form itself, or
+                // the info may have changed while the picture was being encoded. The page is the screen as it is now.
+                guard let now = screenshotCounts() else { return }
+                _ = ScreenViewControllerKt.FeedbackCaptureOffer(data: base64, routeKey: now.key, arg: now.arg, formOnTop: false, autoHide: autoHide)
+            }
+        }
+    }
+
+    /// "Feedback geven" on the bar. The store attaches the capture and sets the page of the picture; the form then opens like the ⚙ long press
+    /// does (no sheet up: the settings sheet on its feedback page) or is pushed on the open sheet's stack, so Back and Klaar return to where
+    /// the person was.
+    private func openFeedbackWithCapture() {
+        // §12.8: the screen is checked again. One that is ignored now (entry editor, opt-in, a closing sheet) or the form itself: drop, open nothing.
+        guard screenshotCounts() != nil else {
+            ScreenViewControllerKt.FeedbackCaptureDrop()
+            return
+        }
+        guard ScreenViewControllerKt.FeedbackCaptureAccept() else { return }
+        if sheets.active != nil {
+            sheetNavigate(Route(key: "settings", arg: "feedback"))
+        } else {
+            present(.settings("feedback"))
+        }
     }
 
     /// Nice (R2): a long press offers the food methods only; each also exists in the add sheet itself.

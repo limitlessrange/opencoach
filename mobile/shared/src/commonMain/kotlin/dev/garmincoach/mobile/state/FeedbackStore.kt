@@ -12,6 +12,8 @@ import dev.garmincoach.mobile.photo.PhotoResult
 import dev.garmincoach.mobile.photo.PhotoSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,10 +70,14 @@ class FeedbackStore(
         } catch (_: ApiException) {
             FeedbackInfo(available = false, screenshots = false)
         }
-        // A screenshot is attached only while the info allows it: when it stops, the attached one goes (ADR 0032 section 11.5).
-        if (!(read.available && read.screenshots) && _screenshot.value != null) {
-            _screenshot.value = null
-            changed()
+        // A screenshot is attached only while the info allows it: when it stops, the attached one goes (ADR 0032 section 11.5),
+        // and so does a capture the bar still offers (section 12.4).
+        if (!(read.available && read.screenshots)) {
+            dropCapture()
+            if (_screenshot.value != null) {
+                _screenshot.value = null
+                changed()
+            }
         }
         read
     }
@@ -86,6 +92,77 @@ class FeedbackStore(
     fun screenshotsAllowed(): Boolean = (info.state.value as? LoadState.Data)?.value?.let { it.available && it.screenshots } == true
 
     fun dailyLimit(): Int = (info.state.value as? LoadState.Data)?.value?.dailyLimit ?: DEFAULT_LIMIT
+
+    // ---- ADR 0032 section 12: a screenshot the person took offers feedback ----
+
+    /** The capture the bar offers: the picture (memory only, never written anywhere) and the page that was on screen. */
+    private class Capture(val photo: PhotoAttachment, val page: String?)
+
+    private var capture: Capture? = null
+    private var captureTimer: Job? = null
+    private val _offered = MutableStateFlow(false)
+
+    /** True while the bar shows its question: the shell draws the bar from this one flag, never from the picture. */
+    val offered: StateFlow<Boolean> = _offered.asStateFlow()
+
+    /**
+     * Whether the shell should draw the screen at all for a screenshot (section 12.1): the info allows screenshots and the form is not the
+     * screen on top. The shell has already checked that someone is logged in and past onboarding. Otherwise: no capture, no bar.
+     */
+    fun captureWanted(formOnTop: Boolean): Boolean = !formOnTop && screenshotsAllowed()
+
+    /**
+     * The bar offers [photo] (the screen as it was) with [routeKey] and [arg] of the screen in it; the page is worked out by the form's
+     * own rules (an id never travels). Returns false (nothing kept) when the rules of [captureWanted] no longer hold. A capture that is
+     * still on offer is replaced and the 8 seconds start again. [autoHide] false (VoiceOver runs): the bar stays until the person answers.
+     */
+    fun offerCapture(photo: PhotoAttachment, routeKey: String, arg: String, formOnTop: Boolean = false, autoHide: Boolean = true): Boolean {
+        if (!captureWanted(formOnTop)) {
+            dropCapture()
+            return false
+        }
+        captureTimer?.cancel()
+        capture = Capture(photo, FeedbackPage().also { it.setRoute(routeKey, arg) }.value)
+        _offered.value = true
+        captureTimer = if (autoHide) {
+            scope.launch {
+                delay(CAPTURE_OFFER_MS)
+                dropCapture()
+            }
+        } else {
+            null
+        }
+        return true
+    }
+
+    /**
+     * "Feedback geven" on the bar: the capture becomes the form's screenshot and its page the form's `page`. Returns false (and drops the
+     * capture) when the info stopped allowing screenshots meanwhile; the shell opens the form only on true.
+     */
+    fun acceptCapture(): Boolean {
+        val taken = capture
+        if (taken == null || !screenshotsAllowed()) {
+            dropCapture()
+            return false
+        }
+        dropCapture()
+        _screenshot.value = taken.photo
+        _error.value = null
+        page.set(taken.page)
+        changed()
+        return true
+    }
+
+    /** The feedback form is on screen by any route (the row, the long press, the bar's own accept): an offer still showing goes (ADR 0032 section 12.8). */
+    fun formShown() = dropCapture()
+
+    /** "Niet nu", the 8 seconds, the background, a logout or a new form: the capture is let go. */
+    fun dropCapture() {
+        captureTimer?.cancel()
+        captureTimer = null
+        capture = null
+        _offered.value = false
+    }
 
     private val _text = MutableStateFlow("")
     val text: StateFlow<String> = _text.asStateFlow()
@@ -208,6 +285,7 @@ class FeedbackStore(
      */
     fun discard() {
         left++
+        dropCapture()
         _text.value = ""
         _screenshot.value = null
         _error.value = null
@@ -229,6 +307,9 @@ class FeedbackStore(
         /** ADR 0032 section 2: 2000 UTF-16 code units. */
         const val MAX_CHARS = 2000
         private const val DEFAULT_LIMIT = 5
+
+        /** ADR 0032 section 12.3: the bar goes after 8 seconds (never while VoiceOver runs: the shell then offers without a timer). */
+        const val CAPTURE_OFFER_MS = 8_000L
 
         /** The server's own check of `appVersion` (ADR 0032 section 6): anything else is not sent. */
         private val VERSION = Regex("^[A-Za-z0-9._+() -]{1,40}$")

@@ -113,7 +113,7 @@ class ServiceCoachReads(
             "totals" to mapOf("source" to day.intake.source.name, "kcal" to day.intake.kcal, "proteinG" to day.intake.proteinG),
             "incomplete" to day.incomplete,
             "target" to target?.let { mapOf("kcal" to it.kcal, "proteinG" to it.proteinG) },
-            "plannedMeals" to day.plannedMeals.take(CoachReads.MAX_ROWS).map {
+            "plannedMeals" to day.plannedMeals.filter { !it.skipped }.take(CoachReads.MAX_ROWS).map {
                 mapOf("slot" to it.slot.name, "recipe" to it.recipeName, "kcalPerServing" to it.kcalPerServing, "logged" to it.logged)
             },
         )

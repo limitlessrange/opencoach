@@ -54,15 +54,17 @@ class FoodService(
         val entries = withProducts(repository.entries(userId, date))
         val intake = DayIntakeRule.of(entries.map { it.asIntake() }, repository.garminTotals(userId, date))
         val logged = repository.loggedPlannedMealIds(userId, date)
+        val skips = repository.mealSkips(userId, date)
         // F15.4: the fixed meals of this weekday are listed; a plan meal in the same slot is not (the fixed meal wins).
         // F15.9: only from the day the meal was made; the past keeps its plan meals.
         val fixed = fixedMeals(userId).filter { it.appliesOn(date) }
         val fixedLogged = entries.mapNotNull { it.fixedMealId }.toSet()
         val fixedOfDay = fixed.map { meal ->
+            val fixedIsLogged = meal.id in fixedLogged || (meal.madeFrom == date && entries.any { it.slot.name == meal.slot.name && !it.hidden && !it.invalid })
             PlannedMealOfDay(
                 plannedMealId = null, slot = meal.slot.toFood(), recipeId = null, recipeName = meal.name, kcalPerServing = meal.kcal,
                 proteinPerServingG = meal.proteinG, carbsPerServingG = meal.carbsG, fatPerServingG = meal.fatG,
-                logged = meal.id in fixedLogged || (meal.madeFrom == date && entries.any { it.slot.name == meal.slot.name && !it.hidden && !it.invalid }), fixedMealId = meal.id,
+                logged = fixedIsLogged, fixedMealId = meal.id, skipped = !fixedIsLogged && meal.id in skips.fixedMealIds,
             )
         }
         val fixedSlots = fixed.map { it.slot }.toSet()
@@ -81,6 +83,7 @@ class FoodService(
                 carbsPerServingG = recipe?.carbsPerServingG,
                 fatPerServingG = recipe?.fatPerServingG,
                 logged = meal.id in logged,
+                skipped = meal.id !in logged && meal.id in skips.plannedMealIds,
             )
         } + fixedOfDay).sortedBy { it.slot }
         return FoodDay(date, intake, repository.isIncomplete(userId, date), entries, meals, entries.any { it.source == FoodSource.OFF })
@@ -147,7 +150,7 @@ class FoodService(
         return existing.copy(
             date = next.date, slot = next.slot, name = next.name, amount = next.amount, unit = next.unit,
             kcal = next.kcal, proteinG = next.proteinG, carbsG = next.carbsG, fatG = next.fatG, alcoholG = next.alcoholG,
-            portionName = next.portionName, portionCount = next.portionCount,
+            portionName = next.portionName, portionCount = next.portionCount, micros = next.micros, nova = next.nova,
         )
     }
 
@@ -164,7 +167,10 @@ class FoodService(
             FoodSource.ESTIMATE -> editedFree(existing, date, slot, command, quick = false)
             FoodSource.GARMIN -> throw FoodEntryNotFoundException()
         }
-        return validated(next)
+        // ADR 0042 N7: whatever the source recomputed, the stored NOVA is kept (never re-derived from the product); only the person's explicit edit changes it.
+        val edit = command.novaEdit
+        val nova = if (edit == null) existing.nova else edit.group?.let { Nova(it, NovaSource.USER) }
+        return validated(next.copy(nova = nova))
     }
 
     /** DELETE of the user's own entry. A GARMIN entry is only hidden, never deleted: [InvalidFoodSourceException]. */
@@ -175,6 +181,21 @@ class FoodService(
     }
 
     fun setIncomplete(userId: UserId, date: LocalDate, incomplete: Boolean) = repository.setIncomplete(userId, date, incomplete, clock.instant())
+
+    /**
+     * ADR 0022 F35: marks the meal [ref] of [date] "Niet gegeten" or puts it back; idempotent. The meal must be among that date's
+     * planned meals of this user (also when it is logged: the stored skip is then ignored). @throws MealNotFoundException
+     */
+    fun setSkipped(userId: UserId, date: LocalDate, ref: MealRef, skipped: Boolean) {
+        val known = day(userId, date).plannedMeals.any {
+            when (ref) {
+                is MealRef.Planned -> it.plannedMealId == ref.plannedMealId
+                is MealRef.Fixed -> it.fixedMealId == ref.fixedMealId
+            }
+        }
+        if (!known) throw MealNotFoundException()
+        repository.setMealSkipped(userId, date, ref, skipped, clock.instant())
+    }
 
     /**
      * Distinct by (source, product | recipe | name), newest first; no external call. ADR 0022 F29: each item also carries the meals it
@@ -199,7 +220,7 @@ class FoodService(
                 item = {
                     RecentItem(
                         live.name, live.brand, source, null, null, e.amount, e.unit, e.kcal, e.proteinG, e.carbsG, e.fatG, live.per100, e.portion, e.portionCount, e.alcoholG,
-                        ownProductId = live.id,
+                        ownProductId = live.id, micros = e.micros, nova = e.nova,
                     )
                 }
             } else {
@@ -208,7 +229,7 @@ class FoodService(
                     FoodSource.MEALIE -> "MEALIE|${e.recipeId}"
                     else -> "$source|${e.name}"
                 }
-                item = { RecentItem(e.name, e.brand, source, e.productCode, e.recipeId, e.amount, e.unit, e.kcal, e.proteinG, e.carbsG, e.fatG, e.per100, e.portion, e.portionCount, e.alcoholG) }
+                item = { RecentItem(e.name, e.brand, source, e.productCode, e.recipeId, e.amount, e.unit, e.kcal, e.proteinG, e.carbsG, e.fatG, e.per100, e.portion, e.portionCount, e.alcoholG, micros = e.micros, nova = e.nova) }
             }
             if (key !in seen) {
                 if (seen.size >= limit) continue // F29: no new item after the limit; the entry could only have completed a kept item's meals
@@ -242,6 +263,9 @@ class FoodService(
                 date, c.slot ?: meal.slot.toFood(), FoodSource.PLANNED, clip(item.name), item.amount, item.unit,
                 round1(item.kcal), item.proteinG?.let(::round1), item.carbsG?.let(::round1), item.fatG?.let(::round1),
                 null, null, null, fixedMealId, alcoholG = item.alcoholG?.let(::round1),
+                // ADR 0041 V15: the item's micros are for its amount, which is the logged amount: copied (bounded again), not recomputed.
+                micros = MicroBounds.limit(item.micros)?.rounded(),
+                nova = item.nova?.let { Nova.of(it.group, it.source) }, // ADR 0042 row 8: the item's group, as is (cleaned again)
             )
         }
     }
@@ -292,21 +316,23 @@ class FoodService(
         return NewFoodEntry(
             date, c.slot ?: throw InvalidFoodSourceException(), FoodSource.QUICK, c.name.orEmpty().trim(), QUICK_AMOUNT, FoodUnit.SERVING,
             c.kcal ?: throw InvalidNutritionException(NutritionField.KCAL), c.proteinG, c.carbsG, c.fatG, null, null, null,
-            alcoholG = c.alcoholG,
+            alcoholG = c.alcoholG, nova = c.nova?.let { Nova.of(it.group, it.source) }, // ADR 0042 row 5: only a recent re-add sends one
         )
     }
 
     private fun estimateEntry(date: LocalDate, c: EntryCommand): NewFoodEntry {
         val counted = counted(c, null)
         val kcal = c.kcal ?: throw InvalidNutritionException(NutritionField.KCAL)
+        val micros = MicroBounds.limit(c.micros)?.rounded() // ADR 0041 V8: the client's micros of an estimate, kept as far as they are plausible
         return NewFoodEntry(
             date, c.slot ?: throw InvalidFoodSourceException(), FoodSource.ESTIMATE, c.name.orEmpty().trim(),
             counted?.amount ?: c.amount ?: throw InvalidNutritionException(NutritionField.AMOUNT),
             counted?.unit ?: c.unit ?: throw InvalidNutritionException(NutritionField.AMOUNT),
             kcal, c.proteinG, c.carbsG, c.fatG, null, null, null,
             portionName = counted?.name, portionCount = counted?.count,
-            portionNutrition = counted?.let { PortionNutrition.of(kcal, c.proteinG, c.carbsG, c.fatG, it.count, c.alcoholG) },
-            alcoholG = c.alcoholG,
+            portionNutrition = counted?.let { PortionNutrition.of(kcal, c.proteinG, c.carbsG, c.fatG, it.count, c.alcoholG, micros) },
+            alcoholG = c.alcoholG, micros = micros,
+            nova = c.nova?.let { Nova.of(it.group, it.source) }, // ADR 0042 row 4: the client's group and source, cleaned
         )
     }
 
@@ -347,12 +373,13 @@ class FoodService(
                 date, slot, e.source, e.name, amount, e.unit, round1(per.kcal * amount), per.proteinG?.let { round1(it * amount) },
                 per.carbsG?.let { round1(it * amount) }, per.fatG?.let { round1(it * amount) }, null, null, null, e.fixedMealId,
                 alcoholG = per.alcoholG?.let { round1(it * amount) },
+                micros = e.micros.scaledBy(amount / e.amount)?.rounded(), // V15 + V8: the stored micros scale with the amount (per.* above guarantees e.amount > 0)
             )
         }
         val servings = c.servings ?: c.amount?.takeIf { c.unit == null || c.unit == FoodUnit.SERVING } ?: e.amount
         if (e.fixedMealId != null) {
             // A fixed-meal entry has no recipe: what it holds per serving stands (a slot or date move, or a different number of servings).
-            return fromRecipe(date, slot, e.source, e.name, "", null, servings, perServingOf(e)).copy(fixedMealId = e.fixedMealId)
+            return fromRecipe(date, slot, e.source, e.name, "", null, servings, perServingOf(e)).copy(fixedMealId = e.fixedMealId, micros = e.micros.scaledBy(servings / e.amount)?.rounded())
         }
         val recipe = e.recipeId?.let { recipesById(userId)[it] }
         // The recipe is gone from Mealie (or has no calories any more): what the entry itself holds per serving still stands.
@@ -389,10 +416,11 @@ class FoodService(
         // A count edit with no nutrition in the body multiplies the nutrition of ONE portion (stored unrounded, so 3 -> 7 -> 3 does not drift)
         // and rounds only the result. An entry that has none yet (stored before, or without a portion) is derived from what it holds.
         val perPortion = if (counted != null && c.kcal == null && portionCount != null) {
-            val own = e.portionNutrition ?: e.portionCount?.takeIf { it > 0.0 }?.let { PortionNutrition.of(oldKcal, e.proteinG, e.carbsG, e.fatG, it, e.alcoholG) }
+            // ADR 0041 V8: the micros of ONE portion come from portion_nutrition like the macros (derived from the entry when it has none).
+            val own = e.portionNutrition ?: e.portionCount?.takeIf { it > 0.0 }?.let { PortionNutrition.of(oldKcal, e.proteinG, e.carbsG, e.fatG, it, e.alcoholG, e.micros) }
             val oldSize = e.portion?.takeIf { it.unit == unit }
             val sizeRatio = oldSize?.let { counted.perPortionSize / it.perPortion } ?: 1.0
-            own?.scaled(sizeRatio) ?: PortionNutrition.of(oldKcal, e.proteinG, e.carbsG, e.fatG, 1.0, e.alcoholG).scaled(if (e.amount > 0.0) amount / e.amount / portionCount else 1.0)
+            own?.scaled(sizeRatio) ?: PortionNutrition.of(oldKcal, e.proteinG, e.carbsG, e.fatG, 1.0, e.alcoholG, e.micros).scaled(if (e.amount > 0.0) amount / e.amount / portionCount else 1.0)
         } else {
             null
         }
@@ -401,16 +429,19 @@ class FoodService(
             // ADR 0022 F12.3 (amended by F27.5): a body with kcal replaces all five values (null = unknown or none); without kcal nutrition stays.
             if (c.kcal != null) c.proteinG else e.proteinG, if (c.kcal != null) c.carbsG else e.carbsG, if (c.kcal != null) c.fatG else e.fatG,
             if (c.kcal != null) c.alcoholG else e.alcoholG,
+            // ADR 0041 V8: the client's micros are ignored; micros follow the kcal: they scale with the amount only when the body carries new
+            // nutrition (the count path above recomputes its own); an amount edit that keeps the stored kcal keeps the stored micros. A new unit clears them.
+            if (quick || unit != e.unit) null else if (amount == e.amount || c.kcal == null) e.micros else e.micros.scaledBy(if (e.amount > 0.0) amount / e.amount else Double.NaN)?.rounded(),
         )
         val storedPerPortion = when {
             portionName == null || portionCount == null -> null
             perPortion != null -> perPortion
             c.kcal == null && portionCount == e.portionCount && e.portionNutrition != null -> e.portionNutrition // a move or rename keeps the learned numbers
-            else -> PortionNutrition.of(totals.kcal, totals.proteinG, totals.carbsG, totals.fatG, portionCount, totals.alcoholG)
+            else -> PortionNutrition.of(totals.kcal, totals.proteinG, totals.carbsG, totals.fatG, portionCount, totals.alcoholG, totals.micros)
         }
         return NewFoodEntry(
             date, slot, e.source, (c.name ?: e.name).trim(), amount, unit, totals.kcal, totals.proteinG, totals.carbsG, totals.fatG, null, null, null,
-            portionName = portionName, portionCount = portionCount, portionNutrition = storedPerPortion, alcoholG = totals.alcoholG,
+            portionName = portionName, portionCount = portionCount, portionNutrition = storedPerPortion, alcoholG = totals.alcoholG, micros = totals.micros,
         )
     }
 
@@ -459,6 +490,10 @@ class FoodService(
             kcal, product.per100.proteinG?.let { round1(it * factor) }, product.per100.carbsG?.let { round1(it * factor) },
             product.per100.fatG?.let { round1(it * factor) }, product.code, null, null,
             alcoholG = alcohol,
+            // ADR 0041 section 3: the SERVER computes the micros from the cached product; whatever a client sent is not read.
+            micros = MicroBounds.limit(product.per100.micros.scaledBy(factor))?.rounded(),
+            // ADR 0042 section 2: the SERVER reads the group from the cached product (source OFF); a client value is never read. None = unknown.
+            nova = product.novaGroup?.let { Nova.of(it, NovaSource.OFF) },
         )
     }
 

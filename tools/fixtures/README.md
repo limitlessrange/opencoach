@@ -39,6 +39,16 @@ FATIGUE_NEXT). All Energie on (the `energy-med` setup files), copied byte for by
 (`/__set?scenario=<name>&now=2026-12-01T12:00:00Z`). A write answers the scenario's fixed body or the echo, so a tapped answer does not change the screen in a shot (the vitest tests hold the flows).
 `_base/GET_energy_consent.json` is `energy-consent-none` (version energie-2, never agreed), matching `_base`'s consent NONE.
 
+Vitamins and minerals (ADR 0041): scenarios `food-micros` (`GET_food` = `food-day-partial`: the partial state with "minstens", coverage and the unknown list;
+`POST_food_estimate` = `estimate-photo`: items with micros for the estimate row) and `food-micros-none` (`food-day-none-known`). Copied byte for byte from
+`docs/adr/0041-fixtures/` (never edited), day 2026-12-13; the backend's `FoodEndToEndTest` holds the day shape equal to `food-day-partial`.
+Re-copied 2026-12-13 after ADR 0042 B1 added `"nova"` to the 0041 day files.
+
+NOVA and the ultra-processed share (ADR 0042): scenarios `food-nova` (`GET_food` = `food-day-partial`: "minstens", coverage, OFF/ESTIMATE/USER chips;
+`POST_food_estimate` = `estimate-photo`: items with `nova`), `food-nova-full` (`food-day-full`) and `food-nova-none` (`food-day-none-known`). Copied
+byte for byte from `docs/adr/0042-fixtures/` (never edited), day 2026-12-13; `FoodEndToEndTest` holds the three day blocks equal to the server's.
+Other scenarios' day bodies have no `nova` key: clients read a missing `nova` as null (no section, no chips), as for `micros`.
+
 Scenarios: `accepted` (week ACCEPTED, proposal T3 open, meals, busy), `draft-model`, `draft-fallback` (source FALLBACK,
 reason FAILED), `generating`, `none`, `no-plan-items` (ADR 0025 A15: week NONE with day items that are occurrences: an extra run today 16:30 `ov:7`, today's fixed
 basketball `fx:2026-12-01:19:30`, a SKIPPED fixed strength on Thursday; `acceptedToday` holds today's two; their `id` is the stable negative number of ADR 0025 A17), `coach-off` (enabled=false), `not-configured` (no model linked, setup open), `no-key` (no Garmin key),
@@ -325,3 +335,13 @@ A realistic case in shapes and counts only, synthetic names. Settings › Coach 
   answer for every item. Nothing is stored until Opslaan (stateless fixtures: the profile does not change).
 - `fixed-meal-gap-refused`: `$extends` `fixed-meal-gap` (the profile); the POST answers 422 `MACROS_NOT_ESTIMATED`: the link goes and
   "De coach kon dit niet goed schatten." shows under the item (`food.fixedItems.notEstimated`).
+
+## Coach cost (ADR 0043 §7; design review shots docs/design/v5/coach-cost/)
+
+Settings › Coach › Taalmodel, the "Kosten" row. Each folder replaces only `GET_coach_connection.json`, copied from `docs/adr/0043-fixtures/`.
+
+- `cost-measured`: MEASURED over 18 days (`connection-measured.json`); `POST_coach_connection_estimate.json` answers the link form's live
+  estimate (`estimate-response.json`).
+- `cost-measured-first-day`: MEASURED over 1 day (`connection-measured-first-day.json`).
+- `cost-estimate`, `cost-unknown-price`, `cost-local`: linked without a recorded call / unknown price / a local model.
+- `cost-env`: hand-written, the measured state with `managedBy: ENV`, `priceSource: ENV`, 14 days, 0.30 / 2.50 (the stub ENV of §8).

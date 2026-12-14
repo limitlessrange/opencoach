@@ -21,7 +21,7 @@ it shares no code with `backend/` (the REST contract is the boundary).
   (`ShellFormRoutes()`, incl. the server address and the rep range). The domain switcher sits in the navigation bar, and
   `.commands` give ⌘1–5, ⌘N (add food), ⌘J (Dagboek), ⌘R, ⌘, (⌘[ is a hidden shortcut). `-composeChrome` starts the old Compose chrome (the P1b
   fallback the JVM snapshots render). Generated with XcodeGen (`project.yml`); universal iPhone + iPad, bundle
-  `dev.garmincoach.app`. UI tests: `GarminCoachUITests` (push, edge-swipe back, tab switch, glass bar, keyboard, commands vs sheets).
+  `com.limitlessrange.opencoach` (until 2026-12-14 `dev.garmincoach.app`: a different app on a phone). UI tests: `GarminCoachUITests` (push, edge-swipe back, tab switch, glass bar, keyboard, commands vs sheets).
   The ⌘-chord tests live in `ShellChordUITests`: a headless simulator (no Simulator.app) drops ⌘ chords after any text entry, so run
   them with `iosApp/scripts/run-chord-tests.sh <udid> [derived-data]` (a fresh boot per test; needs `node tools/fixture-server.mjs
   --scenario accepted` on :18399). A plain run of the whole UI target is only green where the simulator keeps its hardware keyboard.
@@ -42,7 +42,7 @@ cd mobile/iosApp && xcodegen                       # generates GarminCoach.xcode
 xcodebuild -project GarminCoach.xcodeproj -scheme GarminCoach -sdk iphonesimulator \
   -destination 'platform=iOS Simulator,name=iPhone 17' build
 # against a stub stack (ADR 0006), e.g. -p gc-mobile on STUB_BACKEND_PORT=18381:
-xcrun simctl launch <udid> dev.garmincoach.app -serverUrl http://localhost:18381 -initialTab days -lang en
+xcrun simctl launch <udid> com.limitlessrange.opencoach -serverUrl http://localhost:18381 -initialTab days -lang en
 # debug start tabs: today|coach|food|week|days (Verloop; workouts = Verloop on its Trainingen segment)|settings;
 # journal|body|insights start on Vandaag with that page pushed; gallery = component library (Compose chrome); -initialScroll <px>
 # a pushed start page: -initialDetail cijfers|week|presteren|herstel|slaap|heal:<part id> (Vandaag sub-pages), journal, insights,
@@ -57,10 +57,10 @@ xcrun simctl launch <udid> dev.garmincoach.app -serverUrl http://localhost:18381
    `OPENCOACH_SECURITY_ALLOWEDORIGINS='http://localhost:3000,http://127.0.0.1:3000,http://<mac-ip>:3000,app://garmincoach'`.
 2. `cd mobile/iosApp && xcodegen && open GarminCoach.xcodeproj`.
 3. Xcode → target GarminCoach → Signing & Capabilities → Team: your Apple ID ("Personal Team"). If the bundle id is
-   taken, change `dev.garmincoach.app` to something of your own. From the command line (agents):
+   taken (it is: the App Store app uses it), change `com.limitlessrange.opencoach` to something of your own. From the command line (agents):
    `xcodebuild … -destination 'id=<udid>' -allowProvisioningUpdates DEVELOPMENT_TEAM=<team id>`, then
    `xcrun devicectl device install app --device <udid> <GarminCoach.app>` and
-   `xcrun devicectl device process launch --device <udid> dev.garmincoach.app`. `project.yml` leaves the team empty;
+   `xcrun devicectl device process launch --device <udid> com.limitlessrange.opencoach`. `project.yml` leaves the team empty;
    the team id comes from your own signed Xcode project and is never committed.
 4. Connect the iPhone/iPad (or pick it over Wi-Fi), enable Developer Mode on the device when asked, press Run.
 5. First launch: allow "Local network", then Instellingen → server `http://<mac-ip>:8080`.
@@ -168,7 +168,7 @@ cd mobile && ./gradlew :mobile-ui:snapshots --tests '*V4*'     # -> docs/design/
 # simulator shots against the fixture server (synthetic data only; the same one the web uses, tools/fixtures/README.md):
 node tools/fixture-server.mjs --port 18399 --scenario accepted   # accepted | draft-model | draft-fallback | generating | none | coach-off | not-configured
 curl 'http://127.0.0.1:18399/__set?scenario=generating&now=2026-12-01T09:00:00'   # switch scenario, pin "today" (pin a Tuesday)
-xcrun simctl launch <udid> dev.garmincoach.app -serverUrl http://127.0.0.1:18399 -initialTab today -initialDetail herstel
+xcrun simctl launch <udid> com.limitlessrange.opencoach -serverUrl http://127.0.0.1:18399 -initialTab today -initialDetail herstel
 ```
 (Before the redesign `TodayFoldTest` pinned the three answer words; see the next section for what it pins now.)
 

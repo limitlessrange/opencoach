@@ -1,0 +1,5 @@
+{"provider": "openai-compatible", "baseUrl": "https://api.perplexity.ai/", "model": "sonar",
+ "fallbackModel": null, "providerName": "Perplexity", "apiKeySet": true, "structuredOutput": false, "managedBy": "UI",
+ "lastCheck": {"ok": true, "at": "2026-12-13T08:00:00Z", "errorCode": null}, "price": null,
+ "cost": {"basis": "ESTIMATE", "state": "UNKNOWN_PRICE", "eurPerMonth": null, "days": null, "calls": null, "priceSource": null,
+          "inputUsdPerMillion": null, "outputUsdPerMillion": null, "pricesAsOf": "2026-12-13", "usdToEur": 0.9242}}

@@ -143,6 +143,76 @@ class FixedMealsEndToEndTest {
     }
 
     @Test
+    fun `fixed meal item micros round-trip cleaned through the profile, a bad micros is never INVALID_PROFILE, and logging the meal gives the entries those micros (ADR 0041 V15)`() {
+        val cheese = """{"name":"Kaas","amount":40,"unit":"g","kcal":160,"proteinG":10,"carbsG":0,"fatG":13,"micros":{"calcium":300,"vitaminB12":0.8,"vitaminZ":1,"iron":99999,"zinc":"veel"}}"""
+        val saved = put("[${meal(items = "[$cheese,$milk]")}]")
+        assertThat(saved.status).describedAs(saved.contentAsString).isEqualTo(200)
+        val id = JsonPath.read<String>(saved.contentAsString, "$.fixedMeals[0].id")
+
+        val read = call("GET", "/api/coach/profile").contentAsString
+        assertThat(JsonPath.read<Map<String, Number>>(read, "$.fixedMeals[0].items[0].micros").mapValues { it.value.toDouble() })
+            .describedAs("unknown id, out of bound and non-number keys are dropped, the item stays").isEqualTo(mapOf("calcium" to 300.0, "vitaminB12" to 0.8))
+        assertThat(JsonPath.read<Any?>(read, "$.fixedMeals[0].items[1].micros")).describedAs("an item without micros reads null").isNull()
+        assertThat(postgres.owner.queryForObject("SELECT fixed_meals::text FROM coach_profile", String::class.java)).doesNotContain("vitaminZ", "iron")
+
+        val garbage = put("[${meal(id = id, items = """[{"name":"Kaas","amount":40,"unit":"g","kcal":160,"micros":"veel"},{"name":"Melk","amount":200,"unit":"ml","kcal":92,"micros":[1,2]}]""")}]")
+        assertThat(garbage.status).describedAs("micros that is not an object is dropped, not INVALID_PROFILE").isEqualTo(200)
+        assertThat(JsonPath.read<Any?>(garbage.contentAsString, "$.fixedMeals[0].items[0].micros")).isNull()
+
+        assertThat(put("[${meal(id = id, items = "[$cheese,$milk]")}]").status).isEqualTo(200)
+        val posted = call("POST", "/api/food/entries", """{"date":"2026-11-30","slot":"BREAKFAST","source":"PLANNED","fixedMealId":"$id"}""")
+        assertThat(posted.status).describedAs(posted.contentAsString).isEqualTo(201)
+        val day = JsonPath.parse(call("GET", "/api/food?date=2026-11-30").contentAsString)
+        assertThat(day.read<List<Map<String, Number>>>("$.entries[?(@.name=='Kaas')].micros").single().mapValues { it.value.toDouble() }).isEqualTo(mapOf("calcium" to 300.0, "vitaminB12" to 0.8))
+        assertThat(day.read<List<Any?>>("$.entries[?(@.name=='Melk')].micros").single()).isNull()
+        assertThat(day.read<Int>("$.micros.counted")).isEqualTo(2)
+        assertThat(day.read<Int>("$.micros.withAny")).isEqualTo(1)
+    }
+
+    @Test
+    fun `fixed meal item nova round-trips through the profile, an unreadable nova is dropped and never INVALID_PROFILE, and logging the meal gives the entries that nova (ADR 0042 row 17)`() {
+        val cheese = """{"name":"Kaas","amount":40,"unit":"g","kcal":160,"proteinG":10,"carbsG":0,"fatG":13,"nova":{"group":3,"source":"USER"}}"""
+        val cola = """{"name":"Cola","amount":330,"unit":"ml","kcal":139,"nova":{"group":4,"source":"ESTIMATE"}}"""
+        val saved = put("[${meal(items = "[$cheese,$cola,$milk]")}]")
+        assertThat(saved.status).describedAs(saved.contentAsString).isEqualTo(200)
+        val id = JsonPath.read<String>(saved.contentAsString, "$.fixedMeals[0].id")
+
+        val read = call("GET", "/api/coach/profile").contentAsString
+        assertThat(JsonPath.read<Map<String, Any?>>(read, "$.fixedMeals[0].items[0].nova")).isEqualTo(mapOf("group" to 3, "source" to "USER"))
+        assertThat(JsonPath.read<Map<String, Any?>>(read, "$.fixedMeals[0].items[1].nova")).isEqualTo(mapOf("group" to 4, "source" to "ESTIMATE"))
+        assertThat(JsonPath.read<Any?>(read, "$.fixedMeals[0].items[2].nova")).describedAs("an item without nova reads null").isNull()
+
+        for (bad in listOf("""{"group":7,"source":"USER"}""", """{"group":2.5,"source":"USER"}""", """{"group":"x","source":"USER"}""", """{"group":3}""", """{"group":3,"source":"GUESS"}""", "\"4\"", "[4]", "4")) {
+            val garbage = put("[${meal(id = id, items = """[{"name":"Kaas","amount":40,"unit":"g","kcal":160,"nova":$bad}]""")}]")
+            assertThat(garbage.status).describedAs("nova $bad is dropped, not INVALID_PROFILE").isEqualTo(200)
+            assertThat(JsonPath.read<Any?>(garbage.contentAsString, "$.fixedMeals[0].items[0].nova")).describedAs("nova $bad").isNull()
+        }
+        assertThat(postgres.owner.queryForObject("SELECT fixed_meals::text FROM coach_profile", String::class.java)).doesNotContain("\"nova\"")
+
+        assertThat(put("[${meal(id = id, items = "[$cheese,$cola,$milk]")}]").status).isEqualTo(200)
+        val posted = call("POST", "/api/food/entries", """{"date":"2026-11-30","slot":"BREAKFAST","source":"PLANNED","fixedMealId":"$id"}""")
+        assertThat(posted.status).describedAs(posted.contentAsString).isEqualTo(201)
+        val day = JsonPath.parse(call("GET", "/api/food?date=2026-11-30").contentAsString)
+        assertThat(day.read<List<Map<String, Any?>>>("$.entries[?(@.name=='Kaas')].nova").single()).isEqualTo(mapOf("group" to 3, "source" to "USER"))
+        assertThat(day.read<List<Map<String, Any?>>>("$.entries[?(@.name=='Cola')].nova").single()).isEqualTo(mapOf("group" to 4, "source" to "ESTIMATE"))
+        assertThat(day.read<List<Any?>>("$.entries[?(@.name=='Melk')].nova").single()).isNull()
+    }
+
+    @Test
+    fun `a stored fixed meal item whose nova cannot be read reads as unknown and the item stays`() {
+        val saved = put("[${meal(items = "[$milk]")}]")
+        assertThat(saved.status).isEqualTo(200)
+        postgres.owner.update(
+            "UPDATE coach_profile SET fixed_meals = jsonb_set(fixed_meals, '{0,items,0,nova}', '{\"group\": 9, \"source\": \"OFF\"}'::jsonb)",
+        )
+
+        val read = call("GET", "/api/coach/profile").contentAsString
+
+        assertThat(JsonPath.read<Any?>(read, "$.fixedMeals[0].items[0].nova")).isNull()
+        assertThat(JsonPath.read<String>(read, "$.fixedMeals[0].items[0].name")).isEqualTo("Melk")
+    }
+
+    @Test
     fun `an invalid fixedMeals list is 400 INVALID_PROFILE with field fixedMeals and nothing changes`() {
         put("[${meal()}]")
         val before = mealIds()

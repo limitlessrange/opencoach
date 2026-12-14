@@ -9,6 +9,7 @@ import dev.garmincoach.core.coach.port.ModelReply
 import dev.garmincoach.core.coach.port.ModelRequest
 import dev.garmincoach.core.coach.port.ModelStatus
 import dev.garmincoach.core.coach.port.ModelStop
+import dev.garmincoach.core.coach.port.ModelUsage
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -224,6 +225,23 @@ class ResilientLanguageModelTest {
     fun `the wrapper takes images when the main model does`() {
         assertThat(wrap(ScriptedModel(clock, s(1) to "x").also { it.acceptsImages = true }, null).acceptsImages).isTrue()
         assertThat(wrap(ScriptedModel(clock, s(1) to "x"), null).acceptsImages).isFalse()
+    }
+
+    /** ADR 0043 C1: a model that answers with the usage it names, so the wrapper's pass-through can be told apart. */
+    private class UsageModel(private val name: String, private val fail: ModelException? = null) : LanguageModel {
+        override val status = ModelStatus.AVAILABLE
+        override fun complete(request: ModelRequest): ModelReply {
+            if (fail != null) throw fail
+            return ModelReply("answer of $name", emptyList(), ModelStop.END, ModelUsage(name, 10, 5))
+        }
+    }
+
+    @Test
+    fun `the reply of the backup model keeps the usage of the backup, the reply of the main model that of the main`() {
+        val failing = UsageModel("main-model", fail503())
+
+        assertThat(wrap(failing, UsageModel("backup-model")).complete(request).usage?.model).isEqualTo("backup-model")
+        assertThat(wrap(UsageModel("main-model"), UsageModel("backup-model")).complete(request).usage).isEqualTo(ModelUsage("main-model", 10, 5))
     }
 
     @Test

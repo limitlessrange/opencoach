@@ -46,6 +46,8 @@ node tools/screenshot.mjs http://localhost:<port>/<route> --wait-for '<selector 
 ```
 Read every PNG yourself; shoot only changed routes, 3440 only for layout changes. Exit code 1 = horizontal overflow: fix it. Name an overflow's cause only after hiding that element and re-measuring scrollWidth (retro 025: `fieldset.ui-seg` was blamed and deferred; the consent card's action row was the cause). Compare against `design-anti-patterns.md` and the
 direction; add newly spotted anti-patterns to the standard.
+A sign-off amendment that states what existing code does ("as Gegeten's") or names an API to use cites the file:line
+read or the API's current doc (retro 041: the web Gegeten line is `role="alert"`; `confirmValueChange` is deprecated).
 
 Simulator (T3 device tools): before reporting "not tappable" or "opens the wrong target", tap a native element (a tab)
 in the same orientation, and include the a11y node (ref, rect, hittable). On iPad landscape agent-device taps land

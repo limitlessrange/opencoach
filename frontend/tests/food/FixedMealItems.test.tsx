@@ -176,9 +176,9 @@ describe("the coach fills a fixed-meal item's macros (F34.6)", () => {
     expect(within(items[0]).queryByText(/onbekend|alleen calorieën/)).toBeNull();
     expect(await within(items[1]).findByRole("button", { name: LINK })).toBeInTheDocument();
     expect(within(items[2]).getByRole("button", { name: "Melk, Laat de coach schatten" })).toBeInTheDocument();
-    // item order: name, amount and line, link, estimated-or-error line, remove last
+    // item order: name, amount and line, the NOVA row (ADR 0042 N20), link, estimated-or-error line, remove last
     const kids = Array.from(items[1].children).map((c) => c.tagName + (c.className.includes("cs-fitemlink") ? ".link" : ""));
-    expect(kids).toEqual(["P", "DIV", "BUTTON.link", "P", "BUTTON"]);
+    expect(kids).toEqual(["P", "DIV", "DIV", "BUTTON.link", "P", "BUTTON"]);
   });
 
   it("no link while describing is unknown or unavailable or the amount is invalid, the marker stays", async () => {
@@ -218,14 +218,14 @@ describe("the coach fills a fixed-meal item's macros (F34.6)", () => {
     // an untouched item is sent as it was opened
     await userEvent.click(await within(form).findByRole("button", { name: LINK }));
     await waitFor(() => expect(posts(fetch)).toHaveLength(1));
-    expect(posts(fetch)[0]).toEqual({ language: "nl", item: banana });
+    expect(posts(fetch)[0]).toEqual({ language: "nl", item: { ...banana, micros: null, nova: null } }); // ADR 0041 V10 and ADR 0042 row 18: the body never carries micros or nova
     // a changed amount: scaled from the opened values and rounded to 0.1
     const box = within(form).getByRole("textbox", { name: "Melk, Hoeveelheid (ml)" });
     await userEvent.clear(box);
     await userEvent.type(box, "125");
     await userEvent.click(within(form).getByRole("button", { name: "Melk, Laat de coach schatten" }));
     await waitFor(() => expect(posts(fetch)).toHaveLength(2));
-    expect(posts(fetch)[1]).toEqual({ language: "nl", item: { name: "Melk", amount: 125, unit: "ml", kcal: 57.5, proteinG: null, carbsG: null, fatG: null } });
+    expect(posts(fetch)[1]).toEqual({ language: "nl", item: { name: "Melk", amount: 125, unit: "ml", kcal: 57.5, proteinG: null, carbsG: null, fatG: null, micros: null, nova: null } });
   });
 
   it("a fill sets only the filled fields and updates the line, the total and the estimated line", async () => {

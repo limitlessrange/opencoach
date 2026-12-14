@@ -153,6 +153,8 @@ GARMIN items are listed with `hidden: true` and not counted.
   values ignored). `PATCH /api/food/entries/{id}` (same fields; GARMIN only `hidden`) → 200 | 400 | 404
   `ENTRY_NOT_FOUND`. `DELETE` → 204.
 - `PUT /api/food/days/{date} {incomplete}` → 204.
+- `PUT /api/food/days/{date}/skips {plannedMealId | fixedMealId, skipped}` → 204 | 400 `INVALID_PARAMETER` | 400
+  `INVALID_DATE` | 404 `MEAL_NOT_FOUND`; each `plannedMeals` item carries `skipped` (F35).
 - `POST /api/food/days/{date}/copy {from, slot}` → 201 `{ "entries": [entry…] }` | 409 `COPY_STALE` | 400 `INVALID_DATE` /
   `INVALID_PARAMETER` (F20).
 - `GET /api/food/products/barcode/{code}` → 200 product | 404 `PRODUCT_NOT_FOUND` | 429 `FOOD_RATE_LIMIT` | 502
@@ -306,6 +308,9 @@ in" cannot be done there); everything else F34 shows reuses existing rows (F34.6
 | food.planned.paneLine | {slot} · {servings}[ · {kcal}] | {slot} · {servings}[ · {kcal}] |
 | food.planned.noKcal | geen calorieën in Mealie | no calories in Mealie |
 | food.planned.paneNote | Uit je weekplan. Eén tik voegt 1 portie toe; je kunt het daarna aanpassen. | From your week plan. One tap adds 1 serving; you can change it afterwards. |
+| food.planned.skip | Niet gegeten | Not eaten |
+| food.planned.skipped | Niet gegeten | Not eaten |
+| food.planned.unskip | Terugzetten | Put back |
 | food.search.placeholder | Zoek een product of typ een barcode | Search for a product or type a barcode |
 | food.search.submit | Zoek | Search |
 | food.search.recent | Eerder toegevoegd | Added before |
@@ -1619,3 +1624,76 @@ the server's card text; `{kcal}` in the client's number format.
      error group (a), (b), (c), (c2), (d), (e) (link stays or goes, the words, values unchanged); the four focus cases of
      6e. Fixtures: web `tools/fixtures/fixed-meal-gap` and `fixed-meal-gap-refused`, app `fixed-meals-profile-gap.json`
      and `adr22-item-macro-estimate.json` (batch10.md).
+- **F35 (lead, 2026-12-13; owner report from the app's Eten page, a planned breakfast that was not eaten: "Ik kan niet zeggen:
+  Niet gegeten of wegswipen"): a planned or fixed meal can be marked "Niet gegeten" for one day, and put back.** Today an
+  unlogged plan meal (F1) or fixed meal (F15.4) stays as a `Gepland` row with `Gegeten` until it is logged; a meal that
+  was not eaten can never leave the day.
+  1. **Meaning.** A skip is per user, per date, per meal (a plan meal by `plannedMealId`, a fixed meal by
+     `fixedMealId`). It changes no entry, no total, no target and no plan: it only says "this meal was not eaten that
+     day". A logged meal is never skipped: `skipped` is true only while `logged` is false (logging a skipped meal from
+     the add flow wins; the stored skip stays and is ignored). A plan that is replaced gives new `plannedMealId`s, so
+     its old skips no longer match (nothing to clean up). Any date may be skipped (today, the past, and ahead, e.g. a
+     dinner out tomorrow).
+  2. **Schema (new Flyway file).** `food_meal_skip (user_id bigint NOT NULL -> app_user ON DELETE CASCADE, calendar_date
+     date NOT NULL, planned_meal_id bigint NULL, fixed_meal_id text NULL, created_at timestamptz NOT NULL, CHECK
+     (num_nonnulls(planned_meal_id, fixed_meal_id) = 1))`, unique `(user_id, calendar_date, planned_meal_id)` and
+     `(user_id, calendar_date, fixed_meal_id)` (partial, where the id is not null), the `user_isolation` RLS policy and
+     grants as V21. No foreign key to the plan meal (a replaced plan leaves harmless rows; the user cascade removes all).
+  3. **REST.** `PUT /api/food/days/{date}/skips`, body `{ "plannedMealId": 40, "skipped": true }` or `{ "fixedMealId":
+     "…", "skipped": false }` → 204, idempotent (skip twice = one row; put back without a skip = 204). 400
+     `INVALID_PARAMETER`: neither or both ids, or `skipped` absent or null; 400 `INVALID_DATE`: an unparsable date
+     (as `/copy`); 404 `MEAL_NOT_FOUND` (new code, `ApiExceptionHandler`): the meal is not among that date's
+     `plannedMeals` for this user (another user's id gets the same 404). Host/Origin/JSON filter as every `/api` write.
+     `GET /api/food` `plannedMeals[]` gains `"skipped": false|true` (always present). Core: `FoodService.day` reads the
+     skips of the date through a repository port method; a new `setSkipped(userId, date, ref, skipped)` checks the meal
+     against `day(...).plannedMeals` and writes or deletes the row.
+  4. **Coach.** `CoachReads` leaves skipped meals out of `plannedMeals` (the coach does not ask about a meal the person
+     said they did not eat). No model-facing name changes, no new key.
+  5. **Clients (both). Day page (web `FoodView`, app `FoodDay` + `PlannedMealRow`).**
+     a. An unlogged, unskipped planned row gets a quiet `food.planned.skip` link (the `Verb` / `fa-verb` style) on its
+        own line under the row's second line, left-aligned; spoken `{food.planned.skip}: {recipeName}` (as `Gegeten`'s).
+        Day page only: the add flow's `Gepland` pane (`pane = true`, web `variant="pane"`) gets neither the link nor the
+        swipe. On the web the link sits inside `fd-planned-text`, under `fd-planned-line`, so the capsule column does not
+        move. The link has a 44 pt / 44 px minimum height.
+        `Gegeten` stays the row's one capsule. App only: swiping the row from trailing to leading edge (end-to-start)
+        skips it too (Compose `SwipeToDismissBox`, end-to-start only, `enableDismissFromStartToEnd = false`; the
+        background shows only while dragging: `surface2`, with `food.planned.skip` in the `Verb` style (ink, weight 600)
+        at the trailing edge, no icon and no red, because nothing is deleted. The swipe triggers at about 40 % of the
+        row's width. `confirmValueChange` starts the PUT and returns false, so the row snaps back and shows its busy
+        state; it never leaves an empty background while the request runs. The swipe is off while the row is busy. It
+        starts at the trailing edge, so it never competes with the shell's leading-edge back swipe.) The link stays the
+        accessible path (no custom accessibility action duplicating it); no swipe on the web.
+     b. A skipped meal shows in its slot, in the place of its planned row (F31.3's first-row position), as one quiet
+        line: the term `food.planned.skipped` (where `today.planned` stood, same style), the recipe name in `ink2`, and a
+        quiet `food.planned.unskip` link (the `Verb` / `fa-verb` style, 44 pt minimum) at the trailing edge, in the column
+        where `Gegeten` stood, vertically centred like the capsule; a recipe name of several lines wraps in its own
+        column (`BreakText`) and never runs under the link. The text part is spoken as one element,
+        `{food.planned.skipped}: {recipeName}`; the link `{food.planned.unskip}: {recipeName}`. No kcal line, no capsule;
+        the slot's kcal header is unchanged. At accessibility sizes the link goes under the text, left-aligned (as
+        `Gegeten` does).
+     c. Tap or swipe: PUT, the row's busy state as `Gegeten`'s (the link ignores taps while busy), then the day is read
+        again. A failure keeps the row and shows `food.saveFailed · food.saveRetry` under it (the `Gegeten` failure
+        line; retry repeats the same PUT). 404 `MEAL_NOT_FOUND` (the plan changed meanwhile): re-read the day, no line.
+        Focus after a skip moves to the skipped line's `Terugzetten`; after a put-back to the planned row's `Gegeten`.
+        A failed skip or put-back leaves focus on the control that was tapped; the failure line is polite (app as
+        `Gegeten`'s; web `role="status"`, while the web `Gegeten` line stays `role="alert"`, unchanged). On pending rows
+        the `Gegeten` capsule keeps its trailing column and is centred against the row's lines, link included. On a 404 re-read, where the row may be gone, focus goes to the slot's heading. A swipe moves
+        accessibility focus only if it was already inside the row.
+     d. Everywhere a client asks "is there a pending planned meal in this slot or now" (Vandaag's current planned meal,
+        app `TodayParts` and web Today; F20's "a not-logged planned meal wins over the copy row"; F15.7 makeFromSlot), a
+        skipped meal counts as not pending. The add flow's `Gepland` method still lists skipped meals (its list is
+        "not logged"), so a skipped meal can still be logged from there; Vandaag gets no skip action.
+  6. **Words.** Three new §10 rows: `food.planned.skip`, `food.planned.skipped`, `food.planned.unskip`. Reused:
+     `today.planned`, `food.planned.eat`, `food.saveFailed`, `food.saveRetry`. **Signed off 2026-12-13** (`ui-ux-designer`):
+     G1 the words as worded (food only: never "overgeslagen", which is the workout track's word); G2-G4 placement,
+     swipe and focus as amended in 5a-5c.
+  7. **Tests (behaviour names).** core `FoodServiceTest`: `a skipped plan meal reads skipped and not logged`; `a logged
+     meal never reads skipped`; `skipping a meal that is not on that day is MEAL_NOT_FOUND`; `put back removes the
+     skip`; `skipping twice keeps one skip`; `a skipped fixed meal reads skipped`. `CoachReads`: `skipped meals are left
+     out of the coach's planned meals`. app: `FoodEndToEndTest` (or the food day e2e) PUT skip → GET shows
+     `skipped: true`, PUT false → `skipped: false`; 400s and 404 as rule 3; `CrossUserIsolationTest` covers the new
+     route and table (another user's meal id → 404, no row). Clients: `Niet gegeten sends the skip PUT and the day
+     re-reads`; `a skipped meal shows Niet gegeten with Terugzetten and no Gegeten`; `Terugzetten sends skipped false`;
+     `a failed skip keeps the row and says so`; `a skipped meal is not Vandaag's current planned meal`; `the add flow's
+     Gepland still lists a skipped meal`; app: `a swipe end-to-start skips the meal`. Fixtures: the day fixtures gain
+     `skipped` (false; one fixture with a skipped meal).

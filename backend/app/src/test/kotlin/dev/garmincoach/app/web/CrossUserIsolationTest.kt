@@ -474,6 +474,11 @@ class CrossUserIsolationTest {
             "DELETE", "/api/food/entries/{id}", "/api/food/entries/${CrossUserData.B_ONLY_FOOD_ID}", "/api/food/entries/424242",
             "${CrossUserData.B_ONLY_FOOD_ID}" to "424242", 404,
         ),
+        // ADR 0022 F35: B's fixed meal id on a day A has no such meal answers MEAL_NOT_FOUND, like the same body on a day without any meal.
+        Foreign(
+            "PUT", "/api/food/days/{date}/skips", "/api/food/days/${CrossUserData.YESTERDAY.minusDays(7)}/skips", "/api/food/days/2026-01-01/skips",
+            "${CrossUserData.YESTERDAY.minusDays(7)}" to "2026-01-01", 404, """{"fixedMealId":"B-fixed","skipped":true}""",
+        ),
         // ADR 0022 F28.3: B's own product answers A like an id nobody has (404 OWN_PRODUCT_NOT_FOUND); the body is valid, so only the id decides.
         Foreign(
             "PUT", "/api/food/own-products/{id}", "/api/food/own-products/${CrossUserData.B_ONLY_OWN_ID}", "/api/food/own-products/424242",
@@ -519,6 +524,11 @@ class CrossUserIsolationTest {
         Foreign(
             "DELETE", "/api/workouts/manual/{id}", "/api/workouts/manual/${CrossUserData.B_ONLY_MANUAL_ID}", "/api/workouts/manual/424242",
             "${CrossUserData.B_ONLY_MANUAL_ID}" to "424242", 404,
+        ),
+        // ADR 0043 C11: the estimate is pure computation with no id and no row of anyone; as A it is the same answer for B's model name (B has usage and a price).
+        Foreign(
+            "POST", "/api/coach/connection/estimate", "/api/coach/connection/estimate", "/api/coach/connection/estimate", "" to "", 200,
+            """{"baseUrl":"https://generativelanguage.googleapis.com/v1beta/openai/","model":"gemini-3.1-flash-lite","inputUsdPerMillion":null,"outputUsdPerMillion":null}""",
         ),
         // ADR 0034 (EB6): B has consent, medication, threshold 35, Energie on and start screen Energie; A has none of it. Every Energie write of A is
         // judged on A's own rows: the same 409 or 400 as for a person with nothing, never B's consent, and B's rows stay byte-identical (assertUnchanged).
@@ -714,8 +724,8 @@ class CrossUserIsolationTest {
             assertThat(rows("garmin_connection", a)).isEmpty()
         },
         // ADR 0021 R16: A links a model of their own (checked with GET /v1/models), chats with it, and unlinks it.
-        Mutation("PUT", "/api/coach/connection", "/api/coach/connection", """{"provider":"openai-compatible","baseUrl":"${garmin.loopbackUrl}/v1/","model":"A-new-model","providerName":"A-new-provider","apiKey":"A-new-model-key","structuredOutput":true,"fallbackModel":"A-new-backup"}""", 200) {
-            assertThat(rows("coach_connection", a)).singleElement().asString().contains("\"model\":\"A-new-model\"", "\"provider_name\":\"A-new-provider\"", "\"fallback_model\":\"A-new-backup\"")
+        Mutation("PUT", "/api/coach/connection", "/api/coach/connection", """{"provider":"openai-compatible","baseUrl":"${garmin.loopbackUrl}/v1/","model":"A-new-model","providerName":"A-new-provider","apiKey":"A-new-model-key","structuredOutput":true,"fallbackModel":"A-new-backup","inputUsdPerMillion":0.35,"outputUsdPerMillion":2.8}""", 200) {
+            assertThat(rows("coach_connection", a)).singleElement().asString().contains("\"model\":\"A-new-model\"", "\"provider_name\":\"A-new-provider\"", "\"fallback_model\":\"A-new-backup\"", "\"input_usd_per_million\":0.3500", "\"output_usd_per_million\":2.8000")
             assertThat(rows("integration_secret", a, "kind = 'COACH_KEY'")).hasSize(1).allSatisfy { assertThat(it).doesNotContain("A-new-model-key").doesNotContain("A-coach-secret") }
         },
         // ADR 0021 R34: listing models stores nothing and, with apiKey null, uses A's own stored key for the same server only.
@@ -754,6 +764,10 @@ class CrossUserIsolationTest {
         },
         Mutation("PUT", "/api/food/days/{date}", "/api/food/days/${CrossUserData.YESTERDAY}", """{"incomplete":true}""", 204) {
             assertThat(rows("food_day", a)).singleElement().asString().contains("\"incomplete\":true")
+        },
+        // ADR 0022 F35: A skips their own fixed meal of YESTERDAY; one row for A, and B's skip row (another date) is untouched.
+        Mutation("PUT", "/api/food/days/{date}/skips", "/api/food/days/${CrossUserData.YESTERDAY}/skips", """{"fixedMealId":"A-fixed","skipped":true}""", 204) {
+            assertThat(rows("food_meal_skip", a, "calendar_date = '${CrossUserData.YESTERDAY}'")).singleElement().asString().contains("\"fixed_meal_id\":\"A-fixed\"")
         },
         Mutation("DELETE", "/api/food/entries/{id}", "/api/food/entries/${CrossUserData.A_FOOD_ID}", null, 204) {
             assertThat(rows("food_entry", a, "id = ${CrossUserData.A_FOOD_ID}")).isEmpty()
@@ -1479,6 +1493,20 @@ class CrossUserIsolationTest {
     }
 
     @Test
+    fun `A cannot skip B's fixed meal, and no skip row is written for A or changed for B`() {
+        addB()
+        val beforeB = rowsOfB()
+        val beforeA = rows("food_meal_skip", a)
+
+        val response = call("PUT", "/api/food/days/${CrossUserData.YESTERDAY}/skips", cookieA, """{"fixedMealId":"B-fixed","skipped":true}""")
+
+        assertThat(response.status).describedAs(response.contentAsString).isEqualTo(404)
+        assertThat(response.contentAsString).contains("MEAL_NOT_FOUND").doesNotContain("B-fixed-meal")
+        assertThat(rows("food_meal_skip", a)).describedAs("nothing stored for A").isEqualTo(beforeA)
+        assertUnchanged(beforeB, "A's skip of B's fixed meal")
+    }
+
+    @Test
     fun `A cannot post an OWN entry with B's own product id, and nothing is stored`() {
         addB()
         val beforeB = rowsOfB()
@@ -2094,6 +2122,11 @@ internal object CrossUserData {
             "INSERT INTO coach_connection (user_id, provider, base_url, model, provider_name, api_key_ref, structured_output, last_check_ok, last_check_at, updated_at) VALUES (?, 'openai-compatible', ?, ?, ?, ?, true, true, ?, ?)",
             u, "http://$who-model.example/v1/", "$who-model", "$who-provider", "$who-coach-secret", SYNCED, SYNCED,
         )
+        // ADR 0043 (V59): one answered call per user (counts only); a user's cost is measured from their own rows alone.
+        o.update(
+            "INSERT INTO coach_model_usage (user_id, recorded_at, purpose, model, input_tokens, output_tokens) VALUES (?, ?, 'CHAT', ?, 4000, 400)",
+            u, java.sql.Timestamp.from(SYNCED.toInstant()), "$who-model",
+        )
         // ADR 0027 (V31): one READY note per user.
         o.update(
             "INSERT INTO coach_daily_note (user_id, note_date, part_of_day, status, text, written_at) VALUES (?, '2026-11-17', 'MORNING', 'READY', ?, ?)",
@@ -2254,6 +2287,8 @@ internal object CrossUserData {
         )
         o.update("INSERT INTO garmin_food_day (user_id, calendar_date, kcal, raw, synced_at) VALUES (?, ?, ?, '{}', ?)", u, YESTERDAY, kcal, SYNCED)
         o.update("INSERT INTO food_day (user_id, calendar_date, incomplete, updated_at) VALUES (?, ?, ?, ?)", u, YESTERDAY, who == "B", SYNCED)
+        // ADR 0022 F35 (V58): a "Niet gegeten" of the user's fixed meal a week before YESTERDAY (the mutation below skips it on YESTERDAY itself).
+        o.update("INSERT INTO food_meal_skip (user_id, calendar_date, fixed_meal_id, created_at) VALUES (?, ?, ?, ?)", u, YESTERDAY.minusDays(7), "$who-fixed", SYNCED)
         o.update(
             """
             INSERT INTO food_target_day (user_id, calendar_date, expenditure_garmin_kcal, expenditure_kcal, target_kcal, protein_target_g,

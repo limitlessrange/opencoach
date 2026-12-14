@@ -197,7 +197,7 @@ class FoodEstimateEndToEndTest {
         assertThat(json.read<Int>("$.dropped")).isEqualTo(1)
         assertThat(json.read<List<String>>("$.droppedNames")).containsExactly("Mysterieuze reep")
         assertThat(json.read<List<String>>("$.items[*].name")).containsExactly("Volkorenbrood", "Kaas")
-        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "alcoholG", "product", "portion", "count") // ADR 0022 F27: alcoholG is null for an item without alcohol; ADR 0029: product is null unless it came from Open Food Facts; ADR 0030: portion and count are null for an item in plain grams
+        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "alcoholG", "product", "portion", "count", "micros", "nova") // ADR 0042: nova is null for an item whose group nobody knows; ADR 0041: micros is null for an item with none known; ADR 0022 F27: alcoholG is null for an item without alcohol; ADR 0029: product is null unless it came from Open Food Facts; ADR 0030: portion and count are null for an item in plain grams
         assertThat(json.read<String>("$.items[1].unit")).isEqualTo("g")
         assertThat(json.read<Number>("$.items[1].kcal").toDouble()).isEqualTo(160.0)
         assertThat(json.read<Number>("$.items[1].proteinG").toDouble()).isEqualTo(10.0)
@@ -249,6 +249,137 @@ class FoodEstimateEndToEndTest {
         val day = call("GET", "/api/food?date=${clock.instant().atZone(java.time.ZoneOffset.UTC).toLocalDate()}", cookieA)
         assertThat(JsonPath.read<Number>(day.contentAsString, "$.totals.alcoholG").toDouble()).isEqualTo(19.7)
         assertThat(JsonPath.read<Number>(day.contentAsString, "$.entries[0].alcoholG").toDouble()).isEqualTo(19.7)
+    }
+
+    // ------------------------------------------------------------------------------------------------ micronutrients (ADR 0041)
+
+    private fun today() = clock.instant().atZone(java.time.ZoneOffset.UTC).toLocalDate()
+
+    private fun postEntry(micros: String, extra: String = "") = call(
+        "POST", "/api/food/entries", cookieA,
+        """{"date":"${today()}","slot":"DINNER","source":"ESTIMATE","name":"Zalm","amount":125,"unit":"g","kcal":260,"proteinG":25,"carbsG":0,"fatG":17.5$extra,"micros":$micros}""",
+    )
+
+    private fun micros(r: MockHttpServletResponse): Map<String, Number>? = JsonPath.read(r.contentAsString, "$.micros")
+
+    @Test
+    fun `the model's micros come back cleaned per item, a bad pair never costs the item, and the model is asked for them`() {
+        linked()
+        val salmon = item("Zalm", 125, "g", 260, 25, 0, 17) + mapOf(
+            "micros" to listOf(
+                mapOf("id" to "vitaminD", "amount" to 11.0), mapOf("id" to "calcium", "amount" to 99999), mapOf("id" to "vitaminZ", "amount" to 3),
+                mapOf("id" to "salt", "amount" to 0.2), mapOf("id" to "iron", "amount" to -1), mapOf("id" to "zinc", "amount" to "veel"),
+            ),
+        )
+        modelAnswers(MiniJson.write(mapOf("items" to listOf(salmon, item("Kaas", 40, "g", 160, 10, 0, 13)))))
+
+        val r = estimate(cookieA)
+
+        assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
+        val json = JsonPath.parse(r.contentAsString)
+        assertThat(json.read<List<String>>("$.items[*].name")).containsExactly("Zalm", "Kaas")
+        assertThat(json.read<Map<String, Number>>("$.items[0].micros").mapValues { it.value.toDouble() }).isEqualTo(mapOf("vitaminD" to 11.0, "salt" to 0.2))
+        assertThat(json.read<Any?>("$.items[1].micros")).describedAs("an item whose model sent none").isNull()
+        val sent = JsonPath.parse(server.findAll(postRequestedFor(urlPathEqualTo("/v1/chat/completions"))).single().bodyAsString)
+        assertThat(sent.read<List<String>>("$.response_format.json_schema.schema.properties.items.items.required")).contains("micros")
+    }
+
+    @Test
+    fun `the model's nova comes back as an ESTIMATE group per item, a bad or missing one is null and never costs the item, and the model is asked for it (ADR 0042 section 4)`() {
+        linked()
+        modelAnswers(
+            MiniJson.write(
+                mapOf(
+                    "items" to listOf(
+                        item("Cola", 330, "ml", 139, 0, 35, 0) + mapOf("nova" to 4), item("Zalm", 125, "g", 260, 25, 0, 17) + mapOf("nova" to 7),
+                        item("Kaas", 40, "g", 160, 10, 0, 13), item("Brood", 70, "g", 170, 7, 30, 2) + mapOf("nova" to "2"), item("Ei", 60, "g", 90, 7, 1, 6) + mapOf("nova" to 1.5),
+                    ),
+                ),
+            ),
+        )
+
+        val r = estimate(cookieA)
+
+        assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
+        val json = JsonPath.parse(r.contentAsString)
+        assertThat(json.read<List<String>>("$.items[*].name")).containsExactly("Cola", "Zalm", "Kaas", "Brood", "Ei")
+        assertThat(json.read<Map<String, Any?>>("$.items[0].nova")).isEqualTo(mapOf("group" to 4, "source" to "ESTIMATE"))
+        assertThat(json.read<Any?>("$.items[1].nova")).describedAs("7 is not a group").isNull()
+        assertThat(json.read<Any?>("$.items[2].nova")).describedAs("the model sent none").isNull()
+        assertThat(json.read<Any?>("$.items[3].nova")).describedAs("the one cleaner (Nova.of) also reads the digit string \"2\"").isEqualTo(mapOf("group" to 2, "source" to "ESTIMATE"))
+        assertThat(json.read<Any?>("$.items[4].nova")).describedAs("1.5 is not a group").isNull()
+        val sent = JsonPath.parse(server.findAll(postRequestedFor(urlPathEqualTo("/v1/chat/completions"))).single().bodyAsString)
+        assertThat(sent.read<List<String>>("$.response_format.json_schema.schema.properties.items.items.required")).contains("nova")
+        assertThat(sent.read<Map<String, Any?>>("$.response_format.json_schema.schema.properties.items.items.properties.nova")).containsKey("type")
+    }
+
+    @Test
+    fun `an ESTIMATE entry keeps its cleaned micros and the day sums them with the shape of the ADR`() {
+        val posted = postEntry("""{"vitaminD":11.0,"calcium":99999,"vitaminZ":3,"salt":0.2,"iron":"x"}""")
+
+        assertThat(posted.status).describedAs(posted.contentAsString).isEqualTo(201)
+        assertThat(micros(posted).orEmpty().mapValues { it.value.toDouble() }).describedAs("out of bound, unknown and non-number keys are dropped, never a 400")
+            .isEqualTo(mapOf("vitaminD" to 11.0, "salt" to 0.2))
+        assertThat(db.owner.queryForObject("SELECT micros::text FROM food_entry", String::class.java)).contains("vitaminD").doesNotContain("calcium")
+
+        val day = JsonPath.parse(call("GET", "/api/food?date=${today()}", cookieA).contentAsString)
+        assertThat(day.read<Map<String, Any?>>("$.micros")).containsOnlyKeys("counted", "withAny", "nutrients")
+        assertThat(day.read<Int>("$.micros.counted")).isEqualTo(1)
+        assertThat(day.read<Int>("$.micros.withAny")).isEqualTo(1)
+        assertThat(day.read<List<String>>("$.micros.nutrients[*].id")).hasSize(21).startsWith("fibre", "vitaminA").endsWith("selenium", "salt")
+        assertThat(day.read<Map<String, Any?>>("$.micros.nutrients[9]")).containsOnlyKeys("id", "unit", "amount", "known", "reference", "kind", "percent")
+        assertThat(day.read<String>("$.micros.nutrients[9].id")).isEqualTo("vitaminD")
+        assertThat(day.read<String>("$.micros.nutrients[9].unit")).isEqualTo("ug")
+        assertThat(day.read<Number>("$.micros.nutrients[9].amount").toDouble()).isEqualTo(11.0)
+        assertThat(day.read<Int>("$.micros.nutrients[9].percent")).isEqualTo(220)
+        assertThat(day.read<String>("$.micros.nutrients[20].kind")).isEqualTo("MAX")
+        assertThat(day.read<Int>("$.micros.nutrients[20].percent")).isEqualTo(3) // 0.2 g of 6 g = 3.3 %
+        assertThat(day.read<Any?>("$.micros.nutrients[0].amount")).describedAs("fibre: nothing known").isNull()
+        assertThat(day.read<Int>("$.micros.nutrients[0].known")).isZero()
+        assertThat(day.read<Any?>("$.micros.nutrients[0].percent")).isNull()
+    }
+
+    @Test
+    fun `a PATCH ignores micros in its body, scales the stored ones with the amount and clears them with a new unit`() {
+        val id = JsonPath.read<Int>(postEntry("""{"vitaminD":11.0,"salt":0.2}""").contentAsString, "$.id")
+
+        val doubled = call("PATCH", "/api/food/entries/$id", cookieA, """{"amount":250,"kcal":520,"proteinG":50,"carbsG":0,"fatG":35,"micros":{"vitaminD":1.0,"iron":5}}""")
+        assertThat(doubled.status).describedAs(doubled.contentAsString).isEqualTo(200)
+        assertThat(micros(doubled).orEmpty().mapValues { it.value.toDouble() }).isEqualTo(mapOf("vitaminD" to 22.0, "salt" to 0.4))
+
+        val renamed = call("PATCH", "/api/food/entries/$id", cookieA, """{"name":"Zalm filet","micros":{"iron":5}}""")
+        assertThat(micros(renamed).orEmpty().mapValues { it.value.toDouble() }).describedAs("a body micros alone changes nothing").isEqualTo(mapOf("vitaminD" to 22.0, "salt" to 0.4))
+
+        val unit = call("PATCH", "/api/food/entries/$id", cookieA, """{"amount":250,"unit":"ml"}""")
+        assertThat(unit.status).describedAs(unit.contentAsString).isEqualTo(200)
+        assertThat(micros(unit)).describedAs("a unit change clears them").isNull()
+        assertThat(db.owner.queryForObject("SELECT micros IS NULL FROM food_entry WHERE id = ?", Boolean::class.java, id)).isTrue()
+    }
+
+    @Test
+    fun `a QUICK entry ignores micros and a day of only such entries knows none, with counted 1`() {
+        val r = call(
+            "POST", "/api/food/entries", cookieA,
+            """{"date":"${today()}","slot":"SNACK","source":"QUICK","name":"Reep","amount":1,"unit":"serving","kcal":200,"micros":{"vitaminC":50}}""",
+        )
+
+        assertThat(r.status).describedAs(r.contentAsString).isEqualTo(201)
+        assertThat(micros(r)).isNull()
+        val day = JsonPath.parse(call("GET", "/api/food?date=${today()}", cookieA).contentAsString)
+        assertThat(day.read<Int>("$.micros.counted")).isEqualTo(1)
+        assertThat(day.read<Int>("$.micros.withAny")).isZero()
+        assertThat(day.read<List<Any?>>("$.micros.nutrients[*].amount").filterNotNull()).isEmpty()
+    }
+
+    @Test
+    fun `a stored micros key that is out of bound is ignored on read, not fatal`() {
+        val id = JsonPath.read<Int>(postEntry("""{"vitaminD":11.0}""").contentAsString, "$.id")
+        db.owner.update("UPDATE food_entry SET micros = '{\"vitaminD\":11,\"calcium\":99999,\"bogus\":1}'::jsonb WHERE id = ?", id)
+
+        val day = call("GET", "/api/food?date=${today()}", cookieA)
+
+        assertThat(day.status).isEqualTo(200)
+        assertThat(JsonPath.read<Map<String, Number>>(day.contentAsString, "$.entries[0].micros").mapValues { it.value.toDouble() }).isEqualTo(mapOf("vitaminD" to 11.0))
     }
 
     // ------------------------------------------------------------------------------------------------ the codes

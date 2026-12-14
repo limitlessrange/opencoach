@@ -21,6 +21,7 @@ import dev.garmincoach.core.food.OwnProductNotFoundException
 import dev.garmincoach.core.food.EstimateError
 import dev.garmincoach.core.food.EstimateException
 import dev.garmincoach.core.food.FoodEntryNotFoundException
+import dev.garmincoach.core.food.MealNotFoundException
 import dev.garmincoach.core.food.FoodSourceException
 import dev.garmincoach.core.food.InvalidCopyDateException
 import dev.garmincoach.core.food.InvalidFoodQueryException
@@ -276,6 +277,9 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(FoodEntryNotFoundException::class)
     fun handleFoodEntryNotFound(): ProblemDetail = problem(HttpStatus.NOT_FOUND, "No such entry", "ENTRY_NOT_FOUND")
+
+    @ExceptionHandler(MealNotFoundException::class)
+    fun handleMealNotFound(): ProblemDetail = problem(HttpStatus.NOT_FOUND, "No such planned meal on that day", "MEAL_NOT_FOUND")
 
     @ExceptionHandler(InvalidFoodQueryException::class)
     fun handleInvalidFoodQuery(e: InvalidFoodQueryException): ProblemDetail =

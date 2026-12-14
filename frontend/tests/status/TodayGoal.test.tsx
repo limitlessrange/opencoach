@@ -212,22 +212,22 @@ describe("Vandaag order by the weight direction (V5-2: the verdict first, only t
 describe("the goal line in the Gewicht row (D78 section 3)", () => {
   const row = (c: HTMLElement) => plain(c.querySelector(".v5-tiles")!.textContent);
 
-  it("LOSE, not reached: the distance to the goal from the 7-day average", async () => {
+  it("LOSE, not reached: the distance to the goal from the weight the tile shows, not the 7-day average", async () => {
     const { container } = await today("LOSE");
-    expect(row(container)).toContain("84,2 kg · nog 4,5 kg tot 80,0 kg");
+    expect(row(container)).toContain("84,2 kg · nog 4,2 kg tot 80,0 kg");
     const links = within(container.querySelector(".v5-tiles") as HTMLElement).getAllByRole("link");
-    expect(plain(links[1].getAttribute("aria-label"))).toBe("84,2 kg, nog 4,5 kg tot 80,0 kg"); // spoken = shown
+    expect(plain(links[1].getAttribute("aria-label"))).toBe("84,2 kg, nog 4,2 kg tot 80,0 kg"); // spoken = shown
     expect(links[1]).toHaveAttribute("href", "/gewicht");
   });
 
-  it("GAIN: reads the same, from the latest weigh-in when there is no 7-day average", async () => {
-    const { container } = await today("GAIN", weight({ avg7Kg: null, latestKg: 78, goalKg: 80 }));
-    expect(row(container)).toContain("nog 2,0 kg tot 80,0 kg");
+  it("GAIN: reads the same, with the goal above the weight", async () => {
+    const { container } = await today("GAIN", weight({ avg7Kg: 77.5, latestKg: 78, goalKg: 80 }));
+    expect(row(container)).toContain("78,0 kg · nog 2,0 kg tot 80,0 kg");
   });
 
-  it("reached: LOSE at or under the goal says streefgewicht bereikt", async () => {
-    const { container } = await today("LOSE", weight({ avg7Kg: 79.9, latestKg: 80.1 }));
-    expect(row(container)).toContain("80,1 kg · streefgewicht bereikt");
+  it("reached: LOSE at or under the goal says streefgewicht bereikt (by the shown weight, whatever the average)", async () => {
+    const { container } = await today("LOSE", weight({ avg7Kg: 80.4, latestKg: 79.9 }));
+    expect(row(container)).toContain("79,9 kg · streefgewicht bereikt");
   });
 
   it("a goal on the far side counts as reached (GAIN with a goal below the weight, LOSE with a goal above it)", async () => {
@@ -257,8 +257,10 @@ describe("goalLine (unit)", () => {
     expect(goalLine(g, weight(), "HOLD")).toBeNull();
     expect(goalLine(g, weight(), null)).toBeNull();
     // LOSE 80,05 vs goal 80,0: not under the goal, but within 0,1 -> reached by the |diff| < 0,1 branch
-    expect(goalLine(g, weight({ avg7Kg: 80.05, goalKg: 80 }), "LOSE")).toBe("streefgewicht bereikt");
-    expect(plain(goalLine(g, weight({ avg7Kg: 80.2, goalKg: 80 }), "LOSE"))).toBe("nog 0.2 kg tot 80.0 kg"); // (the unit test runs in the en number locale)
+    expect(goalLine(g, weight({ latestKg: 80.05, goalKg: 80 }), "LOSE")).toBe("streefgewicht bereikt");
+    expect(plain(goalLine(g, weight({ latestKg: 80.2, goalKg: 80 }), "LOSE"))).toBe("nog 0.2 kg tot 80.0 kg"); // (the unit test runs in the en number locale)
+    // owner 2026-12-12: the tile shows 94,1, so the distance is 4,1 (the 7-day average 94,9 said 4,9)
+    expect(plain(goalLine(g, weight({ latestKg: 94.1, avg7Kg: 94.9, goalKg: 90 }), "LOSE"))).toBe("nog 4.1 kg tot 90.0 kg");
     expect(goalLine(g, weight({ avg7Kg: null, latestKg: null }), "LOSE")).toBeNull();
   });
 });

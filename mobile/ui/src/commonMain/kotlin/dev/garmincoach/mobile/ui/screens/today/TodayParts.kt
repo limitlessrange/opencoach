@@ -195,7 +195,7 @@ internal fun BlockedKeyCard(
 /** The planned meal of the current slot that is not logged yet (food.md §2: no unlogged meal for the slot → no row). */
 internal fun currentPlannedMeal(day: FoodDay?, minuteOfDay: Int): PlannedMealItem? {
     val slot = FoodText.slotByClock(minuteOfDay)
-    return day?.plannedMeals?.firstOrNull { !it.logged && it.slot == slot }
+    return day?.plannedMeals?.firstOrNull { it.pending && it.slot == slot }
 }
 
 /**

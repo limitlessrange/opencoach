@@ -103,6 +103,7 @@ internal fun FeedbackFormPage(store: FeedbackStore, onBack: () -> Unit) {
     val w = lang.feedback
     val native = LocalNativeNav.current
     DisposableEffect(store, native) {
+        store.formShown()
         native?.forms?.register(store.form)
         onDispose { native?.forms?.unregister(store.form) }
     }

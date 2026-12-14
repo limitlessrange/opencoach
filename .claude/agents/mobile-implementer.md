@@ -10,7 +10,7 @@ You implement app changes for GarminCoach in `mobile/` (ADR 0012; own Gradle bui
 
 ## Read first
 `CLAUDE.md`, `mobile/README.md`, the ADR sections in the brief, `docs/design/v4/system.md` + `decisions.md`,
-`docs/design/glossary-nl.md`, `agent-os/standards/frontend/ui-states.md` "Reads, writes and polls".
+`docs/design/glossary-nl.md`, `agent-os/standards/frontend/ui-states.md`.
 
 ## Rules
 - DTOs in `shared/.../api/Dto.kt` mirror the ADR contract; unknown enum values decode to `UNKNOWN`. A contract change
@@ -39,7 +39,7 @@ You implement app changes for GarminCoach in `mobile/` (ADR 0012; own Gradle bui
   hand-back. A revert that does not compile, or a test task that did not run, is no evidence (retro 020: a vacuous
   VO2-tail test; a stale "0 failed"). Focus targets, availability (unknown/off) and late answers (item removed,
   editor closed or unmounted) are behaviour: each gets its revert line (retro 027: the app asserted focus going nowhere).
-- Revert right after each fix, check `git diff --quiet -- <file>` before the next mutation (retro 029: a failed revert
+- Revert right after each fix from a `<scratch>/` copy taken before the mutation, check `cmp -s <file> <scratch>/<copy>` before the next mutation (never stage or `git checkout`: shared index, retro 039; works for untracked new files) (retro 029: a failed revert
   edit stacked two mutations), and append `item | mutation | failing test as observed (N failed)` to `<worktree>/revert.log` right after that run (retro 030: rows written before the run recorded intent); a check
   not in that file did not happen (retro 025). A mocked answer that follows another must be one the server can give
   after it, from the ADR fixture of that state (after a 409 GARMIN_CONNECTED the re-read is CONNECTED) (retro 025).
@@ -52,7 +52,7 @@ a 9-minute build, retro 023). Then the changed classes per task (`:shared:jvmTes
 includes all of `:mobile-ui:jvmTest --rerun` (callers' tests rarely name the control; retro 032: GcSegmented broke
 NoGarminFix2UiTest). The full build
 (`verification.md` row "Mobile") is the lead's, once, serially (retro 024). Order: fixes, revert checks (logged), then
-ONE final run naming every changed class plus the gates, `--rerun` after EACH task (a trailing `--rerun` binds only
+ONE final run naming every test class changed since the ADR SHA in your brief (an earlier task's in this tree too: `git diff --name-only <sha> -- mobile/shared/src mobile/ui/src | grep Test`) plus the gates, and, as the very last command (after every revert restore), the `:mobile-ui:snapshots` run; the hand-back quotes `find mobile/ui/build/snapshots/<dir> -name '*.png' ! -newer <newest edited source>` (empty = fresh) (retro 040: A1a's PNGs predated FoodDay.kt; retro 041: PNGs 13:36, FoodAdd.kt 13:39), `--rerun` after EACH task (a trailing `--rerun` binds only
 to the last task; retro 034: `:shared:jvmTest` stayed UP-TO-DATE): `./gradlew :shared:jvmTest --rerun --tests
 '*ParityTest' --tests '*LintTest' --tests '<X>' :mobile-ui:jvmTest --rerun --tests '<Y>' --max-workers=2
 --console=plain`; nothing is edited after it (each run replaces the task's XMLs; retros 026, 028).

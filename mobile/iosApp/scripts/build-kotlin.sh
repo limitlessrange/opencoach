@@ -14,4 +14,10 @@ if [ -z "${JAVA_HOME:-}" ]; then
 fi
 
 cd "$SRCROOT/.."
-./gradlew :mobile-ui:embedAndSignAppleFrameworkForXcode
+if [ "${CONFIGURATION:-}" = "Release" ]; then
+  # The release link of the Kotlin/Native framework needs more heap than the 2 GB in gradle.properties: the first
+  # Product > Archive ran out of Java heap (2026-12-14), as the full mobile build did before (retros 026, 027).
+  ./gradlew -Dorg.gradle.jvmargs="-Xmx6g -Dfile.encoding=UTF-8" --max-workers=1 :mobile-ui:embedAndSignAppleFrameworkForXcode
+else
+  ./gradlew :mobile-ui:embedAndSignAppleFrameworkForXcode
+fi

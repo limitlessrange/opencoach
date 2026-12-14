@@ -83,6 +83,8 @@ async function shoot(width, scheme) {
     ? `document.readyState === 'complete' && !!document.querySelector(${JSON.stringify(waitFor)})`
     : `document.readyState === 'complete' && !document.querySelector('[aria-busy="true"],[data-state="loading"]') && !/Loading|Reading last night/.test(document.body?.innerText ?? '')`;
   for (let i = 0; i < 60 && !(await evaluate(ready)); i++) await sleep(250);
+  // a --wait-for that never matched shot the loading state (or a wrong selector): the run fails (retro 039)
+  const waitMissed = !!waitFor && !(await evaluate(ready));
   await sleep(500); // let fonts/layout settle
   let evalResult;
   if (evalJs) { evalResult = await evaluateUser(evalJs); await sleep(500); } // let the page react to what the snippet did
@@ -149,7 +151,7 @@ async function shoot(width, scheme) {
   writeFileSync(png, Buffer.from(shot.result.data, 'base64'));
   ws.close();
   await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`).catch(() => {});
-  return { url, width, scheme, viewport: report.viewport, scrollWidth: report.scrollWidth, scrollHeight: report.height, overflowing: report.overflowing, errorBoundary: report.boundary, d6Primary: report.primaries.length, d6Buttons: report.primaries, overlaps: report.overlaps, png,
+  return { url, width, scheme, viewport: report.viewport, scrollWidth: report.scrollWidth, scrollHeight: report.height, overflowing: report.overflowing, errorBoundary: report.boundary, d6Primary: report.primaries.length, d6Buttons: report.primaries, overlaps: report.overlaps, png, waitMissed,
     ...(evalJs ? { eval: evalResult ?? null } : {}), ...(measure ? { measure: measured } : {}) };
 }
 
@@ -157,10 +159,15 @@ let overflow = false;
 let boundary = false;
 let d6Over = false;
 let overlapFound = false;
+let waitFailed = false;
 const strictOverlap = args.includes('--strict-overlap'); // exit 1 when text overlaps text (the OVERLAP line is always printed)
 for (const width of widths) for (const scheme of schemes) {
   const r = await shoot(width, scheme);
   if (r.scrollWidth > r.viewport) overflow = true;
+  if (r.waitMissed) {
+    waitFailed = true;
+    console.error(`WAIT-FOR never matched: ${waitFor} (${width} ${scheme}); the PNG is the loading state or the selector is wrong. ${r.png}`);
+  }
   if (r.errorBoundary) {
     boundary = true;
     console.error(`screenshot: ${url} at ${width} px (${scheme}) shows Next's error page ("This page couldn't load" / "Application error"), not the page: fix the page or its fixtures (a contract field missing?). ${r.png}`);
@@ -176,4 +183,4 @@ for (const width of widths) for (const scheme of schemes) {
 }
 cleanup();
 // D6 over the limit is reported on the D6 line; it fails the run only with --strict-d6 (some views legitimately show state-dependent buttons).
-process.exit(overflow || boundary || (strictD6 && d6Over) || (strictOverlap && overlapFound) ? 1 : 0);
+process.exit(overflow || boundary || waitFailed || (strictD6 && d6Over) || (strictOverlap && overlapFound) ? 1 : 0);

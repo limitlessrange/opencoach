@@ -121,7 +121,8 @@ internal fun FlowVerbs(content: @Composable androidx.compose.foundation.layout.F
 /** A foot line: 13 pt, ink2 or ink3. */
 @Composable
 internal fun Foot(text: String, modifier: Modifier = Modifier, soft: Boolean = false) {
-    Text(text, style = Gc.type.footnote, color = if (soft) Gc.colors.ink3 else Gc.colors.ink2, modifier = modifier)
+    // D81 §4: a long word breaks only at its curated point at an accessibility size (ADR 0041 A1 M3: "Gezondheidsraad"); read as the words themselves.
+    dev.garmincoach.mobile.ui.components.BreakText(text, modifier, Gc.type.footnote, if (soft) Gc.colors.ink3 else Gc.colors.ink2)
 }
 
 /** A polite one-sentence line (a result, an error): announced, never a toast, never a tinted box. */
@@ -132,8 +133,12 @@ internal fun Polite(text: String, modifier: Modifier = Modifier, style: androidx
 
 /** An ink 600 text verb, at least 44 pt high. */
 @Composable
-internal fun Verb(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(modifier.heightIn(min = 44.dp).gcClickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.CenterStart) {
+internal fun Verb(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String? = null, onClick: () -> Unit) {
+    Box(
+        modifier.heightIn(min = 44.dp).gcClickable(enabled = enabled, onClick = onClick)
+            .then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken; role = androidx.compose.ui.semantics.Role.Button } else Modifier),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         Text(text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)
     }
 }

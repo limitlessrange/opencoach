@@ -14,6 +14,9 @@ import dev.garmincoach.core.food.FoodUnit
 import dev.garmincoach.core.food.InvalidFoodSourceException
 import dev.garmincoach.core.food.InvalidNutritionException
 import dev.garmincoach.core.food.FoundProduct
+import dev.garmincoach.core.food.MealRef
+import dev.garmincoach.core.food.Nova
+import dev.garmincoach.core.food.NovaEdit
 import dev.garmincoach.core.food.NutritionCandidate
 import dev.garmincoach.core.food.NutritionField
 import dev.garmincoach.core.food.OwnProductDraft
@@ -64,6 +67,16 @@ data class FoodEntryBody(
     val alcoholG: Double? = null,
     /** ADR 0022 F28.3: with source OWN, the product of the user; the server computes name and nutrition from it. */
     val ownProductId: Long? = null,
+    /**
+     * ADR 0041 V8: `{id: number}` of the known micronutrients of exactly this amount. Read for a POST with source ESTIMATE only (cleaned: an unknown
+     * id or an out-of-bound value is dropped, never a 400); OFF is computed by the server, every other source and every PATCH ignores it.
+     */
+    val micros: Any? = null,
+    /**
+     * ADR 0042 section 6: POST `{group, source}` is read for ESTIMATE and QUICK only (cleaned; unreadable = stored null, never a 400); a PATCH
+     * `{group: 1..4}` sets it with source USER (any `source` is ignored), `{group: null}` clears it, absent or null = unchanged.
+     */
+    val nova: Any? = null,
 )
 
 /** `{name, grams|null, ml|null}` of ADR 0030 section 5; exactly one of grams and ml. */
@@ -82,6 +95,9 @@ data class ItemMacroEstimateBody(val language: String? = null, val item: FixedMe
 data class FoodCopyBody(val from: String? = null, val slot: String? = null)
 
 data class FoodCopyResponse(val entries: List<FoodEntryResponse>)
+
+/** `PUT /api/food/days/{date}/skips` (ADR 0022 F35.3): exactly one of the two ids, and `skipped`. */
+data class FoodSkipBody(val plannedMealId: Long? = null, val fixedMealId: String? = null, val skipped: Boolean? = null)
 
 data class FoodDayBody(val incomplete: Boolean? = null)
 
@@ -129,14 +145,14 @@ class FoodController(
 
     @PostMapping("/entries")
     fun add(@RequestBody body: FoodEntryBody, http: HttpServletRequest): ResponseEntity<FoodEntryResponse> {
-        val command = body.toCommand()
+        val command = body.toCommand(patch = false)
         if (command.date == null) throw InvalidParameterException("date is required")
         return ResponseEntity.status(HttpStatus.CREATED).body(adds.add(http.userId(), command).first().toResponse())
     }
 
     @PatchMapping("/entries/{id}")
     fun update(@PathVariable id: Long, @RequestBody body: FoodEntryBody, http: HttpServletRequest): FoodEntryResponse =
-        food.update(http.userId(), id, body.toCommand()).toResponse()
+        food.update(http.userId(), id, body.toCommand(patch = true)).toResponse()
 
     /** ADR 0022 F32: the coach splits the known kcal of a QUICK or ESTIMATE entry over its empty macros. Stores nothing: the client saves with PATCH. */
     @PostMapping("/entries/{id}/estimate-macros")
@@ -173,6 +189,20 @@ class FoodController(
     @PutMapping("/days/{date}")
     fun incomplete(@PathVariable date: String, @RequestBody body: FoodDayBody, http: HttpServletRequest): ResponseEntity<Void> {
         food.setIncomplete(http.userId(), parseDate(date), body.incomplete ?: throw InvalidParameterException("incomplete is required"))
+        return ResponseEntity.noContent().build()
+    }
+
+    /** ADR 0022 F35.3: "Niet gegeten" for one planned or fixed meal of this day, or put back; 204, idempotent. Checks in order: date, body, meal. */
+    @PutMapping("/days/{date}/skips")
+    fun skip(@PathVariable date: String, @RequestBody body: FoodSkipBody, http: HttpServletRequest): ResponseEntity<Void> {
+        val day = dayOf(date)
+        val skipped = body.skipped ?: throw InvalidParameterException("skipped is required")
+        val ref = when {
+            body.plannedMealId != null && body.fixedMealId == null -> MealRef.Planned(body.plannedMealId)
+            body.fixedMealId != null && body.plannedMealId == null -> MealRef.Fixed(body.fixedMealId)
+            else -> throw InvalidParameterException("exactly one of plannedMealId and fixedMealId is required")
+        }
+        food.setSkipped(http.userId(), day, ref, skipped)
         return ResponseEntity.noContent().build()
     }
 
@@ -258,7 +288,22 @@ class FoodController(
         throw InvalidParameterException("date must be an ISO date (YYYY-MM-DD)")
     }
 
-    private fun FoodEntryBody.toCommand() = EntryCommand(
+    /**
+     * ADR 0042 N12: a PATCH `nova` is `{group: 1..4}` (set, source USER), `{group: null}` (clear) or absent/null (unchanged); a group that is
+     * not an integer 1..4, or a `nova` that is not an object, is `400 INVALID_PARAMETER` here, before a [NovaEdit] exists. A POST never
+     * answers 400 for it: only ESTIMATE and QUICK read `nova` (cleaned, unreadable = null) and the service ignores it for the other sources.
+     */
+    private fun novaEditOf(raw: Any?): NovaEdit? {
+        if (raw == null) return null
+        val map = raw as? Map<*, *> ?: throw InvalidParameterException("nova must be an object with a group")
+        if (!map.containsKey("group")) return null
+        val group = map["group"] ?: return NovaEdit(null)
+        // A JSON number only: the string "3" is not an integer group.
+        val valid = (group as? Number)?.let { Nova.groupOf(it) } ?: throw InvalidParameterException("nova.group must be an integer 1 to 4")
+        return NovaEdit(valid)
+    }
+
+    private fun FoodEntryBody.toCommand(patch: Boolean) = EntryCommand(
         date = date?.let(::parseDate),
         slot = slot?.let { text -> FoodSlot.entries.firstOrNull { it.name == text } ?: throw InvalidParameterException("slot is not one of the meals") },
         source = source?.let { text -> FoodSource.entries.firstOrNull { it.name == text } ?: throw InvalidFoodSourceException() },
@@ -280,6 +325,9 @@ class FoodController(
         count = count,
         alcoholG = alcoholG,
         ownProductId = ownProductId,
+        micros = microsOf(micros),
+        nova = if (patch) null else novaOf(nova),
+        novaEdit = if (patch) novaEditOf(nova) else null,
     )
 
     /** An own-product body: a missing name or unit and an unknown unit are `400 INVALID_NUTRITION` (name, amount), a missing kcal is `kcal` (ADR 0022 F28.3). */

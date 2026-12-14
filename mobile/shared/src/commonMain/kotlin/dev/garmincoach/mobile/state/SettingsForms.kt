@@ -5,16 +5,22 @@ import dev.garmincoach.mobile.api.AdminUser
 import dev.garmincoach.mobile.api.ApiException
 import dev.garmincoach.mobile.api.CoachConnection
 import dev.garmincoach.mobile.api.CoachConnectionInput
+import dev.garmincoach.mobile.api.CoachCost
+import dev.garmincoach.mobile.api.CoachEstimateInput
 import dev.garmincoach.mobile.api.CoachModelsInput
 import dev.garmincoach.mobile.api.GarminCoachApi
 import dev.garmincoach.mobile.api.GarminConnection
 import dev.garmincoach.mobile.api.SyncRequestResult
 import dev.garmincoach.mobile.api.UserRole
+import dev.garmincoach.mobile.text.CostText
+import dev.garmincoach.mobile.text.Nova
+import dev.garmincoach.mobile.text.PriceParse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -229,20 +235,30 @@ class MealieServerForm(scope: CoroutineScope, private val api: GarminCoachApi, p
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** R15.5: presets only fill the form; they have no server meaning. */
-enum class ModelPreset(val baseUrl: String, val displayName: String?) {
+enum class ModelPreset(val baseUrl: String, val displayName: String?, val defaultModel: String? = null, val defaultFallback: String? = null) {
     GEMINI("https://generativelanguage.googleapis.com/v1beta/openai/", "Google Gemini"),
+    /** R48: the address and name are the preset's (their rows are hidden); Model and Reservemodel start filled. */
+    PERPLEXITY("https://api.perplexity.ai/orchestrator/v1/", "Perplexity", "google/gemini-3.8-flash", "perplexity/glm-5.3"),
     OLLAMA("http://localhost:11434/v1/", null),
     OTHER("", "");
+
+    /** The Adres row shows for every kind whose address the person may change (R48: not Perplexity). */
+    val showsAddress: Boolean get() = this != PERPLEXITY
 
     companion object {
         /** The preset a saved address belongs to (the web's `presetOf`). */
         fun of(baseUrl: String?): ModelPreset = when {
+            hostOf(baseUrl) == "api.perplexity.ai" -> PERPLEXITY
             baseUrl?.contains("generativelanguage.googleapis.com") == true -> GEMINI
             baseUrl?.contains(":11434") == true -> OLLAMA
             else -> OTHER
         }
     }
 }
+
+/** The lower-case host of an address (no scheme, port or path), or null. A backslash ends the authority like a slash (R48.6.5), so it is never part of userinfo. */
+private fun hostOf(u: String?): String? =
+    Regex("""^\s*[A-Za-z][A-Za-z0-9+.-]*://(?:[^/\\@?#]*@)?([^/\\:?#]+|\[[^\]]*])""").find(u.orEmpty())?.groupValues?.get(1)?.lowercase()
 
 /** True when scheme, host and port of both addresses are equal (R29.3: only then may the stored key be kept). */
 fun sameOrigin(a: String?, b: String?): Boolean {
@@ -258,6 +274,9 @@ fun sameOrigin(a: String?, b: String?): Boolean {
 
 /** The model list of the Taalmodel form (R34). */
 enum class ModelList { IDLE, LOADING, READY, FAILED }
+
+/** ADR 0043 section 7: the live estimate follows the last change of the form after this pause. */
+const val ESTIMATE_DELAY_MS = 400L
 
 /** Which row of the Taalmodel form the list page fills: Model, or (R39.5) Reservemodel. */
 enum class PickTarget { MODEL, FALLBACK }
@@ -307,15 +326,89 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
     /** `model.keySet` shows only while the stored key could still be kept (R29.3). */
     val keyKept: Boolean get() = linked && opening?.apiKeySet == true && sameOrigin(_url.value.trim(), opening.baseUrl)
 
+    // ---- ADR 0043 section 7: the model's price (as typed, dollars per million tokens) and the live estimate of the model being picked ----
+
+    private val lang = coach.appLang()
+    private val openInPrice = if (linked) opening?.price?.let { CostText.priceText(it.inputUsdPerMillion, lang) }.orEmpty() else ""
+    private val openOutPrice = if (linked) opening?.price?.let { CostText.priceText(it.outputUsdPerMillion, lang) }.orEmpty() else ""
+    private val _inPrice = MutableStateFlow(openInPrice)
+    /** Prefilled from the saved `price`, so an untouched price is sent back unchanged. */
+    val inPrice: StateFlow<String> get() = _inPrice
+    private val _outPrice = MutableStateFlow(openOutPrice)
+    val outPrice: StateFlow<String> get() = _outPrice
+    private val _live = MutableStateFlow<CoachCost?>(null)
+    /** What the server says the picked model would cost (always ESTIMATE); null = show nothing (not asked yet, asked for other inputs, failed, `cost: null`). */
+    val liveCost: StateFlow<CoachCost?> get() = _live
+    private var asked: CoachEstimateInput? = null
+    private var generation = 0
+    private var estimating: Job? = null
+
     init { refresh() }
 
-    private fun refresh() = publish(
-        canSave = true,
-        dirty = _preset.value != openPreset || _url.value != openUrl || _model.value != openModel || _fallback.value != openFallback || _name.value != openName || _key.value.isNotEmpty(),
-    )
+    private fun refresh() {
+        publish(
+            canSave = true,
+            dirty = _preset.value != openPreset || _url.value != openUrl || _model.value != openModel || _fallback.value != openFallback || _name.value != openName ||
+                _inPrice.value != openInPrice || _outPrice.value != openOutPrice || _key.value.isNotEmpty(),
+        )
+        reestimate()
+    }
+
+    /** What the live estimate asks, or null: no Model, or a price that does not parse (one empty, out of range). Never the key. */
+    private fun currentAsk(): CoachEstimateInput? {
+        val model = _model.value.trim()
+        if (model.isEmpty()) return null
+        val prices = CostText.parsePrices(_inPrice.value, _outPrice.value) as? PriceParse.Ok ?: return null
+        return CoachEstimateInput(_url.value.trim(), model, prices.input, prices.output)
+    }
+
+    /**
+     * An answer is shown only for the inputs it was asked for: when Adres, Model or a price changes, the old amount goes at once, the
+     * request still waiting is dropped and a new one is sent [ESTIMATE_DELAY_MS] after the last change. The newest answer wins; a
+     * failure or `cost: null` only hides the lines.
+     */
+    private fun reestimate() {
+        val ask = currentAsk()
+        if (ask == asked) return
+        asked = ask
+        generation += 1
+        val mine = generation
+        estimating?.cancel()
+        estimating = null
+        _live.value = null
+        if (ask == null) return
+        estimating = scope.launch {
+            delay(ESTIMATE_DELAY_MS)
+            val cost = try {
+                api.estimateCoachCost(ask).cost
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (mine == generation) _live.value = cost
+        }
+    }
+
+    fun setInPrice(v: String) { _inPrice.value = v; edited(Slot.PRICE); refresh() }
+    fun setOutPrice(v: String) { _outPrice.value = v; edited(Slot.PRICE); refresh() }
 
     /** R39 review: a backup name belongs to the old server; on another Soort it would be rejected at every busy moment, so switching clears it. */
-    fun choosePreset(p: ModelPreset) { if (p != _preset.value) { _fallback.value = "" }; _preset.value = p; _url.value = p.baseUrl; _name.value = p.displayName.orEmpty(); edited(Slot.ADDRESS, Slot.KEY); listStale(); refresh() }
+    fun choosePreset(p: ModelPreset) {
+        val changed = p != _preset.value
+        if (changed) { _fallback.value = "" }
+        // ADR 0043 section 7: a price belongs to one model on one server; like the backup it does not follow a Soort change.
+        if (changed) { _inPrice.value = ""; _outPrice.value = ""; edited(Slot.PRICE) }
+        // R48.3: a Perplexity model id means nothing to the next kind; leaving Perplexity drops it with the backup (as the web).
+        if (changed && _preset.value == ModelPreset.PERPLEXITY) { _model.value = "" }
+        _preset.value = p; _url.value = p.baseUrl; _name.value = p.displayName.orEmpty()
+        // R48: a preset with defaults fills Model and Reservemodel when the kind is chosen (a tap on the kind already shown keeps what is there).
+        if (changed) {
+            p.defaultModel?.let { _model.value = it }
+            p.defaultFallback?.let { _fallback.value = it }
+        }
+        edited(Slot.ADDRESS, Slot.KEY); listStale(); refresh()
+    }
     fun setUrl(v: String) { _url.value = v; edited(Slot.ADDRESS, Slot.KEY, Slot.TOP); listStale(); refresh() }
     fun setModel(v: String) { _model.value = v; edited(Slot.MODEL); refresh() }
     fun setFallback(v: String) { _fallback.value = v; refresh() }
@@ -345,7 +438,10 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
     val leave: StateFlow<Boolean> = _leave.asStateFlow()
 
     /** Only Gemini needs a key before the list can load, and a stored key counts while it could still be kept (R29.3); Ollama and Anders may try without (R35). */
-    val keyFirst: Boolean get() = _preset.value == ModelPreset.GEMINI && _key.value.isEmpty() && !keyKept
+    val keyFirst: Boolean get() = (_preset.value == ModelPreset.GEMINI || _preset.value == ModelPreset.PERPLEXITY) && _key.value.isEmpty() && !keyKept
+
+    /** R48.6.2: `model.keyFirst` shows under Model only for a kind whose model the person picks; Perplexity's is chosen already (its rows stay disabled all the same). */
+    val showsKeyFirstHint: Boolean get() = keyFirst && _preset.value != ModelPreset.PERPLEXITY
 
     /** Soort, Adres or the key changed: the fetched or failed list no longer belongs to what is typed; the picker is back (the retry). */
     private fun listStale() {
@@ -428,8 +524,8 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
                 // A network failure or a 5xx may never have reached the server: the generic line, not `model.noModels` (R35).
                 _noModels.value = listOf("INVALID_URL", "COACH_UNREACHABLE", "COACH_KEY_REJECTED", "INVALID_FORMAT", "SECRETS_KEY_MISSING").any { e.isCode(it) }
                 when {
-                    e.isCode("INVALID_URL") -> fail(FormError(Slot.ADDRESS, Msg.INVALID_URL_MODEL))
-                    e.isCode("COACH_UNREACHABLE") -> fail(FormError(Slot.ADDRESS, Msg.COACH_UNREACHABLE))
+                    e.isCode("INVALID_URL") -> fail(addressError(Msg.INVALID_URL_MODEL))
+                    e.isCode("COACH_UNREACHABLE") -> fail(addressError(Msg.COACH_UNREACHABLE))
                     e.isCode("COACH_KEY_REJECTED") -> fail(FormError(Slot.KEY, Msg.COACH_KEY_REJECTED))
                     // The same reading as the PUT: the key is asked again after an address change, otherwise it is the generic key error.
                     e.isCode("INVALID_FORMAT") -> fail(FormError(Slot.KEY, if (linked && opening?.apiKeySet == true && _key.value.isEmpty()) Msg.KEY_REQUIRED else Msg.NOT_SAVED))
@@ -441,12 +537,29 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
         }
     }
 
+    /** R48.6.1: an address problem of the server answer. With Perplexity the Adres row is hidden, so it shows on the key row, worded for Perplexity. */
+    private fun addressError(msg: Msg): FormError =
+        if (_preset.value == ModelPreset.PERPLEXITY) FormError(Slot.KEY, Msg.COACH_UNREACHABLE_PERPLEXITY) else FormError(Slot.ADDRESS, msg)
+
     override fun preflight(): List<FormError>? {
         val found = mutableListOf<FormError>()
         if (_url.value.isBlank()) found += FormError(Slot.ADDRESS, Msg.INVALID_URL_MODEL)
         if (_model.value.isBlank()) found += FormError(Slot.MODEL, Msg.MODEL_REQUIRED)
-        // R29.3: a changed address needs the key again; the server would answer 400 INVALID_FORMAT.
-        if (linked && opening?.apiKeySet == true && _key.value.isEmpty() && !sameOrigin(_url.value.trim(), opening.baseUrl)) found += FormError(Slot.KEY, Msg.KEY_REQUIRED)
+        // ADR 0043 section 7: one empty, or out of 0..1000 / more than 4 decimals, is caught here; the server's 400 for it is never expected.
+        when (CostText.parsePrices(_inPrice.value, _outPrice.value)) {
+            PriceParse.Both -> found += FormError(Slot.PRICE, Msg.PRICE_BOTH)
+            PriceParse.Invalid -> found += FormError(Slot.PRICE, Msg.PRICE_INVALID)
+            is PriceParse.Ok -> {}
+        }
+        if (_preset.value == ModelPreset.PERPLEXITY && _key.value.isEmpty() && !keyKept) {
+            // R48: Perplexity has no keyless use; no typed key and none to keep: ask, send nothing (also after another
+            // kind's stored key, as on the web: the address is hidden, so "the address changed" would mean nothing).
+            found += FormError(Slot.KEY, Msg.KEY_NEEDED)
+        } else if (linked && opening?.apiKeySet == true && _key.value.isEmpty() && !sameOrigin(_url.value.trim(), opening.baseUrl)) {
+            // R29.3: a changed address needs the key again; the server would answer 400 INVALID_FORMAT.
+            found += FormError(Slot.KEY, Msg.KEY_REQUIRED)
+        }
+
         return found.takeIf { it.isNotEmpty() }
     }
 
@@ -454,8 +567,12 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
         val providerName = when (_preset.value) {
             ModelPreset.OTHER -> _name.value.trim().ifEmpty { null }
             ModelPreset.GEMINI -> ModelPreset.GEMINI.displayName
+            ModelPreset.PERPLEXITY -> ModelPreset.PERPLEXITY.displayName
             ModelPreset.OLLAMA -> ollamaName
         }
+        // Always sent (null when empty): what the form shows is what is stored (ADR 0043 C10). Preflight let only a valid pair through.
+        val prices = CostText.parsePrices(_inPrice.value, _outPrice.value) as? PriceParse.Ok
+            ?: run { fail(FormError(Slot.PRICE, Msg.PRICE_INVALID)); return FormOutcome.STAY }
         val saved = api.putCoachConnection(
             CoachConnectionInput(
                 provider = "openai-compatible",
@@ -465,14 +582,16 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
                 apiKey = _key.value.ifEmpty { null },
                 structuredOutput = linked && opening?.structuredOutput == true,
                 fallbackModel = _fallback.value.trim().ifEmpty { null },
+                inputUsdPerMillion = prices.input,
+                outputUsdPerMillion = prices.output,
             ),
         )
         coach.modelSaved(saved)
         FormOutcome.SAVED
     } catch (e: ApiException) {
         when {
-            e.isCode("INVALID_URL") -> { fail(FormError(Slot.ADDRESS, Msg.INVALID_URL_MODEL)); FormOutcome.STAY }
-            e.isCode("COACH_UNREACHABLE") -> { fail(FormError(Slot.ADDRESS, Msg.COACH_UNREACHABLE)); FormOutcome.STAY }
+            e.isCode("INVALID_URL") -> { fail(addressError(Msg.INVALID_URL_MODEL)); FormOutcome.STAY }
+            e.isCode("COACH_UNREACHABLE") -> { fail(addressError(Msg.COACH_UNREACHABLE)); FormOutcome.STAY }
             e.isCode("COACH_KEY_REJECTED") -> { fail(FormError(Slot.KEY, Msg.COACH_KEY_REJECTED)); FormOutcome.STAY }
             // 400 INVALID_FORMAT: a stored key that is to be kept no longer opens (or the address changed): the key is asked for again.
             e.isCode("INVALID_FORMAT") -> {
@@ -695,7 +814,11 @@ class FixedMealForm(scope: CoroutineScope, private val coach: CoachStore, privat
         val linkGone: Boolean = false,
         /** F34.6f: the last refusal under the item; [dev.garmincoach.mobile.text.FixedMealItems.problemWords] words it (null there = nothing to say). */
         val problem: dev.garmincoach.mobile.api.ApiException? = null,
+        /** ADR 0042 row 22: the person picked a NOVA option for this item in this session ([opened] then holds `{group, USER}` or no nova). */
+        val novaPicked: Boolean = false,
     ) {
+        /** The group the control shows as chosen (1..4), null = Onbekend. */
+        val nova: Int? get() = Nova.selected(opened.nova)
         val untouched: Boolean get() = text == openText
         val unit: dev.garmincoach.mobile.api.FoodUnit get() = dev.garmincoach.mobile.text.FixedMealItems.unitOf(opened)
         /** An untouched item is the amount it had (the text is rounded to one decimal: 0.33 reads 0,3 and must not scale the item). */
@@ -714,6 +837,20 @@ class FixedMealForm(scope: CoroutineScope, private val coach: CoachStore, privat
         edited(Slot.TOP); refresh()
     }
 
+    /**
+     * ADR 0042 row 22: a pick of the NOVA control. A group sets `{group, USER}`, "Onbekend" (null) sets none; picking what is shown does nothing. It is stored in
+     * [ItemRow.opened], the base of every later scaling, so an amount edit keeps it (N7). N18: picking the group the item opened with restores its
+     * original `{group, source}` and is no change (not dirty, no USER).
+     */
+    fun setNova(key: Int, group: Int?) {
+        val row = _items.value.firstOrNull { it.key == key } ?: return
+        if (row.nova == group) return
+        val original = opening.items.getOrNull(key)?.nova
+        val restore = group == Nova.selected(original)
+        update(key) { it.copy(opened = it.opened.copy(nova = if (restore) original else Nova.picked(group)), novaPicked = !restore) }
+        edited(Slot.TOP); refresh()
+    }
+
     /** F28.7c: an item can go unless it is the only one (removing the meal is `fixedMeal.remove`). */
     fun canRemoveItems(): Boolean = _items.value.size > 1
 
@@ -727,12 +864,14 @@ class FixedMealForm(scope: CoroutineScope, private val coach: CoachStore, privat
     /** The item as Opslaan (and the estimate POST) sends it: an untouched item exactly as it was, a changed amount scaled from the opened values and rounded to 0.1. */
     private fun savedItem(r: ItemRow): dev.garmincoach.mobile.api.FixedMealItem {
         val amount = r.amount
-        return if (amount == null || r.untouched) r.opened else dev.garmincoach.mobile.text.FixedMealItems.scaled(r.opened, amount)
+        val item = if (amount == null || r.untouched) r.opened else dev.garmincoach.mobile.text.FixedMealItems.scaled(r.opened, amount)
+        // ADR 0042: group and source travel together; a source this app does not know is never sent (N16).
+        return item.copy(nova = Nova.sent(item.nova))
     }
 
     private fun savedItems(): List<dev.garmincoach.mobile.api.FixedMealItem> = _items.value.map { savedItem(it) }
 
-    private fun itemsDirty(): Boolean = _items.value.size != opening.items.size || _items.value.any { !it.untouched || it.filled }
+    private fun itemsDirty(): Boolean = _items.value.size != opening.items.size || _items.value.any { !it.untouched || it.filled || it.novaPicked }
 
     // ---- ADR 0022 F34.6: "Laat de coach schatten" under an item without protein, carbs or fat ----
 
@@ -774,7 +913,9 @@ class FixedMealForm(scope: CoroutineScope, private val coach: CoachStore, privat
         update(key) { it.copy(problem = null) }
         scope.launch {
             try {
-                val answer = coach.estimateItemMacros(sent)
+                // ADR 0041 V10, V11: the body never carries micros (the estimate does not touch them); `sent` keeps them for the fill and the save.
+                // ADR 0042 row 18: nor the nova; the item keeps its own.
+                val answer = coach.estimateItemMacros(sent.copy(micros = null, nova = null))
                 if (mine != ticket || _items.value.none { it.key == key }) return@launch
                 val filled = dev.garmincoach.mobile.text.FixedMealItems.withFill(sent, answer)
                 if (filled == null) {

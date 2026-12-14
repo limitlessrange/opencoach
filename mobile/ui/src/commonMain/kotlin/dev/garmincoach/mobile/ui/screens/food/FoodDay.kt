@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,9 @@ import dev.garmincoach.mobile.state.CoachStore
 import dev.garmincoach.mobile.state.FoodAddStore
 import dev.garmincoach.mobile.state.FoodStore
 import dev.garmincoach.mobile.state.LoadState
+import dev.garmincoach.mobile.state.PlannedFocusTarget
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import dev.garmincoach.mobile.state.message
 import dev.garmincoach.mobile.text.EmptyPages
 import dev.garmincoach.mobile.text.FoodText
@@ -201,6 +205,8 @@ private fun DayContent(
     val meter = remember(day) { FoodText.meter(day) }
     val macro = remember(day, lang) { FoodText.macroLine(day, lang) }
     val unknownLine = remember(day, lang) { FoodText.unknownMacrosLine(day, lang) }
+    val micros = remember(day, lang) { dev.garmincoach.mobile.text.Micros.dayViewOf(day, lang) }
+    val nova = remember(day, lang) { dev.garmincoach.mobile.text.Nova.dayViewOf(day, lang) }
     // D75: an empty slot with a copy row (or the COPY_STALE line) gets its head; the row reads yesterday once per visit.
     val yesterday by food.yesterday.collectAsState()
     val stale by food.copyStale.collectAsState()
@@ -276,6 +282,12 @@ private fun DayContent(
                 if (incompleteFailed) ResultLine(lang.food["food.saveFailed"], action = lang.food["food.saveRetry"], onAction = { food.setIncomplete(!incomplete) })
             }
         }
+        // ADR 0041 section 8 (design review A1 M1): vitamins and minerals are reference reading AFTER the meals, the Garmin groups and "Niet alles
+        // ingevuld", before the Open Food Facts credit (which stays the last line); as the server counted them (never summed here, V12); open, no
+        // disclosure; none on Garmin or empty days.
+        // ADR 0042 section 8: the ultra-processed share comes after the meals and directly BEFORE the vitamins and minerals; none when the server sent no block.
+        nova?.let { NovaDaySection(it, Modifier.padding(top = 28.dp)) }
+        micros?.let { MicrosDaySection(it, Modifier.padding(top = 28.dp)) }
         if (day.offAttribution) Attribution(null, Modifier.padding(top = 20.dp))
     }
 }
@@ -359,13 +371,21 @@ private fun SlotSection(
     val editorError by food.editorError.collectAsState()
     val openEditor by food.editor.collectAsState()
     val words by food.env.portions.list.collectAsState()
+    val failedSkip by food.failedSkip.collectAsState()
+    val plannedFocus by food.plannedFocus.collectAsState()
+    // F35.5c: after a 404 on a skip the meal may be gone: focus goes to this slot's heading.
+    val headFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(plannedFocus) {
+        val p = plannedFocus
+        if (p != null && p.target == PlannedFocusTarget.HEADING && p.slot == g.slot) { runCatching { headFocus.requestFocus() }; food.plannedFocusTaken() }
+    }
     Column(Modifier.fillMaxWidth()) {
         val headSemantics: androidx.compose.ui.semantics.SemanticsPropertyReceiver.() -> Unit = { heading(); contentDescription = FoodText.plain(listOfNotNull(name, total).joinToString(", ")) }
         // Slot totals are `num` (640, tabular) in ink2 (food.md 3.1); at accessibility sizes the total goes under the title.
-        if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(bottom = 2.dp).clearAndSetSemantics(headSemantics)) {
+        if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(bottom = 2.dp).focusRequester(headFocus).focusable().clearAndSetSemantics(headSemantics)) {
             Text(name, style = Gc.type.takeaway, color = Gc.colors.ink)
             if (total != null) Text(total, style = Gc.type.num, color = Gc.colors.ink2, softWrap = false)
-        } else Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).clearAndSetSemantics(headSemantics)) {
+        } else Row(Modifier.fillMaxWidth().padding(bottom = 2.dp).focusRequester(headFocus).focusable().clearAndSetSemantics(headSemantics)) {
             Text(name, style = Gc.type.takeaway, color = Gc.colors.ink, modifier = Modifier.weight(1f))
             if (total != null) Text(total, style = Gc.type.num, color = Gc.colors.ink2, softWrap = false)
         }
@@ -383,7 +403,13 @@ private fun SlotSection(
         if (copy != null && g.entries.isEmpty()) CopyRowView(copy, busy = g.slot in copying, failed = g.slot in copyFailed, focusNow = copyFocus == g.slot, onFocused = { food.copyFocusTaken() }) { food.copyYesterday(copy) }
         // F31.3: an unlogged planned or fixed-meal row is the FIRST row of its slot, above the logged entries.
         g.planned.forEach { m ->
-            PlannedMealRow(m, pane = false, busy = m.key in busy, failed = m.key in failed) {
+            val skip = PlannedSkipActions(
+                onSkip = { viaSwipe -> food.skipPlanned(m, focus = !viaSwipe) }, onUnskip = { food.unskipPlanned(m) },
+                retryIsSkip = m.key in failedSkip,
+                focus = plannedFocus?.takeIf { it.key == m.key && it.target != PlannedFocusTarget.HEADING }?.target,
+                onFocusTaken = { food.plannedFocusTaken() },
+            )
+            PlannedMealRow(m, pane = false, busy = m.key in busy, failed = m.key in failed, skip = skip) {
                 if (food.needsQuick(m)) onQuick(m) else food.eatPlanned(m)
             }
             Hairline()
@@ -418,12 +444,14 @@ private fun EntryLine(row: dev.garmincoach.mobile.text.EntryRow, onClick: () -> 
     val stacked = Gc.a11y.accessibilitySize
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(onClick = onClick).clearAndSetSemantics { contentDescription = row.spoken; role = androidx.compose.ui.semantics.Role.Button }.padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(onClick = onClick)
+                .clearAndSetSemantics { testTag = entryRowTag(row.entry.id); contentDescription = row.spoken; role = androidx.compose.ui.semantics.Role.Button }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 dev.garmincoach.mobile.ui.components.BreakText(row.name, style = Gc.type.subheadRegular.hyphenated(), color = c.ink)
-                row.note?.let { Text(it, style = Gc.type.footnote, color = c.ink3) }
+                // ADR 0042 section 8: the NOVA chip ends the note line (none on a GARMIN row, which has its own row).
+                EntryNoteLine(row.note, row.chip, row.entry.id)
                 // At accessibility sizes the amount and the kcal sit together under the name; the fixed columns would clip "225 kc" (M3).
                 // FlowRow: the kcal drops under the amount when both do not fit; each text may wrap only at a plain space (the number
                 // keeps its unit through a no-break space), so nothing is cut at the edge of the column.

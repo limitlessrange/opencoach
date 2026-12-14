@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { postFoodEntry, type FoodEstimate, type FoodSlot } from "@/lib/api";
+import { postFoodEntry, type FoodEstimate, type FoodSlot, type FoodUnit, type Nova } from "@/lib/api";
+import { chipOf, novaSent } from "@/lib/nova";
+import { cleanMicros, followKcal } from "@/lib/micros";
 import { alcoholN, amountText, gramsN, kcalN, nb, numField, parseDecimal, validateNutrition, validationLines, writeError, type FoodField } from "@/lib/food";
 import { countBad, maxCount, maxSize, portionSize, sizeBad } from "@/lib/portions";
 import { StepBar } from "./AmountStep";
 import { CountStepper } from "./CountStepper";
 import { SlotPicker, Spinner } from "./FoodBits";
+import { MicrosItemBlock } from "./Micros";
+import { NovaChip, useNovaWords } from "./Nova";
 import { formOf, hasAlcohol, inputOf, NutritionFields, type NutritionForm } from "./NutritionFields";
 import { PortionFields } from "./PortionFields";
 import { countOf, formWithCount, nutritionEdited, perForSize, perOf, steppedText, type Per } from "./portionForm";
@@ -39,6 +43,12 @@ export interface ConfirmItem {
   sizeEdited: boolean;
   /** ADR 0022 F27.6: the estimate stated alcohol above 0 for this item, so "Aanpassen" shows the alcohol field. */
   alcoholField?: boolean;
+  /** ADR 0041: the micros the estimate stated for the item as it opened (wire ids); absent or null = none known. Never typed by hand. */
+  micros?: Record<string, number> | null;
+  /** ADR 0041 section 8: the kcal, amount and unit those micros describe; the item's micros follow the kcal from here (no compounding). */
+  base?: { kcal: number | null; amount: number; unit: FoodUnit; kcalText?: string; amountText?: string };
+  /** ADR 0042 row 19 (N7): the NOVA group the estimate gave the item; read-only here, "Aanpassen" never changes it, the POST carries it. */
+  nova?: Nova | null;
 }
 
 type Item = ConfirmItem;
@@ -68,7 +78,17 @@ function initialItem(it: FoodEstimate["items"][number], i: number): Item {
   const size = it.portion ? portionSize(it.portion) : null;
   const count = it.count ?? null;
   const portion: PortionState | null = it.portion && size && count !== null && count > 0 ? { name: it.portion.name, unit: size.unit, sizeText: numField(size.size), countText: numField(count), per: perOf(form, count), perSize: size.size } : null;
-  return { id: i, form, open: false, errors: {}, general: null, fromProduct: !!it.product, portion, sizeError: null, sizeEdited: false, alcoholField: hasAlcohol(it) };
+  return { id: i, form, open: false, errors: {}, general: null, fromProduct: !!it.product, portion, sizeError: null, sizeEdited: false, alcoholField: hasAlcohol(it), micros: cleanMicros(it.micros), nova: it.nova ?? null, base: { kcal: it.kcal, amount: it.amount, unit: it.unit, kcalText: form.kcal, amountText: form.amount } };
+}
+
+/** ADR 0041 section 8: the item's micros as its fields say now: they follow the kcal (an amount edit that leaves the kcal alone leaves them alone). */
+function microsOf(it: Item): Record<string, number> | null {
+  if (!it.micros || !it.base) return null;
+  const v = inputOf(it.form);
+  // a field text left as it opened is the opening NUMBER (the text is rounded to one decimal: 273,45 reads 273,5 and must not scale the item)
+  const kcal = it.base.kcalText !== undefined && it.form.kcal === it.base.kcalText ? it.base.kcal : v.kcal;
+  const amount = it.base.amountText !== undefined && it.form.amount === it.base.amountText ? it.base.amount : v.amount;
+  return followKcal(it.micros, it.base.kcal, kcal, it.base.amount, it.base.unit, amount, v.unit);
 }
 
 /**
@@ -96,6 +116,7 @@ export function EstimateConfirm({
 }) {
   const { f, w, t } = useF();
   const portions = usePortions();
+  const N = useNovaWords();
   const [items, setItems] = useState<Item[]>(() => initialItems ?? result.items.map(initialItem));
   const [total] = useState(result.items.length);
   const [slot, setSlotRaw] = useState<FoodSlot | null>(ctx.chosenSlot ?? ctx.defaultSlot);
@@ -169,6 +190,7 @@ export function EstimateConfirm({
       const p = it.portion;
       const size = p ? sizeOf(p) : null;
       const count = p ? countOf(p.countText) : null;
+      const micros = microsOf(it);
       try {
         await postFoodEntry({
           date: ctx.date,
@@ -182,6 +204,8 @@ export function EstimateConfirm({
           carbsG: v.carbs,
           fatG: v.fat,
           alcoholG: v.alcohol ?? null, // F27.5: the five values go together
+          ...(micros ? { micros } : {}), // ADR 0041: the item's micros following the kcal it shows
+          ...(it.nova ? { nova: novaSent(it.nova) } : {}), // ADR 0042 row 19: `{group, source}` as the estimate gave it; a source not read goes as null (N17)
           ...(p && size !== null && count !== null ? { portion: { name: p.name, grams: p.unit === "g" ? size : null, ml: p.unit === "ml" ? size : null }, count } : {}),
         });
         saved++;
@@ -275,10 +299,19 @@ export function EstimateConfirm({
               const kcal = v.kcal !== null && !Number.isNaN(v.kcal) ? nb(f("food.kcal", { n: kcalN(v.kcal) })) : "";
               const protein = v.protein !== null && !Number.isNaN(v.protein) ? f("food.part.protein", { g: gramsN(v.protein) }) : null;
               const alcohol = v.alcohol != null && v.alcohol > 0 ? f("food.part.alcohol", { g: alcoholN(v.alcohol) }) : null; // F27.6: only above 0
+              const chip = chipOf(it.nova, N); // ADR 0042 N19: read-only, inline at the end of the note line, part of the spoken line
+              const noteLine = nb([amount, protein, alcohol, it.fromProduct ? t.photo.words["estimate.fromProduct"] : null].filter(Boolean).join(" · "));
+              const note = (
+                <>
+                  {noteLine}
+                  {noteLine && chip && " "}
+                  {chip && <NovaChip chip={chip} />}
+                </>
+              );
               return (
                 <li key={it.id} className="fa-item" data-open={it.open || undefined}>
                   <div className="fa-itemhead">
-                    <span className="ui-sr">{`${name}, ${spokenCount}${amount}, ${kcal}, ${f("food.entry.note.ESTIMATE")}${it.fromProduct ? `, ${t.photo.words["estimate.fromProduct"]}` : ""}`}</span>
+                    <span className="ui-sr">{`${name}, ${spokenCount}${amount}, ${kcal}, ${f("food.entry.note.ESTIMATE")}${it.fromProduct ? `, ${t.photo.words["estimate.fromProduct"]}` : ""}${chip ? `, ${chip.spoken}` : ""}`}</span>
                     <p className="fa-itemname" aria-hidden="true">
                       <span>{name}</span>
                       <span className="fa-itemkcal num">{kcal}</span>
@@ -287,12 +320,12 @@ export function EstimateConfirm({
                       <div className="fa-itemcount">
                         <CountStepper id={`fa-it${it.id}-count`} label={`${word} ${name}`} value={p.countText} count={count} max={maxCount(sizeOf(p) ?? 1)} valueText={portions.countText(p.name, count ?? 2, p.countText)} word={word} onText={(text) => setCount(it.id, text)} onStep={(dir) => step(it.id, dir)} />
                         <p className="fa-itemline" aria-hidden="true">
-                          {nb([amount, protein, alcohol, it.fromProduct ? t.photo.words["estimate.fromProduct"] : null].filter(Boolean).join(" · "))}
+                          {note}
                         </p>
                       </div>
                     ) : (
                       <p className="fa-itemline" aria-hidden="true">
-                        {nb([amount, protein, alcohol, it.fromProduct ? t.photo.words["estimate.fromProduct"] : null].filter(Boolean).join(" · "))}
+                        {note}
                       </p>
                     )}
                   </div>
@@ -314,6 +347,8 @@ export function EstimateConfirm({
                       )}
                     </div>
                   )}
+                  {/* ADR 0041 section 8: collapsed block; while editing it follows the fields (after them), else right under the item */}
+                  <MicrosItemBlock micros={microsOf(it)} />
                   {p && it.errors.amount && (
                     <p className="fa-err" role="alert">
                       {it.errors.amount}

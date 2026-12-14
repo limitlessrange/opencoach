@@ -60,7 +60,7 @@ object FixedMealText {
     fun makeable(entries: List<FoodEntry>, planned: List<dev.garmincoach.mobile.api.PlannedMealItem> = emptyList()): List<FoodEntry>? {
         if (entries.any { it.fixedMealId != null }) return null
         // F33.4: also none while the slot shows an unlogged fixed meal of the day: one tap would replace the real fixed meal.
-        if (planned.any { it.fixedMealId != null && !it.logged }) return null
+        if (planned.any { it.fixedMealId != null && it.pending }) return null
         val own = entries.filter { it.source != FoodSource.GARMIN && !it.hidden && !it.invalid }
         return own.takeIf { it.size in 1..MAX_ITEMS && it.all { e -> e.kcal != null } }
     }
@@ -73,7 +73,7 @@ object FixedMealText {
             name = names.joinToString(" + ").take(MAX_NAME),
             weekdays = ALL_DAYS,
             items = entries.zip(names).map { (e, name) ->
-                FixedMealItem(name.take(MAX_NAME), e.amount, e.unit.code.ifEmpty { "serving" }, e.kcal, e.proteinG, e.carbsG, e.fatG, e.alcoholG)
+                FixedMealItem(name.take(MAX_NAME), e.amount, e.unit.code.ifEmpty { "serving" }, e.kcal, e.proteinG, e.carbsG, e.fatG, e.alcoholG, Micros.clean(e.micros), Nova.sent(e.nova))
             },
         )
     }

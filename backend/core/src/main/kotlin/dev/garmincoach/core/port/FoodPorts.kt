@@ -4,6 +4,8 @@ import dev.garmincoach.core.food.FoodEntry
 import dev.garmincoach.core.food.FoodProduct
 import dev.garmincoach.core.food.FoodUnit
 import dev.garmincoach.core.food.GarminTotals
+import dev.garmincoach.core.food.MealRef
+import dev.garmincoach.core.food.MealSkips
 import dev.garmincoach.core.food.NewFoodEntry
 import dev.garmincoach.core.food.OwnProduct
 import dev.garmincoach.core.food.OwnProductDraft
@@ -50,6 +52,12 @@ interface FoodRepository {
 
     /** The planned meals of the user that an entry of [date] points at. */
     fun loggedPlannedMealIds(userId: UserId, date: LocalDate): Set<Long>
+
+    /** ADR 0022 F35: the meals of [date] the user marked "Niet gegeten". */
+    fun mealSkips(userId: UserId, date: LocalDate): MealSkips
+
+    /** Idempotent: [skipped] true stores one row for (user, date, meal), false removes it (no row = nothing to do). */
+    fun setMealSkipped(userId: UserId, date: LocalDate, meal: MealRef, skipped: Boolean, now: Instant)
 
     /** The user's newest non-GARMIN entries, at most [limit]. */
     fun recentEntries(userId: UserId, limit: Int): List<FoodEntry>

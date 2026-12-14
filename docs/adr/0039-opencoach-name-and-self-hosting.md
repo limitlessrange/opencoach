@@ -54,6 +54,11 @@ Stays (nobody outside the code sees it, and renaming costs churn in every module
 - `PRODUCT_NAME` and the Xcode target, scheme and folder names (`GarminCoach`, `GarminCoachKit`).
 - The iOS bundle ID `dev.garmincoach.app`: a new bundle ID is a new app on the owner's and testers' iPhones (reinstall,
   local data and keychain sign-in gone).
+  **Amended (owner, 2026-12-14):** the bundle ID becomes `com.limitlessrange.opencoach`. The app goes to TestFlight and
+  the App Store (paid Apple Developer account, launch plan), and a bundle ID is fixed forever after the first App Store
+  Connect upload, so this was the last cheap moment; "garmincoach" would also have stayed in a public app's identity.
+  Cost: the owner's and testers' phones install it as a new app (server address and login once more; the data is on
+  the server). The keychain service string `dev.garmincoach.app.session` stays: it is a storage key inside the app.
 - The Kotlin packages `dev.garmincoach.*`, the Gradle module names, the database name, the Flyway history, the
   `app://garmincoach` origin.
 - The `garmincoach.*` config keys and `GARMINCOACH_*` env vars, **until** §4 step 7: before the public release the

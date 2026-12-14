@@ -12,6 +12,10 @@ import dev.garmincoach.core.food.FoodSlot
 import dev.garmincoach.core.food.FoodSource
 import dev.garmincoach.core.food.FoodUnit
 import dev.garmincoach.core.food.InvalidFoodSourceException
+import dev.garmincoach.core.food.Micro
+import dev.garmincoach.core.food.Micros
+import dev.garmincoach.core.food.Nova
+import dev.garmincoach.core.food.NovaSource
 import dev.garmincoach.core.port.NestedTransaction
 import dev.garmincoach.core.planner.CoachProfile
 import dev.garmincoach.core.planner.FakeCoachActions
@@ -63,6 +67,35 @@ class CoachActionServiceTest {
     private fun profileCard(vararg changes: ProfileChange) = actions.insert(TEST_USER, 1, ProfilePayload(changes.toList()), clock.instant())
 
     private fun entries() = foodRepo.entries(TEST_USER, today)
+
+    @Test
+    fun `accepting a food card stores the micros of an item with its entry (ADR 0041)`() {
+        val apple = EstimatedItem("Appel", 100.0, FoodUnit.GRAM, 52.0, 0.3, 14.0, 0.2, micros = Micros(mapOf(Micro.VITAMIN_C to 4.6, Micro.FIBRE to 2.4)))
+        val card = foodCard(TEST_USER, apple, coffee)
+
+        service.accept(TEST_USER, card.id)
+
+        assertThat(entries().map { it.name to it.micros }).containsExactly("Appel" to apple.micros, "Koffie" to null)
+    }
+
+    @Test
+    fun `row 14 - accepting a food card stores each item's NOVA group as an ESTIMATE entry's (ADR 0042)`() {
+        val cola = EstimatedItem("Cola", 330.0, FoodUnit.MILLILITRE, 139.0, 0.0, 35.0, 0.0, nova = Nova(4, NovaSource.ESTIMATE))
+
+        service.accept(TEST_USER, foodCard(TEST_USER, cola, coffee).id)
+
+        assertThat(entries().map { it.name to it.nova }).containsExactly("Cola" to Nova(4, NovaSource.ESTIMATE), "Koffie" to null)
+    }
+
+    @Test
+    fun `row 15 - accepting a fixed meal card keeps each item's NOVA group in the profile`() {
+        val cola = bread.copy(name = "Cola", nova = Nova(4, NovaSource.ESTIMATE))
+        val card = actions.insert(TEST_USER, 1, FixedMealPayload(MealSlot.BREAKFAST, "Ontbijt", DayOfWeek.entries, listOf(cola, coffee)), clock.instant())
+
+        service.accept(TEST_USER, card.id)
+
+        assertThat(profiles.rows.getValue(TEST_USER).fixedMeals.single().items.map { it.nova }).containsExactly(Nova(4, NovaSource.ESTIMATE), null)
+    }
 
     @Test
     fun `accepting a food card creates one estimate entry per item, once, and the card is DONE with its text and refresh`() {

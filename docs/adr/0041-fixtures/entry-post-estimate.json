@@ -1,0 +1,3 @@
+{ "date": "2026-12-13", "slot": "DINNER", "source": "ESTIMATE", "name": "Zalm", "amount": 125, "unit": "g",
+  "kcal": 260, "proteinG": 25.0, "carbsG": 0.0, "fatG": 17.5, "alcoholG": null,
+  "micros": { "vitaminB12": 3.5, "vitaminD": 11.0, "phosphorus": 300, "potassium": 450, "selenium": 30, "salt": 0.2 } }

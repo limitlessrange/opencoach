@@ -1,6 +1,9 @@
 # UI States and Formatting
 
 - Every data view handles: loading, empty, error, backend unreachable (502 from the proxy).
+- A form error shows on a control visible in the current mode. A mode or preset that hides a row maps that row's
+  error codes to a visible row or a form line; one test per such code asserts the message is visible (retro 038:
+  COACH_UNREACHABLE/INVALID_URL went to the hidden Address row on web and app).
 - `null` from the API renders as an em dash (`DASH` in `lib/format.ts`), never `0`.
 - Formatting only through `lib/format.ts` helpers (`formatHoursMinutes`, `formatDuration`, `formatNumber`, ...),
   each unit-tested.

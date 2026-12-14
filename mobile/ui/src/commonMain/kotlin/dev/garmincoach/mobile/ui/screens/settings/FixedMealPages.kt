@@ -198,6 +198,10 @@ private fun ColumnScope.FixedItemsSection(form: FixedMealForm, rows: List<FixedM
             if (parts.isNotEmpty()) PartsLines(parts, Modifier.align(Alignment.CenterVertically).padding(horizontal = 4.dp))
         }
         ItemEstimate(form, r, busy, focus, autoFill)
+        // ADR 0042 row 22: the same NOVA control per item; a pick sets `{group, USER}`, Onbekend none; an amount edit keeps it.
+        dev.garmincoach.mobile.ui.screens.food.NovaControl("fixed.${r.key}", r.nova, r.opened.nova, enabled = !saving, onPick = { form.setNova(r.key, it) }, disclosure = true)
+        // ADR 0041 V15: the item's vitamins and minerals at the typed amount, collapsed and read-only (kept on save, scaled with the amount).
+        dev.garmincoach.mobile.ui.screens.food.MicrosItemBlock(FixedMealItems.microsAt(r.opened, r.amount.takeIf { r.ok }), "fixed.${r.key}", Modifier.padding(start = 16.dp))
         if (rows.size > 1) {
             val label = FixedMealItems.removeLabel(r.opened.name, lang)
             Box(Modifier.padding(start = 16.dp).heightIn(min = 44.dp).testTag(FixedMealTags.ITEM_REMOVE_PREFIX + r.key).gcClickable(enabled = !saving, onClick = { form.removeItem(r.key) }), contentAlignment = Alignment.CenterStart) {
@@ -205,6 +209,11 @@ private fun ColumnScope.FixedItemsSection(form: FixedMealForm, rows: List<FixedM
             }
         }
     }
+    // N20: the explain disclosure once per page, after the item list (the rows above open the group, this says what the groups are).
+    dev.garmincoach.mobile.ui.screens.food.NovaExplain(
+        dev.garmincoach.mobile.text.Nova.explain(lang), dev.garmincoach.mobile.ui.screens.food.novaEditToggleTag("fixed"),
+        dev.garmincoach.mobile.ui.screens.food.novaEditExplainTag("fixed"), Modifier.padding(horizontal = 16.dp),
+    )
     val totalParts = FixedMealItems.totalParts(rows.map { it.shown }, lang)
     if (totalParts.isNotEmpty()) {
         Hairline(Modifier.padding(top = 4.dp))

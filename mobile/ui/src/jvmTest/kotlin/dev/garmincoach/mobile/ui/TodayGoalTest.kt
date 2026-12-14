@@ -33,10 +33,10 @@ class TodayGoalTest {
     @Test
     fun `LOSE with a goal to go says how far in the first line and the trend in the second`() {
         val l = TodayGoal.lines(weight(), lose, Lang.NL) ?: error("no lines")
-        assertEquals("nog 4,5 kg tot 80,0 kg", plain(l.line))
+        assertEquals("nog 4,2 kg tot 80,0 kg", plain(l.line))
         assertEquals("Je gewicht daalt: 0,4 kg per week.", plain(l.line2))
         assertTrue(l.goalLine)
-        assertEquals("Gewicht 84,2 kg, gewogen 28 november. Nog 4,5 kg tot 80,0 kg. Je gewicht daalt: 0,4 kg per week.", plain(l.spoken))
+        assertEquals("Gewicht 84,2 kg, gewogen 28 november. Nog 4,2 kg tot 80,0 kg. Je gewicht daalt: 0,4 kg per week.", plain(l.spoken))
     }
 
     @Test
@@ -55,7 +55,7 @@ class TodayGoalTest {
     @Test
     fun `the number never leaves its unit`() {
         val l = TodayGoal.lines(weight(), lose, Lang.NL) ?: error("no lines")
-        assertEquals("nog 4,5${nbsp}kg tot 80,0${nbsp}kg", l.line)
+        assertEquals("nog 4,2${nbsp}kg tot 80,0${nbsp}kg", l.line)
     }
 
     @Test
@@ -68,13 +68,13 @@ class TodayGoalTest {
     @Test
     fun `the English words fill the same slots`() {
         val l = TodayGoal.lines(weight(), lose, Lang.EN) ?: error("no lines")
-        assertEquals("4.5 kg to go to 80.0 kg", plain(l.line))
+        assertEquals("4.2 kg to go to 80.0 kg", plain(l.line))
     }
 
     @Test
     fun `too few weigh-ins keeps the goal line and says there is no trend yet`() {
         val l = TodayGoal.lines(weight(change = null), lose, Lang.NL) ?: error("no lines")
-        assertEquals("nog 4,5 kg tot 80,0 kg", plain(l.line))
+        assertEquals("nog 4,2 kg tot 80,0 kg", plain(l.line))
         assertEquals(dev.garmincoach.mobile.text.PlanText.weight(weight(change = null), Lang.NL).trend, l.line2)
         assertTrue(l.line2?.isNotBlank() == true)
     }
@@ -98,14 +98,15 @@ class TodayGoalTest {
 
     @Test
     fun `within a tenth of a kilo is reached in both directions`() {
-        assertEquals("streefgewicht bereikt", TodayGoal.lines(weight(avg = 80.05, goal = 80.0), lose, Lang.NL)?.line)
-        assertEquals("streefgewicht bereikt", TodayGoal.lines(weight(avg = 79.95, goal = 80.0), gain, Lang.NL)?.line)
+        assertEquals("streefgewicht bereikt", TodayGoal.lines(weight(latest = 80.05, goal = 80.0), lose, Lang.NL)?.line)
+        assertEquals("streefgewicht bereikt", TodayGoal.lines(weight(latest = 79.95, goal = 80.0), gain, Lang.NL)?.line)
     }
 
     @Test
-    fun `the reference weight is the 7-day average and else the latest`() {
-        // avg 80,0 = reached although the latest weighing (81,0) is above the goal.
-        assertEquals("streefgewicht bereikt", TodayGoal.lines(weight(latest = 81.0, avg = 80.0), lose, Lang.NL)?.line)
+    fun `the reference weight is the latest weigh-in the tile shows, never the 7-day average`() {
+        // owner 2026-12-12: the tile showed 94,1 and "nog 4,9 kg tot 90,0 kg" (from the average 94,9); the sum must add up.
+        assertEquals("nog 4,1 kg tot 90,0 kg", plain(TodayGoal.lines(weight(latest = 94.1, avg = 94.9, goal = 90.0), lose, Lang.NL)?.line))
+        assertEquals("nog 1,0 kg tot 80,0 kg", plain(TodayGoal.lines(weight(latest = 81.0, avg = 80.0), lose, Lang.NL)?.line))
         assertEquals("nog 1,0 kg tot 80,0 kg", plain(TodayGoal.lines(weight(latest = 81.0, avg = null), lose, Lang.NL)?.line))
     }
 

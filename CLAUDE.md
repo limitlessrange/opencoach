@@ -2,8 +2,8 @@
 
 Personal training coach on top of the Garmin Connect **Personal API** (read-only, pull-only, one key per
 person), self-hostable (ADR 0039). The product name in user-visible text is **OpenCoach**; `garmincoach` stays in
-packages, module/class names, config keys, the DB, storage keys and the iOS bundle ID (ADR 0039 §2): do not
-"fix" those. Env names are `OPENCOACH_*`; the backend still reads `GARMINCOACH_*` (one WARN line at start; `OPENCOACH_`
+packages, module/class names, config keys, the DB and storage keys (ADR 0039 §2): do not "fix" those. The iOS bundle
+ID is `com.limitlessrange.opencoach` (owner, 2026-12-14; fixed forever once uploaded to App Store Connect). Env names are `OPENCOACH_*`; the backend still reads `GARMINCOACH_*` (one WARN line at start; `OPENCOACH_`
 wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 0039 phase 2). Product context: `agent-os/product/`. Architecture decisions: `docs/adr/`. Next work: `docs/next-levels.md`.
 
 ## Layout and module boundaries
@@ -85,8 +85,8 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
 - Add write calls to Garmin (the API is read-only). Share one Garmin key between users, add sign-up, or make it
   commercial (Garmin ToS). Users are invite-only, each with their own key and data (ADRs 0018, 0019).
 - Edit an applied Flyway migration, disable a test to get green, or lower `allWarningsAsErrors`.
-- Push, create remotes or change git history; commit only when asked, with explicit paths (`git add <paths>`, never
-  `-A`, `.` or `-a`; retros 005, 028). Exception, the lead only and with the owner's
+- Push, create remotes or change git history; commit only when asked, as `git commit -m <msg> -- <paths>` (only those
+  paths, whatever another agent staged; a new file `git add <path>` first; never `-A`, `.` or `-a`; retros 005, 028, 039). Exception, the lead only and with the owner's
   standing permission: push `main` and integration branches for CI (`delegation.md` "To main"), never force.
 
 ## Subagents (`.claude/agents/`)
@@ -100,7 +100,7 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
 | `test-writer` | sonnet | Add or strengthen tests without changing production behaviour |
 | `ui-ux-designer` | opus | Design direction, tokens, component markup/CSS in `frontend/`; required design review for UI changes. Always screenshots its work. |
 | `agentic-specialist` | opus | Retrospective after each deliverable: harness and way-of-working proposals. Read-only. |
-| `reviewer` | sonnet (opus for risky diffs) | Independent review of a diff against ADRs and standards. Read-only. |
+| `reviewer` | sonnet; opus for a migration, REST contract or > 400 changed lines of main code (`delegation.md`) | Independent review of a diff against ADRs and standards. Read-only. |
 
 ## Delegation protocol
 
@@ -124,7 +124,8 @@ and CPU; overload rebooted it.
   `ps -eo etime,command | grep -E '[g]radle-wrapper\.jar|[G]radleWorkerMain|[x]codebuild |[n]ext build'` (the wrapper runs as
   `java -jar …/gradle-wrapper.jar`; the old `GradleWrapperMain` never matched, so the check was blind during builds;
   retro 029), plus `df -h /`, read both, and start the job only when the `ps` prints nothing and ≥ 15 GiB is free (else
-  prune your own build output and the K/N `$TMPDIR` leftovers, then ask; retro 032: disk full mid-run) (any session counts; if busy, wait or work on something light, and the hand-back names the waits: minutes and the
+  prune your own build output, then ask; the K/N `$TMPDIR` leftovers are the lead's (verification.md "Mobile"); a
+  builder checks in its first call and, short, hands back "disk <n> GiB" before writing code; retros 032, 038) (any session counts; if busy, wait or work on something light, and the hand-back names the waits: minutes and the
   matched command; retro 034: 80 min on another worktree's snapshot job). Never `ps …; <cmd>`
   in one call, and never a `&& echo BUSY ||` gate around a command that names gradlew: it matches its own shell line. Don't edit a tree while its full build runs; an edit
   during the run means a re-run (retro 026).
@@ -134,7 +135,9 @@ and CPU; overload rebooted it.
   the full build; the lead runs the full verification once, serially, on the merged tree (retro 024).
 - Gradle with `--max-workers=2` (the full mobile build: 1); daemons idle out on their own (never `./gradlew --stop`).
 - Stop what you start as soon as you're done: next/fixture servers, `docker compose` stacks, booted simulators.
-  Screenshot runs one at a time, only the widths the brief needs. Remove finished worktrees and DerivedData copies.
+  Screenshot runs one at a time, only the widths the brief needs. At a deliverable's end the lead deletes its worktree's build output (`backend/*/build`,
+  `mobile/*/build`, `frontend/.next`, `frontend/node_modules`) and DerivedData copies; a T3 worktree itself is T3's
+  (retro 041: 19 merged worktrees held 12.9 GB).
 - Briefs name the heavy job, if any, the agent may run; every agent reads this section itself.
 
 **Verification** (tests count only if they actually ran):

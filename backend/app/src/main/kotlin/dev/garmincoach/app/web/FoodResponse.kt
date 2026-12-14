@@ -22,7 +22,10 @@ import dev.garmincoach.core.weight.WeightSlope
 import java.time.LocalDate
 
 /** ADR 0022 section 7. Field names and nullability are the contract; the web layer never exposes core types. */
-data class Per100Response(val kcal: Double?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val alcoholG: Double? = null)
+data class Per100Response(val kcal: Double?, val proteinG: Double?, val carbsG: Double?, val fatG: Double?, val alcoholG: Double? = null,
+    /** ADR 0041: fibre, vitamins and minerals per 100 g or ml, `{id: number}` of known values; null = none known. */
+    val micros: Map<String, Double>? = null,
+)
 
 /** ADR 0030 section 5: what ONE portion ([name] of the fixed list) weighs ([grams]) or holds ([ml]); exactly one of the two is set. */
 data class PortionResponse(val name: String, val grams: Double?, val ml: Double?)
@@ -123,6 +126,10 @@ data class FoodEntryResponse(
     val alcoholG: Double? = null,
     /** ADR 0022 F28.3: the own product of an OWN entry; null for every other source and after the product was deleted. */
     val ownProductId: Long? = null,
+    /** ADR 0041: fibre, vitamins and minerals of exactly this amount, `{id: number}` of known values; null = none known. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042: the NOVA group of the food and where it comes from; null = unknown. */
+    val nova: NovaResponse? = null,
 )
 
 data class PlannedMealResponse(
@@ -134,6 +141,8 @@ data class PlannedMealResponse(
     val kcalPerServing: Double?,
     val proteinPerServingG: Double?,
     val logged: Boolean,
+    /** ADR 0022 F35: "Niet gegeten"; always present, true only while [logged] is false. */
+    val skipped: Boolean,
 )
 
 data class FoodDayResponse(
@@ -150,6 +159,10 @@ data class FoodDayResponse(
     val weekBalance: WeekBalanceResponse? = null,
     /** ADR 0033 section 9 (additive): `BODY` or `WEIGHT` when today's calorie start misses body data or a weigh-in of the last 30 days, else null. */
     val targetNeeds: String? = null,
+    /** ADR 0041: the day's fibre, vitamins and minerals; null when the intake source is GARMIN or NONE. */
+    val micros: MicroDayResponse? = null,
+    /** ADR 0042: the day's ultra-processed share; null when the intake source is GARMIN or NONE. */
+    val nova: NovaDayResponse? = null,
 )
 
 data class FoodProductResponse(
@@ -206,6 +219,10 @@ data class RecentItemResponse(
     val ownProductId: Long? = null,
     /** ADR 0022 F29: the meals the item was logged in, in the order BREAKFAST, LUNCH, DINNER, SNACK. */
     val slots: List<String> = emptyList(),
+    /** ADR 0041: the micros of [amount], like [alcoholG]. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042: the NOVA group of the newest entry of the item. */
+    val nova: NovaResponse? = null,
 )
 
 data class RecentResponse(val items: List<RecentItemResponse>)
@@ -221,14 +238,15 @@ data class FoodRecipeResponse(
 
 data class FoodRecipesResponse(val recipes: List<FoodRecipeResponse>)
 
-internal fun Per100.toResponse() = Per100Response(kcal, proteinG, carbsG, fatG, alcoholG)
+internal fun Per100.toResponse() = Per100Response(kcal, proteinG, carbsG, fatG, alcoholG, micros.toResponse())
 
 internal fun FoodEntry.toResponse() = FoodEntryResponse(
     id, date, slot.name, source.name, name, brand, amount, unit.wire, kcal, proteinG, carbsG, fatG, productCode, recipeId, plannedMealId, fixedMealId,
     per100?.toResponse(), servingG, servingLabel, editable, hidden, invalid, portion?.toResponse(), portionCount?.takeIf { portion != null }, alcoholG, ownProductId,
+    micros.toResponse(), nova.toResponse(),
 )
 
-internal fun PlannedMealOfDay.toResponse() = PlannedMealResponse(plannedMealId, fixedMealId, slot.name, recipeName, kcalPerServing, proteinPerServingG, logged)
+internal fun PlannedMealOfDay.toResponse() = PlannedMealResponse(plannedMealId, fixedMealId, slot.name, recipeName, kcalPerServing, proteinPerServingG, logged, skipped)
 
 internal fun FoodProduct.toResponse(portion: ProductPortion? = null) =
     FoodProductResponse(code, name, brand, per100.toResponse(), servingG, servingLabel, unit.wire, portion?.size?.toResponse(), portion?.count)
@@ -238,7 +256,7 @@ internal fun OwnProduct.toResponse(portion: ProductPortion? = null) =
     FoodProductResponse(code, name, brand, per100.toResponse(), null, null, unit.wire, portion?.size?.toResponse(), portion?.count, "OWN", id)
 
 internal fun RecentItem.toResponse() =
-    RecentItemResponse(name, brand, source.name, productCode, recipeId, amount, unit.wire, kcal, proteinG, carbsG, fatG, per100?.toResponse(), portion?.toResponse(), count?.takeIf { portion != null }, alcoholG, ownProductId, slots.map { it.name })
+    RecentItemResponse(name, brand, source.name, productCode, recipeId, amount, unit.wire, kcal, proteinG, carbsG, fatG, per100?.toResponse(), portion?.toResponse(), count?.takeIf { portion != null }, alcoholG, ownProductId, slots.map { it.name }, micros.toResponse(), nova.toResponse())
 
 internal fun MealieRecipe.toFoodResponse() = FoodRecipeResponse(id, name, kcalPerServing, proteinPerServingG, carbsPerServingG, fatPerServingG)
 
@@ -312,6 +330,8 @@ private fun FoodDay.toResponse(target: FoodTargetResponse?, remaining: FoodRemai
     offAttribution = offAttribution,
     weekBalance = weekBalance,
     targetNeeds = targetNeeds,
+    micros = intake.micros?.toResponse(),
+    nova = intake.nova?.toResponse(),
 )
 
 /** `POST /api/food/estimate` (ADR 0022 section 7): items that passed S1 and the number that did not. Nothing of it is stored. */
@@ -329,6 +349,10 @@ data class FoodEstimateItemResponse(
     val portion: PortionResponse? = null,
     val count: Double? = null,
     val alcoholG: Double? = null,
+    /** ADR 0041: `{id: number}` of the known values for exactly [amount]; null = none known. */
+    val micros: Map<String, Double>? = null,
+    /** ADR 0042: `{group, source: OFF|ESTIMATE}`; null = unknown. */
+    val nova: NovaResponse? = null,
 )
 
 data class EstimateProductResponse(val code: String, val name: String, val brand: String?)
@@ -351,7 +375,7 @@ fun FoodEstimate.toResponse() = FoodEstimateResponse(
     items.map {
         FoodEstimateItemResponse(
             it.name, it.amount, it.unit.wire, it.kcal, it.proteinG, it.carbsG, it.fatG, it.product?.let { p -> EstimateProductResponse(p.code, p.name, p.brand) },
-            it.portion?.toResponse(), it.count?.takeIf { _ -> it.portion != null }, it.alcoholG,
+            it.portion?.toResponse(), it.count?.takeIf { _ -> it.portion != null }, it.alcoholG, it.micros.toResponse(), it.nova.toResponse(),
         )
     },
     dropped,
