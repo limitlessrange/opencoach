@@ -1670,10 +1670,12 @@ the server's card text; `{kcal}` in the client's number format.
         column (`BreakText`) and never runs under the link. The text part is spoken as one element,
         `{food.planned.skipped}: {recipeName}`; the link `{food.planned.unskip}: {recipeName}`. No kcal line, no capsule;
         the slot's kcal header is unchanged. At accessibility sizes the link goes under the text, left-aligned (as
-        `Gegeten` does).
+        `Gegeten` does). In a slot that holds only skipped meals the copy row (F20.4) comes under the skipped line(s)
+        (cleanup 1, 2026-12-14).
      c. Tap or swipe: PUT, the row's busy state as `Gegeten`'s (the link ignores taps while busy), then the day is read
         again. A failure keeps the row and shows `food.saveFailed · food.saveRetry` under it (the `Gegeten` failure
-        line; retry repeats the same PUT). 404 `MEAL_NOT_FOUND` (the plan changed meanwhile): re-read the day, no line.
+        line; retry repeats the same PUT). A plan meal with neither `plannedMealId` nor `fixedMealId` (malformed) sends no
+        PUT; its row shows that failure line (cleanup 1, 2026-12-14). 404 `MEAL_NOT_FOUND` (the plan changed meanwhile): re-read the day, no line.
         Focus after a skip moves to the skipped line's `Terugzetten`; after a put-back to the planned row's `Gegeten`.
         A failed skip or put-back leaves focus on the control that was tapped; the failure line is polite (app as
         `Gegeten`'s; web `role="status"`, while the web `Gegeten` line stays `role="alert"`, unchanged). On pending rows

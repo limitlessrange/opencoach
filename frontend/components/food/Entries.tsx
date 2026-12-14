@@ -495,7 +495,7 @@ export function EntryEditor({
           </>
         )}
         <SlotPicker id="fe-slot" value={slot} onChange={setSlot} missing={false} />
-        {/* ADR 0042 section 8: the NOVA group after the nutrition fields, before the vitamins and minerals; none for a GARMIN entry */}
+        {/* ADR 0042 section 8: the NOVA group after the nutrition fields and the slot picker (N21), before the vitamins and minerals; none for a GARMIN entry */}
         {novaShown && <NovaField id={`fe-nova-${entry.id}`} stored={entry.nova} value={novaChoice} onPick={setNovaChoice} busy={busy} />}
         {/* ADR 0041 section 8: the entry's vitamins and minerals after every editable control, read-only (never typed by hand, never on the PATCH).
             Hidden while the amount, kcal or unit in the editor differ from the stored entry: the stored values no longer describe what is typed

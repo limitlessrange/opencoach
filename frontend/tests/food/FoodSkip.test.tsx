@@ -79,6 +79,15 @@ describe("Eten: Niet gegeten (ADR 0022 F35)", () => {
     await waitFor(() => expect(skipBody(fetch)).toEqual({ fixedMealId: "fm-1", skipped: true }));
   });
 
+  it("a plan meal without any id sends no PUT and shows the failure line", async () => {
+    const fetch = serve({ "GET /api/food": json(day({ plannedMeals: [planned({ plannedMealId: null, fixedMealId: null })] })), [SKIP]: NO_CONTENT });
+    render(<FoodView />);
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: "Niet gegeten: Linzensoep" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Niet opgeslagen");
+    expect(fetch.mock.calls.some((c) => (c[1] as RequestInit | undefined)?.method === "PUT")).toBe(false);
+  });
+
   it("a failed skip keeps the row and says so; focus stays on the link; Opnieuw repeats the same PUT", async () => {
     let fail = true;
     const fetch = serve({ "GET /api/food": json(day({ plannedMeals: [planned()] })), [SKIP]: () => (fail ? problem(500, "X") : NO_CONTENT()) });

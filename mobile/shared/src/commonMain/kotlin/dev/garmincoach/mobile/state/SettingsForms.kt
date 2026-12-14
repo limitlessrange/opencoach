@@ -845,6 +845,7 @@ class FixedMealForm(scope: CoroutineScope, private val coach: CoachStore, privat
     fun setNova(key: Int, group: Int?) {
         val row = _items.value.firstOrNull { it.key == key } ?: return
         if (row.nova == group) return
+        // A row's key is its index in `opening.items` (from `mapIndexed`), kept after a removal: the original is read by that index.
         val original = opening.items.getOrNull(key)?.nova
         val restore = group == Nova.selected(original)
         update(key) { it.copy(opened = it.opened.copy(nova = if (restore) original else Nova.picked(group)), novaPicked = !restore) }

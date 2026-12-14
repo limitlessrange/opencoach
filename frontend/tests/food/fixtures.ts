@@ -55,7 +55,7 @@ export const entry = (over: Partial<FoodEntry> = {}): FoodEntry => ({
   ...over,
 });
 
-export const planned = (over: Partial<FoodPlannedMeal> = {}): FoodPlannedMeal => ({ plannedMealId: 40, fixedMealId: null, slot: "DINNER", recipeName: "Linzensoep", kcalPerServing: 420, proteinPerServingG: 22, logged: false, ...over });
+export const planned = (over: Partial<FoodPlannedMeal> = {}): FoodPlannedMeal => ({ plannedMealId: 40, fixedMealId: null, slot: "DINNER", recipeName: "Linzensoep", kcalPerServing: 420, proteinPerServingG: 22, logged: false, skipped: false, ...over });
 
 /** A day with 1430 kcal eaten against a 2250 target (food.md fixture `food-day`, shortened). */
 export const day = (over: Partial<FoodDay> = {}): FoodDay => ({

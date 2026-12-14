@@ -3393,8 +3393,8 @@ export interface FoodPlannedMeal {
   kcalPerServing: number | null;
   proteinPerServingG: number | null;
   logged: boolean;
-  /** ADR 0022 F35: marked "not eaten" for this day; absent = false. True only while `logged` is false. */
-  skipped?: boolean;
+  /** ADR 0022 F35: marked "not eaten" for this day; always sent (F35.3). True only while `logged` is false. */
+  skipped: boolean;
 }
 
 export interface FoodDay {

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.error
@@ -162,7 +163,7 @@ fun GcTextField(
                     visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
                     interactionSource = interaction, isError = error != null,
                     // A placeholder is never spoken as the field's value.
-                    placeholder = placeholder?.let { { Text(it, style = Gc.type.body, modifier = Modifier.clearAndSetSemantics { }) } },
+                    placeholder = placeholder?.let { { Text(it, style = Gc.type.body, modifier = Modifier.testTag(placeholderTag(it)).clearAndSetSemantics { }) } },
                     suffix = suffix?.let { { Text(it, style = Gc.type.body) } },
                     supportingText = supporting(error, help, fieldCounter(value, maxLength, counterFrom)),
                     colors = gcFieldColors(focused),
@@ -179,6 +180,9 @@ fun GcTextField(
         )
     }
 }
+
+/** The tag of a field's placeholder text: its words are not in the semantics (never spoken), so a test finds the drawn placeholder by this tag. */
+internal fun placeholderTag(text: String) = "field.placeholder.$text"
 
 /**
  * The AutoFill content type this field asks for: the caller's, else the one of a real password. An API key asks for none. Note: Compose

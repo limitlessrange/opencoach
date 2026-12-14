@@ -169,6 +169,23 @@ class NovaTest {
     }
 
     @Test
+    fun `a partial share without knownPercent is not shown as zero known`() {
+        val without = Fixtures.adr42FoodDayPartial.replace(", \"knownPercent\": 86", "")
+        assertFalse("knownPercent" in without)
+        val explicitNull = Fixtures.adr42FoodDayPartial.replace("\"knownPercent\": 86", "\"knownPercent\": null")
+        for (json in listOf(without, explicitNull)) {
+            val d = day(json)
+            assertNull(d.nova?.knownPercent)
+            val v = view(d)
+            assertEquals(Nova.DayState.NONE, v.state)
+            assertEquals(listOf(Lang.NL.nova["food.nova.none"]), v.lines)
+        }
+        // FULL does not need it
+        val fullWithout = Fixtures.adr42FoodDayFull.replace("\"knownPercent\": 100", "\"knownPercent\": null")
+        assertEquals(Nova.DayState.FULL, view(day(fullWithout)).state)
+    }
+
+    @Test
     fun `the bar follows the server percent and is never longer than the track`() {
         // a share of 1 % still shows a sliver (the micros bar rule), 99 % stays under the whole track
         assertEquals(0.02f, view(day(Fixtures.adr42FoodDayPartial.replace("\"percent\": 24", "\"percent\": 1"))).fraction)

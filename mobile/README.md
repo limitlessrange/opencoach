@@ -43,6 +43,7 @@ xcodebuild -project GarminCoach.xcodeproj -scheme GarminCoach -sdk iphonesimulat
   -destination 'platform=iOS Simulator,name=iPhone 17' build
 # against a stub stack (ADR 0006), e.g. -p gc-mobile on STUB_BACKEND_PORT=18381:
 xcrun simctl launch <udid> com.limitlessrange.opencoach -serverUrl http://localhost:18381 -initialTab days -lang en
+# -initialTab, -initialDetail and -composeChrome work in Debug builds only (`#if DEBUG` in GarminCoachApp.swift); a Release build ignores them
 # debug start tabs: today|coach|food|week|days (Verloop; workouts = Verloop on its Trainingen segment)|settings;
 # journal|body|insights start on Vandaag with that page pushed; gallery = component library (Compose chrome); -initialScroll <px>
 # a pushed start page: -initialDetail cijfers|week|presteren|herstel|slaap|heal:<part id> (Vandaag sub-pages), journal, insights,

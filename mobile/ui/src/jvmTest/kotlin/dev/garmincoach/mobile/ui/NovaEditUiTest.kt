@@ -31,6 +31,7 @@ import dev.garmincoach.mobile.settings.InMemoryStore
 import dev.garmincoach.mobile.state.AddStep
 import dev.garmincoach.mobile.state.EditForm
 import dev.garmincoach.mobile.state.FoodEnv
+import dev.garmincoach.mobile.state.FormRegistry
 import dev.garmincoach.mobile.ui.screens.food.AddHooks
 import dev.garmincoach.mobile.ui.screens.food.EntryEditorContent
 import dev.garmincoach.mobile.ui.screens.food.EntryEditorScreen
@@ -72,7 +73,7 @@ class NovaEditUiTest {
     private val nb = Char(0xA0)
 
     @Composable
-    private fun Host(routes: Map<String, String>, a11y: PlatformA11y?, content: @Composable (AppHost) -> Unit) {
+    private fun Host(routes: Map<String, String>, a11y: PlatformA11y?, forms: FormRegistry? = null, content: @Composable (AppHost) -> Unit) {
         val scope = rememberCoroutineScope()
         val host = remember {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
@@ -80,7 +81,7 @@ class NovaEditUiTest {
             AppHost(settings, { api }, scope, todayDate = { "2026-12-13" }, minuteOfDay = { 12 * 60 })
         }
         GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
-            CompositionLocalProvider(LocalLang provides Lang.NL, LocalNativeNav provides NativeNav({ _, _ -> }, {})) { content(host) }
+            CompositionLocalProvider(LocalLang provides Lang.NL, LocalNativeNav provides NativeNav({ _, _ -> }, {}, forms)) { content(host) }
         }
     }
 
@@ -96,9 +97,9 @@ class NovaEditUiTest {
 
     private val groups = listOf<Int?>(1, 2, 3, 4, null)
 
-    private fun androidx.compose.ui.test.ComposeUiTest.entryEditor(fixture: String, id: Long, a11y: PlatformA11y?): () -> EditForm? {
+    private fun androidx.compose.ui.test.ComposeUiTest.entryEditor(fixture: String, id: Long, a11y: PlatformA11y?, held: Map<String, String> = emptyMap()): () -> EditForm? {
         var host: AppHost? = null
-        setContent { Host(mapOf("/api/food" to fx(fixture)), a11y) { h -> host = h; LaunchedEffect(h) { h.stores.food.open(null) }; EntryEditorScreen(h.stores.food, id, onClose = {}) } }
+        setContent { Host(mapOf("/api/food" to fx(fixture)) + held, a11y) { h -> host = h; LaunchedEffect(h) { h.stores.food.open(null) }; EntryEditorScreen(h.stores.food, id, onClose = {}) } }
         waitUntil(timeoutMillis = 10_000) { has(novaEditTag("entry.$id")) }
         return { host?.stores?.food?.editor?.value }
     }
@@ -243,7 +244,7 @@ class NovaEditUiTest {
         assertEquals("Door jou gekozen", text(novaEditFromTag("fixed.1")), "a pick is the person's own")
     }
 
-    private fun androidx.compose.ui.test.ComposeUiTest.fixedPage(a11y: PlatformA11y?) {
+    private fun androidx.compose.ui.test.ComposeUiTest.fixedPage(a11y: PlatformA11y?, forms: FormRegistry? = null, held: Map<String, String> = emptyMap()) {
         val stored = ApiJson.decodeFromString(CoachProfile.serializer(), fx("fixed-meals-profile"))
         val withNova = stored.copy(
             fixedMeals = stored.fixedMeals.map { m ->
@@ -251,8 +252,46 @@ class NovaEditUiTest {
             },
         )
         val body = ApiJson.encodeToString(CoachProfile.serializer(), withNova)
-        setContent { Host(mapOf("/api/coach/profile" to body), a11y) { h -> LaunchedEffect(h) { h.stores.coach.profile.reload() }; FixedMealPage(h.stores.coach, lunchId, onBack = {}) } }
+        setContent { Host(mapOf("/api/coach/profile" to body) + held, a11y, forms) { h -> LaunchedEffect(h) { h.stores.coach.profile.reload() }; FixedMealPage(h.stores.coach, lunchId, onBack = {}) } }
         waitUntil(timeoutMillis = 10_000) { has(novaEditTag("fixed.0")) }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.assertRadiosDisabled(scope: String, picked: Int) {
+        val accent = GcColors.Light.accentText.toArgb()
+        for (g in groups) {
+            assertTrue(node(novaEditOptionTag(scope, g)).config.contains(SemanticsProperties.Disabled), "option $g is disabled while the save is in flight")
+        }
+        assertEquals(0, pixels(novaEditMarkTag(scope, picked)).count { it == accent }, "the selected mark is dimmed: no exact accent pixel")
+    }
+
+    @Test
+    fun `the radios are disabled while a save is in flight`() = runDesktopComposeUiTest(393, 2400) {
+        val form = entryEditor("adr42-food-day-partial", 51, null, held = mapOf("PATCH /api/food/entries/51" to "HANG"))
+        onNodeWithTag(novaEditOptionTag("entry.51", 3), useUnmergedTree = true).performClick()
+        waitForIdle()
+        val accent = GcColors.Light.accentText.toArgb()
+        assertTrue(pixels(novaEditMarkTag("entry.51", 3)).count { it == accent } > 20, "before the save the picked mark is the full accent")
+        assertTrue(groups.none { node(novaEditOptionTag("entry.51", it)).config.contains(SemanticsProperties.Disabled) }, "enabled before the save")
+        form()?.save {}
+        waitUntil(timeoutMillis = 10_000) { form()?.saving?.value == true }
+        waitForIdle()
+        assertRadiosDisabled("entry.51", 3)
+    }
+
+    @Test
+    fun `the fixed meal radios are disabled while a save is in flight`() = runDesktopComposeUiTest(393, 4200) {
+        val forms = FormRegistry()
+        fixedPage(null, forms, held = mapOf("PUT /api/coach/profile" to "HANG"))
+        onNodeWithTag(novaEditToggleTag("fixed.1"), useUnmergedTree = true).performClick()
+        waitUntil(timeoutMillis = 10_000) { has(novaEditOptionTag("fixed.1", 4)) }
+        onNodeWithTag(novaEditOptionTag("fixed.1", 4), useUnmergedTree = true).performClick()
+        waitForIdle()
+        val accent = GcColors.Light.accentText.toArgb()
+        assertTrue(pixels(novaEditMarkTag("fixed.1", 4)).count { it == accent } > 20, "before the save the picked mark is the full accent")
+        forms.save {}
+        waitUntil(timeoutMillis = 10_000) { forms.active.value?.saving?.value == true }
+        waitForIdle()
+        assertRadiosDisabled("fixed.1", 4)
     }
 
     @Test
@@ -334,13 +373,48 @@ class NovaEditUiTest {
     }
 
     @Test
-    fun `at AX5 the option labels and the explain rows never break inside onbewerkt ultrabewerkt or keukeningredient`() {
-        runDesktopComposeUiTest(393, 14000) {
+    fun `at AX5 the option labels and the explain rows never break inside onbewerkt ultrabewerkt or keukeningredient`() = ax5Breaks(393)
+
+    /** The laid-out text of [node] as the Text got it (with the soft hyphens the break helper inserted) and how many lines it took. */
+    private fun androidx.compose.ui.test.ComposeUiTest.laidOut(node: androidx.compose.ui.semantics.SemanticsNode): Pair<String, Int> {
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue(action != null && action(results) && results.isNotEmpty(), "the node has a text layout")
+        return results.first().layoutInput.text.text to results.first().lineCount
+    }
+
+    private fun ax5Breaks(width: Int) {
+        runDesktopComposeUiTest(width, 14000) {
             entryEditor("adr42-food-day-partial", 52, PlatformA11y.Ax5)
-            for (g in 1..4) assertEquals(emptyList(), midWordBreaks(node(novaEditLabelTag("entry.52", g))), "option $g")
+            val shy = Char(0xAD)
+            val inserted = mutableListOf<String>()
+            val labels = (1..4).map { g -> g to node(novaEditLabelTag("entry.52", g)) }
+            for ((g, n) in labels) {
+                val (text, lines) = laidOut(n)
+                inserted += "option $g: ${shy in text} ($lines lines)"
+            }
             onNodeWithTag(novaEditToggleTag("entry.52"), useUnmergedTree = true).performClick()
             waitUntil(timeoutMillis = 10_000) { has(novaExplainRowTag(novaEditExplainTag("entry.52"), 0)) }
-            for (i in 0..3) assertEquals(emptyList(), midWordBreaks(node(novaExplainRowTag(novaEditExplainTag("entry.52"), i))), "explain row $i")
+            val rows = (0..3).map { i -> i to node(novaExplainRowTag(novaEditExplainTag("entry.52"), i)) }
+            for ((i, n) in rows) {
+                val (text, lines) = laidOut(n)
+                inserted += "row $i: ${shy in text} ($lines lines)"
+            }
+            println("SHY inserted at width $width and AX5: $inserted")
+            // A precondition first: the guarded texts hold a soft hyphen and wrap, else "no mid-word break" holds for any text (it never has to break).
+            val keuken = laidOut(labels.single { it.first == 2 }.second)
+            assertTrue(shy in keuken.first && keuken.second > 1, "option 2 holds a soft hyphen and wraps: $inserted")
+            // Row 3 ("4 Ultrabewerkt: ..."): at 393 x AX5 its first word fits its line whole, so no point is inserted (measured below); a point is
+            // needed only where a word is wider than the line, so this row asserts that it wraps and that its first word is whole on line 0.
+            val ultraNode = rows.single { it.first == 3 }.second
+            val ultra = laidOut(ultraNode)
+            val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            checkNotNull(ultraNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action)(results)
+            val firstLine = ultra.first.substring(0, results.first().getLineEnd(0, visibleEnd = true))
+            println("SHY row 3 at width $width: node width ${ultraNode.boundsInRoot.width}px, line 0 = '$firstLine'")
+            assertTrue(ultra.second > 1 && (shy in ultra.first || "Ultrabewerkt" in firstLine), "explain row 3 wraps and its first word is whole or holds a soft hyphen: $inserted, line 0 '$firstLine'")
+            for ((g, n) in labels) assertEquals(emptyList(), midWordBreaks(n), "option $g")
+            for ((i, n) in rows) assertEquals(emptyList(), midWordBreaks(n), "explain row $i")
         }
     }
 

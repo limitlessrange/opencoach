@@ -279,7 +279,9 @@ abstract class CoachEnvironmentBadPriceBase {
         assertThat(view.read<String>("$.cost.state")).isEqualTo("UNKNOWN_PRICE")
         val warnings = output.all.lines().filter { "coach price in the environment is ignored" in it }
         assertThat(warnings).hasSize(1)
-        assertThat(warnings.single()).contains("WARN").doesNotContain("2000").doesNotContain("7.5")
+        assertThat(warnings.single()).contains("WARN").contains(" : ")
+        // Only the message: the timestamp and PID in the prefix can hold "7.5" or "2000" by chance (16:41:37.503).
+        assertThat(warnings.single().substringAfter(" : ")).doesNotContain("2000").doesNotContain("7.5")
     }
 }
 

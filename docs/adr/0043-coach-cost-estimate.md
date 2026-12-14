@@ -173,7 +173,8 @@ A new `ModelPurpose` needs a migration that widens the CHECK (comment in the fil
   exists: `days = min(30, ChronoUnit.DAYS.between(firstDay, today) + 1)` (so 1 on the day of the first call, never 0);
   the window is `[start of day (today − days + 1) in zone, now]`; amount = Σ cost of the rows in the window × 30 / `days`.
   A row without counts costs its purpose's typical per-call tokens. ESTIMATE (the typical table × prices of the main
-  model) only for a linked connection with NO usage row and for the link form (§5). A LOCAL or zero-priced model is 0
+  model) only for a linked connection with NO usage row, or with none of the current main/backup model's rows inside
+  the window (all older than 30 days; cleanup 1, 2026-12-14, the code already did this), and for the link form (§5). A LOCAL or zero-priced model is 0
   either way. A first day of heavy setup use scales up honestly ("over 1 day"); the UI always says the day count.
 
 ### 5. REST contract (additive; examples in `docs/adr/0043-fixtures/`)

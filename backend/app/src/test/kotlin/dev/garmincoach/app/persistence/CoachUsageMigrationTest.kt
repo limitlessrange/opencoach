@@ -113,12 +113,11 @@ class CoachUsageMigrationTest @Autowired constructor(
         UserScope.run(b) {
             assertThat(usage.since(UserId(b), now.minusSeconds(60)).map { it.model }).containsExactly("of-b")
             assertThat(usage.since(UserId(a), now.minusSeconds(60))).describedAs("A's rows as B").isEmpty()
-            assertThat(usage.firstRecordedAt(UserId(a))).isNull()
             assertThatThrownBy {
                 jdbc.update("INSERT INTO coach_model_usage (user_id, recorded_at, purpose, model) VALUES (?, now(), 'CHAT', 'x')", a)
             }.isInstanceOf(DataAccessException::class.java)
         }
-        assertThat(usage.firstRecordedAt(UserId(b))).describedAs("without a scope").isNull()
+        assertThat(usage.since(UserId(b), now.minusSeconds(60))).describedAs("without a scope").isEmpty()
 
         postgres.owner.update("DELETE FROM app_user WHERE id = ?", b)
         assertThat(count(b)).isZero()

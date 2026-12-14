@@ -122,6 +122,19 @@ class FoodSkipTest {
     }
 
     @Test
+    fun `a plan meal without any id sends no PUT and shows the failure line`() = runTest {
+        val backend = FoodBackend(day = Fixtures.foodPlannedSkipped)
+        val store = backend.opened(this)
+        val malformed = PlannedMealItem(slot = MealSlot.LUNCH, recipeName = "Zonder id")
+        store.skipPlanned(malformed)
+        advanceUntilIdle()
+        assertTrue(backend.puts().isEmpty())
+        assertEquals(setOf(malformed.key), store.failedSkip.value)
+        assertEquals(setOf(malformed.key), store.failedPlanned.value)
+        assertTrue(store.busyPlanned.value.isEmpty())
+    }
+
+    @Test
     fun `a failed Gegeten is not a failed skip`() = runTest {
         val backend = FoodBackend(mutableMapOf("POST /api/food/entries" to Answer(500, problem("INTERNAL"))), Fixtures.foodPlannedSkipped)
         val store = backend.opened(this)

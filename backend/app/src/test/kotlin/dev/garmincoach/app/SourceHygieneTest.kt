@@ -18,20 +18,32 @@ import kotlin.streams.asSequence
  * (no shared test-support module; each copy has its own allowlists). Allowlists match the path relative to the module root, never the bare file name.
  */
 class SourceHygieneTest {
+    /** In the [paths] files only, a line matching [line] may also match the rule's pattern. [why] says what the line is. */
+    private class LineAllowance(val why: String, val line: Regex, val paths: Set<String>)
+
     private class Rule(
         val name: String,
         val pattern: Regex,
         val allowedPaths: Set<String>,
-        /** In the [lineAllowedIn] files only, a line matching this regex may also match [pattern]. */
-        val lineAllowed: Regex? = null,
-        val lineAllowedIn: Set<String> = emptySet(),
+        val lineAllowances: List<LineAllowance> = emptyList(),
     ) {
         fun allows(path: String, line: String) =
-            path in allowedPaths || (path in lineAllowedIn && lineAllowed?.containsMatchIn(line) == true)
+            path in allowedPaths || lineAllowances.any { path in it.paths && it.line.containsMatchIn(line) }
     }
 
     private val self = "SourceHygieneTest.kt"
     private val helper = "src/test/kotlin/dev/garmincoach/app/support/LoopbackWireMock.kt"
+
+    private val securityTestPaths = setOf(
+        "src/test/kotlin/dev/garmincoach/app/web/ApiSecurityFilterTest.kt",
+        "src/test/kotlin/dev/garmincoach/app/support/WebTestSupport.kt",
+    )
+    private val connectionTestPath = "src/test/kotlin/dev/garmincoach/app/coach/CoachConnectionEndToEndTest.kt"
+
+    private val originAllowance = LineAllowance("Origin-header values", Regex("origin", RegexOption.IGNORE_CASE), securityTestPaths)
+
+    // ADR 0043's local-model fixture (`connection-local.json`: Ollama on localhost): a stored base URL that is costed, never called.
+    private val llamaAllowance = LineAllowance("ADR 0043 local model, costed never called", Regex(""""llama3\.1:8b""""), setOf(connectionTestPath))
 
     private val rules = listOf(
         Rule("dynamicPort() outside the loopback helper", Regex("""\bdynamicPort\(\)"""), setOf(helper)),
@@ -45,16 +57,23 @@ class SourceHygieneTest {
                 "src/test/kotlin/dev/garmincoach/app/coach/cost/ModelPricesTest.kt",
                 "src/test/kotlin/dev/garmincoach/app/coach/cost/CoachCostServiceTest.kt",
             ),
-            // Origin values; and ADR 0043's local-model fixture (`connection-local.json`: Ollama on localhost), a stored base URL
-            // that is costed, never called.
-            lineAllowed = Regex("""origin|"llama3\.1:8b"""", RegexOption.IGNORE_CASE),
-            lineAllowedIn = setOf(
-                "src/test/kotlin/dev/garmincoach/app/web/ApiSecurityFilterTest.kt",
-                "src/test/kotlin/dev/garmincoach/app/support/WebTestSupport.kt",
-                "src/test/kotlin/dev/garmincoach/app/coach/CoachConnectionEndToEndTest.kt",
-            ),
+            listOf(originAllowance, llamaAllowance),
         ),
     )
+
+    @Test
+    fun `each line allowance covers only its own files`() {
+        val localhost = rules.single { it.name.startsWith("localhost as a URL host") }
+        val origin = """.header("Origin", "http://localhost:3000")"""
+        val llama = """"model": "llama3.1:8b", "baseUrl": "http://localhost:11434/v1/""""
+
+        assertThat(localhost.allows("src/test/kotlin/dev/garmincoach/app/web/ApiSecurityFilterTest.kt", origin)).isTrue()
+        assertThat(localhost.allows("src/test/kotlin/dev/garmincoach/app/support/WebTestSupport.kt", origin)).isTrue()
+        assertThat(localhost.allows(connectionTestPath, llama)).isTrue()
+        assertThat(localhost.allows("src/test/kotlin/dev/garmincoach/app/web/ApiSecurityFilterTest.kt", llama)).describedAs("llama line in a security test").isFalse()
+        assertThat(localhost.allows("src/test/kotlin/dev/garmincoach/app/support/WebTestSupport.kt", llama)).describedAs("llama line in WebTestSupport").isFalse()
+        assertThat(localhost.allows(connectionTestPath, origin)).describedAs("Origin line in the connection test").isFalse()
+    }
 
     @Test
     fun `test HTTP servers are loopback-bound and addressed by the literal loopback address`() {

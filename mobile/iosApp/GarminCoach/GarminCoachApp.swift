@@ -97,12 +97,16 @@ struct GarminCoachApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
+                #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("-composeChrome") {
-                    // The Compose chrome (P1b fallback), kept for comparison and the JVM snapshots.
+                    // The Compose chrome (P1b fallback), kept for comparison and the JVM snapshots (Debug builds only).
                     ComposeRoot().ignoresSafeArea()
                 } else {
                     Root()
                 }
+                #else
+                Root()
+                #endif
             }
             .environmentObject(bus)
             // ADR 0034 section 17: the person's colour mode and accent, from the first frame (cached) on; the login screens follow too.
@@ -352,11 +356,15 @@ struct Shell: View {
 
     /// `-initialTab` (README): a tab key; the pages that left the tab bar start on Vandaag with that page pushed.
     private static func startTab() -> AppTab {
+        #if !DEBUG
+        return .today // the debug start arguments work in Debug builds only (README)
+        #else
         let t = UserDefaults.standard.string(forKey: "initialTab") ?? ""
         // `workouts` (Trainingen) is a segment of Verloop now (ADR 0024 §4.2); the segment itself follows the same argument in Kotlin.
         // Dagboek is Verloop's third segment (ADR 0024 §4.4): its debug start tabs `journal` and `body` start there too.
         if t == "workouts" || t == "journal" || t == "body" { return .days }
         return AppTab(rawValue: t) ?? .today
+        #endif
     }
 
     /// The tab bar: Kotlin's keys in its order; on a phone-width window Week leaves it when Energie, Eten and Week would make six (ADR 0034 section 1.2).
@@ -1150,6 +1158,7 @@ struct Shell: View {
 
     /// Debug start (`-initialTab`, `-initialDetail`; README): the page pushed on its tab, or the Settings sheet at a page.
     private func startDebugPages() {
+        #if DEBUG
         let initialTab = UserDefaults.standard.string(forKey: "initialTab") ?? ""
         let detail = UserDefaults.standard.string(forKey: "initialDetail") ?? ""
         switch initialTab {
@@ -1168,6 +1177,7 @@ struct Shell: View {
                 if route.key == "journal" && RouteDecision.isDagboekRoot(route.arg) { showDagboek(route.arg) } else { push(route, in: tab) }
             }
         }
+        #endif
     }
 
     private func initialRoute(_ detail: String, tab t: AppTab, initialTab: String) -> Route {

@@ -52,10 +52,13 @@ class CostSnapshotTest {
     @Test
     fun `the link form renders the price group with a live estimate and with a price error`() {
         val answer = mapOf("POST /api/coach/connection/estimate" to fixture("estimate-response"))
+        // The server answers a live estimate with the price in the form: for the saved USER price that is the cost of `connection-estimate` (€ 1,47).
+        val userCost = checkNotNull(Regex("\"cost\":\\s*(\\{.*\\})\\s*\\}\\s*$", RegexOption.DOT_MATCHES_ALL).find(fixture("connection-estimate"))).groupValues[1]
+        val userPriceAnswer = mapOf("POST /api/coach/connection/estimate" to """{"cost":$userCost}""")
         val files = listOf(
             shoot("form-estimate", "coach/coach-model!estimate", fixture("connection-measured"), formVariants, extra = answer, onScreenTag = CostTags.ESTIMATE_AMOUNT),
             shoot("form-estimate-en", "coach/coach-model!estimate", fixture("connection-measured"), formVariants.take(1), lang = "en", extra = answer, onScreenTag = CostTags.ESTIMATE_AMOUNT),
-            shoot("form-user-price", "coach/coach-model", fixture("connection-estimate"), formVariants.take(2), extra = answer, onScreenTag = CostTags.ESTIMATE_AMOUNT),
+            shoot("form-user-price", "coach/coach-model", fixture("connection-estimate"), formVariants.take(2), extra = userPriceAnswer, onScreenTag = CostTags.ESTIMATE_AMOUNT),
             shoot("form-price-error", "coach/coach-model!priceerror", fixture("connection-measured"), formVariants.take(2), onScreenTag = CostTags.PRICE_ERROR),
         ).flatten()
         check(files)

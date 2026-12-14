@@ -184,7 +184,8 @@ data class NovaDayDto(
     val knownKcal: Double = 0.0,
     val upfKcal: Double = 0.0,
     val percent: Int? = null,
-    val knownPercent: Int = 0,
+    /** N22: absent on a PARTIAL block reads as NONE (unknown is not 0); FULL ignores it. */
+    val knownPercent: Int? = null,
 )
 
 /** ADR 0030 section 5: ONE portion (`name` of the fixed list) weighs [grams] or holds [ml]; exactly one of the two is set. */

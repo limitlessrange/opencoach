@@ -370,6 +370,13 @@ describe("row 10: the entry editor's NOVA control and its PATCH", () => {
     expect(css).not.toMatch(/data-group|fd-novaopt[^{]*\[data-/);
   });
 
+  it("forced colors: the checked dot keeps its own colours (a background-clip dot is otherwise lost)", () => {
+    const forced = css.match(/@media \(forced-colors: active\) \{\s*\.fd-novaopt input:checked \+ label::before \{([^}]*)\}\s*\}/)?.[1] ?? "";
+    expect(forced).toContain("forced-color-adjust: none");
+    expect(forced).toContain("border-color: Highlight");
+    expect(forced).toContain("background-color: Highlight");
+  });
+
   it("the explain disclosure sits inside the field block (indented with it), is collapsed, opens with bold leads and keeps the focus on itself", async () => {
     const { form } = await openEntry(/^Zalm/);
     const field = within(form).getByTestId("nova-field");

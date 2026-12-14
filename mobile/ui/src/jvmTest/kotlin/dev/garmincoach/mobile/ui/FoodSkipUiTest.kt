@@ -247,13 +247,13 @@ class FoodSkipUiTest {
     }
 
     @Test
-    fun `a slot that has only a skipped meal offers the copy row above it`() = runDesktopComposeUiTest(393, 1600) {
+    fun `a slot that has only a skipped meal offers the copy row under it`() = runDesktopComposeUiTest(393, 1600) {
         day(routes(), mutableListOf())
         waitForTag(plannedUnskipTag(skipped))
         waitForTag(copyEatTag(MealSlot.BREAKFAST))
         val copy = node(copyEatTag(MealSlot.BREAKFAST)).boundsInRoot
         val line = node(plannedSkippedTextTag(skipped)).boundsInRoot
-        assertTrue(copy.top < line.top, "the copy row comes first, then the skipped line: $copy vs $line")
+        assertTrue(line.top < copy.top, "the skipped line comes first, then the copy row: $line vs $copy")
     }
 
     @Test

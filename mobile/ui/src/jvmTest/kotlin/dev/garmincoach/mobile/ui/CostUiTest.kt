@@ -22,6 +22,7 @@ import dev.garmincoach.mobile.i18n.cost
 import dev.garmincoach.mobile.i18n.plan
 import dev.garmincoach.mobile.settings.AppSettings
 import dev.garmincoach.mobile.settings.InMemoryStore
+import dev.garmincoach.mobile.ui.components.placeholderTag
 import dev.garmincoach.mobile.ui.screens.settings.CoachSettingsPage
 import dev.garmincoach.mobile.ui.screens.settings.CostTags
 import dev.garmincoach.mobile.ui.screens.settings.ModelFormPage
@@ -206,6 +207,20 @@ class CostUiTest {
         val note = onNodeWithTag(CostTags.ESTIMATE_NOTE + 0).fetchSemanticsNode()
         assertTrue(note.config.getOrNull(SemanticsProperties.LiveRegion) == null, "a note is plain text, not live")
         assertTrue(region.texts().none { it.contains(nl.cost["model.cost.estimateNote"]) }, "the notes are not part of the live region")
+    }
+
+    @Test
+    fun `the live TABLE price is the placeholder of both price fields`() = form(answer) {
+        waitUntil(timeoutMillis = 10_000) { tagged(CostTags.ESTIMATE_AMOUNT) }
+        waitForIdle()
+        // The placeholder is never spoken (no text in the tree): GcTextField tags the drawn text by its words. Bounds, not the tree below the field's tag:
+        // the price note may repeat the numbers elsewhere. estimate-response is TABLE 0.25 / 1.50 (the saved link is 0.30 / 2.50).
+        fun inside(tag: String, text: String): Boolean {
+            val box = node(tag).boundsInRoot
+            return onAllNodesWithTag(placeholderTag(text), useUnmergedTree = true).fetchSemanticsNodes().any { box.contains(it.boundsInRoot.center) }
+        }
+        assertTrue(inside(CostTags.PRICE_IN, "0,25"), "the input field shows the live TABLE input price")
+        assertTrue(inside(CostTags.PRICE_OUT, "1,5"), "the output field shows the live TABLE output price")
     }
 
     @Test

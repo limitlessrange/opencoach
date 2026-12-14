@@ -38,6 +38,12 @@ find backend/*/build/test-results/test mobile/*/build/test-results -name '*.xml'
   and the run is green with the default config; record the load with the result. A TIMEOUT failure under higher load
   is re-run on a quiet machine. An assertion failure is never excused by load: it is a flake (below).
 - Docker down -> `:app:test` cannot run: report "app tests NOT run", never green.
+- Sleep (retro 043: two full backend runs killed by the background limit, ~2 h): on battery with the lid closed the Mac
+  sleeps and `caffeinate` cannot stop it. A run of more than 5 min starts only when `pmset -g batt | head -1` says
+  `AC Power`, as `caffeinate -dims <cmd> > <scratch>/<name>.log 2>&1; echo exit=$?` (caffeinate passes the exit code
+  through, checked); on battery, ask the owner and do light steps meanwhile. A killed or stalled run whose log has
+  `clock leap detected`, or whose window shows `pmset -g log | grep -E 'Entering Sleep|Wake from'`, slept: re-run it,
+  never call it a hang or a failure.
 - Report the exact command and the real outcome (pass/fail + counts). Paste failures, don't paraphrase.
 - Never disable, `@Disabled`, or weaken a test to get green.
 - A failure that does not reproduce is reported as FLAKY and fixed (N-run baseline that KEEPS the failing test XML,

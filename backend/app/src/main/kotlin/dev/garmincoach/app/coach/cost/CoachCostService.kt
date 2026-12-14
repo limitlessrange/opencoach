@@ -37,9 +37,6 @@ data class ModelUsageRow(val recordedAt: Instant, val purpose: ModelPurpose, val
 
 /** What [CoachCostService] reads of the recorded usage (one user's rows only, inside that user's scope). */
 interface ModelUsageReads {
-    /** The time of the user's oldest row, null without any. */
-    fun firstRecordedAt(userId: UserId): Instant?
-
     /** The user's rows from [from] on. */
     fun since(userId: UserId, from: Instant): List<ModelUsageRow>
 }

@@ -15,7 +15,9 @@ the retro is applied. Main starts a fresh session per deliverable (retro 023: 6 
 3. **Decide and apply** (lead): accept or reject each proposal with a reason; apply; consistency check (every file in
    `index.yml` exists and vice versa; CLAUDE.md, standards and agent files don't contradict each other).
 4. **Record**: `docs/retros/NNN-<deliverable>.md` (facts, findings, accepted/rejected + reasons, experiments). Commit it
-   together with the harness changes.
+   together with the harness changes and a `BL-n` row in `docs/backlog.md` for every deferred should-fix, OUT ruling
+   and "Not verified" item without a dated closing event (the retro names the IDs; BL-069, BL-072, BL-002 already
+   carry retros 040-042's open items: point to them, stop copying them forward).
 5. **Follow-up**: the next retro starts by evaluating EVERY previous experiment (each by its number; one not exercised says so) (keep or revert) and every "Not
    verified" item whose closing event this deliverable reached.
 

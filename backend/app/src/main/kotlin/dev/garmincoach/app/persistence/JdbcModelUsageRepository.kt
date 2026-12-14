@@ -45,12 +45,6 @@ class JdbcModelUsageRepository(private val jdbc: NamedParameterJdbcTemplate, man
         }
     }
 
-    /** The time of the user's oldest row, null without any. */
-    override fun firstRecordedAt(userId: UserId): Instant? = jdbc.query(
-        "SELECT MIN(recorded_at) AS first FROM coach_model_usage WHERE user_id = :userId",
-        mapOf("userId" to userId.value),
-    ) { rs, _ -> rs.instantOrNull("first") }.firstOrNull()
-
     /** The user's rows from [from] on (oldest first). */
     override fun since(userId: UserId, from: Instant): List<ModelUsageRow> = jdbc.query(
         """

@@ -163,8 +163,8 @@ describe("macro line, meter and groups", () => {
     const d = day({
       entries: [entry({ slot: "LUNCH", kcal: 100 }), entry({ id: 2, slot: "LUNCH", kcal: null })],
       plannedMeals: [
-        { plannedMealId: 1, fixedMealId: null, slot: "DINNER", recipeName: "X", kcalPerServing: 1, proteinPerServingG: null, logged: false },
-        { plannedMealId: 2, fixedMealId: null, slot: "SNACK", recipeName: "Y", kcalPerServing: 1, proteinPerServingG: null, logged: true },
+        { plannedMealId: 1, fixedMealId: null, slot: "DINNER", recipeName: "X", kcalPerServing: 1, proteinPerServingG: null, logged: false, skipped: false },
+        { plannedMealId: 2, fixedMealId: null, slot: "SNACK", recipeName: "Y", kcalPerServing: 1, proteinPerServingG: null, logged: true, skipped: false },
       ],
     });
     expect(slotGroups(d).map((g) => [g.slot, g.total])).toEqual([

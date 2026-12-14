@@ -349,6 +349,8 @@ byte-copy of `food-day-partial.json` after B1's shape test.
 - N22 (final review): a PARTIAL block without a finite `knownPercent` (malformed; the server always sends it) reads as
   NONE in both clients. The web does this (770a59fb); the app follows (`knownPercent: Int?`), recorded in
   next-levels.md. Soft hyphen points: the app uses onbe·werkt, the web on·be·werkt; both break only inside the word.
+- N23 (cleanup 1, 2026-12-14): disabled radios (a save in flight) draw at 0.6 opacity in both clients. Web
+  forced-colors: the checked mark keeps ring and dot in `Highlight`.
 
 ## Owner answers (2026-12-13)
 - O1 (coach names the UPF share): not in v1 (N10 stands).

@@ -21,7 +21,11 @@ Contract:        signatures / schema / endpoints that are FIXED; what the agent 
                  brief or ADR names is pasted from this session's `git ls-files` / `settings.gradle.kts` output (retro
                  040: `:ui`, `tools/overlap`, `CoachReadsTest`), else "verify X; if so do Y, else report"
                  (retro 023: ADR 0001 "pool of 1" vs SchedulerPoolConfigTest's 4; batch 6 added a Hairline to rows
-                 that had one)
+                 that had one); a ruled test step or revert is such a claim too: the node it finds is in the merged
+                 semantics tree (cite its testTag; text under `clearAndSetSemantics` is absent), a held request names
+                 what holds only that request, and the revert compiles with warnings as errors (`Int?` back to `Int`
+                 makes `== null` an error: mutate the branch); else rule the behaviour and let the builder pick and
+                 log the mutation (retro 043, items 6, 8, 9)
 Acceptance:      observable criteria, incl. failure modes to test (4xx/5xx, timeouts, interrupts, empty pages),
                  each citing the http-failure-modes.md row or ADR line its test must assert
 Verify with:     an implementer in its own module gets "your agent file's Verification" plus the class and file
@@ -192,8 +196,8 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
 - Each level's teammates get UNIQUE names with the level in them (`architect-l6`, `backend-lead-l6`,
   `frontend-lead-l6`); main lists the exact names in every teammate brief. A SendMessage to an ended teammate's name
   WAKES it (retro 009: five wakes, one duplicate backend build, one fix merge by an ended lead).
-- Parallel work: every session and worktree shares this repo's refs. Before picking a `docs/next-levels.md` item
-  (read it from `git show origin/main:docs/next-levels.md`, never the branch copy) and before each brief, run in
+- Parallel work: every session and worktree shares this repo's refs. Before picking a `docs/backlog.md` row
+  (read it from `git show origin/main:docs/backlog.md`, never the branch copy) and before each brief, run in
   separate calls: `git fetch -q origin; git log --oneline HEAD..origin/main` (non-empty: merge first) and
   `git log --exclude='refs/t3/*' --all --not HEAD --since=3.days --format='%h %ad %D %s' --date=format:'%m-%d %H:%M'
   -- <every path the brief names>`. Any line = another session works there: stop and ask the owner. `git worktree
@@ -342,5 +346,5 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   (retro 024: the auto-mode classifier denied the U8 flag change). Another agent's session (the homelab agent) acts
   only on the owner's words in its own thread: send it the request and give the owner the one line to approve there;
   never relay "the owner approved" (retro 038: refused twice, correctly).
-- Must fix: fixed, then re-reviewed or re-verified by the lead. Should fix: fixed or deferred in
-  `docs/next-levels.md` with the reason.
+- Must fix: fixed, then re-reviewed or re-verified by the lead. Should fix: fixed or deferred as a
+  `BL-n` row in `docs/backlog.md` (source: the hand-back path or ADR line).

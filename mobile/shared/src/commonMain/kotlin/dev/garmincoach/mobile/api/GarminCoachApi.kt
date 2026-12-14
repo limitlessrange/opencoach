@@ -570,7 +570,11 @@ class GarminCoachApi(
         val path = "/api/food/days/${date.encodeURLPathPart()}/skips"
         val fixed = meal.fixedMealId
         if (fixed != null) sendJson(HttpMethod.Put, path, FoodFixedSkipInput(fixed, skipped))
-        else sendJson(HttpMethod.Put, path, FoodPlannedSkipInput(meal.plannedMealId ?: 0L, skipped))
+        else {
+            // F35.5c: a plan meal with neither id is malformed: no request, the row shows its failure line.
+            val planned = meal.plannedMealId ?: throw ApiException(ApiException.Kind.INVALID_RESPONSE)
+            sendJson(HttpMethod.Put, path, FoodPlannedSkipInput(planned, skipped))
+        }
     }
     /** 200 | 404 PRODUCT_NOT_FOUND | 429 FOOD_RATE_LIMIT | 502 FOOD_SOURCE_UNAVAILABLE. */
     suspend fun foodProductByBarcode(code: String): FoodProduct = get("/api/food/products/barcode/${code.encodeURLPathPart()}") {

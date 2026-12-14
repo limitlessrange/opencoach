@@ -400,7 +400,6 @@ private fun SlotSection(
             )
         }
         if (deleted != null && deleted.slot == g.slot) ResultLine(FoodText.w(lang, "food.deleted", "name" to (deleted.name ?: "")), Modifier.padding(bottom = 4.dp))
-        if (copy != null && g.entries.isEmpty()) CopyRowView(copy, busy = g.slot in copying, failed = g.slot in copyFailed, focusNow = copyFocus == g.slot, onFocused = { food.copyFocusTaken() }) { food.copyYesterday(copy) }
         // F31.3: an unlogged planned or fixed-meal row is the FIRST row of its slot, above the logged entries.
         g.planned.forEach { m ->
             val skip = PlannedSkipActions(
@@ -414,6 +413,8 @@ private fun SlotSection(
             }
             Hairline()
         }
+        // F35.5b: in a slot that holds only skipped meals the copy row comes under the skipped line(s).
+        if (copy != null && g.entries.isEmpty()) CopyRowView(copy, busy = g.slot in copying, failed = g.slot in copyFailed, focusNow = copyFocus == g.slot, onFocused = { food.copyFocusTaken() }) { food.copyYesterday(copy) }
         g.entries.forEach { e ->
             if (editing != null && editing.entry.id == e.id) Column(Modifier.padding(vertical = 8.dp)) {
                 EntryEditorContent(editing, inline = true, onClose = { food.closeEditor() })

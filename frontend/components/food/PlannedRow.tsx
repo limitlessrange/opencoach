@@ -83,7 +83,9 @@ export function PlannedRow({
     setSkipFailed(null);
     focusNext.current = null;
     try {
-      await putFoodSkip(date, meal.fixedMealId !== null ? { fixedMealId: meal.fixedMealId } : { plannedMealId: meal.plannedMealId ?? 0 }, skipped);
+      const target = meal.fixedMealId !== null ? { fixedMealId: meal.fixedMealId } : meal.plannedMealId !== null ? { plannedMealId: meal.plannedMealId } : null;
+      if (target === null) throw new ApiError("plan meal without id", null);
+      await putFoodSkip(date, target, skipped);
       focusNext.current = skipped ? "unskip" : "eat";
       await onChanged();
     } catch (e) {
@@ -102,7 +104,7 @@ export function PlannedRow({
   }
 
   // F35.5c: after a skip the focus goes to Terugzetten, after a put-back to Gegeten (once the re-read has flipped the row)
-  const skipped = variant === "page" && meal.skipped === true;
+  const skipped = variant === "page" && meal.skipped;
   useEffect(() => {
     const want = focusNext.current;
     if (want === "unskip" && skipped) unskipRef.current?.focus();

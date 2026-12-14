@@ -412,6 +412,8 @@
 .fd-novaopt input:checked + label::before { border-color: var(--accent-text); padding: 4px; background-color: var(--accent-text); background-clip: content-box; }
 .fd-novaopt input:disabled + label { cursor: default; opacity: 0.6; }
 .fd-novaopt input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* forced colors replace background colours: the checked dot keeps its own so checked and unchecked differ by more than weight */
+@media (forced-colors: active) { .fd-novaopt input:checked + label::before { forced-color-adjust: none; border-color: Highlight; background-color: Highlight; } }
 .fd-novaitem { display: grid; gap: var(--sp-2); min-width: 0; hyphens: manual; }
 .fd-novarow { font-size: var(--fs-sub); justify-content: flex-start; flex-wrap: wrap; row-gap: 0; }
 .fd-novarow .fd-chev { margin-left: auto; }

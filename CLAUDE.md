@@ -4,7 +4,7 @@ Personal training coach on top of the Garmin Connect **Personal API** (read-only
 person), self-hostable (ADR 0039). The product name in user-visible text is **OpenCoach**; `garmincoach` stays in
 packages, module/class names, config keys, the DB and storage keys (ADR 0039 §2): do not "fix" those. The iOS bundle
 ID is `com.limitlessrange.opencoach` (owner, 2026-12-14; fixed forever once uploaded to App Store Connect). Env names are `OPENCOACH_*`; the backend still reads `GARMINCOACH_*` (one WARN line at start; `OPENCOACH_`
-wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 0039 phase 2). Product context: `agent-os/product/`. Architecture decisions: `docs/adr/`. Next work: `docs/next-levels.md`.
+wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 0039 phase 2). Product context: `agent-os/product/`. Architecture decisions: `docs/adr/`. Next work: `docs/backlog.md` (the one ordered list, IDs `BL-n`; new open items go there); what was built and why: `docs/next-levels.md`.
 
 ## Layout and module boundaries
 
@@ -159,7 +159,7 @@ and CPU; overload rebooted it.
   the lead.
 - Level or plan batch: all tasks done; full backend + frontend verification green on the merged tree; CI green on the
   branch and on main through `publish` (`delegation.md` "To main"); `docker compose --profile app
-  up` smoke test; README/ADR/`docs/next-levels.md` updated; deferred should-fixes recorded; retro applied and
+  up` smoke test; README/ADR/`docs/next-levels.md` updated; deferred should-fixes and OUT items are `BL-n` rows in `docs/backlog.md`; retro applied and
   committed. An app change: after main, install and launch the build on the owner's paired iPhones (retro 029). The
   "done" report lists every user instruction given during the level with its status; any open item
   means not done. Internal codes (B12, one-voice, U9) are explained in plain words.

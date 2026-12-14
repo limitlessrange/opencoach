@@ -4,9 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,6 +35,7 @@ import dev.garmincoach.mobile.ui.screens.food.novaChipTag
 import dev.garmincoach.mobile.ui.screens.food.novaDayLineTag
 import dev.garmincoach.mobile.ui.screens.food.novaExplainRowTag
 import dev.garmincoach.mobile.ui.snapshot.Snapshots
+import dev.garmincoach.mobile.ui.theme.GcColors
 import dev.garmincoach.mobile.ui.theme.GcTheme
 import dev.garmincoach.mobile.ui.theme.PlatformA11y
 import java.io.File
@@ -166,6 +170,49 @@ class NovaUiTest {
             assertEquals("Geen ultrabewerkt eten op deze dag", text(novaDayLineTag(0)))
             assertTrue(!has(NOVA_DAY_BAR), "no bar for 0 %")
         }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.pixels(tag: String): IntArray {
+        val img = onNodeWithTag(tag, useUnmergedTree = true).captureToImage()
+        return IntArray(img.width * img.height).also { img.readPixels(it) }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.layout(tag: String): androidx.compose.ui.text.TextLayoutResult {
+        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val action = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue(action != null && action(results) && results.isNotEmpty(), "$tag has a text layout")
+        return results.first()
+    }
+
+    @Test
+    fun `the bar fill is ink3`() = runDesktopComposeUiTest(393, 4200) {
+        setContent { Day(fx("adr42-food-day-partial"), null) }
+        waitUntil(timeoutMillis = 10_000) { has(NOVA_DAY_BAR_FILL) }
+        waitForIdle()
+        val ink3 = GcColors.Light.ink3.toArgb()
+        assertTrue(pixels(NOVA_DAY_BAR_FILL).count { it == ink3 } > 20, "the fill is neutral ink3, not the accent")
+    }
+
+    @Test
+    fun `the share number is weighted 640 in ink`() = runDesktopComposeUiTest(393, 4200) {
+        setContent { Day(fx("adr42-food-day-partial"), null) }
+        waitUntil(timeoutMillis = 10_000) { has(novaDayLineTag(0)) }
+        val text = onNodeWithTag(novaDayLineTag(0), useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.firstOrNull()
+        assertTrue(text != null, "line 0 has text")
+        val heavy = text.spanStyles.filter { it.item.fontWeight?.weight == 640 }
+        assertEquals(1, heavy.size, "exactly one 640 span")
+        assertEquals("24${nb}%", text.text.substring(heavy.single().start, heavy.single().end), "over the number with its no-break space")
+        assertEquals(GcColors.Light.ink, heavy.single().item.color, "in ink")
+    }
+
+    @Test
+    fun `the none sentence is a foot line`() = runDesktopComposeUiTest(393, 4200) {
+        setContent { Day(fx("adr42-food-day-none-known"), null) }
+        waitUntil(timeoutMillis = 10_000) { has(novaDayLineTag(0)) }
+        val line = layout(novaDayLineTag(0)).layoutInput.style
+        val foot = layout(NOVA_DAY_SOURCE).layoutInput.style
+        assertEquals(foot.fontSize, line.fontSize, "the same size as the source foot")
+        assertEquals(GcColors.Light.ink2, line.color, "ink2")
     }
 
     @Test

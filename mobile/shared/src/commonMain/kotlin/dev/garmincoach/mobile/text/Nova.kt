@@ -172,7 +172,10 @@ object Nova {
         }
         // A FULL or PARTIAL block the server gave without a percent cannot be said in a number: it reads as NONE rather than as 0 (unknown is not 0).
         val percent = block.percent
-        val shown = if (state != DayState.NONE && percent == null) DayState.NONE else state
+        // N22: a PARTIAL block without knownPercent reads as NONE too; FULL does not need it.
+        val shown = if (state != DayState.NONE && percent == null) DayState.NONE
+        else if (state == DayState.PARTIAL && block.knownPercent == null) DayState.NONE
+        else state
         val number = "${percent ?: 0}${FoodText.NBSP}%"
         val (lines, strong) = when (shown) {
             DayState.NONE -> listOf(words["food.nova.none"]) to emptyList()

@@ -127,7 +127,11 @@ describe("F20: the Gisteren row (D75 section 2)", () => {
     render(<FoodView />);
     await ready();
     expect(await screen.findByRole("button", { name: "Terugzetten: Linzensoep" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Ook vandaag: ontbijt zoals gisteren" })).toBeInTheDocument();
+    const copy = await screen.findByRole("button", { name: "Ook vandaag: ontbijt zoals gisteren" });
+    expect(copy).toBeInTheDocument();
+    // ADR 0022 F35.5b: the skipped line is the first row of its slot, the copy row stands under it
+    const back = screen.getByRole("button", { name: "Terugzetten: Linzensoep" });
+    expect(back.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Gegeten/ })).toBeNull();
   });
 

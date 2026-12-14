@@ -22,7 +22,6 @@ class CoachCostServiceTest {
     private val main = "gemini-3.5-flash-lite"
 
     private class Rows(val rows: List<ModelUsageRow>) : ModelUsageReads {
-        override fun firstRecordedAt(userId: UserId): Instant? = rows.minOfOrNull { it.recordedAt }
         override fun since(userId: UserId, from: Instant): List<ModelUsageRow> = rows.filter { it.recordedAt >= from }.sortedBy { it.recordedAt }
     }
 
@@ -52,6 +51,22 @@ class CoachCostServiceTest {
         assertThat(cost.outputUsdPerMillion).isEqualByComparingTo("2.50")
         assertThat(cost.pricesAsOf.toString()).isEqualTo("2026-12-13")
         assertThat(cost.usdToEur).isEqualByComparingTo("0.9242")
+    }
+
+    @Test
+    fun `only rows of the current model older than the 30-day window give the estimate`() {
+        val cost = service(
+            listOf(
+                row("2026-11-01T09:00:00Z"),
+                row("2026-11-10T09:00:00Z"),
+                row("2026-12-13T09:00:00Z", model = "gemini-3.1-flash-lite"),
+            ),
+        ).forConnection(user, google, main, null)
+
+        assertThat(cost.basis).isEqualTo(CostBasis.ESTIMATE)
+        assertThat(cost.days).isNull()
+        assertThat(cost.calls).isNull()
+        assertThat(cost.eurPerMonth).isEqualByComparingTo("1.28")
     }
 
     @Test

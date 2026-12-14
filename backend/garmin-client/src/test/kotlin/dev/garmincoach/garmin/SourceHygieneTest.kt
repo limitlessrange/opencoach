@@ -18,16 +18,17 @@ import kotlin.streams.asSequence
  * (no shared test-support module; each copy has its own allowlists). Allowlists match the path relative to the module root, never the bare file name.
  */
 class SourceHygieneTest {
+    /** In the [paths] files only, a line matching [line] may also match the rule's pattern. [why] says what the line is. */
+    private class LineAllowance(val why: String, val line: Regex, val paths: Set<String>)
+
     private class Rule(
         val name: String,
         val pattern: Regex,
         val allowedPaths: Set<String>,
-        /** In the [lineAllowedIn] files only, a line matching this regex may also match [pattern]. */
-        val lineAllowed: Regex? = null,
-        val lineAllowedIn: Set<String> = emptySet(),
+        val lineAllowances: List<LineAllowance> = emptyList(),
     ) {
         fun allows(path: String, line: String) =
-            path in allowedPaths || (path in lineAllowedIn && lineAllowed?.containsMatchIn(line) == true)
+            path in allowedPaths || lineAllowances.any { path in it.paths && it.line.containsMatchIn(line) }
     }
 
     private val self = "SourceHygieneTest.kt"

@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -263,7 +264,8 @@ private fun NovaOptions(scope: String, selected: Int?, enabled: Boolean, onPick:
         options.forEach { o ->
             val on = o.group == selected
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                // N23: disabled radios (a save in flight) draw at 0.6 opacity, the web's value.
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.6f)
                     .selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = { onPick(o.group) })
                     .padding(start = inset, end = 8.dp)
                     .semantics { contentDescription = o.spoken; testTag = novaEditOptionTag(scope, o.group) },

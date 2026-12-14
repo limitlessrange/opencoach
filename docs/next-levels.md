@@ -1,5 +1,8 @@
 # Next Levels
 
+**What to do next and in which order: `docs/backlog.md`** (since 2026-12-14). This file is the record of what was
+built, ruled and deferred; open items below are mirrored there as `BL-n` rows.
+
 ## Beta, then launch (ADR 0044): STARTED 2026-12-14
 Owner: a long beta through TestFlight, then live (decided after the beta). The app is a client of a self-hosted
 server; releases instead of "main is production"; a demo server and a push relay on `opencoach.nl`.
@@ -35,26 +38,20 @@ use), with a built-in price table (Gemini, OpenAI, Claude; 2026-12-13) and a pri
   listed), P7 (deny `cat >`/`cat <<` in settings), P8 (raw-character rule for any non-ASCII test character).
 - [ ] C14: after 30 days of the owner's use, compare the measured month with the typical-use estimate; amend `TypicalUsage`.
 - [ ] Prices and `USD_TO_EUR` are dated constants: refresh when a provider changes prices (Gemini rise 2027-01-01 is in).
-- [ ] B1 re-check should-fixes (deferred): `forConnection` reads 90 days of rows per GET/PUT (filter/aggregate in SQL when
-  volume grows); `ModelUsageReads.firstRecordedAt` is unused in main code (remove); SourceHygieneTest's llama allowance
-  shares `lineAllowedIn` with the Origin rule (own Rule); a test for "only current-model rows older than 30 days → ESTIMATE".
-- [ ] W1 design should-fixes (deferred, both clients): a "$" unit before the price fields (`.cs-unit`); the price/rate
-  line behind the `.ui-explain` disclosure if the notes still feel long; recheck the table-price placeholder at the next user test.
-- [ ] M1 review should-fixes (deferred): a UI test that the TABLE price reaches both price fields' placeholder
-  (CostUi.kt PriceGroup); snapshot `form-user-price` should get a user-price estimate answer (now shows the TABLE 0,94);
-  the debug start routes ("estimate", "priceerror", like the older "error"/"saving") ship in release: gate them.
-- [ ] `backend/buildSrc/.gradle/` is tracked since 617083c7 and dirties the tree on every Gradle run: ignore + untrack.
+- [x] B1 re-check should-fixes: `firstRecordedAt` removed, the llama allowance has its own files, the "old rows →
+  ESTIMATE" test (cleanup 1, BL-054..056; ADR 0043 C8 clause). `forConnection`'s 90-day read stays (BL-094).
+- [ ] W1 design should-fixes: "$" unit, explain disclosure (BL-114).
+- [x] M1 review should-fixes: placeholder UI test, `form-user-price` answer, debug start routes gated with `#if DEBUG`
+  in Swift (cleanup 1, BL-016, BL-057; Kotlin-side launch reads: BL-183).
+- [x] `backend/buildSrc/.gradle/` ignored and untracked (cleanup 1, BL-068).
 
 ## "Niet gegeten" for a planned or fixed meal (ADR 0022 F35): built 2026-12-13 (main 85be6a88, retro 041)
 Owner report from the app's Eten page: an uneaten planned breakfast could not be dismissed. Now a quiet "Niet gegeten"
 link (app: also an end-to-start swipe) marks it for that date; the slot shows "Niet gegeten · {name} · Terugzetten".
 Backend V58 `food_meal_skip`, `PUT /api/food/days/{date}/skips`, `plannedMeals[].skipped`; coach reads leave it out.
-Deferred should-fixes (review a7498af3a9708283e):
-- `plannedMealId ?: 0L` (app `GarminCoachApi.setFoodMealSkipped`) and `?? 0` (web `PlannedRow.tsx`): unreachable
-  fallbacks; make them explicit failures.
-- The copy row of a slot holding only skipped meals: app shows it before the skipped line, web after. Rule one order.
-- App: the slot heading is focusable (for the 404 focus case); check it adds no needless VoiceOver stop.
-- Web `FoodPlannedMeal.skipped?` is optional while the server always sends it.
+Deferred should-fixes (review a7498af3a9708283e): all closed in cleanup 1 (BL-064..067): explicit failure without an
+id, the copy row under the skipped line in both clients (ADR 0022 F35.5b/c sentences), web `skipped` required; the
+slot heading is one semantics node (no extra VoiceOver stop; the iPad keyboard Tab stop is BL-184).
 Not verified: a tap-through on a device (closes at the owner's first skip after the 04:00 server update).
 
 ## NOVA group and the day's ultra-processed share (ADR 0042): built 2026-12-13 (branch t3/nova-processing, retro 040)
@@ -64,15 +61,10 @@ estimate and scanned OFF product carries a NOVA group (OFF wins over the model; 
 editable per entry and per fixed meal item. Open:
 - [ ] Merge to main after CI; install the app on both household iPhones (with ADR 0041, devices were unavailable).
 - [ ] Owner's real test: a photo of a plate with a can of cola on the iPhone (does the share look sensible?).
-- [ ] Should-fix (retro 040): app tests for three N21 points that hold in code but are untested (ink3 bar colour, 640
-  share number, NONE in the foot style) and for controls disabled while a save is in flight.
-- [ ] App N22 (final review): `knownPercent: Int?`, a PARTIAL block without it reads as NONE (web already does).
-- [ ] App AX5 hyphen test asserts `lineCount > 1` for "Keukeningrediënt" and explain row 4, so it can fail.
-- [ ] Nits (final review): web forced-colors mark for the checked radio; Entries.tsx:498 comment names the slot picker;
-  app disabled radios are not dimmed (web 0.6); comment at SettingsForms.kt:767 that keys are opening indices.
-- [ ] Untested ADR line: "a pick keeps focus on the picked option" (app: only a stable node; check with VoiceOver).
-- [ ] Fixture gap: `tools/fixtures/fixed-meal` has no `nova` on its items (the web shot needed a scripted pick).
-- [ ] Web radio dot changed to `background-clip` after the last shots: one 360 re-shot of the entry editor.
+- [x] Cleanup 1 (BL-058..062): N21 tests and disabled-while-saving, app N22, the AX5 hyphen test now has a precondition
+  (option 2 holds a soft hyphen and wraps), web forced-colors mark and N23 dimming at 0.6 in both clients, the comments,
+  `nova` on the fixed-meal fixture, the 360 re-shot (light and dark, approved).
+- [ ] Untested ADR line: "a pick keeps focus on the picked option" (app: only a stable node; check with VoiceOver; BL-085).
 - [ ] Later (v2): a week view of the share, the coach naming it (O1: not in v1), NOVA on search results before saving.
 
 ## Vitamins and minerals on food (ADR 0041): built 2026-12-13, on main cbb849ef (retro 039)
@@ -86,7 +78,8 @@ products with label values and fixed meals now carry fibre, 11 vitamins and 9 mi
   (ADR 0041 V14 note).
 - [ ] Should-fix (deferred, review A1): item rows use a client copy of the §1 units/references; a later §1 change
   updates both clients with the server.
-- [ ] Possibly flaky: app `MicrosSnapshotTest` day-none failed once with NotDrawn, passed on rerun unchanged (retro 039).
+- [ ] Possibly flaky: app `MicrosSnapshotTest` day-none failed once with NotDrawn, passed on rerun unchanged (retro 039);
+  passed its one observation run in cleanup 1 (BL-063).
 - [ ] Proposal (design review W1, not ruled): at >= 2200 px put the section in its own column next to the meals.
 - [ ] Later (v2 ideas): micros for Mealie recipes and own products; a weekly view; the coach reading micros (V11 now: never).
 
