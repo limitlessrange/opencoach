@@ -85,7 +85,7 @@ D76 grammar the Eten readout uses). Same readout, same height grammar, no new bl
 | case | line (goal) | line2 |
 |---|---|---|
 | LOSE/GAIN, goal set, not reached, ≥ 3 weigh-ins | `today.goal.toGo` "nog 4,5 kg tot 80,0 kg" | trend, existing: `weight.down` / `weight.up` / `weight.steady` |
-| same, too few weigh-ins (`changePerWeekKg` null) | `today.goal.toGo` | `weight.noTrend` (existing) |
+| same, no trend (`changePerWeekKg` null) | `today.goal.toGo` | `weight.noTrend`, or the sentence of its reason (ADR 0022 F24.10) |
 | reached (LOSE: ref ≤ goal; GAIN: ref ≥ goal; or \|diff\| < 0,1; a goal on the far side counts as reached, D77) | `today.goal.reached` "streefgewicht bereikt" | trend |
 | LOSE/GAIN, no goal weight | trend (as today) | — |
 | no weigh-in at all | readout "—" + `weight.none` (as today) | — |

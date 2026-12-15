@@ -85,6 +85,10 @@ const val MAX_PASSWORD_BYTES = 72
 
 private val USERNAME_FORMAT = Regex("[a-z0-9._-]{3,40}")
 
+/** The one rule for a bootstrap password, shared by [AuthBootstrap] and the demo start guard: 12 characters or more, at most 72 bytes. */
+fun isValidBootstrapPassword(password: String?): Boolean =
+    password != null && password.length >= MIN_PASSWORD_LENGTH && password.toByteArray(Charsets.UTF_8).size <= MAX_PASSWORD_BYTES
+
 /** Trims and lowercases; null when the result is not 3-40 characters of `[a-z0-9._-]`. */
 fun normalizeUsername(raw: String?): String? = raw?.trim()?.lowercase()?.takeIf { USERNAME_FORMAT.matches(it) }
 

@@ -27,7 +27,7 @@ import java.time.Clock
 class AuthConfiguration {
 
     @Bean
-    fun loginThrottle() = LoginThrottle()
+    fun loginThrottle(demo: DemoProperties) = LoginThrottle(usernameLimited = !demo.enabled)
 
     @Bean
     fun authService(repository: AuthRepository, clock: Clock, throttle: LoginThrottle) = AuthService(repository, clock, throttle)

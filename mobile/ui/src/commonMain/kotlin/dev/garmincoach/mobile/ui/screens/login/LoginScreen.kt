@@ -45,6 +45,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -98,8 +100,28 @@ fun LoginScreen(auth: AuthStore, settings: AppSettings) {
         }
     }
     // The first edit after an error removes the old message; a wrong password is cleared as the web does.
-    val edited = { if (login?.error != null && !busy) auth.clearError() }
+    val demoFailed by auth.demoFailed.collectAsState()
+    val edited = { if ((login?.error != null || demoFailed) && !busy) auth.clearError() }
     LaunchedEffect(login?.error) { if (login?.error?.kind == LoginError.Kind.INVALID_CREDENTIALS) password = "" }
+    // ADR 0044 D11: "Probeer de demo" shows the demo address and username while it logs in; with no demo the fields go back to what was typed.
+    // The store owns the address the field shows (D17b): the demo address while it runs, the typed one after a failure. A command that
+    // was already there when this screen appeared is not applied again.
+    val demoUsername by auth.demoUsername.collectAsState()
+    val demoBusy by auth.demoBusy.collectAsState()
+    val fieldCommand by auth.serverField.collectAsState()
+    val firstSeq = remember { fieldCommand?.seq }
+    val usernameCommand by auth.usernameField.collectAsState()
+    val firstUserSeq = remember { usernameCommand?.seq }
+    val demo = {
+        if (!busy) {
+            focus.clearFocus()
+            auth.tryDemo(server, username)
+        }
+    }
+    LaunchedEffect(demoUsername) { demoUsername?.let { username = it } }
+    LaunchedEffect(fieldCommand) { fieldCommand?.takeIf { it.seq != firstSeq }?.let { server = it.address } }
+    // A failed demo puts back the name that was typed (the password is never touched).
+    LaunchedEffect(usernameCommand) { usernameCommand?.takeIf { it.seq != firstUserSeq }?.let { username = it.username } }
 
     val formClock = rememberFormClock()
     CompositionLocalProvider(LocalFormIntroMs provides formClock) {
@@ -107,21 +129,49 @@ fun LoginScreen(auth: AuthStore, settings: AppSettings) {
             Text(w.title, style = Gc.type.ledeNarrow, color = Gc.colors.ink, modifier = Modifier.formRise(0).semantics { heading() })
             Text(w.intro, style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.formRise(1).padding(top = 6.dp))
             Column(Modifier.padding(top = 24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
-                Field(w.server, server, { server = it; edited() }, KeyboardType.Uri, ImeAction.Next, null, rise = 2) { focus.moveFocus(FocusDirection.Next) }
+                Field(w.server, server, { server = it; edited() }, KeyboardType.Uri, ImeAction.Next, null, rise = 2, placeholder = w.serverPlaceholder) { focus.moveFocus(FocusDirection.Next) }
                 Field(w.username, username, { username = it; edited() }, KeyboardType.Ascii, ImeAction.Next, ContentType.Username, rise = 4) { focus.moveFocus(FocusDirection.Next) }
                 Field(w.password, password, { password = it; edited() }, KeyboardType.Password, ImeAction.Done, ContentType.Password, secret = true, rise = 6) { submit() }
             }
-            if (login != null && (login.error != null || (login.canRetry && !busy))) {
-                ResultLine(login.error?.let { w.error(it) }, if (login.canRetry && !busy) w.retry else null) { retry() }
+            // The Primary's slot is for login errors; the demo's own failure shows under the demo button (D11). While the demo runs and after it
+            // failed the line stays exactly as before the tap (D17d): error and verb stay, the verb ignores taps (the store guard).
+            val showRetry = login != null && login.canRetry && (!busy || demoBusy)
+            if (login != null && (login.error != null || showRetry)) {
+                ResultLine(login.error?.let { w.error(it) }, if (showRetry) w.retry else null) { retry() }
             }
-            // The real Primary (V5-3 §2.5); while busy it shows its spinner, ignores taps and announces "Inloggen…" as its state.
+            // The real Primary (V5-3 §2.5); busy belongs to the button that was tapped: it spins only for its own tap and announces "Inloggen…".
+            val loginBusy = busy && !demoBusy
             GcButton(
                 w.logIn, { submit() },
-                modifier = Modifier.formRise(8).padding(top = Gc.spacing.s12).semantics { if (busy) stateDescription = w.loggingIn },
-                kind = ActionKind.Primary, busy = busy, fill = true,
+                modifier = Modifier.formRise(8).padding(top = Gc.spacing.s12).semantics { if (loginBusy) stateDescription = w.loggingIn },
+                kind = ActionKind.Primary, busy = loginBusy, fill = true,
             )
+            // ADR 0044 D11: the demo, a Secondary directly below the Primary; it spins only for its own tap and is never dimmed.
+            GcButton(
+                w.demoTry, { demo() },
+                modifier = Modifier.formRise(9).padding(top = Gc.spacing.s8).testTag(LoginTags.DEMO)
+                    .semantics { if (busy && demoBusy) stateDescription = w.loggingIn },
+                kind = ActionKind.Secondary, busy = busy && demoBusy, fill = true,
+            )
+            // One subline under it; a failed demo replaces it with the result line (polite live region, no retry verb: the button is the retry).
+            if (demoFailed) {
+                Box(Modifier.testTag(LoginTags.DEMO_RESULT)) { ResultLine(w.demoUnreachable, null) { } }
+            } else {
+                Text(
+                    w.demoSub, style = Gc.type.footnote, color = Gc.colors.ink2,
+                    modifier = Modifier.formRise(10).padding(top = Gc.spacing.s8).testTag(LoginTags.DEMO_SUB),
+                )
+            }
         }
     }
+}
+
+/** Test tags of the login screen's demo entry (ADR 0044 D11). */
+internal object LoginTags {
+    const val DEMO = "login-demo"
+    const val DEMO_SUB = "login-demo-sub"
+    const val DEMO_RESULT = "login-demo-result"
+    const val SERVER_PLACEHOLDER = "login-server-placeholder"
 }
 
 /**
@@ -175,6 +225,8 @@ private fun Field(
     secret: Boolean = false,
     /** The place of the label in the form's entry stagger; the field itself is the next one. */
     rise: Int = 0,
+    /** Shown inside the field while it is empty; never a value (ADR 0044 D10). */
+    placeholder: String? = null,
     action: () -> Unit,
 ) {
     val c = Gc.colors
@@ -203,7 +255,17 @@ private fun Field(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Gc.shapes.control).background(c.surface)
                         .border(1.dp, c.edge, Gc.shapes.control).padding(horizontal = 14.dp, vertical = 12.dp),
                     contentAlignment = Alignment.CenterStart,
-                ) { field() }
+                ) {
+                    field()
+                    if (value.isEmpty() && placeholder != null) {
+                        // A hint beside the field's own node (the label names the field): never the field's value.
+                        // ink3 like every placeholder, one line, and silent for VoiceOver (as FoodParts): the label names the field.
+                        Text(
+                            placeholder, style = Gc.type.body, color = c.ink3, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.clearAndSetSemantics { testTag = LoginTags.SERVER_PLACEHOLDER },
+                        )
+                    }
+                }
             },
         )
     }

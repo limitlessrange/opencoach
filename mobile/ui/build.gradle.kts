@@ -1,4 +1,4 @@
-// Compose Multiplatform screens and the theme (ADR 0012 section 1). The iOS framework GarminCoachKit, linked by
+// Compose Multiplatform screens and the theme (ADR 0012 section 1). The iOS framework OpenCoachKit, linked by
 // iosApp/, is built here; the JVM target keeps the UI compiling in fast builds and allows a desktop preview later.
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -27,7 +27,7 @@ kotlin {
     jvm()
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
         it.binaries.framework {
-            baseName = "GarminCoachKit"
+            baseName = "OpenCoachKit"
             isStatic = true
         }
     }

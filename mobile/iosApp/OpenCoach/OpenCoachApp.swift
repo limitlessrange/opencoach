@@ -1,6 +1,6 @@
 import SwiftUI
 import SafariServices
-import GarminCoachKit
+import OpenCoachKit
 
 // The native shell (design v4 §9 P1; ADR 0012 amendment 2026-11-23; redesign step B, ADR 0024, docs/redesign.md §6): a
 // SwiftUI TabView (.sidebarAdaptable) with one NavigationStack per tab; every screen is a Compose ComposeUIViewController.
@@ -90,7 +90,7 @@ private let domains = ["presteren", "herstel", "slaap"]
 let stoneBg = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x0B / 255, green: 0x0E / 255, blue: 0x14 / 255, alpha: 1) : UIColor(red: 0xF2 / 255, green: 0xF5 / 255, blue: 0xF8 / 255, alpha: 1) }
 
 @main
-struct GarminCoachApp: App {
+struct OpenCoachApp: App {
     @StateObject private var bus = ShellBus()
     private var words: [String: String] { bus.words }
 
@@ -225,7 +225,7 @@ struct SafariItem: Identifiable {
     let url: URL
 }
 
-/// Garmin's token page in an in-app Safari view over the sheet; "Gereed" returns to the same form (R32, D52).
+/// A key page (`ExternalPages`) in an in-app Safari view over the sheet; "Gereed" returns to the same form (R32, D52).
 struct SafariView: UIViewControllerRepresentable {
     let url: URL
     func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: url) }
@@ -676,8 +676,8 @@ struct Shell: View {
     private func sheetNavigate(_ next: Route) {
         switch next.key {
         case "safari":
-            // Only Garmin's own token page (the one external link, R32).
-            if let url = URL(string: next.arg), url.scheme == "https", url.host == "connect.garmin.com" { safari = SafariItem(url: url) }
+            // Only the key pages of Garmin (R32) and Perplexity (R48).
+            if let url = ExternalPages.url(next.arg) { safari = SafariItem(url: url) }
         case "confirm":
             askConfirm(confirmFrom(next.arg))
         case "optin", "settings-coach-optin":

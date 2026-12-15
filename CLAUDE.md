@@ -121,9 +121,11 @@ three-lead roles). Implementers follow their agent file (incl. Hand-back).
 and CPU; overload rebooted it.
 - At most ONE heavy job on the machine at a time: a full Gradle build (backend or mobile), `xcodebuild`, a
   Testcontainers run, a Docker stack, `npm run build`. Check first in a SEPARATE call,
-  `ps -eo etime,command | grep -E '[g]radle-wrapper\.jar|[G]radleWorkerMain|[x]codebuild |[n]ext build'` (the wrapper runs as
+  `ps -eo etime,command | grep -E '[g]radle-wrapper\.jar|[G]radleWorkerMain|[x]codebuild |[n]ext build|[s]creenshot\.mjs|[c]hrome.*--headless'` (the wrapper runs as
   `java -jar …/gradle-wrapper.jar`; the old `GradleWrapperMain` never matched, so the check was blind during builds;
-  retro 029), plus `df -h /`, read both, and start the job only when the `ps` prints nothing and ≥ 15 GiB is free (else
+  retro 029), plus `df -h /` and `uptime`, read all three, and start the job only when the `ps` prints nothing, the
+  1-min load is below `sysctl -n hw.ncpu` (retro 044: another session's screenshot loop, load 130-170, matched
+  nothing) and ≥ 15 GiB is free (else
   prune your own build output, then ask; the K/N `$TMPDIR` leftovers are the lead's (verification.md "Mobile"); a
   builder checks in its first call and, short, hands back "disk <n> GiB" before writing code; retros 032, 038) (any session counts; if busy, wait or work on something light, and the hand-back names the waits: minutes and the
   matched command; retro 034: 80 min on another worktree's snapshot job). Never `ps …; <cmd>`

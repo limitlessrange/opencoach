@@ -140,7 +140,7 @@ sealed interface EnergyFlow {
 }
 
 /** The wipe's two steps (ADR 0034 section 2.3): `CONFIRM` is the second, explicit one; `failed` keeps the confirm on screen. */
-data class WipeState(val step: Step = Step.IDLE, val failed: Boolean = false) {
+data class WipeState(val step: Step = Step.IDLE, val failed: Boolean = false, /** ADR 0044 D12: with [failed], a demo server refused it (`demo.readOnly`). */ val refused: Boolean = false) {
     enum class Step { IDLE, CONFIRM, BUSY, DONE }
 }
 
@@ -365,8 +365,8 @@ class EnergyStore(
                 settings.reload()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: ApiException) {
-                _wipe.value = WipeState(WipeState.Step.CONFIRM, failed = true)
+            } catch (e: ApiException) {
+                _wipe.value = WipeState(WipeState.Step.CONFIRM, failed = true, refused = e.isDemoReadOnly)
             }
         }
     }

@@ -5,6 +5,9 @@ import dev.garmincoach.app.auth.AuthProperties
 import dev.garmincoach.app.auth.AuthService
 import dev.garmincoach.app.auth.AuthenticatedSession
 import dev.garmincoach.app.auth.ClientType
+import dev.garmincoach.app.auth.normalizeUsername
+import dev.garmincoach.app.config.DemoProperties
+import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
@@ -31,7 +34,18 @@ data class TokenResponse(val token: String) {
 /** ADR 0019 U9: [mustChangePassword] true means every endpoint outside `/api/auth/` answers 403 PASSWORD_CHANGE_REQUIRED. */
 data class SessionUserResponse(val username: String, val role: String, val mustChangePassword: Boolean)
 
-data class SessionResponse(val authEnabled: Boolean, val authenticated: Boolean, val user: SessionUserResponse?)
+/** ADR 0044 D3: the public demo account, announced to every caller of the session endpoint. [toString] hides the password. */
+data class DemoAccountResponse(val username: String, val password: String) {
+    override fun toString() = "DemoAccountResponse(***)"
+}
+
+/** [demo] is absent from the JSON (not null) unless demo mode is on; `user` stays a key even when null. */
+data class SessionResponse(
+    val authEnabled: Boolean,
+    val authenticated: Boolean,
+    val user: SessionUserResponse?,
+    @get:JsonInclude(JsonInclude.Include.NON_NULL) val demo: DemoAccountResponse? = null,
+)
 
 /** ADR 0018 section 3. With auth disabled only `GET /session` and an idempotent logout work; the rest answer 404 AUTH_DISABLED. */
 @RestController
@@ -40,6 +54,7 @@ class AuthController(
     private val service: AuthService,
     private val properties: AuthProperties,
     private val cookies: SessionCookies,
+    private val demo: DemoProperties,
 ) {
 
     @PostMapping("/login")
@@ -70,7 +85,15 @@ class AuthController(
             true,
             session != null,
             session?.let { SessionUserResponse(it.user.username, it.user.role.name, it.mustChangePassword) },
+            demoAccount(),
         )
+    }
+
+    private fun demoAccount(): DemoAccountResponse? {
+        if (!demo.enabled) return null
+        val username = normalizeUsername(properties.username) ?: return null
+        val password = properties.password ?: return null
+        return DemoAccountResponse(username, password)
     }
 
     @PutMapping("/password")

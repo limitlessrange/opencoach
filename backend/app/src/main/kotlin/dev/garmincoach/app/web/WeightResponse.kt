@@ -17,6 +17,8 @@ data class WeightResponse(
     val latestDate: LocalDate?,
     val avg7Kg: Double?,
     val changePerWeekKg: Double?,
+    /** ADR 0022 F24.10: `FEW` | `SHORT` | `NOISY`, why there is no change per week; explicit `null` exactly when there is one. */
+    val noTrend: String?,
     val goalKg: Double?,
     /** `GARMIN` | `PROFILE` | null. */
     val goalSource: String?,
@@ -75,6 +77,7 @@ fun WeightTrendResult.toResponse() = WeightResponse(
     latestDate = latestDate,
     avg7Kg = avg7Kg?.kg2(),
     changePerWeekKg = changePerWeekKg?.kg2(),
+    noTrend = noTrend?.name,
     goalKg = goalKg?.kg2(),
     goalSource = goalSource?.name,
     garminGoalKg = garminGoalKg?.kg2(),

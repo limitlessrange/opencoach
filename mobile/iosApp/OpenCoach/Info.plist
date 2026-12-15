@@ -24,14 +24,14 @@
 	<key>CFBundleShortVersionString</key>
 	<string>0.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
-	<!-- ADR 0012 section 4: plain HTTP to the user's own GarminCoach server on the local network only
+	<!-- ADR 0012 section 4: plain HTTP to the user's own OpenCoach server on the local network only
 	     (http://192.168.x.x:8080 or name.local). Anything on the internet would still need HTTPS. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>

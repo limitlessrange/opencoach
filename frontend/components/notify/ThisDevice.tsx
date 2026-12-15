@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { Section } from "@/components/ui/Section";
-import { getVapidKey, patchNotificationDevice, postNotificationDevice, type NotificationDevice } from "@/lib/api";
+import { getVapidKey, isDemoRefusal, patchNotificationDevice, postNotificationDevice, type NotificationDevice } from "@/lib/api";
+import { T } from "@/lib/i18n";
 import { blockedHelp, labelParts, needsInstall, urlBase64ToUint8Array } from "@/lib/notify";
 import { useW } from "@/components/week/useW";
 import { TestButton } from "./TestButton";
@@ -35,7 +36,7 @@ export function ThisDevice({
   const { n, lang } = useN();
   const { w } = useW();
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<boolean | "demo">(false); // "demo": ADR 0044 D12
   const [notSaved, setNotSaved] = useState(false);
 
   async function enable() {
@@ -58,8 +59,8 @@ export function ThisDevice({
       const parts = labelParts(browser.env, { homeScreen: n("notify.device.homeScreen"), app: n("notify.device.app"), unknown: n("notify.device.unknown") });
       const label = parts.where ? n("notify.device.label", parts) : parts.device;
       onSubscribed(await postNotificationDevice({ endpoint: json.endpoint, keys: { p256dh, auth }, label, language: lang }));
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      setFailed(isDemoRefusal(err) ? "demo" : true);
     } finally {
       setBusy(false);
       recheck();
@@ -108,7 +109,7 @@ export function ThisDevice({
         </button>
         {failed && (
           <p role="alert" className="nf-err">
-            {n("notify.enable.failed")}
+            {failed === "demo" ? T().auth.demo.readOnly : n("notify.enable.failed")}
           </p>
         )}
       </>

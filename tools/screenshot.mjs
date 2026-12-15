@@ -86,6 +86,8 @@ async function shoot(width, scheme) {
   // a --wait-for that never matched shot the loading state (or a wrong selector): the run fails (retro 039)
   const waitMissed = !!waitFor && !(await evaluate(ready));
   await sleep(500); // let fonts/layout settle
+  // finite entry animations end before the shot (retro 044: the login's .oc-intro ends at ~1370 ms; capped at 5 s)
+  await evaluateUser(`Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => 0))), new Promise((r) => setTimeout(r, 5000))]).then(() => 0)`);
   let evalResult;
   if (evalJs) { evalResult = await evaluateUser(evalJs); await sleep(500); } // let the page react to what the snippet did
   const measured = measure ? await evaluate(`[...document.querySelectorAll(${JSON.stringify(measure)})].map((el) => { const b = el.getBoundingClientRect();

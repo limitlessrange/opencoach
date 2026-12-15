@@ -19,7 +19,7 @@ import { WEEKDAYS } from "@/lib/api";
 import { addDays, localToday } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { activeLocale } from "@/lib/i18n";
-import { joinUnit, type W } from "@/lib/planWords";
+import { joinUnit, type W, type WordKey } from "@/lib/planWords";
 import { shortDate } from "@/lib/status";
 
 // ------------------------------------------------------------------ ISO weeks ("2026-W49")
@@ -285,7 +285,7 @@ export function weightWords(w: W, wt: Weight): WeightWords | null {
   if (wt.latestKg === null) return null;
   const kg = (n: number) => formatNumber(n, 1);
   const c = wt.changePerWeekKg;
-  const trend = c === null ? w("weight.noTrend") : Math.abs(c) < 0.1 ? w("weight.steady") : c < 0 ? w("weight.down", { kg: kg(Math.abs(c)) }) : w("weight.up", { kg: kg(c) });
+  const trend = c === null ? w(noTrendKey(wt.noTrend)) : Math.abs(c) < 0.1 ? w("weight.steady") : c < 0 ? w("weight.down", { kg: kg(Math.abs(c)) }) : w("weight.up", { kg: kg(c) });
   let goal: string | null = null;
   if (wt.goalKg !== null) {
     const base = wt.avg7Kg ?? wt.latestKg;
@@ -295,6 +295,11 @@ export function weightWords(w: W, wt: Weight): WeightWords | null {
   const date = wt.latestDate ? longDay(wt.latestDate) : "";
   const spoken = [w("weight.spoken", { kg: kg(wt.latestKg), date }), trend, goal].filter(Boolean).join(" ");
   return { trend: joinUnit(trend), goal: goal ? joinUnit(goal) : null, spoken: joinUnit(spoken) };
+}
+
+/** ADR 0022 F24.10: the reason's own sentence; FEW, an unknown reason and an older server (none) keep `weight.noTrend`. */
+function noTrendKey(reason: Weight["noTrend"]): WordKey {
+  return reason === "SHORT" || reason === "NOISY" ? `weight.noTrend.${reason}` : "weight.noTrend";
 }
 
 function longDay(date: string): string {

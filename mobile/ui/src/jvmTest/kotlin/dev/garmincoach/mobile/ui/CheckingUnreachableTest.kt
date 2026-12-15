@@ -99,7 +99,7 @@ class CheckingUnreachableTest {
         onNodeWithText("Cannot reach 192.168.1.18:8080.").assertExists()
         onNode(isButton("Try again")).assertExists()
         onNode(isButton("Save")).assertExists()
-        onNodeWithText("That is not a valid address. For example: https://garmin.example.com.").assertExists()
+        onNodeWithText("That is not a valid address. For example: https://opencoach.example.nl.").assertExists()
     }
 
     private fun answering(body: String) = HttpClient(MockEngine { respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) })

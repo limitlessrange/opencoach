@@ -36,7 +36,8 @@ class FormWordsParityTest {
 
     private fun check(lang: String, dict: FormDict) {
         for (key in dict.keys.sorted()) {
-            if (key == "garmin.expiryRow") continue
+            // The app's own rows: no web counterpart (`err.DEMO_READ_ONLY` is ADR 0044 section 5.2, pinned by DemoWordsParityTest).
+            if (key == "garmin.expiryRow" || key == "err.DEMO_READ_ONLY") continue
             val text = source(lang, fileOf(key))
             val word = dict[key]
             when {

@@ -71,6 +71,10 @@ enum class GoalSource { GARMIN, PROFILE, UNKNOWN; object S : LenientEnumSerializ
 
 // ---- Weight (GET /api/weight) ----
 
+/** ADR 0022 F24.10: why there is no change per week. */
+@Serializable(with = NoTrend.S::class)
+enum class NoTrend { FEW, SHORT, NOISY, UNKNOWN; object S : LenientEnumSerializer<NoTrend>("NoTrend", entries, UNKNOWN) }
+
 @Serializable
 data class WeightPoint(
     val date: String,
@@ -86,6 +90,8 @@ data class WeightResponse(
     val latestDate: String? = null,
     val avg7Kg: Double? = null,
     val changePerWeekKg: Double? = null,
+    /** ADR 0022 F24.10: why [changePerWeekKg] is null; null when there is a change, and from an older server. */
+    val noTrend: NoTrend? = null,
     val goalKg: Double? = null,
     val goalSource: GoalSource? = null,
     /** ADR 0040 R1: Garmin's own goal whatever the profile holds; null = Garmin has none, and from an older server. */

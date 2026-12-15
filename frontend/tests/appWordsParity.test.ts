@@ -28,7 +28,7 @@ function named(file: string, name: string): Record<Lang, string> {
 }
 
 describe("ADR 0028 item 8: the Gewicht words are the app's PlanDict rows, verbatim", () => {
-  const KEYS = ["weight.title", "weight.down", "weight.up", "weight.steady", "weight.toGoal", "weight.none", "weight.latest", "weight.atGoal", "weight.noTrend", "weight.goalRef", "weight.window", "weight.spoken"];
+  const KEYS = ["weight.title", "weight.down", "weight.up", "weight.steady", "weight.toGoal", "weight.none", "weight.latest", "weight.atGoal", "weight.noTrend", "weight.noTrend.SHORT", "weight.noTrend.NOISY", "weight.goalRef", "weight.window", "weight.spoken"];
   for (const lang of ["nl", "en"] as Lang[]) {
     it(`${lang}: all ${KEYS.length} weight.* rows`, () => {
       const words = dictionaries[lang].week.words as Record<string, string>;

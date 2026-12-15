@@ -5,14 +5,16 @@ import java.net.InetAddress
 import java.net.URI
 import java.time.LocalDate
 
-/** USD per million tokens (ADR 0043 section 4). */
-data class Price(val inputUsdPerMillion: BigDecimal, val outputUsdPerMillion: BigDecimal)
+/** USD per million tokens (ADR 0043 section 4). [cachedInputUsdPerMillion] (C19): input the provider read from its prompt cache; null = the normal input price. */
+data class Price(val inputUsdPerMillion: BigDecimal, val outputUsdPerMillion: BigDecimal, val cachedInputUsdPerMillion: BigDecimal? = null)
 
 /**
  * ADR 0043 section 4 (C4, C5): the built-in price table, the model id matching and the LOCAL check. Standard tier, base prompt rates, USD per
- * million tokens. A changed or new row needs its provider's source URL and the date it was read in the same change; [PRICES_AS_OF] moves with it.
+ * million tokens. A changed or new row needs its provider's source URL and the date it was read in the same change; [PRICES_AS_OF] is the oldest
+ * date on which all rows were read.
  *
- * Sources (all read 2026-12-13): Google `https://aistudio.google.com/docs/pricing` (output includes thinking tokens); OpenAI
+ * Cached-input prices and the `glm` rows (C19, read 2026-12-15): the Google page below and `https://docs.perplexity.ai/docs/orchestrator/models`.
+ * Other sources (all read 2026-12-13): Google `https://aistudio.google.com/docs/pricing` (output includes thinking tokens); OpenAI
  * `https://developers.openai.com/api/docs/pricing` (Standard tier, up to 272K input); Anthropic `https://platform.claude.com/docs/en/about-claude/pricing`
  * and the API ids from `https://platform.claude.com/docs/en/about-claude/models/overview`; OpenRouter ids `https://openrouter.ai/anthropic`.
  */
@@ -23,28 +25,32 @@ object ModelPrices {
     val USD_TO_EUR: BigDecimal = BigDecimal("0.9242")
 
     /** A price that applies from [from] on (null = always); the row with the latest `from` on or before the day wins. */
-    private class Row(val key: String, val input: String, val output: String, val from: LocalDate? = null) {
-        val price = Price(BigDecimal(input), BigDecimal(output))
+    private class Row(val key: String, input: String, output: String, val from: LocalDate? = null, cached: String? = null) {
+        val price = Price(BigDecimal(input), BigDecimal(output), cached?.let(::BigDecimal))
     }
 
     private val FROM_2027 = LocalDate.of(2027, 1, 1)
 
     private val TABLE: List<Row> = listOf(
         // Google (source: aistudio.google.com/docs/pricing; ids on the page carry `-preview` for some, matched by the suffix rule)
-        Row("gemini-3.8-flash", "0.75", "3.75"), Row("gemini-3.8-flash", "1.50", "7.50", FROM_2027),
-        Row("gemini-3.6-flash", "0.75", "3.75"), Row("gemini-3.6-flash", "1.50", "7.50", FROM_2027),
-        Row("gemini-3.5-flash-lite", "0.30", "2.50"),
-        Row("gemini-3.1-flash-lite", "0.25", "1.50"),
+        Row("gemini-3.8-flash", "0.75", "3.75", cached = "0.075"), Row("gemini-3.8-flash", "1.50", "7.50", FROM_2027, cached = "0.15"),
+        Row("gemini-3.6-flash", "0.75", "3.75", cached = "0.075"), Row("gemini-3.6-flash", "1.50", "7.50", FROM_2027, cached = "0.15"),
+        Row("gemini-3.5-flash-lite", "0.30", "2.50", cached = "0.03"),
+        Row("gemini-3.1-flash-lite", "0.25", "1.50", cached = "0.025"),
         Row("gemini-3-flash", "0.50", "3.00"),
         Row("gemini-3.1-pro", "2.00", "12.00"), // up to 200k input
-        Row("gemini-2.5-flash-lite", "0.10", "0.40"),
-        Row("gemini-4-hydrogen", "1.50", "7.50"),
+        Row("gemini-2.5-flash-lite", "0.10", "0.40", cached = "0.01"),
+        Row("gemini-4-hydrogen", "1.50", "7.50", cached = "0.075"),
+        // Hosted by Perplexity (source: docs.perplexity.ai/docs/orchestrator/models)
+        Row("glm-5.3", "1.40", "4.40", cached = "0.26"),
+        Row("glm-5.3-flash", "0.15", "0.50", cached = "0.03"), // free through 2026-12-15
         // OpenAI (source: developers.openai.com/api/docs/pricing; no -pro, chat-latest, codex or search models)
         Row("gpt-6.3-astra", "8", "40"), Row("gpt-6.2-astra", "8", "40"), Row("gpt-6-astra", "10", "50"),
         Row("gpt-6.2-sol", "2", "10"), Row("gpt-6.1-sol", "2", "10"), Row("gpt-6-sol", "2", "10"),
-        Row("gpt-6.1-terra", "1", "5"), Row("gpt-6-luna", "0.10", "0.50"),
-        Row("gpt-5.6-sol", "5", "30"), Row("gpt-5.6-terra", "2", "12"), Row("gpt-5.6-luna", "0.20", "1.20"),
-        Row("gpt-5.5", "5", "30"), Row("gpt-5.4", "2.50", "15"), Row("gpt-5.4-mini", "0.75", "4.50"), Row("gpt-5.4-nano", "0.20", "1.25"),
+        Row("gpt-6.1-terra", "1", "5"), Row("gpt-6-luna", "0.10", "0.50", cached = "0.01"),
+        Row("gpt-5.6-sol", "5", "30"), Row("gpt-5.6-terra", "2", "12"), Row("gpt-5.6-luna", "0.20", "1.20", cached = "0.02"),
+        Row("gpt-5.5", "5", "30"), Row("gpt-5.4", "2.50", "15"),
+        Row("gpt-5.4-mini", "0.75", "4.50", cached = "0.075"), Row("gpt-5.4-nano", "0.20", "1.25", cached = "0.02"),
         Row("gpt-5.2", "1.75", "14"), Row("gpt-5.1", "1.25", "10"),
         Row("gpt-4.1", "2", "8"), Row("gpt-4.1-mini", "0.40", "1.60"), Row("gpt-4o", "2.50", "10"), Row("gpt-4o-mini", "0.15", "0.60"),
         // Anthropic (sources: platform.claude.com pricing and models overview; ids after normalising `.` to `-`; no Mythos, retired or fast models)

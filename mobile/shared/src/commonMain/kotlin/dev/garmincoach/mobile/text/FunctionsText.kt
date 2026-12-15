@@ -5,6 +5,7 @@ import dev.garmincoach.mobile.api.FunctionsView
 import dev.garmincoach.mobile.api.GarminMode
 import dev.garmincoach.mobile.i18n.Lang
 import dev.garmincoach.mobile.i18n.energy
+import dev.garmincoach.mobile.i18n.forms
 import dev.garmincoach.mobile.i18n.notify
 import dev.garmincoach.mobile.i18n.onboarding
 import dev.garmincoach.mobile.i18n.plan
@@ -70,13 +71,15 @@ object FunctionsText {
         is FunctionsResult.Done ->
             if (r.fn == FunctionKey.ENERGY) lang.energy[if (!r.on) "fn.done.energy.off" else if (sixTabs) "fn.done.energy.onSixTabs" else "fn.done.energy.on"]
             else lang.onboarding["fn.done.${r.fn.path}.${if (r.on) "on" else "off"}"]
-        is FunctionsResult.Failed, FunctionsResult.AnswerFailed -> lang.onboarding["fn.saveFailed"]
+        is FunctionsResult.Failed -> if (r.refused) lang.forms["err.DEMO_READ_ONLY"] else lang.onboarding["fn.saveFailed"]
+        FunctionsResult.AnswerFailed -> lang.onboarding["fn.saveFailed"]
+        FunctionsResult.AnswerRefused -> lang.forms["err.DEMO_READ_ONLY"]
         FunctionsResult.GarminConnected -> lang.onboarding["fn.error.GARMIN_CONNECTED"]
         FunctionsResult.ConsentRequired -> ""
     }
 
     /** True for the results that carry the retry verb. */
-    fun retryable(r: FunctionsResult): Boolean = r is FunctionsResult.Failed || r == FunctionsResult.AnswerFailed
+    fun retryable(r: FunctionsResult): Boolean = (r is FunctionsResult.Failed && !r.refused) || r == FunctionsResult.AnswerFailed
 
     /**
      * The root row's value: "3 van 5 aan" (`{n}` = `onCountAll`, Energie included, ADR 0034 section 9); an older server sends no `onCountAll`, then

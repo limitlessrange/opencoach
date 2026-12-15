@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.garmincoach.mobile.api.GarminCoachApi
 import dev.garmincoach.mobile.i18n.Lang
@@ -65,12 +66,22 @@ class PerplexityFormUiTest {
         setContent { Page("perplexity") }
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Al voor je gekozen", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(onAllNodes(hasText("Vul eerst je API-sleutel", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "no key first hint")
+        assertTrue(onAllNodes(hasText("Vul dan eerst je API-sleutel in", substring = true)).fetchSemanticsNodes().isNotEmpty(), "R49.2: the line says why the Model row does not open yet")
         val row = onNodeWithTag("perplexity-key-link")
         row.assertHasClickAction()
         val node = row.fetchSemanticsNode()
         assertTrue(node.size.height >= 44 * density.density, "the row is at least 44 dp high (${node.size.height} px at ${density.density})")
         val role = node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role)
         assertTrue(role == androidx.compose.ui.semantics.Role.Button, "button semantics, was $role")
+    }
+
+    @Test
+    fun `with a key typed the Perplexity line no longer asks for one`() = runDesktopComposeUiTest(393, 1400) {
+        setContent { Page("perplexity") }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Vul dan eerst je API-sleutel in", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasSetTextAction()).onFirst().performTextInput("k")
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Vul dan eerst je API-sleutel in", substring = true)).fetchSemanticsNodes().isEmpty() }
+        assertTrue(onAllNodes(hasText("Al voor je gekozen; je hoeft hier niets te doen.")).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

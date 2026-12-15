@@ -20,6 +20,18 @@ enum class WeightGrip {
     NOISY,
 }
 
+/** ADR 0022 F24.10: why the weight shows no trend, so the words can name the real remedy. */
+enum class NoTrend {
+    /** Fewer than 4 weigh-in days in the window. */
+    FEW,
+
+    /** Enough days, but over too short a period: even without any scatter the line would be too uncertain. */
+    SHORT,
+
+    /** Enough days over a long enough period; the scatter around the line is what makes it too uncertain. */
+    NOISY,
+}
+
 /**
  * The trend line through the weigh-ins of a window (ADR 0022 F24.1-2, F24.8.1). [kgPerDay] is the Theil-Sen slope and
  * [seKgPerDay] its uncertainty; both are null when there is no line (fewer than 2 weigh-in days or under 14 days apart), and
@@ -33,7 +45,17 @@ data class WeightSlope(
     /** ADR 0037 section 3: the first weigh-in day of the window and the line's value (kg) on it; null on every SPARSE early return. */
     val firstDay: LocalDate? = null,
     val interceptKg: Double? = null,
-)
+    /** F24.10: what [seKgPerDay] would be without scatter above the sigma floor; null when there is no line. */
+    val floorSeKgPerDay: Double? = null,
+) {
+    /** F24.10: null exactly when [grip] is OK. For the weight itself only: it judges by the weight's own kcal limit. */
+    fun noTrend(): NoTrend? = when {
+        grip == WeightGrip.OK -> null
+        weighIns < WeightSlopes.MIN_DAYS_FOR_GRIP -> NoTrend.FEW
+        floorSeKgPerDay == null || WeightSlopes.tooUncertain(floorSeKgPerDay) -> NoTrend.SHORT
+        else -> NoTrend.NOISY
+    }
+}
 
 /**
  * ADR 0022 F24, pure. The input is one value per day (that day's latest reading, [WeightTrend.dailyValues]).
@@ -98,8 +120,9 @@ object WeightSlopes {
         }
         val sigma = max(sigmaFloorKg, residualSd)
         val meanT = t.average()
-        val se = sigma / sqrt(t.sumOf { (it - meanT) * (it - meanT) })
-        val wide = if (maxSeKgPerWeek == null) KCAL_PER_KG * se > NOISY_ABOVE_KCAL_PER_DAY else se * DAYS_PER_WEEK > maxSeKgPerWeek
+        val spread = sqrt(t.sumOf { (it - meanT) * (it - meanT) })
+        val se = sigma / spread
+        val wide = if (maxSeKgPerWeek == null) tooUncertain(se) else se * DAYS_PER_WEEK > maxSeKgPerWeek
         // F24.8.1: OK needs 4 weigh-in days; NOISY only for scatter that was seen (a residual SD above the floor).
         val grip = when {
             n < MIN_DAYS_FOR_GRIP -> WeightGrip.SPARSE
@@ -107,8 +130,11 @@ object WeightSlopes {
             residualSd > sigmaFloorKg -> WeightGrip.NOISY
             else -> WeightGrip.SPARSE
         }
-        return WeightSlope(slope, se, grip, n, first, intercept)
+        return WeightSlope(slope, se, grip, n, first, intercept, sigmaFloorKg / spread)
     }
+
+    /** The weight's own limit (F24.9.1): [seKgPerDay] is worth more than [NOISY_ABOVE_KCAL_PER_DAY]. */
+    internal fun tooUncertain(seKgPerDay: Double): Boolean = KCAL_PER_KG * seKgPerDay > NOISY_ABOVE_KCAL_PER_DAY
 
     private fun median(values: List<Double>): Double {
         val sorted = values.sorted()

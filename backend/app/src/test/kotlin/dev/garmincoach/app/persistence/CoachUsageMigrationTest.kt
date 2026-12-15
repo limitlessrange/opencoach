@@ -130,8 +130,8 @@ class CoachUsageMigrationTest @Autowired constructor(
         usage.record(UserId(a), now.plusSeconds(1), ModelPurpose.CHAT, ModelUsage("x", null, null))
 
         val rows = UserScope.run(a) { usage.since(UserId(a), now.minusSeconds(1)) }
-        assertThat(rows.map { listOf(it.purpose, it.model, it.inputTokens, it.outputTokens) }).containsExactly(
-            listOf(ModelPurpose.ESTIMATE_FOOD, "gemini-3.5-flash-lite", 1200L, 300L), listOf(ModelPurpose.CHAT, "x", null, null),
+        assertThat(rows.map { listOf(it.purpose, it.model, it.inputTokens, it.outputTokens, it.cachedTokens) }).containsExactly(
+            listOf(ModelPurpose.ESTIMATE_FOOD, "gemini-3.5-flash-lite", 1200L, 300L, 800L), listOf(ModelPurpose.CHAT, "x", null, null, null),
         )
         assertThat(postgres.owner.queryForObject("SELECT cached_tokens FROM coach_model_usage WHERE model = 'gemini-3.5-flash-lite'", Long::class.java)).isEqualTo(800)
         assertThat(count(b)).isZero()

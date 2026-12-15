@@ -233,8 +233,7 @@ private fun ScreenshotThumb(photo: PhotoAttachment) {
 /** One line under the form in the error style (ink with a rule, assertive): the words of [FeedbackError]; the form keeps its text and screenshot. */
 @Composable
 private fun ErrorLine(error: FeedbackError, limit: Int) {
-    val w = LocalLang.current.feedback
-    val words = w.w("feedback.error.${error.name}", "limit" to limit.toString())
+    val words = dev.garmincoach.mobile.text.FeedbackText.error(error, limit, LocalLang.current)
     Row(Modifier.padding(horizontal = 16.dp).height(IntrinsicSize.Min).testTag(FeedbackTags.ERROR)) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(Gc.colors.ink))
         BreakText(

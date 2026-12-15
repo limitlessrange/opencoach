@@ -1,6 +1,6 @@
 import XCTest
 
-/// Redesign R5 + ADR 0024 §4.1: the one-sheet coordinator of the shell (`GarminCoach/ShellModel.swift`), as logic tests (no app,
+/// Redesign R5 + ADR 0024 §4.1: the one-sheet coordinator of the shell (`OpenCoach/ShellModel.swift`), as logic tests (no app,
 /// no simulator UI). The step-B review found the race these pin: a request during a sheet's dismiss animation.
 final class SheetCoordinatorTests: XCTestCase {
     func testASheetShowsAtOnceWhenNothingIsUp() {

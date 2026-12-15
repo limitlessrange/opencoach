@@ -182,7 +182,7 @@ describe("LoginForm", () => {
     render(<LoginForm />);
     fill();
     fireEvent.click(screen.getByRole("button", { name: t.submit }));
-    expect(await screen.findByRole("button", { name: t.submitting })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: t.submitting })).toHaveAttribute("aria-disabled", "true"); // aria-disabled, not disabled: the focus stays (ADR 0044 D11)
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ username: "alex", password: "correct horse battery", client: "WEB" });
     finish(new Response(null, { status: 204 }));

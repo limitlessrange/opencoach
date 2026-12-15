@@ -29,6 +29,8 @@ enum class Msg {
     INVALID_USERNAME, USERNAME_TAKEN, INVALID_USER,
     /** ADR 0023: the calendar checklist has nothing ticked / the server already has three device sources. */
     NONE_PICKED, TOO_MANY_DEVICES,
+    /** ADR 0044 D12: a demo server refuses this action (`demo.readOnly`). */
+    DEMO_READ_ONLY,
 }
 
 data class FormError(val slot: Slot, val msg: Msg, /** A 429's wait in whole minutes (0 = unknown). */ val minutes: Int = 0)
@@ -114,7 +116,7 @@ abstract class BaseForm(protected val scope: CoroutineScope) : SaveForm {
 
     /** The common reading of a failed call: no answer, a server error, anything unknown. */
     protected fun other(e: ApiException, network: Msg = Msg.NOT_SAVED): FormOutcome {
-        fail(FormError(Slot.TOP, if (e.kind == ApiException.Kind.NETWORK) network else Msg.NOT_SAVED))
+        fail(FormError(Slot.TOP, if (e.isDemoReadOnly) Msg.DEMO_READ_ONLY else if (e.kind == ApiException.Kind.NETWORK) network else Msg.NOT_SAVED))
         return FormOutcome.STAY
     }
 }

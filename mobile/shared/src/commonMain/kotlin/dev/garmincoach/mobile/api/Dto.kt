@@ -914,7 +914,20 @@ data class ExerciseDoneInput(val part: String)
 
 /** ADR 0018 `GET /api/auth/session`: `authEnabled=false` means a local server without login. */
 @Serializable
-data class AuthSession(val authEnabled: Boolean = false, val authenticated: Boolean = false, val user: AuthUser? = null)
+data class AuthSession(
+    val authEnabled: Boolean = false,
+    val authenticated: Boolean = false,
+    val user: AuthUser? = null,
+    /** ADR 0044 D3: only a demo server announces its public account; absent (or null) on every other server. */
+    val demo: DemoAccount? = null,
+)
+
+/** The demo server's public account (ADR 0044 D3). The password lives in memory for the one login call; never shown, stored or logged. */
+@Serializable
+data class DemoAccount(val username: String = "", val password: String = "") {
+    /** Never prints the password. */
+    override fun toString() = "DemoAccount(username=$username, password=***)"
+}
 
 @Serializable
 data class AuthUser(

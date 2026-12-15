@@ -115,6 +115,24 @@ class ModelPricesTest {
     }
 
     @Test
+    fun `the models Perplexity hosts are priced, with and without its prefix (C19)`() {
+        assertThat(price("perplexity/glm-5.3-flash")).isEqualTo("0.15" to "0.50")
+        assertThat(price("perplexity/glm-5.3")).isEqualTo("1.40" to "4.40")
+        assertThat(price("glm-5.3-flash")).isEqualTo("0.15" to "0.50")
+    }
+
+    @Test
+    fun `a row carries its cached-input price, by date too, and a row without one says so (C19)`() {
+        fun cached(model: String, on: LocalDate = today) = ModelPrices.lookup(model, on)?.cachedInputUsdPerMillion?.toPlainString()
+
+        assertThat(cached("google/gemini-3.5-flash-lite")).isEqualTo("0.03")
+        assertThat(cached("gemini-3.8-flash", LocalDate.of(2026, 12, 31))).isEqualTo("0.075")
+        assertThat(cached("gemini-3.8-flash", LocalDate.of(2027, 1, 1))).isEqualTo("0.15")
+        assertThat(cached("perplexity/glm-5.3-flash")).isEqualTo("0.03")
+        assertThat(cached("claude-sonnet-5-5")).isNull()
+    }
+
+    @Test
     fun `the prices-as-of date and the exchange rate are the ones of the ADR`() {
         assertThat(ModelPrices.PRICES_AS_OF).isEqualTo(LocalDate.of(2026, 12, 13))
         assertThat(ModelPrices.USD_TO_EUR).isEqualByComparingTo(BigDecimal("0.9242"))

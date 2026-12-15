@@ -1,4 +1,4 @@
-import GarminCoachKit
+import OpenCoachKit
 import SwiftUI
 import UIKit
 

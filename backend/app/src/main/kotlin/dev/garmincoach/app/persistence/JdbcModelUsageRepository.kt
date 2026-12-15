@@ -48,7 +48,7 @@ class JdbcModelUsageRepository(private val jdbc: NamedParameterJdbcTemplate, man
     /** The user's rows from [from] on (oldest first). */
     override fun since(userId: UserId, from: Instant): List<ModelUsageRow> = jdbc.query(
         """
-        SELECT recorded_at, purpose, model, input_tokens, output_tokens FROM coach_model_usage
+        SELECT recorded_at, purpose, model, input_tokens, output_tokens, cached_tokens FROM coach_model_usage
         WHERE user_id = :userId AND recorded_at >= :from ORDER BY recorded_at, id
         """.trimIndent(),
         mapOf("userId" to userId.value, "from" to from.toUtc()),
@@ -59,6 +59,7 @@ class JdbcModelUsageRepository(private val jdbc: NamedParameterJdbcTemplate, man
             model = rs.getString("model"),
             inputTokens = rs.getLong("input_tokens").takeUnless { rs.wasNull() },
             outputTokens = rs.getLong("output_tokens").takeUnless { rs.wasNull() },
+            cachedTokens = rs.getLong("cached_tokens").takeUnless { rs.wasNull() },
         )
     }
 

@@ -37,6 +37,7 @@ import java.time.Duration
 
 private const val KEY = "SECRET-MODEL-KEY-4f81c2"
 private const val USER_TEXT = "my private question about my knee"
+private const val PERPLEXITY = "https://api.perplexity.ai/orchestrator/v1/"
 
 /**
  * ADR 0021 section 1: the OpenAI-compatible adapter against WireMock. The request shape (model, messages, tools,
@@ -168,10 +169,35 @@ class OpenAiCompatibleLanguageModelTest {
     }
 
     @Test
-    fun `only Gemini's OpenAI endpoint is known to accept reasoning effort`() {
-        assertThat(OpenAiCompatibleLanguageModel.acceptsReasoningEffort(URI.create("https://generativelanguage.googleapis.com/v1beta/openai/"))).isTrue()
-        assertThat(OpenAiCompatibleLanguageModel.acceptsReasoningEffort(URI.create("http://192.168.1.20:11434/v1/"))).isFalse()
-        assertThat(OpenAiCompatibleLanguageModel.acceptsReasoningEffort(URI.create("https://api.openai.com/v1/"))).isFalse()
+    fun `reasoning effort is known to be accepted by Gemini's OpenAI endpoint and by Google models behind Perplexity`() {
+        fun accepts(base: String, model: String) = OpenAiCompatibleLanguageModel.acceptsReasoningEffort(URI.create(base), model)
+
+        assertThat(accepts("https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.5-flash-lite")).isTrue()
+        assertThat(accepts(PERPLEXITY, "google/gemini-3.5-flash-lite")).isTrue()
+        assertThat(accepts(PERPLEXITY, " Google/Gemini-3.8-flash ")).isTrue()
+        assertThat(accepts(PERPLEXITY, "perplexity/glm-5.3-flash")).describedAs("an unsupported value is a 400 there").isFalse()
+        assertThat(accepts("https://api.perplexity.ai.evil.invalid/", "google/gemini-3.5-flash-lite")).isFalse()
+        assertThat(accepts("http://192.168.1.20:11434/v1/", "google/gemini-3.5-flash-lite")).isFalse()
+        assertThat(accepts("https://api.openai.com/v1/", "gpt-5.4-mini")).isFalse()
+    }
+
+    @Test
+    fun `the cache key is one per purpose, names no user, and is sent only when the endpoint takes it`() {
+        stubChat(ok(completion(text("hoi"))))
+        val cached = OpenAiCompatibleLanguageModel(URI.create(server.loopbackUrl + "/v1/"), "test-model", KEY, true, OutboundHttp(Duration.ofSeconds(5)), mapper, cacheKey = true)
+
+        cached.complete(simple)
+        assertThat(JsonPath.read<String>(body(), "$.prompt_cache_key")).isEqualTo("opencoach-chat")
+        server.resetRequests()
+        cached.complete(simple.copy(purpose = ModelPurpose.DAILY_NOTE))
+        assertThat(JsonPath.read<String>(body(), "$.prompt_cache_key")).isEqualTo("opencoach-daily_note")
+        server.resetRequests()
+        model().complete(simple)
+        assertThat(JsonPath.read<Map<String, Any?>>(body(), "$")).doesNotContainKey("prompt_cache_key")
+
+        assertThat(OpenAiCompatibleLanguageModel.acceptsCacheKey(URI.create(PERPLEXITY))).isTrue()
+        assertThat(OpenAiCompatibleLanguageModel.acceptsCacheKey(URI.create("https://generativelanguage.googleapis.com/v1beta/openai/"))).describedAs("Google refuses unknown fields").isFalse()
+        assertThat(OpenAiCompatibleLanguageModel.acceptsCacheKey(URI.create("http://192.168.1.20:11434/v1/"))).isFalse()
     }
 
     @Test

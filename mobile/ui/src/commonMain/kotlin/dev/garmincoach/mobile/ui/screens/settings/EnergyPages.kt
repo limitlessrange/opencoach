@@ -350,7 +350,7 @@ private fun WipeBlock(wipe: WipeState, store: EnergyStore) {
             // Annuleren first: the safe answer is the first stop.
             GcButton(words["energy.cancel"], { store.cancelWipe() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(EnergyTags.WIPE_CANCEL), kind = ActionKind.Primary, fill = true, enabled = !busy)
             GcButton(words["energy.wipe.confirm"], { store.confirmWipe() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(EnergyTags.WIPE_CONFIRM), kind = ActionKind.Secondary, busy = busy, fill = true)
-            if (wipe.failed) ResultLine(words["energy.wipe.failed"], rule = false)
+            if (wipe.failed) ResultLine(EnergyText.wipeFailed(wipe.refused, lang), rule = false)
         }
     }
 }

@@ -208,9 +208,11 @@ class CoachConnectionService(
 
     /** The adapter for [model] and, if any, [fallback] (same server and key, R39.1), behind the one wrapper of R39.3. */
     private fun resilient(base: URI, model: String, fallback: String?, key: String?, structuredOutput: Boolean): LanguageModel {
-        val thinking = OpenAiCompatibleLanguageModel.acceptsReasoningEffort(base)
         val images = OpenAiCompatibleLanguageModel.acceptsImages(base, properties.imageHosts)
-        fun adapter(name: String) = OpenAiCompatibleLanguageModel(base, name, key, structuredOutput, modelHttp, mapper, thinking, images)
+        val cacheKey = OpenAiCompatibleLanguageModel.acceptsCacheKey(base)
+        fun adapter(name: String) = OpenAiCompatibleLanguageModel(
+            base, name, key, structuredOutput, modelHttp, mapper, OpenAiCompatibleLanguageModel.acceptsReasoningEffort(base, name), images, cacheKey,
+        )
         return ResilientLanguageModel(adapter(model), fallback?.let(::adapter), properties.timeout, clock, pause)
     }
 

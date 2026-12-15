@@ -1,5 +1,5 @@
 import AVFoundation
-import GarminCoachKit
+import OpenCoachKit
 import UIKit
 import VisionKit
 

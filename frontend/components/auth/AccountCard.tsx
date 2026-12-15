@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { Section } from "@/components/ui/Section";
-import { ApiError } from "@/lib/api";
+import { ApiError, isDemoRefusal } from "@/lib/api";
 import { clearDraft } from "@/components/food/addDraft";
 import {
   changePassword,
@@ -27,6 +27,7 @@ const minutes = (seconds: number): number => Math.max(1, Math.ceil(seconds / 60)
 export function changeErrorText(e: unknown, t: Dict["auth"]["account"]): string {
   if (!(e instanceof ApiError)) return t.somethingWrong;
   if (e.status === null || e.status === 502) return t.unreachable;
+  if (isDemoRefusal(e)) return T().auth.demo.readOnly;
   if (e.code === "PASSWORD_UNCHANGED") return T().admin.err.PASSWORD_UNCHANGED;
   if (e.code === "PASSWORD_TOO_SHORT") return t.tooShort(MIN_PASSWORD_LENGTH);
   if (e.code === "PASSWORD_TOO_LONG") return t.tooLong;
@@ -91,8 +92,8 @@ export function AccountCard() {
       await action();
       clearDraft(); // ADR 0022 F17.3: unsent food input does not outlive the session
       nav.to(LOGIN_PATH);
-    } catch {
-      setNotice({ kind: "error", text: t.logoutFailed, where: "session" });
+    } catch (err) {
+      setNotice({ kind: "error", text: isDemoRefusal(err) ? T().auth.demo.readOnly : t.logoutFailed, where: "session" });
       setBusy(false);
     }
   }

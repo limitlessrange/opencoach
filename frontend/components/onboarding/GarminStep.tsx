@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Track } from "@/components/ui/Track";
-import { answerGarmin, ApiError, GARMIN_CONNECTED, saveKey, triggerSync, type FunctionsView } from "@/lib/api";
+import { answerGarmin, ApiError, GARMIN_CONNECTED, isDemoRefusal, saveKey, triggerSync, type FunctionsView } from "@/lib/api";
 import { refreshFunctions } from "@/lib/functions";
 import { TOKEN_URL } from "@/components/GarminConnectionCard";
 
@@ -17,7 +17,7 @@ type Answer = "YES" | "NO";
  * without a second tap (202 and 409 are both success), and there is no auto-advance.
  */
 export function GarminStep({ view, onNext, onLater, busy: parentBusy }: { view: FunctionsView; onNext: () => void; onLater: () => void; busy: boolean }) {
-  const { onboarding, settings } = useT();
+  const { onboarding, settings, auth } = useT();
   const o = onboarding.words;
   const c = settings.connection;
   const [answerLine, setAnswerLine] = useState<string | null>(null);
@@ -58,7 +58,7 @@ export function GarminStep({ view, onNext, onLater, busy: parentBusy }: { view: 
         setAnswerLine(o["fn.error.GARMIN_CONNECTED"]);
         await refreshFunctions();
       } else {
-        setAnswerLine(o["fn.saveFailed"]);
+        setAnswerLine(isDemoRefusal(e) ? auth.demo.readOnly : o["fn.saveFailed"]);
         void refreshFunctions(); // the server may have stored it
       }
     }

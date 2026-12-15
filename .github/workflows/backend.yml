@@ -13,7 +13,8 @@
 #              and the garmin-stub scenarios and determinism. One job, so the code compiles once (Actions minutes);
 #              it stays shorter than verify, so the wall clock does not grow.
 # `./gradlew build` locally still runs all of it: `check` depends on `scenarioTest` (backend/build.gradle.kts).
-# Publish does not compile again: it puts the jar that `verify` built and tested into the image (Dockerfile, JAR_STAGE).
+# Publish does not compile again: it puts the jar that `verify` built and tested into the image (Dockerfile, JAR_STAGE),
+# and the stub distribution into the demo server's opencoach-stub image (garmin-stub/Dockerfile, DIST_STAGE; ADR 0044 §5.1).
 #
 # No double work on main (Actions minutes, 2026-12-06): main is fast-forwarded to a SHA that was already green on its
 # integration branch (delegation.md "To main"). `reuse` finds that green branch run of this workflow for the same SHA;
@@ -29,6 +30,7 @@ on:
     paths: &paths
       - backend/**
       - docs/adr/**   # core/app tests load the shared case files there
+      - deploy/demo/compose.yml   # DemoComposeTest checks its backend environment (ADR 0044 §5.1)
       - .github/workflows/backend.yml
   # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
   pull_request:
@@ -132,6 +134,14 @@ jobs:
           path: backend/app/build/libs/garmincoach.jar
           if-no-files-found: error
           retention-days: 1
+      # ADR 0044 §5.1 D8: the stub distribution `assemble` built above, for the demo server's opencoach-stub image.
+      - name: Upload the stub distribution
+        uses: actions/upload-artifact@v5
+        with:
+          name: stub-dist
+          path: backend/garmin-stub/build/distributions/garmin-stub.tar
+          if-no-files-found: error
+          retention-days: 1
 
   scenarios:
     needs: reuse
@@ -190,7 +200,9 @@ jobs:
       - name: Image name
         env:
           OWNER: ${{ github.repository_owner }}
-        run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-backend" >> "$GITHUB_ENV"
+        run: |
+          echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-backend" >> "$GITHUB_ENV"
+          echo "STUB_IMAGE=ghcr.io/${OWNER,,}/opencoach-stub" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
       - name: Jar of this run
         if: needs.reuse.outputs.run-id == ''
@@ -204,6 +216,20 @@ jobs:
         with:
           name: backend-jar
           path: backend/ci-jar
+          run-id: ${{ needs.reuse.outputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Stub distribution of this run
+        if: needs.reuse.outputs.run-id == ''
+        uses: actions/download-artifact@v5
+        with:
+          name: stub-dist
+          path: backend/ci-stub
+      - name: Stub distribution of the green branch run
+        if: needs.reuse.outputs.run-id != ''
+        uses: actions/download-artifact@v5
+        with:
+          name: stub-dist
+          path: backend/ci-stub
           run-id: ${{ needs.reuse.outputs.run-id }}
           github-token: ${{ github.token }}
       - uses: docker/setup-buildx-action@v3
@@ -230,3 +256,21 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # ADR 0044 §5.1 D8: the synthetic Garmin server for the demo server, from the verified distribution (DIST_STAGE).
+      # Own cache scope, so it never evicts the backend image's layers.
+      - uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/garmin-stub/Dockerfile
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            DIST_STAGE=prebuilt
+          tags: |
+            ${{ env.STUB_IMAGE }}:latest
+            ${{ env.STUB_IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=stub
+          cache-to: type=gha,scope=stub,mode=max

@@ -50,6 +50,9 @@ const val UNAUTHENTICATED = "UNAUTHENTICATED"
 /** The `code` of a 403 while the user still has the initial password (ADR 0019 U9). */
 const val PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
 
+/** The `code` of a 403 from a demo server for an action it refuses (ADR 0044 D4, D12). */
+const val DEMO_READ_ONLY = "DEMO_READ_ONLY"
+
 /** Why a call failed: no answer at all (status null), an error answer (with its ProblemDetail code), or an unreadable body. */
 class ApiException(
     val kind: Kind,
@@ -63,6 +66,9 @@ class ApiException(
 ) :
     Exception("${kind.name}${status?.let { " ($it)" } ?: ""}${code?.let { " $it" } ?: ""}", cause) {
     enum class Kind { NETWORK, HTTP, INVALID_RESPONSE }
+
+    /** A demo server refused the action (403 [DEMO_READ_ONLY], ADR 0044 D12). */
+    val isDemoReadOnly: Boolean get() = status == 403 && code == DEMO_READ_ONLY
 }
 
 /** The engine is the platform's (Darwin on iOS, CIO on the JVM); tests pass a MockEngine client. */

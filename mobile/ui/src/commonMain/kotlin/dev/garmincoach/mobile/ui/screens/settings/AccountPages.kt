@@ -118,6 +118,7 @@ internal fun AccountPage(auth: AuthStore, settings: AppSettings, sync: SyncStore
     val username by auth.username.collectAsState()
     val changed by auth.passwordChanged.collectAsState()
     val logoutFailed by auth.logoutAllFailed.collectAsState()
+    val logoutRefused by auth.logoutAllRefused.collectAsState()
     val serverUrl by settings.serverUrl.collectAsState()
     val confirmer = rememberConfirmer()
     LaunchedEffect(sync) { sync.status.reload() }
@@ -136,7 +137,7 @@ internal fun AccountPage(auth: AuthStore, settings: AppSettings, sync: SyncStore
             ConfirmCard(confirmer)
             // D12: set apart, its consequence under it, a native confirm first.
             SetApartAction(f["account.logoutAll"], f["account.logoutAllNote"], { confirmer.ask(f["account.logoutAllNote"], f["account.logoutAll"]) { auth.logoutAll() } })
-            if (logoutFailed) ResultLine(f["account.logoutFailed"], rule = false)
+            if (logoutFailed) ResultLine(dev.garmincoach.mobile.text.FormText.logoutAllFailed(logoutRefused, lang), rule = false)
         }
     }
 }

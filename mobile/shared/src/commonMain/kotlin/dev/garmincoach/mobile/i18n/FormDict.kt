@@ -108,6 +108,8 @@ val NlForms = FormDict(
         "err.USER_NOT_FOUND" to "Deze gebruiker bestaat niet meer.",
         "err.ADMIN_REQUIRED" to "Alleen een beheerder kan dit.",
         "err.PASSWORD_UNCHANGED" to "Kies een ander wachtwoord dan je huidige.",
+        // ADR 0044 section 5.2 `demo.readOnly` (not a web word yet: FormWordsParityTest skips it, DemoWordsParityTest pins it).
+        "err.DEMO_READ_ONLY" to "Niet beschikbaar in de demo.",
         // admin.password (the first-login form)
         "password.title" to "Kies een nieuw wachtwoord",
         "password.intro" to "Je wachtwoord is ingesteld door de beheerder. Kies er nu zelf een.",
@@ -200,6 +202,7 @@ val EnForms = FormDict(
         "err.USER_NOT_FOUND" to "This user no longer exists.",
         "err.ADMIN_REQUIRED" to "Only an admin can do this.",
         "err.PASSWORD_UNCHANGED" to "Choose a different password from your current one.",
+        "err.DEMO_READ_ONLY" to "Not available in the demo.",
         "password.title" to "Choose a new password",
         "password.intro" to "Your password was set by the admin. Choose your own now.",
         "password.current" to "Initial password",

@@ -272,6 +272,8 @@ Errors: ProblemDetail with `code`. Times are local wall-clock `HH:mm` in the syn
   "points": [ { "date": "2026-11-28", "kg": 84.2, "avg7Kg": 84.5 } ] }
 ```
 `points`: last 90 days with a weigh-in, oldest first. Empty data: all scalars `null`, `points: []`.
+Added 2026-12-15 (ADR 0022 F24.10): `noTrend`, `FEW` | `SHORT` | `NOISY`, right after `changePerWeekKg` and non-null
+exactly when that is null (so `FEW` without any data).
 
 **`GET /api/integrations`** → 200 (status only, never a URL or token)
 ```json
@@ -559,6 +561,8 @@ opens the intake in an empty conversation (R37).
 | weight.latest | {kg} kg · gewogen {date} | {kg} kg · weighed {date} |
 | weight.atGoal | Je zit op je streefgewicht van {goal} kg. | You're at your goal weight of {goal} kg. |
 | weight.noTrend | Nog te weinig weegmomenten voor een trend. | Too few weigh-ins for a trend yet. |
+| weight.noTrend.SHORT | Je weegmomenten beslaan nog een te korte periode voor een trend. | Your weigh-ins cover too short a period for a trend yet. |
+| weight.noTrend.NOISY | Je gewicht schommelt nog te veel voor een trend. | Your weight still moves around too much for a trend. |
 | weight.goalRef | doel {goal} | goal {goal} |
 | weight.window | laatste 90 dagen | last 90 days |
 | weight.spoken | Gewicht {kg} kg, gewogen {date}. | Weight {kg} kg, weighed {date}. |
@@ -581,6 +585,7 @@ opens the intake in an empty conversation (R37).
 | model.keyNeeded | Plak eerst je API-sleutel. | Paste your API key first. |
 | model.keyLink.newTab | (opent in een nieuw tabblad) | (opens in a new tab) |
 | model.chosenForYou | Al voor je gekozen; je hoeft hier niets te doen. | Already chosen for you; nothing to do here. |
+| model.chosenKeyFirst | Al voor je gekozen. Wil je een ander model? Vul dan eerst je API-sleutel in. | Already chosen for you. Want another model? Enter your API key first. |
 | error.COACH_UNREACHABLE.perplexity | Perplexity is nu niet bereikbaar. Probeer het later opnieuw. | Perplexity can't be reached right now. Try again later. |
 | model.preset.ollama | Lokaal (Ollama) | Local (Ollama) |
 | model.preset.other | Anders | Other |
@@ -1300,7 +1305,7 @@ off §10/§11): web and app in parallel against this contract. Phase C: stub sta
   `GET {base}models` as `{data:[{id}]}` with ids like `google/gemini-3.8-flash`. So the existing `openai-compatible`
   adapter and check fit unchanged: **no server or contract change.** It extends R15.5 (presets fill the form only).
   1. Preset `perplexity`, label `model.preset.perplexity`, address `https://api.perplexity.ai/orchestrator/v1/`, provider
-     name "Perplexity", default model `google/gemini-3.8-flash`, default backup `perplexity/glm-5.3` (both callable at
+     name "Perplexity", default model and default backup: R49.1 (both callable at
      Perplexity's lowest tier per its models page; neither verified with a real call yet, see 5). Order of the kinds:
      Gemini, Perplexity, Ollama, Other. A saved address whose host is `api.perplexity.ai` opens as `perplexity`.
   2. With `perplexity` the Address and Name rows are not shown (the address is the preset's). The key row shows
@@ -1324,10 +1329,33 @@ off §10/§11): web and app in parallel against this contract. Phase C: stub sta
         or save) show on the key row as `error.COACH_UNREACHABLE.perplexity`.
      2. With `perplexity` the `model.keyFirst` hint is not shown; Model and Backup model draw their values like normal
         values (not greyed), stay disabled until a key is typed (R35 unchanged), and Model's hint is
-        `model.chosenForYou`.
+        `model.chosenKeyFirst` until then, `model.chosenForYou` after (R49.2).
      3. `model.keySet` shows only while the stored key would be kept (R29.3 `keyKept`), on web as in the app.
      4. The key link: web adds a visually hidden `model.keyLink.newTab` and the ↗ mark of the Garmin hint; the app
         makes the link a whole row with a 44 pt minimum height and the ↗ mark (GarminPages pattern).
      5. The app's host check never treats a backslash as part of userinfo (same result as the web's URL parser).
      6. The app's kind control is one track, one kind per row, below 480 dp (designer, done); web links inside
         `.cs-hint` are ink, semibold, underlined (designer, done).
+- **R49 (lead, 2026-12-15; first beta tester: the coach costs too much, "Sleutel aanmaken" opens nothing, Flash-Lite
+  cannot be picked).** Sources read 2026-12-15: Perplexity `docs/orchestrator/models`, `docs/orchestrator/reasoning-and-caching`,
+  `api-reference/gateway-chat-completions-post`; Google `aistudio.google.com/docs/{pricing,caching,thinking}`. No real
+  Perplexity call made yet (R48.5 stays open, now for the models of 1).
+  1. Amends R48.1: the preset's default model is `google/gemini-3.5-flash-lite` (0.30/2.50 USD per million, the owner's
+     own main model on Google's endpoint), the default backup `perplexity/glm-5.3-flash` (0.15/0.50 from 2026-12-16;
+     another maker, so a busy Gemini does not take the backup with it). Both are Tier 0. `gemini-3.8-flash` (0.75/3.75)
+     doubles on 2027-01-01. A stored connection keeps its models: nothing is migrated.
+  2. Amends R48.6.2: while the pickers wait for a key (`keyFirst`), Model's hint with `perplexity` is
+     `model.chosenKeyFirst`; with a key it is `model.chosenForYou`. The rows stay disabled without a key.
+  3. The iOS shell opens a `safari` route only for the hosts of `ExternalPages.hosts` (`ShellModel.swift`, the sheets and
+     the onboarding cover alike): `connect.garmin.com` and `console.perplexity.ai`. Before, R48's link was dropped
+     silently. A new external link adds its host there.
+  4. Amends R38: `reasoning_effort: "low"` also goes to host `api.perplexity.ai` for `google/gemini-` models (same three
+     purposes). Without it 3.8 Flash thinks at its default (medium), billed as output. Other models there get no such
+     field: an unsupported value is a 400. Flash-Lite keeps `low` (its default is minimal) on both hosts: `low` is what
+     the owner's coach was tuned and tested with.
+  5. The chat's system prompt runs from fixed to changing: rules first, then the functions/Garmin scope and the intake
+     state, then the local time with the day sentence and `DAY_RULE` (it speaks of "this sentence"), today's note and the
+     context JSON. The provider's automatic prompt cache then serves the tools and rules across turns (Gemini 3: from
+     4 096 tokens, cached input at 10 %). No rule's text changes except the greeting line, which points to the time below.
+  6. `api.perplexity.ai` also gets `prompt_cache_key: "opencoach-<purpose>"` (a fixed word, nothing personal): its docs
+     name it for cache affinity. No other host gets it.

@@ -83,7 +83,7 @@ describe("auth brand block (docs/design/brand/login.md)", () => {
     fireEvent.change(screen.getByLabelText(t.username), { target: { value: "alex" } });
     fireEvent.change(screen.getByLabelText(t.password), { target: { value: "wrong" } });
     fireEvent.click(screen.getByRole("button", { name: t.submit }));
-    expect(await screen.findByRole("button", { name: t.submitting })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: t.submitting })).toHaveAttribute("aria-disabled", "true");
     expect(container.querySelector(".auth-brand")).toBe(brand);
     await screen.findByRole("alert");
     expect(container.querySelector(".auth-brand")).toBe(brand);

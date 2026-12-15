@@ -33,7 +33,9 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -80,13 +82,17 @@ class AuthTest {
         server: Server,
         lastAuthEnabled: Boolean? = null,
         tokens: InMemoryTokenStore = tokenStore(initialToken),
+        /** The stored server address; null = a fresh install with none (ADR 0044 D10). */
+        storedUrl: String? = URL,
+        initialState: AuthState = AuthState.Checking,
     ): Fixture {
-        val initial = mutableMapOf(AppSettings.SERVER_URL to URL)
+        val initial = mutableMapOf<String, String>()
+        if (storedUrl != null) initial[AppSettings.SERVER_URL] = storedUrl
         if (lastAuthEnabled != null) initial["${AppSettings.AUTH_ENABLED}:$URL"] = lastAuthEnabled.toString()
         val settings = AppSettings(InMemoryStore(initial), tokens)
         lateinit var store: AuthStore
         val apiFor = { url: String -> GarminCoachApi(url, server.client(), tokens, onUnauthenticated = { store.onUnauthenticated() }, onPasswordChangeRequired = { store.onPasswordChangeRequired() }) }
-        store = AuthStore(scope, settings, tokens, apiFor, label = { "iPhone" },
+        store = AuthStore(scope, settings, tokens, apiFor, label = { "iPhone" }, initial = initialState,
             // Virtual time jumps ahead while the mock engine works on a real thread, so a limit would fire at once: only the hanging server gets the 8 s limit.
             sessionTimeoutMs = if (server.hang) 8_000 else null)
         return Fixture(server, tokens, settings, store) { apiFor(URL) }
@@ -920,6 +926,391 @@ class AuthTest {
         assertEquals(AuthState.LoginRequired(), f.auth.state.value)
         assertNull(f.tokens.get())
         assertEquals(APP_ORIGIN, f.server.requests.last { it.url.encodedPath == "/api/auth/logout-all" }.headers[HttpHeaders.Origin])
+    }
+
+    // ---- ADR 0044: no default server, "Probeer de demo"
+
+    private val demoUrl = "https://demo.opencoach.nl"
+    private val sessionDemo = """{"authEnabled":true,"authenticated":false,"user":null,"demo":{"username":"demo","password":"Vr1jdag-Demo-2026"}}"""
+    private val sessionDemoUser = """{"authEnabled":true,"authenticated":true,"user":{"username":"demo","role":"ADMIN"},"demo":{"username":"demo","password":"Vr1jdag-Demo-2026"}}"""
+
+    /** A demo server: anonymous session with the demo block, a login that answers a token, then the session of that user. */
+    private fun demoServer(block: String = sessionDemo) = server { req ->
+        when {
+            req.url.encodedPath == "/api/auth/login" -> Triple(HttpStatusCode.OK, """{"token":"demo-token"}""", ok)
+            req.headers[HttpHeaders.Authorization] != null -> Triple(HttpStatusCode.OK, sessionDemoUser, ok)
+            else -> Triple(HttpStatusCode.OK, block, ok)
+        }
+    }
+
+    @Test
+    fun `an empty default server goes straight to the login screen without a request`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous), storedUrl = null)
+        assertEquals("", f.settings.serverUrl.value)
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertEquals(0, f.server.requests.size, "no network call without a server")
+    }
+
+    @Test
+    fun `a stored server address is still checked at start`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous))
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertEquals(listOf("https://garmin.example.com/api/auth/session"), f.server.requests.map { it.url.toString() })
+    }
+
+    @Test
+    fun `a login with an empty server field says server empty and sends nothing`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous), storedUrl = null)
+        f.auth.start().join()
+        f.auth.login("", "sanne", "pw").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.SERVER_EMPTY)), f.auth.state.value)
+        assertEquals("Vul het adres van je server in.", Lang.NL.auth.error(LoginError(LoginError.Kind.SERVER_EMPTY)))
+        assertEquals("Enter your server's address.", Lang.EN.auth.error(LoginError(LoginError.Kind.SERVER_EMPTY)))
+        assertEquals(0, f.server.requests.size)
+    }
+
+    @Test
+    fun `the demo button logs in with the block of the session and keeps the demo address`() = runAuth {
+        val f = fixture(null, demoServer(), storedUrl = null)
+        f.auth.start().join()
+        f.auth.tryDemo("", "").join()
+        val login = f.server.requests.single { it.url.encodedPath == "/api/auth/login" }
+        assertEquals("https://demo.opencoach.nl/api/auth/login", login.url.toString())
+        val body = f.server.bodies[f.server.requests.indexOf(login)]
+        assertTrue(body.contains("\"username\":\"demo\"") && body.contains("\"password\":\"Vr1jdag-Demo-2026\""), "the login carries the block's account")
+        assertEquals(demoUrl, f.settings.serverUrl.value)
+        assertEquals(demoUrl, f.settings.keyValues.get(AppSettings.SERVER_URL), "the demo address is the stored server")
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals("demo-token", f.tokens.get())
+        assertNull(f.auth.demoUsername.value, "the username is shown only while the login runs")
+    }
+
+    @Test
+    fun `the demo password is stored nowhere`() = runAuth {
+        val f = fixture(null, demoServer(), storedUrl = null)
+        f.auth.start().join()
+        f.auth.tryDemo("", "").join()
+        assertTrue(f.settings.keyValues.keys().none { f.settings.keyValues.get(it)?.contains("Vr1jdag") == true }, "no setting holds the password")
+        assertEquals("DemoAccount(username=demo, password=***)", decodeSession(sessionDemo).demo.toString())
+    }
+
+    @Test
+    fun `the demo button without a demo block shows demo unreachable and restores the empty address`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous), storedUrl = null)
+        f.auth.start().join()
+        f.auth.tryDemo("", "").join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertTrue(f.auth.demoFailed.value, "the line under the demo button says so")
+        assertEquals("", f.settings.serverUrl.value, "the server is what it was before the tap")
+        assertTrue(f.settings.keyValues.get(AppSettings.SERVER_URL).isNullOrEmpty(), "nothing is stored as the server")
+        assertEquals(0, f.server.requests.count { it.url.encodedPath == "/api/auth/login" })
+        assertEquals("De demo is nu niet bereikbaar. Probeer het later opnieuw.", Lang.NL.auth.demoUnreachable)
+    }
+
+    @Test
+    fun `the demo button on a network error shows demo unreachable and restores a stored address`() = runAuth {
+        var online = true
+        val f = fixture(null, server { if (online) Triple(HttpStatusCode.OK, sessionOnAnonymous, ok) else throw IllegalStateException("offline") })
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        online = false
+        f.auth.tryDemo(URL, "").join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value, "busy has ended")
+        assertTrue(f.auth.demoFailed.value)
+        assertEquals(URL, f.settings.serverUrl.value)
+        assertEquals(URL, f.settings.keyValues.get(AppSettings.SERVER_URL))
+    }
+
+    @Test
+    fun `a second tap on the demo button while it runs sends one session request and one login`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val server = demoServer()
+        server.hold = { req -> if (req.url.encodedPath == "/api/auth/session" && req.headers[HttpHeaders.Authorization] == null) gate.await() }
+        val f = fixture(null, server, storedUrl = null)
+        f.auth.start().join()
+        val first = f.auth.tryDemo("", "")
+        awaitReal("the first session read") { f.server.requests.size == 1 }
+        f.auth.tryDemo("", "").join()
+        assertEquals(AuthState.LoginRequired(busy = true), f.auth.state.value, "still the first tap's busy state")
+        gate.complete(Unit)
+        first.join()
+        assertEquals(1, f.server.requests.count { it.url.encodedPath == "/api/auth/login" }, "one login")
+        assertEquals(1, f.server.requests.count { it.url.encodedPath == "/api/auth/session" && it.headers[HttpHeaders.Authorization] == null }, "one demo session read")
+        assertEquals(AuthState.Ready, f.auth.state.value)
+    }
+
+    /** One server for both hosts: the demo host announces the block, every other host wants a login; a login answers a token. */
+    private fun twoHosts(loginAnswer: (HttpRequestData) -> Triple<HttpStatusCode, String, io.ktor.http.Headers> = { Triple(HttpStatusCode.OK, """{"token":"t"}""", ok) }) = server { req ->
+        when {
+            req.url.encodedPath == "/api/auth/login" -> loginAnswer(req)
+            req.headers[HttpHeaders.Authorization] != null -> Triple(HttpStatusCode.OK, sessionOnUser, ok)
+            req.url.host == "demo.opencoach.nl" -> Triple(HttpStatusCode.OK, sessionDemo, ok)
+            else -> Triple(HttpStatusCode.OK, sessionOnAnonymous, ok)
+        }
+    }
+
+    private fun Server.logins() = requests.filter { it.url.encodedPath == "/api/auth/login" }
+
+    @Test
+    fun `login then the demo button in one frame sends one login and none to the demo host`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val srv = twoHosts()
+        srv.hold = { req -> if (req.url.encodedPath == "/api/auth/login") gate.await() }
+        val f = fixture(null, srv)
+        f.auth.start().join()
+        val a = f.auth.login(URL, "sanne", "pw")
+        val b = f.auth.tryDemo(URL, "sanne")
+        gate.complete(Unit)
+        a.join()
+        b.join()
+        assertEquals(listOf("garmin.example.com"), srv.logins().map { it.url.host }, "one login, to the typed server")
+        assertTrue(srv.requests.none { it.url.host == "demo.opencoach.nl" }, "nothing went to the demo host")
+        assertEquals(URL, f.settings.serverUrl.value)
+        assertNull(f.auth.serverField.value, "the field was never told to change")
+    }
+
+    @Test
+    fun `the demo button then login in one frame sends one login and not the typed credentials`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val srv = twoHosts()
+        srv.hold = { req -> if (req.url.host == "demo.opencoach.nl" && req.url.encodedPath == "/api/auth/session" && req.headers[HttpHeaders.Authorization] == null) gate.await() }
+        val f = fixture(null, srv)
+        f.auth.start().join()
+        val a = f.auth.tryDemo(URL, "sanne")
+        val b = f.auth.login(URL, "sanne", "pw")
+        gate.complete(Unit)
+        a.join()
+        b.join()
+        val logins = srv.logins()
+        assertEquals(1, logins.size, "one login in total")
+        assertEquals("demo.opencoach.nl", logins.single().url.host)
+        val body = srv.bodies[srv.requests.indexOf(logins.single())]
+        assertTrue(body.contains("\"username\":\"demo\"") && !body.contains("sanne") && !body.contains("\"pw\""), "the demo's account, not the typed one")
+    }
+
+    @Test
+    fun `two demo taps in one frame and two failures in a row leave the typed address in the field`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous))
+        f.auth.start().join()
+        val a = f.auth.tryDemo("typed.example.nl", "")
+        val b = f.auth.tryDemo(AppSettings.DEMO_SERVER_URL, "")
+        a.join()
+        b.join()
+        assertEquals("typed.example.nl", f.auth.serverField.value?.address, "the second tap did not become the address to restore")
+        assertEquals(URL, f.settings.serverUrl.value)
+        val firstSeq = f.auth.serverField.value?.seq ?: -1
+        f.auth.tryDemo("typed.example.nl", "").join()
+        val again = f.auth.serverField.value
+        assertEquals("typed.example.nl", again?.address)
+        assertTrue((again?.seq ?: -1) > firstSeq, "an equal answer is a new event for the field")
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertTrue(f.auth.demoFailed.value)
+    }
+
+    @Test
+    fun `a demo login that fails restores the previous server and says demo unreachable`() = runAuth {
+        val failures = listOf<Pair<String, (HttpRequestData) -> Triple<HttpStatusCode, String, io.ktor.http.Headers>>>(
+            "429" to { Triple(HttpStatusCode.TooManyRequests, tooMany, json) },
+            "500" to { Triple(HttpStatusCode.InternalServerError, "", ok) },
+            "401" to { Triple(HttpStatusCode.Unauthorized, invalidCredentials, json) },
+            "network" to { throw IllegalStateException("offline") },
+        )
+        for ((name, answer) in failures) {
+            val srv = twoHosts(answer)
+            val f = fixture(null, srv)
+            f.auth.start().join()
+            f.auth.tryDemo(URL, "sanne").join()
+            assertEquals(AuthState.LoginRequired(), f.auth.state.value, "login failing with $name")
+            assertTrue(f.auth.demoFailed.value, name)
+            assertEquals("sanne", f.auth.usernameField.value?.username, "the typed name is put back: $name")
+            assertEquals(1, srv.logins().size, name)
+            assertEquals(URL, f.settings.serverUrl.value, name)
+            assertEquals(URL, f.settings.keyValues.get(AppSettings.SERVER_URL), name)
+            assertEquals(URL, f.auth.serverField.value?.address, name)
+            assertNull(f.tokens.get(), name)
+        }
+    }
+
+    private val demoFails: (HttpRequestData) -> Triple<HttpStatusCode, String, io.ktor.http.Headers> = { req ->
+        if (req.url.host == "demo.opencoach.nl") Triple(HttpStatusCode.InternalServerError, "", ok) else Triple(HttpStatusCode.OK, """{"token":"t"}""", ok)
+    }
+
+    @Test
+    fun `the demo button then retry in one frame checks once and the typed credentials never reach the demo host`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val srv = twoHosts(demoFails)
+        val f = fixture(null, srv)
+        f.auth.start().join()
+        srv.hold = { req -> if (req.url.host == "demo.opencoach.nl" && req.url.encodedPath == "/api/auth/session") gate.await() }
+        val before = srv.requests.size
+        val a = f.auth.tryDemo(URL, "sanne")
+        val b = f.auth.retry(URL)
+        gate.complete(Unit)
+        a.join()
+        b.join()
+        assertEquals(1, srv.requests.drop(before).count { it.url.encodedPath == "/api/auth/session" }, "exactly one session check")
+        assertNotEquals(AppSettings.DEMO_SERVER_URL, f.auth.serverField.value?.address)
+        assertNotEquals(AppSettings.DEMO_SERVER_URL, f.settings.serverUrl.value)
+        f.auth.login(f.auth.serverField.value?.address ?: URL, "sanne", "pw").join()
+        assertEquals(listOf("demo.opencoach.nl", "garmin.example.com"), srv.logins().map { it.url.host }, "the typed login went to the typed host")
+    }
+
+    @Test
+    fun `retry then the demo button in one frame checks once and the demo never starts`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val srv = twoHosts(demoFails)
+        val f = fixture(null, srv)
+        f.auth.start().join()
+        srv.hold = { req -> if (req.url.host == "garmin.example.com" && req.url.encodedPath == "/api/auth/session") gate.await() }
+        val before = srv.requests.size
+        val a = f.auth.retry(URL)
+        val b = f.auth.tryDemo(URL, "sanne")
+        gate.complete(Unit)
+        a.join()
+        b.join()
+        assertEquals(1, srv.requests.drop(before).count { it.url.encodedPath == "/api/auth/session" }, "exactly one session check")
+        assertTrue(srv.requests.none { it.url.host == "demo.opencoach.nl" }, "nothing went to the demo host")
+        assertNotEquals(AppSettings.DEMO_SERVER_URL, f.auth.serverField.value?.address)
+        assertEquals(URL, f.settings.serverUrl.value)
+        f.auth.login(f.auth.serverField.value?.address ?: URL, "sanne", "pw").join()
+        assertEquals(listOf("garmin.example.com"), srv.logins().map { it.url.host })
+    }
+
+    @Test
+    fun `retry while the demo runs is ignored and the error and the retry verb stay`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val srv = twoHosts(demoFails)
+        val f = fixture(null, srv, initialState = AuthState.LoginRequired(LoginError(LoginError.Kind.NETWORK), canRetry = true))
+        srv.hold = { req -> if (req.url.host == "demo.opencoach.nl" && req.url.encodedPath == "/api/auth/session") gate.await() }
+        val a = f.auth.tryDemo(URL, "")
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.NETWORK), busy = true, canRetry = true), f.auth.state.value, "the line above the Primary stays during the run")
+        f.auth.retry(URL).join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.NETWORK), busy = true, canRetry = true), f.auth.state.value, "the verb ignored the tap")
+        gate.complete(Unit)
+        a.join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.NETWORK), canRetry = true), f.auth.state.value, "the same error and verb after the failure")
+        assertTrue(f.auth.demoFailed.value)
+    }
+
+    @Test
+    fun `a demo that another action supersedes leaves the field and the settings on the same server`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val srv = twoHosts(demoFails)
+        val f = fixture(null, srv)
+        f.auth.start().join()
+        srv.hold = { req -> if (req.url.host == "demo.opencoach.nl" && req.url.encodedPath == "/api/auth/session") gate.await() }
+        val a = f.auth.tryDemo(URL, "sanne")
+        assertEquals(AppSettings.DEMO_SERVER_URL, f.auth.serverField.value?.address, "the field shows the demo while it runs")
+        f.auth.useServer("https://other.example.nl").join()
+        gate.complete(Unit)
+        a.join()
+        assertEquals("https://other.example.nl", f.settings.serverUrl.value)
+        assertEquals(f.settings.serverUrl.value, f.auth.serverField.value?.address, "the field names the server the settings hold")
+        assertNull(f.auth.usernameField.value, "the demo never wrote its name, so the field is left alone")
+        assertTrue(srv.logins().isEmpty(), "the superseded demo sent no login")
+    }
+
+    @Test
+    fun `a demo without a block leaves a username typed during the run alone`() = runAuth {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val srv = sessionServer(sessionOnAnonymous)
+        val f = fixture(null, srv)
+        f.auth.start().join()
+        srv.hold = { req -> if (req.url.host == "demo.opencoach.nl" && req.url.encodedPath == "/api/auth/session") gate.await() }
+        val a = f.auth.tryDemo(URL, "sa")
+        gate.complete(Unit)
+        a.join()
+        assertTrue(f.auth.demoFailed.value)
+        assertNull(f.auth.usernameField.value, "no command: the field keeps what was typed after the tap")
+        assertEquals(URL, f.auth.serverField.value?.address)
+    }
+
+    private suspend fun TestScopeHolder.failedDemo(): Fixture {
+        val f = fixture(null, twoHosts(demoFails))
+        f.auth.start().join()
+        f.auth.tryDemo(URL, "").join()
+        assertTrue(f.auth.demoFailed.value, "the demo failed")
+        return f
+    }
+
+    @Test
+    fun `Inloggen after a failed demo clears the demo failure`() = runAuth {
+        val f = failedDemo()
+        f.auth.login(URL, "sanne", "pw").join()
+        assertFalse(f.auth.demoFailed.value)
+    }
+
+    @Test
+    fun `retry after a failed demo clears the demo failure`() = runAuth {
+        val f = failedDemo()
+        f.auth.retry(URL).join()
+        assertFalse(f.auth.demoFailed.value)
+    }
+
+    @Test
+    fun `the first edit after a failed demo clears the demo failure`() = runAuth {
+        val f = failedDemo()
+        f.auth.clearError()
+        assertFalse(f.auth.demoFailed.value)
+    }
+
+    @Test
+    fun `a new login screen after a failed demo clears the demo failure`() = runAuth {
+        val f = fixture(null, twoHosts(demoFails), storedUrl = null, initialState = AuthState.LoginRequired())
+        f.auth.tryDemo("", "").join()
+        assertTrue(f.auth.demoFailed.value, "the demo failed")
+        f.auth.start().join()
+        assertFalse(f.auth.demoFailed.value)
+    }
+
+    @Test
+    fun `a failed demo leaves an invalid credentials error above the Primary`() = runAuth {
+        val srv = twoHosts(demoFails)
+        val f = fixture(null, srv, initialState = AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_CREDENTIALS)))
+        f.auth.tryDemo(URL, "sanne").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_CREDENTIALS)), f.auth.state.value)
+        assertTrue(f.auth.demoFailed.value)
+    }
+
+    @Test
+    fun `a new server without logins opens with empty fields and no login`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOff))
+        f.auth.login("https://other.example.nl", "", "").join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals("https://other.example.nl", f.settings.serverUrl.value)
+        assertEquals(0, f.server.logins().size)
+    }
+
+    @Test
+    fun `a new server that wants a login gives EMPTY for empty fields after one session read`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous))
+        f.auth.login("https://other.example.nl", "", "").join()
+        assertEquals(AuthState.LoginRequired(LoginError(LoginError.Kind.EMPTY)), f.auth.state.value)
+        assertEquals(listOf("https://other.example.nl/api/auth/session"), f.server.requests.map { it.url.toString() })
+        assertEquals(0, f.server.logins().size)
+    }
+
+    @Test
+    fun `the session decodes the demo block when present and treats absent and null alike`() {
+        assertEquals("demo", decodeSession(sessionDemo).demo?.username)
+        assertNull(decodeSession(sessionOnAnonymous).demo)
+        assertNull(decodeSession("""{"authEnabled":true,"authenticated":false,"user":null,"demo":null}""").demo)
+    }
+
+    private fun decodeSession(body: String) = ApiJson.decodeFromString(AuthSession.serializer(), body)
+
+    @Test
+    fun `a demo refused logout everywhere keeps the session and says so`() = runAuth {
+        val f = fixture("tok", server { req ->
+            if (req.url.encodedPath == "/api/auth/logout-all") Triple(HttpStatusCode.Forbidden, """{"code":"DEMO_READ_ONLY","title":"Not available in the demo"}""", json) else Triple(HttpStatusCode.OK, sessionOnUser, ok)
+        })
+        f.auth.start().join()
+        f.auth.logoutAll().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertTrue(f.auth.logoutAllFailed.value && f.auth.logoutAllRefused.value)
+        assertEquals("Niet beschikbaar in de demo.", dev.garmincoach.mobile.text.FormText.logoutAllFailed(f.auth.logoutAllRefused.value, Lang.NL))
     }
 
     // ---- words

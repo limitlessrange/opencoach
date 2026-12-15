@@ -132,7 +132,8 @@ A new `ModelPurpose` needs a migration that widens the CHECK (comment in the fil
     `claude-sonnet-5` 2/10; `claude-sonnet-4-6` 3/15; `claude-haiku-5-5` 0.10/0.50 (prompts ≤ 100k; the coach's are far
     below); `claude-haiku-4-5` 1/5 (dated id `claude-haiku-4-5-20251001` matches by the suffix rule). Left out: Mythos
     (limited access), retired models, fast mode (`-fast` never matches: higher price).
-  - Perplexity and others: none (unknown → user price). A new row needs its source URL and fetch date in that change (C4).
+  - **Perplexity-hosted** (C19): `glm-5.3` 1.40/4.40; `glm-5.3-flash` 0.15/0.50. Perplexity's Google, OpenAI and Anthropic ids
+    use the rows above. Others: none (unknown → user price). A new row needs its source URL and fetch date in that change (C4).
 - **Matching** (C4): normalise the id: trim, lowercase, strip a leading `models/`, strip a leading `~`, strip ONE leading
   `<vendor>/` segment (OpenRouter `google/`, `openai/`, `anthropic/`); then, only for ids starting with `claude-`, replace
   every `.` with `-` (OpenRouter `anthropic/claude-sonnet-4.6` → `claude-sonnet-4-6`; Gemini and GPT ids keep their dots).
@@ -151,7 +152,7 @@ A new `ModelPurpose` needs a migration that widens the CHECK (comment in the fil
   UNKNOWN_PRICE.
 - **Money**: `USD_TO_EUR = 0.9242` (ECB 2026-12-11: 1 EUR = 1.0820 USD), a constant with its date next to
   `PRICES_AS_OF`; both shown in the UI (`model.cost.prices`). Cost of a row = `input × inPrice + output × outPrice` per
-  million; cached tokens are priced as normal input in v1 (an upper bound). `eurPerMonth` HALF_UP to 2 decimals.
+  million; cached tokens at the row's cached price when it has one (C19), else as normal input. `eurPerMonth` HALF_UP to 2 decimals.
 - **Typical use** (`TypicalUsage`, C7; one active person, coach on, per month; tokens ≈ chars / 4 of the sources in Context;
   output includes low-effort thinking):
 
@@ -295,7 +296,7 @@ belongs to the saved connection).
   `PerplexityFormUiTest`, `SettingsFormsSnapshotTest`. Every copy gains `price` and `cost` (null or a fixture value) in ONE round.
 
 ## Out of scope (v1)
-Per-purpose breakdown, history graphs, budgets or alerts, cache-hit discounts, per-request fees (Perplexity), long-context
+Per-purpose breakdown, history graphs, budgets or alerts, per-request fees (Perplexity), long-context
 (> 200k) tiers, live exchange rates or price fetching, OpenAI `-pro`/codex/search models, Claude Mythos and fast mode,
 a tokenizer factor in the estimate, cost on Vandaag or in the chat.
 
@@ -345,6 +346,16 @@ a tokenizer factor in the estimate, cost on Vandaag or in the chat.
   title is styled as the Soort title and the live estimate is labelled `model.cost.title` at the hint inset (both clients).
 - **C17 (lead, after the B1 review; amends C10):** a PUT with one price key null and the other absent counts as "both null"
   (clears). ENV prices: one of the two set, negative or > 1000 → no ENV price and one WARN at start (no value in the log).
+- **C19 (lead, 2026-12-15, with ADR 0021 R49; amends C4 and §4's Money):** a table row may carry a cached-input price. A
+  MEASURED row's `cached_tokens` (at most its input) cost that price, the rest of the input the normal price; without a
+  cached price (a user or ENV price, a row without one) every input token costs the normal price. Cached prices per
+  million (read 2026-12-15): Google `aistudio.google.com/docs/pricing` and `/docs/caching`: `gemini-3.8-flash` and
+  `gemini-3.6-flash` 0.075 (from 2027-01-01: 0.15), `gemini-3.5-flash-lite` 0.03, `gemini-3.1-flash-lite` 0.025,
+  `gemini-2.5-flash-lite` 0.01; Perplexity `docs.perplexity.ai/docs/orchestrator/models`: `gemini-4-hydrogen` 0.075,
+  `gpt-6-luna` 0.01, `gpt-5.6-luna` 0.02, `gpt-5.4-mini` 0.075, `gpt-5.4-nano` 0.02, `glm-5.3` 0.26, `glm-5.3-flash` 0.03. The
+  two `glm` rows are new (that page; `glm-5.3-flash` is free through 2026-12-15, the row is its price after). The ESTIMATE
+  assumes no cache (an upper bound). No contract change: `cost` keeps its fields. `PRICES_AS_OF` stays 2026-12-13: the
+  OpenAI and Anthropic rows were not read again.
 
 ## Verification
 - Backend (`./gradlew build test --rerun`; new classes: `ModelPricesTest`, `CoachCostServiceTest`, `MeteredLanguageModelTest`,

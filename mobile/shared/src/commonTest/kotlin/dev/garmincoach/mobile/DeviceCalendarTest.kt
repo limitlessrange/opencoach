@@ -332,6 +332,32 @@ class DeviceCalendarTest {
     }
 
     @Test
+    fun `a demo server refusing the silent push shows nothing and is not asked again within the debounce`() = runTest {
+        val e = on { _, _, _ -> Answer(403, problem("DEMO_READ_ONLY")) }
+        e.store.push()
+        advanceUntilIdle()
+        assertEquals(1, e.puts())
+        e.now += 30
+        e.store.onForeground()
+        e.store.onStoreChanged()
+        advanceUntilIdle()
+        assertEquals(1, e.puts(), "no retry loop: the refusal starts the debounce")
+        assertEquals(ownId, e.store.state.value.installId, "the section stays as it was: no error state, nothing forgotten")
+        assertEquals(setOf("holidays"), e.store.state.value.unticked)
+    }
+
+    @Test
+    fun `a demo server refusing the checklist save reads not available in the demo`() = runTest {
+        val e = env(handler = { _, _, _ -> Answer(403, problem("DEMO_READ_ONLY")) })
+        val form = e.store.form()
+        form.save {}
+        advanceUntilIdle()
+        assertEquals(Msg.DEMO_READ_ONLY, form.errors.value.single().msg)
+        assertEquals("Niet beschikbaar in de demo.", dev.garmincoach.mobile.text.FormText.message(form.errors.value.single(), dev.garmincoach.mobile.i18n.Lang.NL))
+        assertNull(e.store.state.value.installId)
+    }
+
+    @Test
     fun `no push without full access or without a source`() = runTest {
         val denied = on()
         denied.bridge.access = CalendarAccess.DENIED

@@ -167,12 +167,13 @@ class DeviceCalendarStore(
             when {
                 e.status == 410 || e.code == "DEVICE_REMOVED" -> { forget(k); onChanged(); SaveResult.REMOVED }
                 e.status == 409 || e.code == "TOO_MANY_DEVICES" -> SaveResult.TOO_MANY
+                e.isDemoReadOnly -> SaveResult.DEMO_READ_ONLY
                 else -> SaveResult.FAILED
             }
         }
     }
 
-    internal enum class SaveResult { SAVED, TOO_MANY, REMOVED, FAILED }
+    internal enum class SaveResult { SAVED, TOO_MANY, REMOVED, FAILED, DEMO_READ_ONLY }
 
     /** The silent push of section 4: launch, foreground, a store change; [force] after a selection change. Never shows anything. */
     fun push(force: Boolean = false) {
@@ -198,6 +199,8 @@ class DeviceCalendarStore(
             } catch (e: ApiException) {
                 // 410: removed from the web or another device; the section turns itself off (R1). Anything else is tried again at the next trigger.
                 if (e.status == 410 || e.code == "DEVICE_REMOVED") { forget(k); onChanged() }
+                // ADR 0044 D12: a demo server refuses a phone's calendar. Silent: no error state, and the debounce starts so the next trigger does not ask again at once.
+                else if (e.isDemoReadOnly) lastPushAt = nowEpoch()
             } finally {
                 pushing = false
             }
@@ -341,6 +344,7 @@ class DeviceCalendarForm internal constructor(scope: CoroutineScope, private val
         DeviceCalendarStore.SaveResult.REMOVED -> FormOutcome.LEAVE
         DeviceCalendarStore.SaveResult.TOO_MANY -> { fail(FormError(Slot.TOP, Msg.TOO_MANY_DEVICES)); FormOutcome.STAY }
         DeviceCalendarStore.SaveResult.FAILED -> { fail(FormError(Slot.TOP, Msg.NOT_SAVED)); FormOutcome.STAY }
+        DeviceCalendarStore.SaveResult.DEMO_READ_ONLY -> { fail(FormError(Slot.TOP, Msg.DEMO_READ_ONLY)); FormOutcome.STAY }
     }
 
     override fun clearSecrets() {}

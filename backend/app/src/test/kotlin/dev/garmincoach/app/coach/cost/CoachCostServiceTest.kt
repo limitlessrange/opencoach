@@ -28,8 +28,8 @@ class CoachCostServiceTest {
     private fun service(rows: List<ModelUsageRow> = emptyList(), zone: ZoneId = amsterdam, at: Instant = now) =
         CoachCostService(Rows(rows), zone, Clock.fixed(at, ZoneOffset.UTC))
 
-    private fun row(at: String, model: String = main, input: Long? = 1_000_000, output: Long? = 100_000, purpose: ModelPurpose = ModelPurpose.CHAT) =
-        ModelUsageRow(Instant.parse(at), purpose, model, input, output)
+    private fun row(at: String, model: String = main, input: Long? = 1_000_000, output: Long? = 100_000, purpose: ModelPurpose = ModelPurpose.CHAT, cached: Long? = null) =
+        ModelUsageRow(Instant.parse(at), purpose, model, input, output, cached)
 
     private fun user(input: String, output: String) = OwnPrice(Price(BigDecimal(input), BigDecimal(output)), PriceSource.USER)
 
@@ -207,6 +207,33 @@ class CoachCostServiceTest {
         val week = service(listOf(row("2026-12-13T08:00:00Z", input = null, output = 4_000, purpose = ModelPurpose.REPAIR_WEEK))).forConnection(user, google, main, null)
         // repair week: typical input 10 000, the reported output 4 000: (10 000 x 0.30 + 4 000 x 2.50) / 1e6 = 0.013 USD
         assertThat(week.eurPerMonth).isEqualByComparingTo("0.36")
+    }
+
+    @Test
+    fun `cached input costs the table's cached price, the rest of the input the normal price (C19)`() {
+        fun eur(cached: Long?) = service(listOf(row("2026-12-13T08:00:00Z", cached = cached))).forConnection(user, google, main, null).eurPerMonth
+
+        // (200 000 x 0.30 + 800 000 x 0.03 + 100 000 x 2.50) / 1e6 = 0.334 USD, x 0.9242 x 30
+        assertThat(eur(800_000)).isEqualByComparingTo("9.26")
+        assertThat(eur(null)).describedAs("no cached count reported").isEqualByComparingTo("15.25")
+        assertThat(eur(0)).isEqualByComparingTo("15.25")
+        assertThat(eur(2_000_000)).describedAs("never more cached than input: 0.03 + 0.25 = 0.28 USD").isEqualByComparingTo("7.76")
+    }
+
+    @Test
+    fun `cached input costs the normal price with the user's own price and for a model without a cached price (C19)`() {
+        fun eur(model: String, own: OwnPrice?, cached: Long?) =
+            service(listOf(row("2026-12-13T08:00:00Z", model = model, cached = cached))).forConnection(user, google, model, own).eurPerMonth
+
+        assertThat(eur(main, user("0.30", "2.50"), 800_000)).isEqualByComparingTo("15.25")
+        assertThat(eur("claude-sonnet-5-5", null, 800_000)).isEqualByComparingTo(eur("claude-sonnet-5-5", null, null))
+    }
+
+    @Test
+    fun `a cached count without an input count is ignored, the typical tokens count in full`() {
+        val cost = service(listOf(row("2026-12-13T08:00:00Z", input = null, output = null, cached = 5_000))).forConnection(user, google, main, null)
+
+        assertThat(cost.eurPerMonth).isEqualByComparingTo("0.13")
     }
 
     @Test

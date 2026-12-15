@@ -962,8 +962,24 @@ the server's card text; `{kcal}` in the client's number format.
         Tests: 0/7/14/20 and 0/6/13/20 → OK; 0/6/12/17 → SPARSE.
      2. **NOISY on the weight screen** shows the existing `weight.noTrend` ("Nog te weinig weegmomenten voor een
         trend."), accepted: more weigh-ins are the remedy either way, and the A5 push and the target page say why.
+        **Superseded by 10.**
      3. The property test counts how often the consecutive-day rule held back an otherwise due extra-mode T2 and
         asserts it is > 0 (non-vacuity, as the week-limit counter).
+  10. **The weight screen says why there is no trend (owner, 2026-12-15; supersedes 9.2).** The owner had 7 weigh-ins
+      in 15 days and read "Nog te weinig weegmomenten voor een trend."; the number of weigh-ins was not the problem.
+      `GET /api/weight` gains `noTrend`, the first that holds for the window of `changePerWeekKg`, null exactly when
+      the grip is `OK`:
+      - `FEW`: fewer than 4 weigh-in days → `weight.noTrend` (unchanged).
+      - `SHORT`: under 14 days apart, or `7700 · se > 350` with σ at the 0.6 kg floor, so the days alone cover too
+        short a period → `weight.noTrend.SHORT`. This wins over scatter: without any scatter there would be no trend
+        either. The words name the period, not the gaps: "te dicht bij elkaar" would tell a daily weigher to weigh less
+        often, while daily weighing gets there first.
+      - `NOISY`: the rest, so only the scatter is in the way → `weight.noTrend.NOISY`.
+
+      It is the display reason only. The grip, its limits, the A5 extras and `weightGrip` do not change, so a window
+      can be `NOISY` for the A5 push and `SHORT` here. `target.grip.SPARSE` on the target page still names the count in a
+      `SHORT` window (BL-192). An unknown value or none (an older server) reads as
+      `weight.noTrend`. Word rows in ADR 0021 §10.
 - **F25 (lead, 2026-12-02; the owner asked for weighing in the week plan; design D80,
   `docs/design/v4/weigh-days.md`, binding with these rulings):**
   1. **Data.** The coach profile gains `weighDays` (a set of ISO weekdays 1-7, empty = no plan), edited in "Wat de

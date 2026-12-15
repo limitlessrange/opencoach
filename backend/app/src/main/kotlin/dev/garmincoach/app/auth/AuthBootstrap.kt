@@ -62,10 +62,10 @@ class AuthBootstrap(
                     "and OPENCOACH_AUTH_PASSWORD (at least $MIN_PASSWORD_LENGTH characters)",
             )
         val password = properties.password
-        check(password != null && password.length >= MIN_PASSWORD_LENGTH && password.toByteArray(Charsets.UTF_8).size <= MAX_PASSWORD_BYTES) {
+        check(isValidBootstrapPassword(password)) {
             "$context: OPENCOACH_AUTH_PASSWORD must be at least $MIN_PASSWORD_LENGTH characters and at most $MAX_PASSWORD_BYTES bytes"
         }
-        return username to password
+        return username to checkNotNull(password)
     }
 
     private companion object {

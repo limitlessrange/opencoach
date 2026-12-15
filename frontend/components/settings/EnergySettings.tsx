@@ -29,6 +29,7 @@ import {
   type EnergyOwnCategory,
   type EnergySettings as Stored,
   type NotificationSettings,
+  isDemoRefusal,
 } from "@/lib/api";
 import { refreshDisplay } from "@/lib/display";
 import type { Words } from "@/lib/energy";
@@ -446,11 +447,11 @@ function ConsentRow({ consent }: { consent: EnergyConsent }) {
  * has the focus. A failed wipe keeps the confirmation and says so. Done: Energie is off (the server switched it off).
  */
 function Wipe({ onWiped }: { onWiped: () => void }) {
-  const { energy, batteries } = useT();
+  const { energy, batteries, auth } = useT();
   const e = energy.words;
   const [step, setStep] = useState<"idle" | "confirm">("idle");
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<boolean | "demo">(false); // "demo": ADR 0044 D12
   const cancel = useRef<HTMLButtonElement>(null);
   const verb = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -466,8 +467,8 @@ function Wipe({ onWiped }: { onWiped: () => void }) {
       void refreshFunctions();
       void refreshDisplay();
       onWiped();
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      setFailed(isDemoRefusal(err) ? "demo" : true);
       setBusy(false);
     }
   }
@@ -505,7 +506,7 @@ function Wipe({ onWiped }: { onWiped: () => void }) {
           </div>
           {failed && (
             <p className="en-result" role="alert">
-              {e["energy.wipe.failed"]}
+              {failed === "demo" ? auth.demo.readOnly : e["energy.wipe.failed"]}
             </p>
           )}
         </div>

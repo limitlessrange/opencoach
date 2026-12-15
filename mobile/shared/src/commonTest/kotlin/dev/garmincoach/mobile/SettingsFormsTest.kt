@@ -498,6 +498,52 @@ class SettingsFormsTest {
         assertEquals(listOf("PUT /api/garmin/key", "DELETE /api/garmin/key"), writes.map { it.toString() }.filter { it.endsWith("/api/garmin/key") })
     }
 
+    /** ADR 0044 D12: every form that a demo server refuses shows `demo.readOnly` at the top of the form (no new layout) and keeps the page open. */
+    @Test
+    fun `a demo server refusal reads not available in the demo in every form`() = runTest {
+        val demo = { _: String, _: String, _: String? -> fail(403, "DEMO_READ_ONLY") }
+        val (_, api, coach) = setup(demo)
+        val garmin = GarminStore(this, api)
+        val admin = AdminStore(this, api)
+        val forms: Map<String, dev.garmincoach.mobile.state.BaseForm> = mapOf(
+            "garmin key" to GarminKeyForm(this, api, garmin).also { it.setKey(secret) },
+            "calendar feed" to FeedForm(this, api, coach).also { it.setName("Werk"); it.setLink(secret) },
+            "mealie" to MealieForm(this, api, coach, null).also { it.setToken(secret) },
+            "server mealie" to MealieServerForm(this, api, admin, coach, "a").also { it.setAddress("b") },
+            "model" to ModelForm(this, api, coach, null, "Lokaal (Ollama)").also { it.setModel("m") },
+            "password" to PasswordForm(this, api, false) {}.also { it.setCurrent("old-password-1"); it.setNew("a-long-new-password"); it.setRepeat("a-long-new-password") },
+            "user add" to UserAddForm(this, api, admin).also { it.setUsername("kim"); it.setPassword(secret) },
+            "user reset" to UserResetForm(this, api, admin, dev.garmincoach.mobile.api.AdminUser(7, "kim")).also { it.setPassword(secret) },
+        )
+        for ((name, form) in forms) {
+            done = 0
+            form.saveAndWait(this)
+            form.errorAt(Slot.TOP).at(Slot.TOP, Msg.DEMO_READ_ONLY)
+            assertEquals("Niet beschikbaar in de demo.", FormText.message(form.errorAt(Slot.TOP)!!, Lang.NL), name)
+            assertEquals("Not available in the demo.", FormText.message(form.errorAt(Slot.TOP)!!, Lang.EN), name)
+            assertEquals(0, done, "$name stays open")
+        }
+    }
+
+    /** ADR 0044 D12: a removal or an admin action a demo server refuses says so where the app already shows its failure. */
+    @Test
+    fun `a demo server refusal reads not available in the demo for the Garmin key removal and the admin actions and the removals`() = runTest {
+        val (_, api, coach) = setup { _, _, _ -> fail(403, "DEMO_READ_ONLY") }
+        val garmin = GarminStore(this, api)
+        val admin = AdminStore(this, api)
+        garmin.remove()
+        advanceUntilIdle()
+        assertEquals(KeyNotice.DEMO_READ_ONLY, garmin.notice.value)
+        assertEquals("Niet beschikbaar in de demo.", FormText.keyNotice(garmin.notice.value, Lang.NL))
+        admin.setDisabled(7, true)
+        advanceUntilIdle()
+        assertEquals("Niet beschikbaar in de demo.", FormText.adminNote(admin.note.value!!, Lang.NL))
+        assertEquals("Not available in the demo.", FormText.adminNote(admin.note.value!!, Lang.EN))
+        coach.removeMealie()
+        advanceUntilIdle()
+        assertEquals(dev.garmincoach.mobile.state.CoachNotice.DEMO_READ_ONLY, coach.notice.value)
+    }
+
     @Test
     fun `the key hint of the model shows only while the stored key could be kept`() = runTest {
         val (_, form, _) = model(linkedConnection) { _, _, _ -> savedAnswer() }

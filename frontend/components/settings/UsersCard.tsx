@@ -12,7 +12,7 @@ import {
   type AdminUser,
   type UserRole,
 } from "@/lib/admin";
-import { ApiError } from "@/lib/api";
+import { ApiError, isDemoRefusal } from "@/lib/api";
 import { getSession, MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, passwordBytes } from "@/lib/auth";
 import { loadError } from "@/lib/errors";
 import { DASH, formatDateTime } from "@/lib/format";
@@ -31,6 +31,7 @@ const isHidden = (e: unknown): boolean =>
 export function userErrorText(e: unknown, t: Dict): string {
   if (e instanceof ApiError) {
     if (e.status === null || e.status === 502) return t.settings.unreachable;
+    if (isDemoRefusal(e)) return t.auth.demo.readOnly;
     if (e.code === "PASSWORD_TOO_SHORT") return t.auth.account.tooShort(MIN_PASSWORD_LENGTH);
     if (e.code === "PASSWORD_TOO_LONG") return t.auth.account.tooLong;
     const known = e.code ? (t.admin.err as Record<string, string>)[e.code] : undefined;

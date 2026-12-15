@@ -1,0 +1,104 @@
+# The OpenCoach demo server (ADR 0044 §5 and §5.1): made-up data only, one shared account, wiped every night.
+# It never holds anyone's health or Garmin data: the Garmin server here is the synthetic stub (ADR 0006), the coach is
+# the built-in fake model, feedback and push are off, and the backend refuses to start in demo mode otherwise (D2).
+#
+#   cp demo.env.example demo.env && chmod 600 demo.env     # fill in DEMO_PASSWORD and DEMO_HOST
+#   docker compose --env-file demo.env up -d
+#
+# A reverse proxy sends https://<DEMO_HOST> to host port 30235 (the frontend; it also passes /api/* to the backend, so
+# the app uses the same address). Nothing else is published. Its own project name and volume: it never touches a
+# self-hosted OpenCoach on the same machine.
+#
+# Nightly reset (D5): the backend exits on purpose at 04:30 (Europe/Amsterdam); `restart: always` starts it again,
+# and in demo mode every start wipes the database, migrates it, creates the demo account and syncs from the stub.
+name: opencoach-demo
+
+services:
+  stub:
+    # OPENCOACH_IMAGE_PREFIX: another registry or fork; *_TAG: a commit sha to roll back (both in demo.env).
+    image: ${OPENCOACH_IMAGE_PREFIX:-ghcr.io/limitlessrange}/opencoach-stub:${STUB_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      STUB_ZONE: Europe/Amsterdam   # the stub's "today" follows the backend's zone
+      JAVA_OPTS: -XX:MaxRAMPercentage=60   # leaves room outside the heap within the limit below
+    mem_limit: 512m
+    healthcheck:
+      # The JRE image has no curl; bash's /dev/tcp opens the port, which is enough to know the server listens.
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8090"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      # No port is published and every row is made up; the backend wipes it at every start (D5).
+      POSTGRES_DB: garmincoach
+      POSTGRES_USER: garmincoach
+      POSTGRES_PASSWORD: garmincoach
+    volumes:
+      - postgres-demo:/var/lib/postgresql
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garmincoach -d garmincoach"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: ${OPENCOACH_IMAGE_PREFIX:-ghcr.io/limitlessrange}/opencoach-backend:${BACKEND_TAG:-latest}
+    restart: always   # D5: the nightly exit (status 0) must bring it back
+    depends_on:
+      postgres:
+        condition: service_healthy
+      stub:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/garmincoach
+      SPRING_DATASOURCE_PASSWORD: garmincoach
+      OPENCOACH_DEMO_ENABLED: "true"   # the nightly exit keeps its default, 04:30: after the server's updater at 04:00
+      OPENCOACH_SYNC_ZONE: Europe/Amsterdam
+      # The one shared account (D3): the server announces it to the app's "Probeer de demo" and the web login page.
+      OPENCOACH_AUTH_ENABLED: "true"
+      OPENCOACH_AUTH_USERNAME: demo
+      OPENCOACH_AUTH_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD in demo.env (12 characters or more)}
+      # Synthetic stand-ins only (ADR 0006): Garmin, Open Food Facts and the language model.
+      OPENCOACH_GARMIN_BASEURL: http://stub:8090
+      GARMIN_PERSONAL_API_KEY: stub-key   # any non-empty key works against the stub
+      OPENCOACH_FOOD_OFFBASEURL: http://stub:8090/off
+      OPENCOACH_FOOD_OFFSEARCHURL: http://stub:8090/off-search
+      OPENCOACH_COACH_PROVIDER: fake
+      OPENCOACH_COACH_PROVIDERNAME: Demo coach
+      # ADR 0043 §8: a price for the fake model, so the demo shows a cost amount (gemini-3.5-flash-lite's, USD per million).
+      OPENCOACH_COACH_INPUTUSDPERMILLION: "0.30"
+      OPENCOACH_COACH_OUTPUTUSDPERMILLION: "2.50"
+      # D7: one account for every visitor, so the per-user daily caps are raised (the fake model costs nothing).
+      OPENCOACH_COACH_DAILYCHATLIMIT: "1000"
+      OPENCOACH_FOOD_DAILYESTIMATELIMIT: "1000"
+      # ADR 0002 §6: only the demo's own host; app://garmincoach is the native app.
+      OPENCOACH_SECURITY_ALLOWEDHOSTS: localhost,127.0.0.1,backend,${DEMO_HOST:?set DEMO_HOST in demo.env}
+      OPENCOACH_SECURITY_ALLOWEDORIGINS: https://${DEMO_HOST},app://garmincoach
+    # The image runs Java with -XX:MaxRAMPercentage=75: 1.5g leaves about 380 MB for everything outside the heap.
+    mem_limit: 1536m
+    stop_grace_period: 40s
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 10s
+      retries: 3
+      start_period: 180s
+
+  frontend:
+    image: ${OPENCOACH_IMAGE_PREFIX:-ghcr.io/limitlessrange}/opencoach-frontend:${FRONTEND_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "30235:3000"
+    environment:
+      BACKEND_URL: http://backend:8080
+    mem_limit: 384m
+
+volumes:
+  postgres-demo:

@@ -1,12 +1,16 @@
 # XcodeGen spec for the iPhone + iPad shell (ADR 0012). Run `xcodegen` in mobile/iosApp/ to (re)generate
-# GarminCoach.xcodeproj; the generated project is not committed. Signing: set your team in Xcode (a free Apple ID
+# OpenCoach.xcodeproj; the generated project is not committed. Signing: set your team in Xcode (a free Apple ID
 # works for your own device); simulator builds need none.
-name: GarminCoach
+name: OpenCoach
 options:
   # Bundle IDs: com.limitlessrange.opencoach (owner, 2026-12-14, before the first App Store Connect upload; ADR 0039 §2 amendment).
   bundleIdPrefix: com.limitlessrange
   deploymentTarget:
     iOS: "26.0"
+  # The Xcode the settings below were checked against (LastUpgradeCheck): without it every open shows "Update to recommended
+  # settings". Raise it after a new Xcode; what it recommends goes in this file, never through "Perform Changes" (xcodegen drops that).
+  # Not taken: ENABLE_USER_SCRIPT_SANDBOXING (the Gradle script needs it off) and string catalog symbols (the app has no catalog).
+  xcodeVersion: "27.2"
   createIntermediateGroups: true
   developmentLanguage: nl
 settings:
@@ -15,11 +19,11 @@ settings:
     DEVELOPMENT_TEAM: ""
     CODE_SIGN_STYLE: Automatic
 targets:
-  GarminCoach:
+  OpenCoach:
     type: application
     platform: iOS
     sources:
-      - path: GarminCoach
+      - path: OpenCoach
     preBuildScripts:
       - name: Build Kotlin framework
         script: '"$SRCROOT/scripts/build-kotlin.sh"'
@@ -27,8 +31,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.limitlessrange.opencoach
-        PRODUCT_NAME: GarminCoach
-        INFOPLIST_FILE: GarminCoach/Info.plist
+        PRODUCT_NAME: OpenCoach
+        INFOPLIST_FILE: OpenCoach/Info.plist
         # The OpenCoach mark (ADR 0039; docs/design/brand/): Assets.xcassets/AppIcon from frontend/app/icon.svg (rsvg-convert, 1024, no alpha).
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Design v4 D11: no accent; the system tint is ink (light, dark, light IC, dark IC), never system blue.
@@ -36,55 +40,55 @@ targets:
         # Universal: iPhone (1) and iPad (2).
         TARGETED_DEVICE_FAMILY: "1,2"
         FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../ui/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
-        OTHER_LDFLAGS: ["-framework", "GarminCoachKit"]
+        OTHER_LDFLAGS: ["-framework", "OpenCoachKit"]
         # The Kotlin framework is static and built by Gradle outside Xcode's sandbox.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         ENABLE_BITCODE: NO
         # Gradle builds arm64 only (devices and Apple-silicon simulators).
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
   # Simulator checks of the native shell (spike: push, edge-swipe back, tab switch, glass bar). Fixture server only.
-  GarminCoachUITests:
+  OpenCoachUITests:
     type: bundle.ui-testing
     platform: iOS
     sources:
       - path: UITests
     dependencies:
-      - target: GarminCoach
+      - target: OpenCoach
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.limitlessrange.opencoach.uitests
         GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: GarminCoach
+        TEST_TARGET_NAME: OpenCoach
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
   # Logic tests of the shell's plain model (redesign R5, ADR 0024 §4.1: the one-sheet coordinator). No host app, no Kotlin:
-  # the tests compile `GarminCoach/ShellModel.swift` themselves.
-  GarminCoachTests:
+  # the tests compile `OpenCoach/ShellModel.swift` themselves.
+  OpenCoachTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - path: UnitTests
-      - path: GarminCoach/ShellModel.swift
+      - path: OpenCoach/ShellModel.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.limitlessrange.opencoach.tests
         GENERATE_INFOPLIST_FILE: YES
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 schemes:
-  GarminCoach:
+  OpenCoach:
     build:
       targets:
-        GarminCoach: all
-        GarminCoachUITests: [test]
-        GarminCoachTests: [test]
+        OpenCoach: all
+        OpenCoachUITests: [test]
+        OpenCoachTests: [test]
     test:
       targets:
-        - GarminCoachTests
-        - GarminCoachUITests
+        - OpenCoachTests
+        - OpenCoachUITests
   # The logic tests alone (seconds; no Kotlin framework build): xcodebuild test -scheme ShellLogic -destination '<simulator>'.
   ShellLogic:
     build:
       targets:
-        GarminCoachTests: [test]
+        OpenCoachTests: [test]
     test:
       targets:
-        - GarminCoachTests
+        - OpenCoachTests

@@ -938,7 +938,8 @@ Gewicht                                     ╲__            <- label sub 560 in
 Je gewicht daalt: 0,4 kg per week. Nog 4,5 kg tot 80 kg.   <- sub 15, numbers 640 ink
 gewogen 28 nov · laatste 90 dagen                          <- foot 13 ink3
 ```
-- Words: trend `weight.down` / `weight.up` / `weight.steady` (|change| < 0.1) / `weight.noTrend` (change null);
+- Words: trend `weight.down` / `weight.up` / `weight.steady` (|change| < 0.1) / `weight.noTrend` (change null;
+  per reason: ADR 0022 F24.10);
   goal `weight.toGoal` from `avg7Kg` (fallback `latestKg`), `weight.atGoal` when |diff| < 0.1, nothing without a goal.
   Numbers one decimal via `Intl`, kg as `{kg} kg` with a no-break space.
 - Mini (chart grammar §6 + D46): `avg7Kg` as a 2 pt **ink** line; daily `kg` as hollow `ink3` dots r 2; now = the

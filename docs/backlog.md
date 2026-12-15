@@ -7,7 +7,11 @@ what is still open and in which order. Built 2026-12-14 from every open, deferre
 **How to use it**
 - Work top-down: tier P0 first. Inside a tier the order is the priority; the lead may pick a lower row when it
   rides along with a batch in the same area.
-- IDs (`BL-n`) are never reused. A new item gets the next free number and goes into the tier and place it belongs.
+- IDs (`BL-n`) are never reused. A new item goes into the tier and place it belongs; its number is 1 + the highest on ANY
+  branch, read right before its commit: `git fetch -q origin`, then
+  `git log --all --diff-merges=first-parent -p --format= -- docs/backlog.md | grep -oE 'BL-[0-9]+' | sort -t- -k2n -u | tail -1`.
+  A retro number likewise: `git log --all --diff-merges=first-parent --name-only --format= -- docs/retros | sort -uV | tail -1`.
+  Taken on main at the merge: the branch that merges second renumbers, references included (`git grep -n 'BL-<n>'`).
 - Done: remove the row in the commit that lands it and name the ID in that commit and in `next-levels.md`.
 - Dropped: move the row to "Dropped" at the bottom with the reason.
 - Rows are short: the source holds the detail. Old rows (November) were not re-checked against the code; check
@@ -15,27 +19,23 @@ what is still open and in which order. Built 2026-12-14 from every open, deferre
 
 Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixtures/server, `docs`, `design`.
 
-Next free ID: **BL-188**
-
 ## P0: Beta and launch (ADR 0044)
 
 | ID | Area | What | Source |
 |---|---|---|---|
-| BL-001 | ops | TestFlight: external group, Beta App Review approval, invite testers (e-mail, or a link with a limit) | ADR 0044 §9 B0 |
+| BL-195 | both | Rename in the code: packages `dev.garmincoach.*` → `dev.opencoach.*`, classes (`GarminCoachApi`, `GarminCoachApplication`, …), comments and current docs (about 1,500 files; one batch, nothing else in it). **Start only when** the website branch is on main (the demo server and weight trend are) and no other branch touches much code; before the first release (BL-004). **Stays** (owner, 2026-12-15): database name and roles, `garmincoach.user_id`, applied Flyway files, compose project and volumes, the key path, keychain service and browser/app storage keys, `garmincoach.*` config keys and the `GARMINCOACH_*` fallback, origin `app://garmincoach`, REST value `GARMINCOACH`. Amend ADR 0039 §2 and CLAUDE.md with it | owner 2026-12-15 |
+| BL-001 | ops | TestFlight: invite testers (e-mail, or a link with a limit); Beta App Review approved build 1 on 2026-12-15 | ADR 0044 §9 B0 |
 | BL-002 | app | Household phones move from the old `dev.garmincoach.app` install to the TestFlight app; delete the old app | ADR 0044 §9 B0 |
 | BL-003 | ops | Owner's server on `BACKEND_TAG=edge`/`FRONTEND_TAG=edge`, CI publishes `:edge` from main; before the first release tag | ADR 0044 §3 |
 | BL-004 | ops | Releases: tag `vX.Y.Z`, image tags `:X.Y.Z`/`:X.Y`/`:latest`, `CHANGELOG.md`, upgrade check from the previous release | ADR 0044 §3 |
 | BL-005 | both | `server: {version, api}` in `GET /api/auth/session`; the app's "werk je server bij" screen below `MIN_SERVER_API` | ADR 0044 §4 |
 | BL-006 | app | Build number (`CFBundleVersion`) raised per upload without a hand edit | ADR 0044 §3 |
-| BL-007 | ops | Demo server on `demo.opencoach.nl` (stub stack, demo account, fake model, nightly re-seed); replaces the `appreview` account in the review notes | ADR 0044 §5 |
-| BL-008 | app | Empty server field with a placeholder and "Probeer de demo" (drop the `http://localhost:8080` default) | ADR 0044 §5 |
+| BL-188 | ops | Demo server live (owner steps, `deploy/demo/README.md`): `opencoach-stub` public on ghcr, DNS `demo` at mijn.host, stack + `demo.env` + NPM host → 30235 on the home server, first-night check (restart and wipe after 04:30, `docker stats` under the limits), App Store Connect review notes switch to the demo | ADR 0044 §5.1 D9, D14 |
 | BL-009 | docs | `opencoach.nl`: start page and `/privacy` (same text as `PRIVACY.md`); App Store Connect privacy URL moves there | ADR 0044 §8 |
 | BL-010 | docs | Self-host docs: HTTPS routes (reverse proxy, Tailscale, LAN only), allowed hosts | ADR 0044 §7 |
-| BL-011 | ops | TestFlight public link (B1) | ADR 0044 §9 B1 |
 | BL-012 | be | B2: push relay on `push.opencoach.nl` (APNs key, rate limits, instance registration) | ADR 0044 §6 |
 | BL-013 | both | B2: `ApnsPushSender`, APNS device kind, end-to-end encrypted payload, Notification Service Extension + App Groups | ADR 0044 §6 |
 | BL-014 | app | App can hide "Aankomen" against an older server (the web does): fold into the version check | NL570 |
-| BL-015 | app | Rename the Xcode project, targets, schemes, `GarminCoachKit` to OpenCoach (ADR 0039 §2 amendment) | NL21 |
 
 ## P1: Bugs and risks people can meet
 
@@ -79,6 +79,7 @@ Next free ID: **BL-188**
 | BL-051 | app | iOS `stoneBg` and AccentColor shell tint ignore Increase Contrast and large text | NL170 |
 | BL-052 | app | iPad 11" portrait tab bar hides Dagboek behind a chevron (needs an iPad layout decision) | NL639 |
 | BL-053 | app | Managing own Energie activities in the app (web has it) | NL324 |
+| BL-192 | both | The target page's `target.grip.SPARSE` says "Nog te weinig wegingen om van te leren" when there are enough weigh-ins over too short a period; give it the reason Gewicht has (`weightGrip` would need it too) | ADR 0022 F24.10 review |
 
 ## P2: Next cleanup batch
 
@@ -92,7 +93,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 |---|---|---|---|
 | BL-069 | app | Real photo tests on the iPhone with the real model: a plate with a can of cola (NOVA share), a plate (vitamins) | NL66, NL84 |
 | BL-070 | app | Real run: a dish and a jar by photo, kalkoenfilet as "4 plakjes", then 1 plakje with remembered grams | NL598 |
-| BL-071 | be | Perplexity real-key test: link, week draft, chat with a tool round, empty balance (402?), photos | NL96-99 |
+| BL-071 | be | Perplexity real-key test with the new pair (`google/gemini-3.5-flash-lite`, `perplexity/glm-5.3-flash`): link, week draft, chat with a tool round, `reasoning_effort` and `prompt_cache_key` accepted, `cached_tokens` > 0 on the second chat turn, empty balance (402?), photos | NL96-99, ADR 0021 R49 |
 | BL-072 | be | Coach cost C14: after 30 days compare the measured month with the estimate (mid January 2027); refresh prices and `USD_TO_EUR` when providers change them (Gemini 2027-01-01 is in) | NL36, NL37 |
 | BL-073 | ops | Retro 042 proposals P1, P5, P7, P8 and retro 038 P3 (deny `gh run watch`): owner decides | NL34, NL101 |
 | BL-074 | ops | Owner's server: reverse proxy allows >= 5 MB bodies on `/api` (photos) | NL600 |
@@ -117,6 +118,8 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-184 | app | Slot headings are a keyboard Tab stop on iPad (Full Keyboard Access); the web makes the heading focusable only at the 404 moment | cleanup 1 item 19 |
 | BL-185 | app | `PlannedMealItem.kt` doc still says `skipped` "absent = false (an older server)"; F35.3 always sends it | cleanup 1 |
 | BL-187 | app | `Snapshots.kt:328` gate KDoc: a gate holds EVERY request to its path (also the first GET); to hold only a write use `routes["PUT <path>"] = "HANG"` (comment only) | retro 043 P4 |
+| BL-190 | be | SourceHygieneTest rule: no `@ConditionalOnProperty(... havingValue ...)` in main code (read the typed flag, secrets.md); `SchedulingConfiguration.kt:10` is the last one, so it moves to a typed flag first; then secrets.md says "enforced by the test" | retro 044 P4, `reviewer-ace2943eeb13755e8.md` SF1 |
+| BL-191 | app | Rule what the login screen's server field shows when a typed login's session check ends Unreachable (ADR 0044 D17 is silent); `useServer`/`serverChanged` stay without the busy guard (their screens never show while the login is busy) | `mobile-implementer-a4963745fda8564c4.md` rounds 2, 3 |
 | BL-086 | web | Vitest time-outs under load fail a different few tests each run: confirm on the parent commit, then fix | NL173 |
 | BL-087 | app | `AuthTest` "a wrong initial password…": MockEngine list race (ConcurrentModificationException) | NL662 |
 | BL-088 | app | Three ⌘-chord UI tests pass only one per fresh simulator boot | NL613 |
@@ -191,6 +194,8 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 
 | ID | Area | What | Source |
 |---|---|---|---|
+| BL-197 | both | Coach cost: say a known price rise beforehand (`gemini-3.8-flash` and `gemini-3.6-flash` double on 2027-01-01; the table has the row, the cost line shows only today's price) | beta feedback 2026-12-15 |
+| BL-198 | be | Coach cost: the chat and note context carries the whole recipe list (up to 150) while `search_recipes` exists; measure, then send fewer | beta feedback 2026-12-15 |
 | BL-150 | both | NOVA v2: week view, coach naming it, NOVA on search results | NL76 |
 | BL-151 | both | Vitamins v2: Mealie recipes and own products, weekly view, the coach reading micros | NL91 |
 | BL-152 | both | Energie: week report (PDF/print), family view, share link | NL322 |
@@ -223,6 +228,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-179 | docs | Elevator-pitch video (parked by the owner) | NL619 |
 | BL-180 | docs | Photo provenance of the bundled exercise photos (upstream unstated) | NL723 |
 | BL-181 | be | `failStaleRuns` skipped in a tiny start window; renamed property only in the README | NL891, NL894 |
+| BL-189 | both | Demo extras, if testing asks: rich seeds (journal, body log, coach history), a demo banner after login, hiding refused entries; the shared fixed caps and coach-off via the profile stay accepted until the nightly reset | ADR 0044 §5.1 D13 |
 
 ## Dropped
 

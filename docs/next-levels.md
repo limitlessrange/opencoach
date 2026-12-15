@@ -11,22 +11,46 @@ server; releases instead of "main is production"; a demo server and a push relay
 - [x] B0: first archive and upload from the owner's Mac, 2026-12-14: 0.1.0 (1) uploaded through Xcode Organizer
   (the Release archive first ran out of Java heap: fixed in `build-kotlin.sh`, f75fd891). Every next upload needs a
   higher `CFBundleVersion` in `Info.plist`.
-- [ ] B0: TestFlight groups; the owner invites testers.
+- [x] B0: Beta App Review approved 0.1.0 (1) (owner, 2026-12-15). 0.1.0 (2) (demo
+  button, OpenCoach project name) uploaded and live the same day, public link on (BL-011). Build 3 is next.
+- [ ] B0: the owner invites testers.
 - [ ] B0: the household phones move from the old `dev.garmincoach.app` install to the TestFlight app (server address
   and login once more), then delete the old app.
 - [ ] Before the first release tag: the owner's server `backend.env` gets `BACKEND_TAG=edge` and `FRONTEND_TAG=edge`
   (ADR 0044 §3), and CI publishes `:edge` from main.
 - [ ] B1: releases (tags, image tags, changelog, upgrade check), the `server` block in `/api/auth/session` + the app's
-  "werk je server bij" screen, demo server on `demo.opencoach.nl` + "Probeer de demo" and an empty server field,
-  HTTPS self-host docs, privacy page on `opencoach.nl`, TestFlight public link.
+  "werk je server bij" screen, HTTPS self-host docs, privacy page on `opencoach.nl`, TestFlight public link.
+- [x] B1 demo server, code (ADR 0044 §5.1 D1-D17, branch `t3/demo-server`, BL-007 and BL-008 landed): demo mode in
+  the backend (start guard, `DEMO_READ_ONLY` refusals, wipe at start, nightly exit 04:30, session `demo` block),
+  `deploy/demo/`, CI image `opencoach-stub`, the app's empty server field + "Probeer de demo", the web login demo
+  notice and button; both clients map refusals to "Niet beschikbaar in de demo". Three review rounds on the login
+  flow (D17: one synchronous guard for every server call, a failed demo restores server and username).
+- [ ] Owner steps to put it live: BL-188. Later demo extras (D13): BL-189.
 - [ ] B2: push relay on `push.opencoach.nl`, `ApnsPushSender`, Notification Service Extension (+ App Groups
   capability on the App ID).
-- [ ] Rename the Xcode project, targets, schemes and the Kotlin framework from `GarminCoach`/`GarminCoachKit` to
-  `OpenCoach`/`OpenCoachKit` (owner, 2026-12-14). Not urgent: unlike the bundle ID, these names can change between
-  builds and users never see them (display name and store name are already OpenCoach). About 23 files under
-  `mobile/` (`project.yml`, `mobile/ui/build.gradle.kts` `baseName`, every `import GarminCoachKit`, scripts,
-  README); needs the full mobile verification. Record it as a second amendment to ADR 0039 §2, which kept these
-  names on purpose.
+- [x] Xcode project, targets, schemes, app folder and the Kotlin framework renamed from `GarminCoach`/`GarminCoachKit`
+  to `OpenCoach`/`OpenCoachKit` (owner, 2026-12-15; BL-015, ADR 0039 §2 second amendment). After pulling: delete
+  `mobile/iosApp/GarminCoach.xcodeproj`, run `xcodegen`, open `OpenCoach.xcodeproj` and choose the team again.
+
+## First beta feedback: a cheaper coach and the Perplexity form (ADR 0021 R49, ADR 0043 C19): built 2026-12-15
+The first tester (Perplexity): the coach costs too much, "Sleutel aanmaken" opens nothing, 3.5 Flash-Lite cannot be
+picked. The last two were one chain: the iOS shell dropped every web link but Garmin's, so there was no key, and
+without a key the model rows stay closed without saying why. Now: the link opens; the form says the key comes first; the
+Perplexity defaults are `google/gemini-3.5-flash-lite` + `perplexity/glm-5.3-flash` (typical month ≈ € 1.28 instead of
+≈ € 2.67, and € 5.34 from 2027-01-01); Gemini models behind Perplexity think briefly, as on Google's endpoint; the chat
+prompt starts with its fixed rules so that the provider's cache serves them; the measured cost counts cached input at its
+own price. A stored connection keeps its models. Tapped through in the simulator (iOS 26.3, fixtures): the link opens
+console.perplexity.ai from the settings sheet and from onboarding step 3; with a key the model list opens. Open:
+- [ ] A new TestFlight build (the link and the form are in the app) and the server update; the tester picks the model
+  again in Koppeling wijzigen.
+- [ ] Real Perplexity key: BL-071. Not measured: what the cache really saves.
+- [ ] Later: BL-197 (announce a known price rise), BL-198 (shorter recipe list in the context).
+
+## Why there is no weight trend yet (ADR 0022 F24.10): built 2026-12-15 (branch t3/weging-trend-aantal-metingen)
+Owner question from the app's Gewicht page: 7 weigh-ins in 15 days still read "Nog te weinig weegmomenten voor een
+trend.". `GET /api/weight` now has `noTrend` (`FEW` | `SHORT` | `NOISY`), and app and web say which one it is: too few
+weigh-ins, weigh-ins over too short a period, or a weight that moves around too much. The trend rule did not change.
+The target page ("Zo leert het") still blames the count in the same situation: BL-192.
 
 ## What the coach costs per month (ADR 0043): built 2026-12-13 (branch t3/coach-kosten-schatting, retro 042)
 Owner request: at the language-model link, show an average cost for using the coach. Every model call records its token
@@ -87,7 +111,8 @@ products with label values and fixed meals now carry fibre, 11 vitamins and 9 mi
 A "Perplexity" kind in Settings > Coach > Language model (web and app) for a non-IT user: paste a key, save. It uses
 Perplexity's Orchestrator API through the existing OpenAI-compatible adapter; no server change. Open:
 - [ ] Real-key test (owner, after the build; R48.5): link, week draft, coach chat with a tool round, and a call on an
-  empty balance, for `google/gemini-3.8-flash` and `perplexity/glm-5.3`. Replace a failing default in R48.1.
+  empty balance, for `google/gemini-3.5-flash-lite` and `perplexity/glm-5.3-flash` (the defaults since R49).
+  Replace a failing default in R49.1.
 - [ ] What an empty balance returns (402?), then a plain "add credit" message if it is not one already (R48.4).
 - [ ] Photos through Perplexity: only if a real call shows inline base64 `image_url` works (R48.4).
 - [ ] Install the app on both household iPhones (owner away on 2026-12-12).

@@ -18,8 +18,8 @@ for t in testCommandNumbersFollowTheFiveTabs testKeyboardCommands testTheVandaag
   xcrun simctl bootstatus "$SIM" -b >/dev/null 2>&1
   sleep 15
   echo "== $t"
-  xcodebuild test -project GarminCoach.xcodeproj -scheme GarminCoach -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$DD" \
-    -only-testing:"GarminCoachUITests/ShellChordUITests/$t" 2>&1 | grep -E "Test Case .*(passed|failed)|error:|TEST (SUCCEEDED|FAILED)"
+  xcodebuild test -project OpenCoach.xcodeproj -scheme OpenCoach -destination "platform=iOS Simulator,id=$SIM" -derivedDataPath "$DD" \
+    -only-testing:"OpenCoachUITests/ShellChordUITests/$t" 2>&1 | grep -E "Test Case .*(passed|failed)|error:|TEST (SUCCEEDED|FAILED)"
   [ "${PIPESTATUS[0]}" -eq 0 ] || status=1
 done
 exit $status

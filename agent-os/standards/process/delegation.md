@@ -21,11 +21,9 @@ Contract:        signatures / schema / endpoints that are FIXED; what the agent 
                  brief or ADR names is pasted from this session's `git ls-files` / `settings.gradle.kts` output (retro
                  040: `:ui`, `tools/overlap`, `CoachReadsTest`), else "verify X; if so do Y, else report"
                  (retro 023: ADR 0001 "pool of 1" vs SchedulerPoolConfigTest's 4; batch 6 added a Hairline to rows
-                 that had one); a ruled test step or revert is such a claim too: the node it finds is in the merged
-                 semantics tree (cite its testTag; text under `clearAndSetSemantics` is absent), a held request names
-                 what holds only that request, and the revert compiles with warnings as errors (`Int?` back to `Int`
-                 makes `== null` an error: mutate the branch); else rule the behaviour and let the builder pick and
-                 log the mutation (retro 043, items 6, 8, 9)
+                 that had one); rule the behaviour (a reviewer's "the test must prove" is passed on as behaviour),
+                 never a test step, hold or revert: the builder picks the test and the mutation and logs it in
+                 revert.log (retros 043, 044: three ruled steps per deliverable failed as written)
 Acceptance:      observable criteria, incl. failure modes to test (4xx/5xx, timeouts, interrupts, empty pages),
                  each citing the http-failure-modes.md row or ADR line its test must assert
 Verify with:     an implementer in its own module gets "your agent file's Verification" plus the class and file
@@ -40,9 +38,13 @@ Verify with:     an implementer in its own module gets "your agent file's Verifi
                  a `*SnapshotTest` under `jvmTest`); which heavy job, if any, the agent may run (e.g.
                  one xcodebuild); who walks the flow (retro 017: a designer allowed in mobile/ got only
                  `:shared:jvmTest`; iOS compile broke; retro 025). A design review names the PNG folder per
-                 item and the run log they come from (`find <dir> -newer <log>`), never a clock cut-off (retro
+                 item and the run log they come from (`find <dir> -newer <log>`), and for a screen with a store the
+                 ADR's state table (test-levels.md "Safety invariants"; retro 044: both re-check should-fixes were
+                 state paths), never a clock cut-off (retro
                  032: a "15:30" cut-off after the check itself; `days/` named for `v3-cijfers/`)
-Out of scope:    paths/modules not to touch; decisions reserved for the lead. If shared fixtures or a REST response body must change (a new nullable field counts; retro 029), say so
+Out of scope:    paths/modules not to touch; decisions reserved for the lead. A changed word: the brief names every
+                 test class that holds its OLD text (`grep -rln '<old text>' mobile/*/src/*Test frontend/tests`; retro
+                 044: CheckingUnreachableTest failed only in the lead's full build). If shared fixtures or a REST response body must change (a new nullable field counts; retro 029), say so
                  and name every copy and every test class that reads them or hard-codes a list they change
                  (`grep -rl <fixture dir or table>`; a NEW key matches nothing, so grep a key EVERY copy of that
                  body carries (a required top-level key, never an optional one) across `docs/adr/*-fixtures
@@ -197,7 +199,8 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   `frontend-lead-l6`); main lists the exact names in every teammate brief. A SendMessage to an ended teammate's name
   WAKES it (retro 009: five wakes, one duplicate backend build, one fix merge by an ended lead).
 - Parallel work: every session and worktree shares this repo's refs. Before picking a `docs/backlog.md` row
-  (read it from `git show origin/main:docs/backlog.md`, never the branch copy) and before each brief, run in
+  (read it from `git show origin/main:docs/backlog.md`, never the branch copy), before each brief and right
+  before each full verification run (retro 046: an 18-min mobile build on a tree 27 commits behind), run in
   separate calls: `git fetch -q origin; git log --oneline HEAD..origin/main` (non-empty: merge first) and
   `git log --exclude='refs/t3/*' --all --not HEAD --since=3.days --format='%h %ad %D %s' --date=format:'%m-%d %H:%M'
   -- <every path the brief names>`. Any line = another session works there: stop and ask the owner. `git worktree

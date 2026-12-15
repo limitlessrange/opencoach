@@ -6,6 +6,7 @@ import {
   addCalendarFeed,
   ApiError,
   getIntegrations,
+  isDemoRefusal,
   INVALID_URL,
   MEALIE_TOKEN_REJECTED,
   MEALIE_UNREACHABLE,
@@ -60,7 +61,8 @@ export function LinksSettings() {
   const [mealieError, setMealieError] = useState<{ field: "url" | "token"; text: string } | null>(null);
   const [confirmMealie, setConfirmMealie] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [generic, setGeneric] = useState(false);
+  // the one line under the sections: "not saved", or (ADR 0044 D12) the demo's refusal
+  const [generic, setGeneric] = useState<boolean | "demo">(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -111,7 +113,7 @@ export function LinksSettings() {
       } else {
         const words = urlErrorWords(err, "feed");
         if (words) setFeedError(words);
-        else setGeneric(true);
+        else setGeneric(isDemoRefusal(err) ? "demo" : true);
       }
     } finally {
       setUrl(""); // the link is write-only: gone after every attempt
@@ -149,7 +151,7 @@ export function LinksSettings() {
         // INVALID_URL and UNREACHABLE concern the address, TOKEN_REJECTED the token: each under its own field
         const code = err instanceof ApiError ? err.code : null;
         if (words) setMealieError({ field: code === MEALIE_TOKEN_REJECTED ? "token" : "url", text: words });
-        else setGeneric(true);
+        else setGeneric(isDemoRefusal(err) ? "demo" : true);
       }
     } finally {
       setToken(""); // the token is write-only: gone after every attempt
@@ -164,8 +166,8 @@ export function LinksSettings() {
       setConfirmMealie(false);
       setMealieOpen(false);
       await refresh();
-    } catch {
-      setGeneric(true);
+    } catch (err) {
+      setGeneric(isDemoRefusal(err) ? "demo" : true);
     } finally {
       setBusy(false);
     }
@@ -341,7 +343,7 @@ export function LinksSettings() {
 
       {generic && (
         <p className="cs-err" role="alert">
-          {w("action.notSaved")}
+          {generic === "demo" ? t.auth.demo.readOnly : w("action.notSaved")}
         </p>
       )}
 

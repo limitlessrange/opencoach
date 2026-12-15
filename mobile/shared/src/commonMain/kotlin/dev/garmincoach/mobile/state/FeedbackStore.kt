@@ -50,7 +50,7 @@ class FeedbackPage {
 }
 
 /** What went wrong with the last send; the page words it (`feedback.error.<name>`). */
-enum class FeedbackError { FEEDBACK_DAILY_LIMIT, FEEDBACK_FAILED, FEEDBACK_UNAVAILABLE, PHOTO_INVALID }
+enum class FeedbackError { FEEDBACK_DAILY_LIMIT, FEEDBACK_FAILED, FEEDBACK_UNAVAILABLE, PHOTO_INVALID, DEMO_READ_ONLY }
 
 /**
  * Instellingen > Feedback geven (ADR 0032): `GET /api/feedback` decides whether the entry exists, and the form state of one message.
@@ -259,6 +259,7 @@ class FeedbackStore(
     private fun read(e: ApiException) {
         val code = e.code
         _error.value = when {
+            e.isDemoReadOnly -> FeedbackError.DEMO_READ_ONLY
             e.status == 429 && code == "FEEDBACK_DAILY_LIMIT" -> FeedbackError.FEEDBACK_DAILY_LIMIT
             e.status == 503 && code == "FEEDBACK_UNAVAILABLE" -> FeedbackError.FEEDBACK_UNAVAILABLE.also { info.reload() }
             e.status == 400 && code == "PHOTO_INVALID" -> FeedbackError.PHOTO_INVALID.also { _screenshot.value = null }

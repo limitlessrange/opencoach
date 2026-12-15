@@ -308,6 +308,8 @@ private fun AskTrack(stores: AppStores, answering: Boolean, result: FunctionsRes
     val r = result
     if (r == FunctionsResult.AnswerFailed) {
         ResultLine(FunctionsText.result(r, lang), action = o["fn.retry"], onAction = functions::retry, rule = false)
+    } else if (r == FunctionsResult.AnswerRefused) {
+        ResultLine(FunctionsText.result(r, lang), rule = false)
     }
 }
 

@@ -26,7 +26,7 @@ class WeightTrendTest {
     fun `no readings gives null scalars and no points`() {
         val result = compute()
 
-        assertThat(result).isEqualTo(WeightTrendResult(null, null, null, null, null, null, null, emptyList()))
+        assertThat(result).isEqualTo(WeightTrendResult(null, null, null, null, NoTrend.FEW, null, null, null, emptyList()))
     }
 
     @Test
@@ -118,6 +118,52 @@ class WeightTrendTest {
         // scatter: NOISY
         val scatter = (0L..18L step 2).mapIndexed { i, back -> reading(-back, if (i % 2 == 0) 86.25 else 81.75) }
         assertThat(WeightTrend.compute(scatter, today, null, null).changePerWeekKg).isNull()
+    }
+
+    private fun noTrend(vararg backToKg: Pair<Long, Double>) =
+        WeightTrend.compute(backToKg.map { (back, kg) -> reading(-back, kg) }, today, null, null).noTrend
+
+    @Test
+    fun `F24 10 fewer than four weigh-in days in the 28 days is FEW, whatever their spread`() {
+        assertThat(noTrend(0L to 84.0, 13L to 84.0, 27L to 84.0)).isEqualTo(NoTrend.FEW)
+        assertThat(noTrend(0L to 84.0, 1L to 84.0, 2L to 84.0, 28L to 84.0)).describedAs("the fourth is outside the window").isEqualTo(NoTrend.FEW)
+    }
+
+    @Test
+    fun `F24 10 enough days over too short a period is SHORT, with or without a line`() {
+        assertThat(noTrend(0L to 84.0, 1L to 84.0, 2L to 84.0, 13L to 84.0)).describedAs("13 days apart: no line").isEqualTo(NoTrend.SHORT)
+        assertThat(noTrend(0L to 84.0, 5L to 84.0, 11L to 84.0, 17L to 84.0)).describedAs("a line, 362 kcal without scatter").isEqualTo(NoTrend.SHORT)
+    }
+
+    @Test
+    fun `F24 10 scatter over too short a period is still SHORT, seven weigh-ins in 15 days`() {
+        // Residual SD 0.65, above the 0.6 floor, so the grip is NOISY; but the same days without scatter (359 kcal) would show no trend either.
+        val readings = listOf(0L to 80.0, 3L to 80.65, 5L to 79.35, 8L to 80.65, 10L to 79.35, 12L to 80.65, 15L to 80.0)
+        assertThat(WeightSlopes.through(today, readings.associate { (back, kg) -> day(-back) to kg }).grip).isEqualTo(WeightGrip.NOISY)
+
+        assertThat(noTrend(*readings.toTypedArray())).isEqualTo(NoTrend.SHORT)
+        assertThat(noTrend(*readings.map { (back, kg) -> back + 1 to kg }.toTypedArray(), 0L to 80.0)).describedAs("one more weigh-in, a day later").isNull()
+    }
+
+    @Test
+    fun `F24 10 scatter over a long enough period is NOISY, and a trend has no reason`() {
+        assertThat(noTrend(0L to 86.25, 7L to 81.75, 14L to 86.25, 21L to 81.75)).isEqualTo(NoTrend.NOISY)
+        assertThat(noTrend(0L to 82.0, 7L to 78.0, 14L to 82.0, 18L to 78.0)).describedAs("336 kcal without scatter, just under the limit").isEqualTo(NoTrend.NOISY)
+        assertThat(noTrend(0L to 84.0, 7L to 84.0, 14L to 84.0, 21L to 84.0)).isNull()
+    }
+
+    @Test
+    fun `F24 10 there is a reason exactly when there is no change per week`() {
+        val random = java.util.Random(24)
+        val seen = mutableSetOf<NoTrend?>()
+        repeat(2000) {
+            val days = (0L..29L).shuffled(random).take(random.nextInt(12))
+            val scatter = random.nextDouble() * 3
+            val result = WeightTrend.compute(days.map { reading(-it, 84.0 + scatter * random.nextGaussian()) }, today, null, null)
+            assertThat(result.noTrend == null).describedAs("days $days").isEqualTo(result.changePerWeekKg != null)
+            seen += result.noTrend
+        }
+        assertThat(seen).containsExactlyInAnyOrder(null, NoTrend.FEW, NoTrend.SHORT, NoTrend.NOISY)
     }
 
     @Test

@@ -31,6 +31,8 @@ class FakeNotifyServer {
     var patchStatus = 200
     var deleteStatus = 204
     var testStatus = 200
+    /** The problem `code` of a failed test call (a demo server's 403 is `DEMO_READ_ONLY`). */
+    var testCode = "BOOM"
     var testAnswer = """{"ok":true,"status":201,"reason":null}"""
     var feelStatus = 200
     /** The problem `code` of a failed feel call (the server's 409 is `FEEL_CLOSED`). */
@@ -51,7 +53,7 @@ class FakeNotifyServer {
                 log += "${req.method.value} $path $body".trimEnd()
                 if (network) error("offline")
                 val json = headersOf(HttpHeaders.ContentType, "application/json")
-                val code = if (path.endsWith("/feel")) feelCode else "BOOM"
+                val code = if (path.endsWith("/feel")) feelCode else if (path.endsWith("/test")) testCode else "BOOM"
                 fun fail(status: Int) = respond("""{"code":"$code"}""", HttpStatusCode.fromValue(status), json)
                 when {
                     path == "/api/notifications/settings" && req.method == HttpMethod.Get -> respond(settings, HttpStatusCode.OK, json)

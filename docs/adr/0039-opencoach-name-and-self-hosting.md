@@ -44,14 +44,17 @@ Name check (2026-12-08, App Store + GitHub + web; no trademark register searched
 
 ### 2. What is renamed, and what stays
 Renamed (people see it):
-- The app's display name (`CFBundleDisplayName` only; `PRODUCT_NAME` stays: it names the target, the .app and the
-  Xcode project), the PWA manifest name, web `<title>`s, the login
+- The app's display name (`CFBundleDisplayName`; `PRODUCT_NAME` and the Xcode project followed on 2026-12-15, see
+  the amendment below), the PWA manifest name, web `<title>`s, the login
   page, Over/About, coach and onboarding copy, push and e-mail texts, README, `agent-os/product/mission.md`.
 - The ghcr image names become `opencoach-backend` / `opencoach-frontend`. CI publishes **both** the old and new names
   until the owner's server compose (`deploy/compose.yml`) points at the new ones; then the old names stop.
 
 Stays (nobody outside the code sees it, and renaming costs churn in every module, the deploy and the phones):
 - `PRODUCT_NAME` and the Xcode target, scheme and folder names (`GarminCoach`, `GarminCoachKit`).
+  **Amended (owner, 2026-12-15):** these become `OpenCoach` and `OpenCoachKit` (project, targets, schemes,
+  `PRODUCT_NAME`, the folder `iosApp/OpenCoach`, `OpenCoachApp.swift`): the archive and the .app carried the old name.
+  The bundle ID, the keychain service and the stored settings do not change, so an installed app updates in place.
 - The iOS bundle ID `dev.garmincoach.app`: a new bundle ID is a new app on the owner's and testers' iPhones (reinstall,
   local data and keychain sign-in gone).
   **Amended (owner, 2026-12-14):** the bundle ID becomes `com.limitlessrange.opencoach`. The app goes to TestFlight and

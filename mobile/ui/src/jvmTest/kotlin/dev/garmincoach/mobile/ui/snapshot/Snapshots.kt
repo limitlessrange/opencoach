@@ -115,6 +115,10 @@ object Snapshots {
         prepare: ((dev.garmincoach.mobile.ui.AppHost) -> Unit)? = null,
         /** Capture only once a node with this test tag is in the scene's semantics (a flow that must be on screen, not the tab behind it). Fails after 10 s. */
         onScreenTag: String? = null,
+        /** ADR 0044 D10: no server stored (a fresh install): the login's server field is empty and shows its placeholder. */
+        noServer: Boolean = false,
+        /** `path` -> a gate: that answer waits until the gate is completed (a response held back, e.g. the demo's session read). */
+        gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
     ): List<File> = variants.map { v ->
         // A day page whose scene never drew its answered store (seen about once in five runs of the AX food shots: the store says Data,
         // the composition still shows the skeleton for 10 s) is rendered again in a fresh scene, at most three times; never written.
@@ -123,7 +127,7 @@ object Snapshots {
         while (file == null) {
             attempt++
             file = try {
-                renderOnce(screen, tab, v, status, detail, lang, week, auth, routes, today, session, scanner, ready, deviceCalendars, prefs, photos, minute, prepare, onScreenTag)
+                renderOnce(screen, tab, v, status, detail, lang, week, auth, routes, today, session, scanner, ready, deviceCalendars, prefs, photos, minute, prepare, onScreenTag, noServer, gates)
             } catch (e: NotDrawn) {
                 if (attempt >= 3) throw IllegalStateException(e.message, e)
                 null
@@ -141,17 +145,18 @@ object Snapshots {
         scanner: dev.garmincoach.mobile.scan.BarcodeScanner?, ready: ((dev.garmincoach.mobile.ui.AppHost) -> Boolean)?,
         deviceCalendars: dev.garmincoach.mobile.calendar.DeviceCalendars? = null, prefs: Map<String, String> = emptyMap(),
         photos: dev.garmincoach.mobile.photo.PhotoPicker? = null, minute: Int = NOON,
-        prepare: ((dev.garmincoach.mobile.ui.AppHost) -> Unit)? = null, onScreenTag: String? = null,
+        prepare: ((dev.garmincoach.mobile.ui.AppHost) -> Unit)? = null, onScreenTag: String? = null, noServer: Boolean = false,
+        gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
     ): File {
         // Screenshot runs: no entrance motion (design v4 D17).
         dev.garmincoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         val settings = AppSettings(
             InMemoryStore(
-                mapOf(AppSettings.SERVER_URL to (server ?: "http://fixtures"), AppSettings.INITIAL_TAB to tab, AppSettings.LANG to lang) +
+                (if (noServer) emptyMap() else mapOf(AppSettings.SERVER_URL to (server ?: "http://fixtures"))) + mapOf(AppSettings.INITIAL_TAB to tab, AppSettings.LANG to lang) +
                     (detail?.let { mapOf(AppSettings.INITIAL_DETAIL to it) } ?: emptyMap()) + prefs,
             ),
         )
-        val api = server?.let { GarminCoachApi(it, HttpClient(CIO)) } ?: GarminCoachApi("http://fixtures", fixtureClient(status, week = week, routes = routes))
+        val api = server?.let { GarminCoachApi(it, HttpClient(CIO)) } ?: GarminCoachApi("http://fixtures", fixtureClient(status, week = week, routes = routes, gates = gates))
         // Design pass S10: a page whose data must be on screen is captured once its store has answered (not judged by PNG bytes, which
         // let `food-fix/ax-day` through as its loading skeleton). The Eten day page waits for its day by default.
         val dayPage = (detail ?: tab).substringBefore('!').substringBefore(':') == "food" && (detail != null || tab == "food")

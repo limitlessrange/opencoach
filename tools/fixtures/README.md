@@ -61,7 +61,8 @@ success (Garmin key, feeds, Mealie, model, password, users) and `POST /api/coach
 first-login password form, ADR 0021 R33); the fixtures are stateless, so after `PUT /api/auth/password` switch the scenario with
 `curl 'http://127.0.0.1:18399/__set?scenario=accepted'` and the app's next session read opens it. `logged-out`: auth
 on and no session (the ADR 0018 anonymous answer), so the web opens `/login` and the app its login screen; use it for
-login screenshots (`docs/design/brand/login.md`); `/password` shots use `must-change`. The screenshot tool's fresh browser
+login screenshots (`docs/design/brand/login.md`); `/password` shots use `must-change`. `demo-login`: the same, plus
+the demo server's `demo` block (ADR 0044 §5.1 D3, a made-up password), for the web's demo notice and button. The screenshot tool's fresh browser
 profile always plays the intro, so add `--eval 'new Promise(r=>setTimeout(r,2200))'` to shoot the final state.
 
 `_base/GET_workouts_N.json` (one workout, `GET /api/workouts/{id}`, any id) is the app's `workout-detail.json` (the stub walk, a stub

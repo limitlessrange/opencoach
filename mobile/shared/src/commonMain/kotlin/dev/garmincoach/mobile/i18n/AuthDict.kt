@@ -36,6 +36,14 @@ data class AuthDict(
     val logOutNote: String,
     /** ADR 0019 word `app.mustChange.logout` (the first-login form's bar cancel): copied verbatim from the ADR table. */
     val mustChangeLogout: String,
+    /** ADR 0044 section 5.2 words (`demo.try`, `demo.sub`, `demo.unreachable`, `server.placeholder`, `demo.readOnly`); `demo.note` is web-only. */
+    val demoTry: String,
+    val demoSub: String,
+    val demoUnreachable: String,
+    val serverPlaceholder: String,
+    val demoReadOnly: String,
+    /** `server.empty`: the server field is empty (ADR 0044 D16). */
+    val serverEmpty: String,
 ) {
     fun error(e: LoginError): String = when (e.kind) {
         LoginError.Kind.INVALID_CREDENTIALS -> invalidCredentials
@@ -44,6 +52,7 @@ data class AuthDict(
         LoginError.Kind.INVALID_URL -> invalidUrl
         LoginError.Kind.FAILED -> failed
         LoginError.Kind.EMPTY -> empty
+        LoginError.Kind.SERVER_EMPTY -> serverEmpty
     }
 }
 
@@ -65,7 +74,7 @@ val NlAuth = AuthDict(
     tooManyAttempts = { m -> "Te veel pogingen. Probeer het over ${if (m == 1) "1 minuut" else "$m minuten"} opnieuw." },
     tooManyAttemptsNoTime = "Te veel pogingen. Probeer het over een poosje opnieuw.",
     network = "Kan de server niet bereiken. Controleer het adres en je verbinding.",
-    invalidUrl = "Dat is geen geldig adres. Bijvoorbeeld: https://garmin.voorbeeld.nl.",
+    invalidUrl = "Dat is geen geldig adres. Bijvoorbeeld: https://opencoach.example.nl.",
     failed = "Inloggen lukt nu niet. Probeer het later opnieuw.",
     empty = "Vul je gebruikersnaam en wachtwoord in.",
     account = "Account",
@@ -73,6 +82,12 @@ val NlAuth = AuthDict(
     logOut = "Uitloggen",
     logOutNote = "Daarna log je hier opnieuw in. Je andere apparaten blijven ingelogd.",
     mustChangeLogout = "Uitloggen",
+    demoTry = "Probeer de demo",
+    demoSub = "Gedeeld account, verzonnen gegevens, elke nacht gewist.",
+    demoUnreachable = "De demo is nu niet bereikbaar. Probeer het later opnieuw.",
+    serverPlaceholder = "https://opencoach.example.nl",
+    demoReadOnly = "Niet beschikbaar in de demo.",
+    serverEmpty = "Vul het adres van je server in.",
 )
 
 val EnAuth = AuthDict(
@@ -93,7 +108,7 @@ val EnAuth = AuthDict(
     tooManyAttempts = { m -> "Too many attempts. Try again in ${if (m == 1) "1 minute" else "$m minutes"}." },
     tooManyAttemptsNoTime = "Too many attempts. Try again in a while.",
     network = "Cannot reach the server. Check the address and your connection.",
-    invalidUrl = "That is not a valid address. For example: https://garmin.example.com.",
+    invalidUrl = "That is not a valid address. For example: https://opencoach.example.nl.",
     failed = "Logging in does not work right now. Try again later.",
     empty = "Enter your username and password.",
     account = "Account",
@@ -101,6 +116,12 @@ val EnAuth = AuthDict(
     logOut = "Log out",
     logOutNote = "You log in again here. Your other devices stay logged in.",
     mustChangeLogout = "Log out",
+    demoTry = "Try the demo",
+    demoSub = "Shared account, made-up data, wiped every night.",
+    demoUnreachable = "The demo can't be reached right now. Try again later.",
+    serverPlaceholder = "https://opencoach.example.nl",
+    demoReadOnly = "Not available in the demo.",
+    serverEmpty = "Enter your server's address.",
 )
 
 val Lang.auth: AuthDict get() = if (this == Lang.NL) NlAuth else EnAuth

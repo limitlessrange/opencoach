@@ -59,16 +59,21 @@ object FormText {
             Msg.INVALID_USERNAME -> f["err.INVALID_USERNAME"]
             Msg.USERNAME_TAKEN -> f["err.USERNAME_TAKEN"]
             Msg.INVALID_USER -> f["err.INVALID_USER"]
+            Msg.DEMO_READ_ONLY -> f["err.DEMO_READ_ONLY"]
             Msg.NONE_PICKED -> lang.deviceCalendar["calendar.device.none"]
             Msg.TOO_MANY_DEVICES -> lang.deviceCalendar["err.TOO_MANY_DEVICES"]
         }
     }
+
+    /** The Account footnote after a "Overal uitloggen" that did not work: a demo server's refusal says so, otherwise `account.logoutFailed`. */
+    fun logoutAllFailed(refused: Boolean, lang: Lang): String = lang.forms[if (refused) "err.DEMO_READ_ONLY" else "account.logoutFailed"]
 
     /** The Garmin group's footnote after a change in this visit; null = the default `v4.keyNote`. */
     fun keyNotice(n: KeyNotice?, lang: Lang): String? = when (n) {
         KeyNotice.SAVED -> lang.forms["garmin.keySaved"]
         KeyNotice.REMOVED -> lang.forms["garmin.keyRemoved"]
         KeyNotice.REMOVE_FAILED -> lang.forms["form.somethingWrong"]
+        KeyNotice.DEMO_READ_ONLY -> lang.forms["err.DEMO_READ_ONLY"]
         null -> null
     }
 

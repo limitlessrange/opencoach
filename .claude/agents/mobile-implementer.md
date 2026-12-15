@@ -58,7 +58,7 @@ to the last task; retro 034: `:shared:jvmTest` stayed UP-TO-DATE): `./gradlew :s
 --console=plain`; nothing is edited after it (each run replaces the task's XMLs; retros 026, 028).
 Report each command's real result and counts from
 `mobile/*/build/test-results/**/*.xml`. Swift changed (`iosApp/**`): `swiftc -parse` is not a compile and ShellLogic
-compiles only ShellModel.swift; if the brief allows it run ONE `xcodebuild build -scheme GarminCoach` (simulator) and
+compiles only ShellModel.swift; if the brief allows it run ONE `xcodebuild build -scheme OpenCoach` (simulator) and
 ONE ShellLogic test at the end (`ps` first), otherwise your Summary's first line is "Swift NOT compiled: <files>"
 (retro 025: two Swift lines that did not compile reached review).
 

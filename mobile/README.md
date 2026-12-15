@@ -1,13 +1,13 @@
-# GarminCoach for iPhone and iPad
+# OpenCoach for iPhone and iPad
 
-Kotlin Multiplatform + Compose Multiplatform client of the GarminCoach REST API (ADR 0012). Its own Gradle build;
+Kotlin Multiplatform + Compose Multiplatform client of the OpenCoach REST API (ADR 0012). Its own Gradle build;
 it shares no code with `backend/` (the REST contract is the boundary).
 
 - `shared/`: REST client (Ktor), DTO mirrors, state holders, i18n NL/EN (ported from `frontend/lib/i18n`), formatting. No Compose.
 - `ui/` (Gradle project `:mobile-ui`; a project named `ui` would clash with Compose's own `ui` klib): design v3
   (`docs/design/v3/system.md`) on the design v2 theme in `ui/.../theme/` (tokens light/dark/Increase Contrast, Archivo static fonts, Dynamic Type via UIFontMetrics,
   Reduce Motion), the component library in `ui/.../components/`, own line icons in `ui/.../icons/`, and one package per
-  screen in `ui/.../screens/<name>/`. Builds the iOS framework `GarminCoachKit`.
+  screen in `ui/.../screens/<name>/`. Builds the iOS framework `OpenCoachKit`.
 - Fonts: `ui/fonts/make-fonts.sh` makes the static Archivo instances from the variable font (SIL OFL 1.1, `ui/fonts/OFL.txt`).
 - `iosApp/`: the native SwiftUI shell (design v4 §9 P1, ADR 0012 amendment; spike verdict in
   `docs/design/v4/shell-spike.md`). It has a `TabView(.sidebarAdaptable)` with one `NavigationStack` per tab, and every
@@ -21,16 +21,16 @@ it shares no code with `backend/` (the REST contract is the boundary).
   (`ShellFormRoutes()`, incl. the server address and the rep range). The domain switcher sits in the navigation bar, and
   `.commands` give ⌘1–5, ⌘N (add food), ⌘J (Dagboek), ⌘R, ⌘, (⌘[ is a hidden shortcut). `-composeChrome` starts the old Compose chrome (the P1b
   fallback the JVM snapshots render). Generated with XcodeGen (`project.yml`); universal iPhone + iPad, bundle
-  `com.limitlessrange.opencoach` (until 2026-12-14 `dev.garmincoach.app`: a different app on a phone). UI tests: `GarminCoachUITests` (push, edge-swipe back, tab switch, glass bar, keyboard, commands vs sheets).
+  `com.limitlessrange.opencoach` (until 2026-12-14 `dev.garmincoach.app`: a different app on a phone). UI tests: `OpenCoachUITests` (push, edge-swipe back, tab switch, glass bar, keyboard, commands vs sheets).
   The ⌘-chord tests live in `ShellChordUITests`: a headless simulator (no Simulator.app) drops ⌘ chords after any text entry, so run
   them with `iosApp/scripts/run-chord-tests.sh <udid> [derived-data]` (a fresh boot per test; needs `node tools/fixture-server.mjs
   --scenario accepted` on :18399). A plain run of the whole UI target is only green where the simulator keeps its hardware keyboard.
-  Phone calendars (ADR 0023): `GarminCoach/DeviceCalendars.swift` is the EventKit bridge (iOS 17+ full access,
+  Phone calendars (ADR 0023): `OpenCoach/DeviceCalendars.swift` is the EventKit bridge (iOS 17+ full access,
   `NSCalendarsFullAccessUsageDescription` in Info.plist + `InfoPlist.strings`); only busy start/end leave the phone, kept per server +
   user by `DeviceCalendarStore`; the page is Instellingen › Koppelingen › Agenda's.
-  Step C2 (ADR 0024 §4.1): the one-sheet rules live in `GarminCoach/ShellModel.swift` (`SheetCoordinator`: a sheet shows only when no
+  Step C2 (ADR 0024 §4.1): the one-sheet rules live in `OpenCoach/ShellModel.swift` (`SheetCoordinator`: a sheet shows only when no
   sheet is up or still animating away, else it waits for `onDismiss`; a command never dismisses a dirty form sheet and waits behind a
-  clean one), logic-tested by `GarminCoachTests` (`UnitTests/`, scheme `ShellLogic`: `xcodebuild test -scheme ShellLogic -destination
+  clean one), logic-tested by `OpenCoachTests` (`UnitTests/`, scheme `ShellLogic`: `xcodebuild test -scheme ShellLogic -destination
   '<simulator>'`, seconds, no Kotlin build). On regular width the toolbar is `+` · Instellingen as ONE item holding the two
   labelled buttons (the Coach is a tab since ADR 0024 §4.2) (iPadOS 26 puts the tab bar in the bar and folds separate items into "•••"; `+`'s methods are its context menu there). Every tab-stack change that drops pages goes through one `setPath` (back, edge swipe, ⌘[, Vandaag's root switch), so leaving a
   settings page always re-reads (`SettingsClosed`); a form sheet closed after a save keeps the page's "Opgeslagen." (`FormSheetSaved`).
@@ -38,12 +38,12 @@ it shares no code with `backend/` (the REST contract is the boundary).
 
 ```bash
 cd mobile && ./gradlew build                       # jvm + iosSimulatorArm64 tests (macOS, JDK 21+)
-cd mobile/iosApp && xcodegen                       # generates GarminCoach.xcodeproj (not committed)
-xcodebuild -project GarminCoach.xcodeproj -scheme GarminCoach -sdk iphonesimulator \
+cd mobile/iosApp && xcodegen                       # generates OpenCoach.xcodeproj (not committed)
+xcodebuild -project OpenCoach.xcodeproj -scheme OpenCoach -sdk iphonesimulator \
   -destination 'platform=iOS Simulator,name=iPhone 17' build
 # against a stub stack (ADR 0006), e.g. -p gc-mobile on STUB_BACKEND_PORT=18381:
 xcrun simctl launch <udid> com.limitlessrange.opencoach -serverUrl http://localhost:18381 -initialTab days -lang en
-# -initialTab, -initialDetail and -composeChrome work in Debug builds only (`#if DEBUG` in GarminCoachApp.swift); a Release build ignores them
+# -initialTab, -initialDetail and -composeChrome work in Debug builds only (`#if DEBUG` in OpenCoachApp.swift); a Release build ignores them
 # debug start tabs: today|coach|food|week|days (Verloop; workouts = Verloop on its Trainingen segment)|settings;
 # journal|body|insights start on Vandaag with that page pushed; gallery = component library (Compose chrome); -initialScroll <px>
 # a pushed start page: -initialDetail cijfers|week|presteren|herstel|slaap|heal:<part id> (Vandaag sub-pages), journal, insights,
@@ -56,11 +56,11 @@ xcrun simctl launch <udid> com.limitlessrange.opencoach -serverUrl http://localh
 1. Backend reachable on your Wi-Fi: start it with your Mac's address allowed (ADR 0012 §3), e.g.
    `OPENCOACH_SECURITY_ALLOWEDHOSTS='localhost,127.0.0.1,[::1],<mac-ip>'` and
    `OPENCOACH_SECURITY_ALLOWEDORIGINS='http://localhost:3000,http://127.0.0.1:3000,http://<mac-ip>:3000,app://garmincoach'`.
-2. `cd mobile/iosApp && xcodegen && open GarminCoach.xcodeproj`.
-3. Xcode → target GarminCoach → Signing & Capabilities → Team: your Apple ID ("Personal Team"). If the bundle id is
+2. `cd mobile/iosApp && xcodegen && open OpenCoach.xcodeproj`.
+3. Xcode → target OpenCoach → Signing & Capabilities → Team: your Apple ID ("Personal Team"). If the bundle id is
    taken (it is: the App Store app uses it), change `com.limitlessrange.opencoach` to something of your own. From the command line (agents):
    `xcodebuild … -destination 'id=<udid>' -allowProvisioningUpdates DEVELOPMENT_TEAM=<team id>`, then
-   `xcrun devicectl device install app --device <udid> <GarminCoach.app>` and
+   `xcrun devicectl device install app --device <udid> <OpenCoach.app>` and
    `xcrun devicectl device process launch --device <udid> com.limitlessrange.opencoach`. `project.yml` leaves the team empty;
    the team id comes from your own signed Xcode project and is never committed.
 4. Connect the iPhone/iPad (or pick it over Wi-Fi), enable Developer Mode on the device when asked, press Run.
@@ -100,7 +100,7 @@ captured from the stub backend, never from real data.
 
 ## First-run flow (ADR 0033 section 9, design D94, batch O5)
 
-A SwiftUI full-screen cover over the shell (`iosApp/GarminCoach/OnboardingCover.swift`) hosts one Compose step each (route `onboarding`, arg =
+A SwiftUI full-screen cover over the shell (`iosApp/OpenCoach/OnboardingCover.swift`) hosts one Compose step each (route `onboarding`, arg =
 step key: `welcome`, `garmin`, `functions`, `coach`). The shared `OnboardingStore` is the truth: it is read at start and on every foreground
 (`AppForeground`), `show: true` opens the cover at the stored step, `show: false` or a non-200 never opens or closes it. Forward buttons call
 `go` (writes the step, then moves); a native back calls `OnboardingMoveTo`. The pure rules (stack for a step, what a pop means, the landing)

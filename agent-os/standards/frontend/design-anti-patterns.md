@@ -190,8 +190,10 @@ decisions D92-D94):
   coach speaks only once a model is on, in its own place.
 - An error reused from another flow that tells the person to do something this screen cannot do ("beschrijf het anders"
   in an editor that sends the stored name). Every reused error must fit the place it is shown in (retro 024).
-- A busy or used-once action that disables or removes the focused button, so focus falls to the page top. Keep it with
-  `aria-disabled` and move focus to what the person must look at next (retro 024).
+- A busy or used-once action that disables or removes the focused button, so focus falls to the page top, or that
+  shows its progress on another button (one shared busy flag). Busy and its spoken state belong to the button that
+  started it, kept with `aria-disabled`; the other only ignores taps; move focus to what the person must look at next
+  (retros 024, 044).
 - A "make this the default" shortcut that silently overwrites an existing default it sits next to. Check what it
   replaces; hide it or confirm the overlap (retro 024: the owner's fixed breakfast).
 - Content that moves when a state changes at accessibility sizes: a reserve in fixed points under text that grows with
@@ -216,3 +218,7 @@ Added 2026-12-13 (retro 042, coach cost design reviews, web and app):
 - A group's fields wrapped in their own container inside a page that spaces its children (Compose `spacedBy`, CSS
   `gap`): the wrapper drops the parent's rhythm and the second label sits on the first box. The group sets the form's
   field gap itself.
+
+Added 2026-12-15 (retro 044, demo login design reviews):
+- A placeholder in the label's colour (ink2): it reads as an entered value. Placeholders are ink3, one line, and
+  silent for screen readers when a label names the field.

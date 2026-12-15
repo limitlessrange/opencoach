@@ -17,8 +17,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Why a login did not work, as the login screen words it. Unknown user and wrong password are the same on purpose. */
 data class LoginError(val kind: Kind, val minutes: Int = 0) {
-    enum class Kind { INVALID_CREDENTIALS, TOO_MANY_ATTEMPTS, NETWORK, INVALID_URL, FAILED, EMPTY }
+    enum class Kind { INVALID_CREDENTIALS, TOO_MANY_ATTEMPTS, NETWORK, INVALID_URL, FAILED, EMPTY,
+
+        /** The server field is empty: `server.empty` (ADR 0044 D16). */
+        SERVER_EMPTY,
+    }
 }
+
+/** What the login screen's server field must show now (ADR 0044 D17b). [seq] makes two equal answers two events. */
+data class ServerFieldCommand(val seq: Int, val address: String)
+
+/** What the login screen's username field must show now: the typed name back after a failed demo (ADR 0044 D17d). */
+data class UsernameCommand(val seq: Int, val username: String)
 
 sealed interface AuthState {
     /** The first session check is running; the app shows a quiet "connecting" state. */
@@ -95,6 +105,11 @@ class AuthStore(
     /** "Overal uitloggen" did not work: the session stays, the Account footnote says so (`account.logoutFailed`). */
     val logoutAllFailed: StateFlow<Boolean> = _logoutAllFailed.asStateFlow()
 
+    private val _logoutAllRefused = MutableStateFlow(false)
+
+    /** With [logoutAllFailed]: the failure was a demo server's `DEMO_READ_ONLY` (the footnote reads `demo.readOnly`). */
+    val logoutAllRefused: StateFlow<Boolean> = _logoutAllRefused.asStateFlow()
+
     fun notePasswordChanged() {
         _passwordChanged.value = true
     }
@@ -102,12 +117,15 @@ class AuthStore(
     /** ADR 0018: ends all sessions of this user, this one included; then the login screen (as "Uitloggen"). */
     fun logoutAll(): Job = scope.launch {
         _logoutAllFailed.value = false
+        _logoutAllRefused.value = false
         try {
             api().logoutAll()
         } catch (e: ApiException) {
             // A 401 already ended the session through the client; anything else leaves the user logged in, and says so.
             if (!(e.status == 401 && e.code == UNAUTHENTICATED)) {
                 _logoutAllFailed.value = true
+                // ADR 0044 D12: a demo server refuses it; the footnote says so instead of "did not work".
+                _logoutAllRefused.value = e.isDemoReadOnly
                 return@launch
             }
         }
@@ -139,19 +157,30 @@ class AuthStore(
     fun start(): Job {
         if (started) return scope.launch { }
         started = true
+        // ADR 0044 D10: no server configured: the login screen at once, no network call.
+        if (settings.serverUrl.value.isEmpty()) {
+            loginRequired()
+            return scope.launch { }
+        }
         return scope.launch { check() }
     }
 
     /** "Opnieuw proberen" on the login screen (the address may have changed). */
-    fun retry(serverUrl: String): Job = scope.launch {
+    fun retry(serverUrl: String): Job {
+        // ADR 0044 D17d: the same synchronous guard as login() and tryDemo(): busy is set before the launch, a call while busy does nothing.
+        val s = _state.value
+        if (s is AuthState.LoginRequired && s.busy) return scope.launch { }
         checkSeq++
         val keep = canRetryNow()
-        if (!settings.setServerUrl(serverUrl)) {
-            _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_URL), canRetry = keep)
-            return@launch
-        }
+        _demoFailed.value = false
         _state.value = AuthState.LoginRequired(busy = true, canRetry = keep)
-        check()
+        return scope.launch {
+            if (!settings.setServerUrl(serverUrl)) {
+                _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_URL), canRetry = keep)
+                return@launch
+            }
+            check()
+        }
     }
 
     /** "Opnieuw proberen" on the unreachable frame: the checking frame again, then the session decides. */
@@ -198,6 +227,11 @@ class AuthStore(
     private suspend fun check(requireReal: Boolean = false) {
         val mine = ++checkSeq
         val url = settings.serverUrl.value
+        // No server configured (a re-check of the empty default): nothing to ask, the login screen.
+        if (url.isEmpty()) {
+            loginRequired()
+            return
+        }
         try {
             val answer = (if (sessionTimeoutMs == null) api().sessionAnswer(quick = true) else withTimeoutOrNull(sessionTimeoutMs) { api().sessionAnswer(quick = true) })
                 ?: throw ApiException(ApiException.Kind.NETWORK)
@@ -239,32 +273,49 @@ class AuthStore(
         }
     }
 
-    fun login(serverUrl: String, username: String, password: String): Job = scope.launch {
+    /**
+     * The Inloggen button. Busy is set before the launch and a call while busy does nothing (ADR 0044 D17b): two taps in one frame, or
+     * Inloggen and "Probeer de demo" together, run one login and typed credentials never go to the other server.
+     */
+    fun login(serverUrl: String, username: String, password: String): Job {
+        val s = _state.value
+        if (s is AuthState.LoginRequired && s.busy) return scope.launch { }
         checkSeq++
         val keep = canRetryNow()
-        if (username.isBlank() || password.isEmpty()) {
-            _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.EMPTY), canRetry = keep)
-            return@launch
+        _demoFailed.value = false
+        _state.value = AuthState.LoginRequired(busy = true, canRetry = keep)
+        return scope.launch { runLogin(serverUrl, username, password, keep) }
+    }
+
+    private suspend fun runLogin(serverUrl: String, username: String, password: String, keep: Boolean) {
+        // ADR 0044 D16: an empty server field says `server.empty`.
+        if (serverUrl.isBlank()) {
+            _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.SERVER_EMPTY), canRetry = keep)
+            return
         }
         val before = settings.serverUrl.value
         if (!settings.setServerUrl(serverUrl)) {
             _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_URL), canRetry = keep)
-            return@launch
+            return
         }
-        _state.value = AuthState.LoginRequired(busy = true, canRetry = keep)
         if (settings.serverUrl.value != before) {
-            // Another server: ask its session first. No logins there (or no answer) ends the login; only "login wanted" goes on to the password.
+            // Another server: ask its session first, before the empty-credentials check (ADR 0044 D17c). No logins there (or no answer) ends
+            // the login; only "login wanted" goes on to the credentials.
             _generation.value += 1
             check()
             val s = _state.value
-            if (!(s is AuthState.LoginRequired && s.error == null)) return@launch
+            if (!(s is AuthState.LoginRequired && s.error == null)) return
             _state.value = AuthState.LoginRequired(busy = true, canRetry = keep)
+        }
+        if (username.isBlank() || password.isEmpty()) {
+            _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.EMPTY), canRetry = keep)
+            return
         }
         try {
             val token = api().login(username.trim(), password, label())
             if (!tokens.set(token)) {
                 _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED), canRetry = keep)
-                return@launch
+                return
             }
             _generation.value += 1
             val name = username.trim().lowercase()
@@ -278,7 +329,7 @@ class AuthStore(
                 if (e.status == 401 && e.code == UNAUTHENTICATED) {
                     tokens.clear()
                     loginRequired()
-                    return@launch
+                    return
                 }
                 null
             }
@@ -299,6 +350,101 @@ class AuthStore(
         }
     }
 
+    /**
+     * "Probeer de demo" (ADR 0044 D11): the server becomes [AppSettings.DEMO_SERVER_URL], its session is read, and the `demo` block of it
+     * logs in through the normal login path. Every failed attempt (no block, no answer, or the login itself failing) ends busy, restores the
+     * previous server and sets [demoFailed] (`demo.unreachable`, D17a). A tap while busy does nothing and so does [login] and [retry] while the
+     * demo runs (the busy state is set before the launch, D17b/d). [typedServer] and [typedUsername] are what the fields hold: after a failure
+     * [serverField] and [usernameField] say to show them again (D17d). The error line above the Primary stays as it was before the tap.
+     * The password is read from the session answer and handed to the one login call; it is never stored or logged.
+     */
+    fun tryDemo(typedServer: String, typedUsername: String): Job {
+        val s = _state.value
+        if (s !is AuthState.LoginRequired || s.busy) return scope.launch { }
+        val keep = s.canRetry
+        val prior = s.error
+        _demoFailed.value = false
+        _state.value = AuthState.LoginRequired(prior, busy = true, canRetry = keep)
+        _demoBusy.value = true
+        showField(AppSettings.DEMO_SERVER_URL)
+        return scope.launch {
+            try {
+                val mine = ++checkSeq
+                val before = settings.serverUrl.value
+                settings.setServerUrl(AppSettings.DEMO_SERVER_URL)
+                _generation.value += 1
+                // The demo's name is in the field only after it was written there; a name typed during the run is never overwritten (D11).
+                var wroteUsername = false
+                val failed = {
+                    settings.restoreServerUrl(before)
+                    _generation.value += 1
+                    _state.value = AuthState.LoginRequired(prior, canRetry = keep)
+                    _demoFailed.value = true
+                    showField(typedServer)
+                    if (wroteUsername) showUsername(typedUsername)
+                }
+                val demo = try {
+                    val answer = (if (sessionTimeoutMs == null) api().sessionAnswer(quick = true) else withTimeoutOrNull(sessionTimeoutMs) { api().sessionAnswer(quick = true) })
+                    answer?.takeIf { it.real }?.session?.demo?.takeIf { it.username.isNotBlank() && it.password.isNotEmpty() }
+                } catch (_: ApiException) {
+                    null
+                }
+                if (mine != checkSeq) {
+                    // Another action took over: the field and the settings must name the same server (D17d).
+                    // The demo's name was never written into the field here, so the username is left alone.
+                    showField(settings.serverUrl.value)
+                    return@launch
+                }
+                if (demo == null) {
+                    failed()
+                    return@launch
+                }
+                _demoUsername.value = demo.username
+                wroteUsername = true
+                runLogin(AppSettings.DEMO_SERVER_URL, demo.username, demo.password, keep)
+                val end = _state.value
+                if (end !is AuthState.Ready && end !is AuthState.PasswordChangeRequired) failed()
+            } finally {
+                _demoUsername.value = null
+                _demoBusy.value = false
+            }
+        }
+    }
+
+    private var fieldSeq = 0
+    private val _serverField = MutableStateFlow<ServerFieldCommand?>(null)
+
+    /** The address the login screen's server field must show (ADR 0044 D17b): the demo address while it runs, the typed one after a failure. */
+    val serverField: StateFlow<ServerFieldCommand?> = _serverField.asStateFlow()
+
+    private fun showField(address: String) {
+        _serverField.value = ServerFieldCommand(++fieldSeq, address)
+    }
+
+    private val _usernameField = MutableStateFlow<UsernameCommand?>(null)
+
+    /** The username the login screen's field must show after a failed demo: the name the person had typed (D17d). The password is never touched. */
+    val usernameField: StateFlow<UsernameCommand?> = _usernameField.asStateFlow()
+
+    private fun showUsername(username: String) {
+        _usernameField.value = UsernameCommand(++fieldSeq, username)
+    }
+
+    private val _demoFailed = MutableStateFlow(false)
+
+    /** The last "Probeer de demo" failed (no block, no answer, or its login failed): the line under the demo button says `demo.unreachable`. */
+    val demoFailed: StateFlow<Boolean> = _demoFailed.asStateFlow()
+
+    private val _demoBusy = MutableStateFlow(false)
+
+    /** True while "Probeer de demo" runs: the busy spinner belongs to that button, not to Inloggen (ADR 0044 D11). */
+    val demoBusy: StateFlow<Boolean> = _demoBusy.asStateFlow()
+
+    private val _demoUsername = MutableStateFlow<String?>(null)
+
+    /** The demo account's username while "Probeer de demo" logs in (the login fields show it); null otherwise. Never the password. */
+    val demoUsername: StateFlow<String?> = _demoUsername.asStateFlow()
+
     /** Ends the session on the server (the answer does not matter), deletes the token and shows the login screen. */
     fun logout(): Job = scope.launch {
         try {
@@ -315,6 +461,7 @@ class AuthStore(
     /** The user started editing after an error: the old message goes, the retry stays (canRetry is its own flag). */
     fun clearError() {
         val s = _state.value
+        if (s is AuthState.LoginRequired && !s.busy) _demoFailed.value = false
         if (s is AuthState.LoginRequired && s.error != null && !s.busy) _state.value = s.copy(error = null)
     }
 
@@ -361,6 +508,10 @@ class AuthStore(
         _role.value = null
         _passwordChanged.value = false
         _logoutAllFailed.value = false
+        _logoutAllRefused.value = false
+        _serverField.value = null
+        _usernameField.value = null
+        _demoFailed.value = false
         _generation.value += 1
         _state.value = AuthState.LoginRequired()
     }

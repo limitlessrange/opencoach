@@ -11,6 +11,8 @@ export interface AuthSession {
   authenticated: boolean;
   /** `mustChangePassword`: ADR 0019 U9; a missing field (older backend) is read as false by getSession. */
   user: { username: string; role: "ADMIN" | "USER"; mustChangePassword: boolean } | null;
+  /** ADR 0044 D3: only the public demo server announces its shared account (public by design); absent and null mean the same. Never stored or logged. */
+  demo?: { username: string; password: string } | null;
 }
 
 export const MIN_PASSWORD_LENGTH = 12;

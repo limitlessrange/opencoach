@@ -28,7 +28,7 @@ class PerplexityPresetTest {
     private val secret = "S3CR3T-VALUE-9f1c"
     private val modelsPath = "/api/coach/connection/models"
     private val base = "https://api.perplexity.ai/orchestrator/v1/"
-    private val listJson = """{"models":["google/gemini-3.8-flash","perplexity/glm-5.3","anthropic/claude-sonnet"]}"""
+    private val listJson = """{"models":["google/gemini-3.5-flash-lite","perplexity/glm-5.3-flash","anthropic/claude-sonnet"]}"""
 
     private val stored: CoachConnection get() = ApiJson.decodeFromString(CoachConnection.serializer(), Fixtures.planConnection)
     private val storedPerplexity: CoachConnection
@@ -53,8 +53,8 @@ class PerplexityPresetTest {
         r.form.choosePreset(ModelPreset.PERPLEXITY)
         assertEquals(base, r.form.url.value)
         assertEquals("Perplexity", r.form.name.value)
-        assertEquals("google/gemini-3.8-flash", r.form.model.value)
-        assertEquals("perplexity/glm-5.3", r.form.fallback.value)
+        assertEquals("google/gemini-3.5-flash-lite", r.form.model.value)
+        assertEquals("perplexity/glm-5.3-flash", r.form.fallback.value)
         r.form.choosePreset(ModelPreset.OLLAMA)
         assertEquals("", r.form.fallback.value, "a backup belongs to its server")
     }
@@ -87,8 +87,8 @@ class PerplexityPresetTest {
         val sent = r.put()
         assertEquals("openai-compatible", sent.provider)
         assertEquals(base, sent.baseUrl)
-        assertEquals("google/gemini-3.8-flash", sent.model)
-        assertEquals("perplexity/glm-5.3", sent.fallbackModel)
+        assertEquals("google/gemini-3.5-flash-lite", sent.model)
+        assertEquals("perplexity/glm-5.3-flash", sent.fallbackModel)
         assertEquals("Perplexity", sent.providerName)
         assertEquals(secret, sent.apiKey)
     }

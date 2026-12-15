@@ -17,6 +17,7 @@ import {
   estimateCoachCost,
   getCoachConnection,
   INVALID_URL,
+  isDemoRefusal,
   listCoachModels,
   putCoachConnection,
   SECRETS_KEY_MISSING,
@@ -33,7 +34,7 @@ type Preset = "gemini" | "perplexity" | "ollama" | "other";
 /** R15.5/R48: presets only fill the form, they have no server meaning. Claude is absent until its adapter exists. */
 const PRESETS: Record<Preset, { baseUrl: string; model: string; fallback: string; name: string | null }> = {
   gemini: { baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/", model: "", fallback: "", name: "Google Gemini" },
-  perplexity: { baseUrl: "https://api.perplexity.ai/orchestrator/v1/", model: "google/gemini-3.8-flash", fallback: "perplexity/glm-5.3", name: "Perplexity" },
+  perplexity: { baseUrl: "https://api.perplexity.ai/orchestrator/v1/", model: "google/gemini-3.5-flash-lite", fallback: "perplexity/glm-5.3-flash", name: "Perplexity" },
   ollama: { baseUrl: "http://localhost:11434/v1/", model: "", fallback: "", name: null },
   other: { baseUrl: "", model: "", fallback: "", name: "" },
 };
@@ -219,7 +220,8 @@ export function ModelGroup({
           setGeneric(true);
         }
         closeForm();
-      } else setGeneric(true);
+      } else if (isDemoRefusal(err)) setLine(t.auth.demo.readOnly);
+      else setGeneric(true);
     } finally {
       setLoadingModels(false);
     }
@@ -313,7 +315,8 @@ export function ModelGroup({
           setGeneric(true);
         }
         closeForm();
-      } else setGeneric(true);
+      } else if (isDemoRefusal(err)) setLine(t.auth.demo.readOnly);
+      else setGeneric(true);
     } finally {
       editKey(""); // write-only: gone after every attempt
       setBusy(false);
@@ -488,7 +491,7 @@ export function ModelGroup({
               )}
               {chosen && (
                 <p className="cs-hint" id="cm-model-chosen">
-                  {w("model.chosenForYou")}
+                  {w(keyFirst && !free ? "model.chosenKeyFirst" : "model.chosenForYou")}
                 </p>
               )}
               {noModels && (
@@ -647,7 +650,7 @@ export function ModelUnlink({ connection, onChanged }: { connection: CoachConnec
   const note = flags.week ? w("model.removeNote") : t.onboarding.words["model.removeNoteNoPlan"];
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<boolean | "demo">(false); // "demo": ADR 0044 D12
   if (!isLinked(connection) || connection.managedBy === "ENV") return null;
 
   async function unlink() {
@@ -657,8 +660,8 @@ export function ModelUnlink({ connection, onChanged }: { connection: CoachConnec
       await deleteCoachConnection();
       onChanged(unlinked(connection));
       setConfirm(false);
-    } catch {
-      setFailed(true);
+    } catch (err) {
+      setFailed(isDemoRefusal(err) ? "demo" : true);
     } finally {
       setBusy(false);
     }
@@ -688,7 +691,7 @@ export function ModelUnlink({ connection, onChanged }: { connection: CoachConnec
       )}
       {failed && (
         <p className="cs-err" role="alert">
-          {w("action.notSaved")}
+          {failed === "demo" ? t.auth.demo.readOnly : w("action.notSaved")}
         </p>
       )}
     </section>

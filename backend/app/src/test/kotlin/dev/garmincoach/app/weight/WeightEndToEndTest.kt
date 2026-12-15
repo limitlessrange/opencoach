@@ -89,6 +89,8 @@ class WeightEndToEndTest {
         assertThat(json).containsExactlyInAnyOrderEntriesOf(
             mapOf(
                 "latestKg" to null, "latestDate" to null, "avg7Kg" to null, "changePerWeekKg" to null,
+                // ADR 0022 F24.10: the reason goes with the missing change, so it is there without data too.
+                "noTrend" to "FEW",
                 "goalKg" to null, "goalSource" to null, "garminGoalKg" to null, "points" to emptyList<Any>(), "canEnter" to true,
                 // ADR 0036 §5: `composition` is always present, null without Garmin fat and muscle readings.
                 "composition" to null,
@@ -165,6 +167,20 @@ class WeightEndToEndTest {
 
         assertThat(JsonPath.read<Any?>(body, "$.avg7Kg")).isNull()
         assertThat(JsonPath.read<Double>(body, "$.changePerWeekKg")).isEqualTo(-0.3)
+        assertThat(JsonPath.read<Any?>(body, "$.noTrend")).isNull()
+    }
+
+    @Test
+    fun `without a change per week the body says why, SHORT and NOISY (ADR 0022 F24 10)`() {
+        wellness.upsertWeight(testUser(), listOf(entry(0, 84.0), entry(1, 84.0), entry(2, 84.0), entry(3, 84.0)))
+        val short = get()
+        assertThat(JsonPath.read<Any?>(short, "$.changePerWeekKg")).isNull()
+        assertThat(JsonPath.read<String>(short, "$.noTrend")).isEqualTo("SHORT")
+
+        wellness.upsertWeight(testUser(), listOf(entry(8, 89.0), entry(14, 80.0), entry(20, 89.0), entry(26, 80.0)))
+        val noisy = get()
+        assertThat(JsonPath.read<Any?>(noisy, "$.changePerWeekKg")).isNull()
+        assertThat(JsonPath.read<String>(noisy, "$.noTrend")).isEqualTo("NOISY")
     }
 
     @Test

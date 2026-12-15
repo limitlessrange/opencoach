@@ -300,6 +300,19 @@ class NotificationStoreTest {
     }
 
     @Test
+    fun `a test a demo server refuses reads not available in the demo`() = runTest {
+        val server = FakeNotifyServer()
+        val store = loaded(server)
+        server.testStatus = 403
+        server.testCode = "DEMO_READ_ONLY"
+        store.test("11")
+        advanceUntilIdle()
+        assertEquals(TestOutcome.DemoReadOnly, store.tests.value["11"])
+        assertEquals("Niet beschikbaar in de demo.", dev.garmincoach.mobile.text.NotifyText.testWords(TestOutcome.DemoReadOnly, dev.garmincoach.mobile.i18n.Lang.NL))
+        assertEquals("Not available in the demo.", dev.garmincoach.mobile.text.NotifyText.testWords(TestOutcome.DemoReadOnly, dev.garmincoach.mobile.i18n.Lang.EN))
+    }
+
+    @Test
     fun `a test answered 429 asks to wait`() = runTest {
         val server = FakeNotifyServer()
         val store = loaded(server)

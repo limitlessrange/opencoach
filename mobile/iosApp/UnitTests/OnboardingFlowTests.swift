@@ -1,6 +1,6 @@
 import XCTest
 
-/// ADR 0033 section 9 (D94): the presentation logic of the first-run cover (`GarminCoach/ShellModel.swift`, `OnboardingFlow`) as logic tests.
+/// ADR 0033 section 9 (D94): the presentation logic of the first-run cover (`OpenCoach/ShellModel.swift`, `OnboardingFlow`) as logic tests.
 final class OnboardingFlowTests: XCTestCase {
     func testWelkomIsTheRootAndEachLaterStepIsPushedInOrder() {
         XCTAssertEqual(OnboardingFlow.pushed(for: "welcome"), [])

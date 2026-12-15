@@ -16,6 +16,8 @@ data class WeightTrendResult(
     val avg7Kg: Double?,
     /** ADR 0022 F24.4, F24.8.3: the [WeightSlopes.through] slope of today times 7; null unless that window's grip is OK. */
     val changePerWeekKg: Double?,
+    /** ADR 0022 F24.10: why there is no [changePerWeekKg]; null exactly when there is one. */
+    val noTrend: NoTrend?,
     val goalKg: Double?,
     val goalSource: GoalSource?,
     /** ADR 0040 R1: Garmin's own goal in kg (`garminGoalGrams / 1000`), reported whatever [goalKg] and [goalSource] hold; null without one. */
@@ -69,13 +71,15 @@ object WeightTrend {
             garminGoalGrams != null -> garminGoalGrams / GRAMS_PER_KG to GoalSource.GARMIN
             else -> null to null
         }
+        // ADR 0022 F24.4: the trend line through the weigh-ins of the last 28 days, so a weekly weigher sees a change too;
+        // F24.8.3: only with grip OK (never a trend built on too few or too scattered weigh-ins).
+        val slope = WeightSlopes.through(today, daily)
         return WeightTrendResult(
             latestKg = latest?.second,
             latestDate = latest?.first,
             avg7Kg = avgToday,
-            // ADR 0022 F24.4: the trend line through the weigh-ins of the last 28 days, so a weekly weigher sees a change too;
-            // F24.8.3: only with grip OK (never a trend built on too few or too scattered weigh-ins).
-            changePerWeekKg = WeightSlopes.through(today, daily).takeIf { it.grip == WeightGrip.OK }?.kgPerDay?.let { it * DAYS_PER_WEEK },
+            changePerWeekKg = slope.takeIf { it.grip == WeightGrip.OK }?.kgPerDay?.let { it * DAYS_PER_WEEK },
+            noTrend = slope.noTrend(),
             goalKg = goalKg,
             goalSource = source,
             garminGoalKg = garminGoalGrams?.let { it / GRAMS_PER_KG },

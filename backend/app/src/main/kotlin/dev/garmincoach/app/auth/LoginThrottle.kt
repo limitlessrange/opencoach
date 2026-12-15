@@ -20,6 +20,8 @@ class LoginThrottle(
     private val ipWindow: Duration = Duration.ofMinutes(15),
     private val usernameLimit: Int = 10,
     private val usernameWindow: Duration = Duration.ofHours(1),
+    /** ADR 0044 D6: false in demo mode, where the password is public and the per-username limit would only let anyone lock the demo. */
+    private val usernameLimited: Boolean = true,
 ) {
     private val byIp = HashMap<String, ArrayDeque<Instant>>()
     private val byUsername = HashMap<String, ArrayDeque<Instant>>()
@@ -31,17 +33,18 @@ class LoginThrottle(
         sweep(now)
         val waits = listOfNotNull(
             wait(live(byIp, ip, ipWindow, now), ipLimit, ipWindow, now),
-            wait(live(byUsername, username, usernameWindow, now), usernameLimit, usernameWindow, now),
+            if (usernameLimited) wait(live(byUsername, username, usernameWindow, now), usernameLimit, usernameWindow, now) else null,
         )
         if (waits.isNotEmpty()) return waits.max()
         byIp.getOrPut(ip) { ArrayDeque() }.addLast(now)
-        byUsername.getOrPut(username) { ArrayDeque() }.addLast(now)
+        if (usernameLimited) byUsername.getOrPut(username) { ArrayDeque() }.addLast(now)
         return null
     }
 
     /** Username-only limit (password change, R8): null and recorded when allowed, otherwise the seconds to wait. */
     @Synchronized
     fun beginUsername(username: String, now: Instant): Long? {
+        if (!usernameLimited) return null
         sweep(now)
         wait(live(byUsername, username, usernameWindow, now), usernameLimit, usernameWindow, now)?.let { return it }
         byUsername.getOrPut(username) { ArrayDeque() }.addLast(now)

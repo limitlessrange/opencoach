@@ -6,7 +6,7 @@ import { Toggle } from "@/components/notify/Toggle";
 import { useQuiet } from "@/components/week/useQuiet";
 import { useW } from "@/components/week/useW";
 import { EnergyEnableSheet } from "@/components/energy/EnergySheet";
-import { answerNoGarmin, ApiError, ENERGY_CONSENT_REQUIRED, ENERGY_OFF, getFoodBody, GARMIN_CONNECTED, putFunction, type EnergyRow, type FunctionName, type FunctionRow, type FunctionsView } from "@/lib/api";
+import { answerNoGarmin, ApiError, ENERGY_CONSENT_REQUIRED, ENERGY_OFF, getFoodBody, GARMIN_CONNECTED, isDemoRefusal, putFunction, type EnergyRow, type FunctionName, type FunctionRow, type FunctionsView } from "@/lib/api";
 import { refreshDisplay, saveDisplay, useDisplay } from "@/lib/display";
 import { refreshFunctions, useFunctions } from "@/lib/functions";
 import { BODY_HREF } from "@/lib/nogarmin";
@@ -45,8 +45,9 @@ export function whyLine(o: OnboardingWords, fn: "food" | "weight" | "week", row:
 type Result =
   | { kind: "done"; fn: FunctionName; on: boolean }
   | { kind: "failed"; fn: FunctionName; next: boolean }
+  | { kind: "demo"; fn: FunctionName } // ADR 0044 D12: the public demo does not turn functions off for everyone
   | { kind: "garmin-connected" }
-  | { kind: "garmin-failed" };
+  | { kind: "garmin-failed"; demo?: boolean };
 
 /**
  * Instellingen › Functies (ADR 0033 section 3.5, D93): the lede, the three switch rows (name, consequence line, reason line,
@@ -100,7 +101,7 @@ function energyDone(on: boolean, view: FunctionsView): "fn.done.energy.on" | "fn
  * renders), and, while it is on, a second switch under it starts the app with Energie (`PUT /api/display`).
  */
 export function useFunctionSwitches(view: FunctionsView, door = false) {
-  const { onboarding, energy } = useT();
+  const { onboarding, energy, auth } = useT();
   const o = onboarding.words;
   const e = energy.words;
   const [optimistic, setOptimistic] = useState<Partial<Record<FunctionName, boolean>>>({});
@@ -134,7 +135,7 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
       if (fn === "energy" && err instanceof ApiError && err.code === ENERGY_CONSENT_REQUIRED) {
         // the consent is not the current one (another device, a new version): show it again, no failure line
         if (newest()) setSheet(true);
-      } else if (newest()) setResult({ kind: "failed", fn, next });
+      } else if (newest()) setResult(isDemoRefusal(err) ? { kind: "demo", fn } : { kind: "failed", fn, next });
     } finally {
       if (newest()) {
         setOptimistic((cur) => {
@@ -173,6 +174,13 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
       return (
         <p className="fn-result" role="status">
           {fn === "energy" ? e[energyDone(result.on, view)] : o[`fn.done.${fn}.${result.on ? "on" : "off"}`]}
+        </p>
+      );
+    }
+    if (result.kind === "demo") {
+      return (
+        <p className="fn-result" role="alert">
+          {auth.demo.readOnly}
         </p>
       );
     }
@@ -248,7 +256,7 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
 }
 
 function Ready({ view }: { view: FunctionsView }) {
-  const { onboarding } = useT();
+  const { onboarding, auth } = useT();
   const o = onboarding.words;
   const [announce, setAnnounce] = useState("");
   const noGarmin = view.garmin !== "CONNECTED";
@@ -265,7 +273,7 @@ function Ready({ view }: { view: FunctionsView }) {
       setAnnounce(o["fn.noGarmin"]);
     } catch (e) {
       const connected = e instanceof ApiError && e.code === GARMIN_CONNECTED;
-      setResult(connected ? { kind: "garmin-connected" } : { kind: "garmin-failed" });
+      setResult(connected ? { kind: "garmin-connected" } : { kind: "garmin-failed", demo: isDemoRefusal(e) });
       // E58: any failed PUT sends one GET (the server may have stored it); only the 409 line waits for it (B2)
       if (connected) await refreshFunctions();
       else void refreshFunctions();
@@ -303,7 +311,7 @@ function Ready({ view }: { view: FunctionsView }) {
       )}
       {result?.kind === "garmin-failed" && (
         <p className="fn-result" role="alert">
-          {o["fn.saveFailed"]}
+          {result.demo ? auth.demo.readOnly : o["fn.saveFailed"]}
         </p>
       )}
       <p className="ui-sr" role="status">

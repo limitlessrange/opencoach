@@ -101,6 +101,10 @@ export class ApiError extends Error {
   }
 }
 
+/** ADR 0044 D4/D12: the public demo refuses this write (403). Every refused flow shows `T().auth.demo.readOnly` in its own error slot. */
+export const DEMO_READ_ONLY = "DEMO_READ_ONLY";
+export const isDemoRefusal = (e: unknown): boolean => e instanceof ApiError && e.code === DEMO_READ_ONLY;
+
 /**
  * `fetch` for every /api call: a 401 with code UNAUTHENTICATED (ADR 0018 section 7) sends the browser to /login and
  * still hands the response back, so the caller fails normally while the page leaves. Any other 401 (Garmin's
@@ -250,6 +254,7 @@ async function keyError(res: Response): Promise<ApiError> {
   } catch {
     // no usable body
   }
+  if (code === DEMO_READ_ONLY) return new ApiError(T().auth.demo.readOnly, res.status, code);
   if (code && code in PROBLEM_MESSAGES) {
     return new ApiError(PROBLEM_MESSAGES[code as ProblemCode], res.status);
   }
@@ -1873,6 +1878,8 @@ export interface Weight {
   latestDate: string | null;
   avg7Kg: number | null;
   changePerWeekKg: number | null;
+  /** ADR 0022 F24.10: why there is no change per week; null when there is one. Absent on an older server = not known. */
+  noTrend?: "FEW" | "SHORT" | "NOISY" | null;
   goalKg: number | null;
   goalSource: "GARMIN" | "PROFILE" | null;
   /** ADR 0040 R1: Garmin's own goal whatever the profile holds; null when Garmin has none. Absent on an older server = null. */
@@ -3803,7 +3810,7 @@ export interface FeedbackInput {
 }
 
 /** The problem codes the form words (ADR 0032 section 8.1 `feedback.error.*`). Any other failure is FEEDBACK_FAILED. */
-export type FeedbackProblem = "FEEDBACK_DAILY_LIMIT" | "FEEDBACK_FAILED" | "FEEDBACK_UNAVAILABLE" | "PHOTO_INVALID";
+export type FeedbackProblem = "FEEDBACK_DAILY_LIMIT" | "FEEDBACK_FAILED" | "FEEDBACK_UNAVAILABLE" | "PHOTO_INVALID" | typeof DEMO_READ_ONLY;
 
 /** POST /api/feedback: 204 -> undefined; otherwise the problem code (a network error or an unexpected status is FEEDBACK_FAILED). */
 export async function sendFeedback(input: FeedbackInput): Promise<void | FeedbackProblem> {
@@ -3822,6 +3829,7 @@ export async function sendFeedback(input: FeedbackInput): Promise<void | Feedbac
   } catch {
     // no usable body
   }
+  if (res.status === 403 && code === DEMO_READ_ONLY) return DEMO_READ_ONLY;
   if (res.status === 429 && code === "FEEDBACK_DAILY_LIMIT") return "FEEDBACK_DAILY_LIMIT";
   if (res.status === 503 && code === "FEEDBACK_UNAVAILABLE") return "FEEDBACK_UNAVAILABLE";
   if (res.status === 400 && code === "PHOTO_INVALID") return "PHOTO_INVALID";

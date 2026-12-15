@@ -27,7 +27,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** The one-line result of the last Settings > Coach write (polite live line). */
-enum class CoachNotice { ON_DONE, OFF_DONE, SAVED, FAILED, INVALID, WEIGHT_INVALID, MODEL_SAVED }
+enum class CoachNotice {
+    ON_DONE, OFF_DONE, SAVED, FAILED, INVALID, WEIGHT_INVALID, MODEL_SAVED,
+
+    /** ADR 0044 D12: a removal (a feed, Mealie, the model) was refused by a demo server: `demo.readOnly`. */
+    DEMO_READ_ONLY,
+}
 
 /** The outcome of "Maak dit je vaste ..." for [slot]: `fixedMeal.made` when [ok], else `action.notSaved`. */
 data class FixedMealResult(val slot: dev.garmincoach.mobile.api.MealSlot, val ok: Boolean)
@@ -165,7 +170,7 @@ class CoachStore(
                 _feedMax.value = false
                 settingsChanged()
             } else {
-                _notice.value = CoachNotice.FAILED
+                _notice.value = if (action.error.value?.isDemoReadOnly == true) CoachNotice.DEMO_READ_ONLY else CoachNotice.FAILED
             }
         }
     }

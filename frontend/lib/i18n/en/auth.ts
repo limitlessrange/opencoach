@@ -16,6 +16,12 @@ export const auth: Dict["auth"] = {
     unreachable: "Cannot reach the server. Check your connection and try again.",
     somethingWrong: "Something went wrong. Try again in a moment.",
   },
+  demo: {
+    try: "Try the demo",
+    note: "This is the demo. Everyone shares this account and everything is wiped every night. Don't enter anything personal.",
+    readOnly: "Not available in the demo.",
+    unreachable: "The demo can't be reached right now. Try again later.",
+  },
   account: {
     title: "Account",
     signedInAs: (username: string) => `Logged in as ${username}`,

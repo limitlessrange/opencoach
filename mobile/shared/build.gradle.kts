@@ -90,6 +90,8 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.adr35", rootProject.file("../docs/adr/0035-three-batteries.md").absolutePath)
     // The ADR 0036 section 8 words (Vet en spieren) are read by CompositionWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr36", rootProject.file("../docs/adr/0036-body-composition-weight.md").absolutePath)
+    // The ADR 0044 section 5.2 words (the demo) are read by DemoWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr44", rootProject.file("../docs/adr/0044-beta-and-launch.md").absolutePath)
     // The ADR 0023 section 8 words (calendars on the phone) are read by DeviceCalendarWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr23", rootProject.file("../docs/adr/0023-device-calendars.md").absolutePath)
     // The ADR 0027 section 8 words (the daily coach note) are read by CoachNoteWordsParityTest; it fails when the file is missing.

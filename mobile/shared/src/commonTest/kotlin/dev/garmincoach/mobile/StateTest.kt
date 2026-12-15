@@ -124,8 +124,8 @@ class StateTest {
     @Test
     fun `settings keep a valid server address and the language`() {
         val settings = AppSettings(InMemoryStore())
-        assertEquals("http://localhost:8080", settings.serverUrl.value)
-        assertFalse(settings.configured)
+        // ADR 0044 D10: nothing is configured until the person types a server or taps "Probeer de demo".
+        assertEquals("", settings.serverUrl.value)
         assertEquals(Lang.NL, settings.lang.value)
         assertTrue(settings.setServerUrl(" 192.168.1.20:8080/ "))
         assertEquals("http://192.168.1.20:8080", settings.serverUrl.value)

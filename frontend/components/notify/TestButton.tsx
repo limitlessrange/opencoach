@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { postDeviceTest, type DeviceTestResult } from "@/lib/api";
+import { isDemoRefusal, postDeviceTest, type DeviceTestResult } from "@/lib/api";
+import { T } from "@/lib/i18n";
 import { useN, type NotifyKey } from "./useN";
 
-type Outcome = { key: NotifyKey; status?: number | null; reason?: string | null; gone?: boolean };
+type Outcome = { key: NotifyKey; status?: number | null; reason?: string | null; gone?: boolean; demo?: boolean };
 
 /** D79 section 2.2: 404/410 = gone (the row leaves), 429 = wait, any other refusal shows the status and reason as sent. */
 export function classify(r: DeviceTestResult): Outcome {
@@ -30,8 +31,8 @@ export function TestButton({ deviceId, onGone }: { deviceId: number; onGone: (id
       const result = classify(await postDeviceTest(deviceId));
       setOutcome(result);
       if (result.gone) onGone(deviceId);
-    } catch {
-      setOutcome({ key: "notify.test.failed" });
+    } catch (err) {
+      setOutcome({ key: "notify.test.failed", demo: isDemoRefusal(err) });
     } finally {
       setBusy(false);
     }
@@ -43,7 +44,7 @@ export function TestButton({ deviceId, onGone }: { deviceId: number; onGone: (id
         {n("notify.test")}
       </button>
       <p role="status" aria-live="polite" className="ui-sub nf-result">
-        {outcome ? n(outcome.key, { status: outcome.status ?? "", reason: outcome.reason ?? "" }) : ""}
+        {outcome === null ? "" : outcome.demo ? T().auth.demo.readOnly : n(outcome.key, { status: outcome.status ?? "", reason: outcome.reason ?? "" })}
       </p>
     </div>
   );

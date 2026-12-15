@@ -32,8 +32,10 @@ data class Cost(
     val usdToEur: BigDecimal,
 )
 
-/** One answered call as read back (ADR 0043): counts null = the provider reported none. */
-data class ModelUsageRow(val recordedAt: Instant, val purpose: ModelPurpose, val model: String, val inputTokens: Long?, val outputTokens: Long?)
+/** One answered call as read back (ADR 0043): counts null = the provider reported none. [cachedTokens] is the part of [inputTokens] read from the prompt cache. */
+data class ModelUsageRow(
+    val recordedAt: Instant, val purpose: ModelPurpose, val model: String, val inputTokens: Long?, val outputTokens: Long?, val cachedTokens: Long? = null,
+)
 
 /** What [CoachCostService] reads of the recorded usage (one user's rows only, inside that user's scope). */
 interface ModelUsageReads {
@@ -121,16 +123,21 @@ class CoachCostService(private val usage: ModelUsageReads, private val zone: Zon
         return if (ModelPrices.isLocal(baseUrl)) Resolved.Local else main
     }
 
-    /** A row without counts costs its purpose's typical per-call tokens (C8). */
+    /** A row without counts costs its purpose's typical per-call tokens (C8); its cached input costs the cached price, when there is one (C19). */
     private fun usd(row: ModelUsageRow, price: Resolved): BigDecimal {
         if (price !is Resolved.Priced) return BigDecimal.ZERO
         val typical = TypicalUsage.PER_PURPOSE.getValue(row.purpose)
-        return usd(1, row.inputTokens ?: typical.inputTokens, row.outputTokens ?: typical.outputTokens, price.price)
+        val cached = row.inputTokens?.let { input -> row.cachedTokens?.coerceIn(0, input) } ?: 0
+        return usd(1, row.inputTokens ?: typical.inputTokens, row.outputTokens ?: typical.outputTokens, price.price, cached)
     }
 
-    private fun usd(calls: Long, input: Long, output: Long, price: Price): BigDecimal =
-        (price.inputUsdPerMillion.multiply(BigDecimal(input)) + price.outputUsdPerMillion.multiply(BigDecimal(output)))
-            .multiply(BigDecimal(calls)).divide(MILLION, WORK_SCALE, RoundingMode.HALF_UP)
+    /** [cached] is the part of [input] read from the provider's cache. */
+    private fun usd(calls: Long, input: Long, output: Long, price: Price, cached: Long = 0): BigDecimal =
+        (
+            price.inputUsdPerMillion.multiply(BigDecimal(input - cached)) +
+                (price.cachedInputUsdPerMillion ?: price.inputUsdPerMillion).multiply(BigDecimal(cached)) +
+                price.outputUsdPerMillion.multiply(BigDecimal(output))
+            ).multiply(BigDecimal(calls)).divide(MILLION, WORK_SCALE, RoundingMode.HALF_UP)
 
     private fun BigDecimal.money(): BigDecimal = setScale(2, RoundingMode.HALF_UP)
 

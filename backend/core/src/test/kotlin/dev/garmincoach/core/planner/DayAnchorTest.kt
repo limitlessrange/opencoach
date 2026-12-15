@@ -62,6 +62,19 @@ class DayAnchorTest {
     }
 
     @Test
+    fun `the rules of the chat prompt come first and are the same text at another time, day and note, so the provider's cache can serve them`() {
+        val morning = ChatPrompts.system(CoachProfile(), context(day(0)), LocalTime.of(8, 5), consults = true)
+        val evening = ChatPrompts.system(CoachProfile(), context(day(3)), LocalTime.of(21, 40), consults = true, note = LocalTime.of(18, 0) to "Rustig aan vandaag.")
+
+        val shared = morning.commonPrefixWith(evening)
+
+        assertThat(shared).endsWith("Their local time is ")
+        assertThat(shared).contains(ChatPrompts.CLAIM_RULE).contains(PlannerPrompts.MEDICAL_RULE).contains(TodayChangePrompts.RULE).contains("call update_profile with field intakeDone")
+        assertThat(evening.removePrefix(shared))
+            .startsWith("21:40 (").contains(DayWords.sentence(day(3))).contains(ChatPrompts.DAY_RULE).contains("Rustig aan vandaag.").contains("The context follows as JSON.")
+    }
+
+    @Test
     fun `the daily note and the planner prompts carry the day sentence too`() {
         val ctx = context(day(2))
         val sentence = DayWords.sentence(day(2))

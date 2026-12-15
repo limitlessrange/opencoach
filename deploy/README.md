@@ -11,7 +11,9 @@ log in there. The decisions are in ADR 0017 (delivery), ADR 0018 (login and publ
 internet --https--> reverse proxy --> frontend (host port 30233) --/api/*--> backend (host port 30234) --> postgres
 ```
 
-Want to look first, without a Garmin key or a server? Run the synthetic stack from the repo root (README "Quick start").
+Want to look first, without a Garmin key or a server? Run the synthetic stack from the repo root (README "Quick
+start"). A public demo (`demo.opencoach.nl`, and *Probeer de demo* in the app) is being set up from `deploy/demo/`
+(ADR 0044 §5).
 
 ## One-time setup
 

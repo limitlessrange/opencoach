@@ -227,6 +227,19 @@ class FeedbackStoreTest {
     }
 
     @Test
+    fun `a 403 DEMO_READ_ONLY reads not available in the demo and keeps the text`() = runTest {
+        val server = FakeFeedbackServer().apply { postStatus = 403; postCode = "DEMO_READ_ONLY" }
+        val s = store(server)
+        s.setText("Tekst")
+        s.send()
+        advanceUntilIdle()
+        assertEquals(FeedbackError.DEMO_READ_ONLY, s.error.value)
+        assertEquals("Tekst", s.text.value)
+        assertEquals("Niet beschikbaar in de demo.", dev.garmincoach.mobile.text.FeedbackText.error(FeedbackError.DEMO_READ_ONLY, 5, dev.garmincoach.mobile.i18n.Lang.NL))
+        assertEquals("Versturen lukte niet. Je tekst staat er nog; probeer het straks opnieuw.", dev.garmincoach.mobile.text.FeedbackText.error(FeedbackError.FEEDBACK_FAILED, 5, dev.garmincoach.mobile.i18n.Lang.NL))
+    }
+
+    @Test
     fun `an unexpected status is FEEDBACK_FAILED too`() = runTest {
         val server = FakeFeedbackServer().apply { postStatus = 500; postCode = "BOOM" }
         val s = store(server)

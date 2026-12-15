@@ -9,6 +9,7 @@ import dev.garmincoach.mobile.format.formatDayMonth
 import dev.garmincoach.mobile.i18n.Lang
 import dev.garmincoach.mobile.i18n.batteries
 import dev.garmincoach.mobile.i18n.energy
+import dev.garmincoach.mobile.i18n.forms
 
 /**
  * Words and rules of the Energie parts of the settings (ADR 0034 sections 1, 2 and 12): which word a state takes. The words are only
@@ -30,6 +31,9 @@ object EnergyText {
      * parity tests and the snapshots catch.
      */
     fun wordOf(lang: Lang, key: String): String = if (lang.energy.has(key)) lang.energy[key] else lang.batteries[key]
+
+    /** The line under a wipe that did not work: `energy.wipe.failed`, or a demo server's refusal (ADR 0044 D12). */
+    fun wipeFailed(refused: Boolean, lang: Lang): String = if (refused) lang.forms["err.DEMO_READ_ONLY"] else lang.energy["energy.wipe.failed"]
 
     /** The wipe's "what goes" text (`battery.wipe.what`, ADR 0035 section 4.2). */
     fun wipeWhat(lang: Lang): String = lang.batteries["battery.wipe.what"]

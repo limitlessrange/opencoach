@@ -26,6 +26,7 @@ class AuthDisabledTest {
     class Beans {
         @Bean fun authService(): AuthService = mockk()
         @Bean fun authProperties() = AuthProperties()
+        @Bean fun demoProperties() = dev.garmincoach.app.config.DemoProperties()
         @Bean fun sessionCookies(properties: AuthProperties) = SessionCookies(properties)
     }
 

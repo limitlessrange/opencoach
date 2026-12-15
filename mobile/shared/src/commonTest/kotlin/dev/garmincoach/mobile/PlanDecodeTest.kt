@@ -11,6 +11,7 @@ import dev.garmincoach.mobile.api.GoalSource
 import dev.garmincoach.mobile.api.IntegrationsResponse
 import dev.garmincoach.mobile.api.ItemStatus
 import dev.garmincoach.mobile.api.MealieSync
+import dev.garmincoach.mobile.api.NoTrend
 import dev.garmincoach.mobile.api.PlanIntensity
 import dev.garmincoach.mobile.api.PlanSource
 import dev.garmincoach.mobile.api.PlanStatus
@@ -87,6 +88,16 @@ class PlanDecodeTest {
         assertNull(w.composition)
         assertNull(ApiJson.decodeFromString(WeightResponse.serializer(), Fixtures.adr36WeightCompositionNone).composition)
         assertNull(ApiJson.decodeFromString(WeightResponse.serializer(), Fixtures.adr33WeightManualPoints).composition)
+    }
+
+    @Test
+    fun `the reason for no trend decodes and is null from an older server and UNKNOWN for a new code`() {
+        fun reason(body: String) = ApiJson.decodeFromString(WeightResponse.serializer(), body).noTrend
+        assertEquals(NoTrend.SHORT, reason(Fixtures.adr33WeightManualPoints))
+        assertEquals(NoTrend.FEW, reason(Fixtures.adr37WeightChartsOwnerSparse))
+        assertNull(reason(Fixtures.adr37WeightChartsDense))
+        assertNull(reason(Fixtures.adr21Weight))
+        assertEquals(NoTrend.UNKNOWN, reason("""{"noTrend":"SOMETHING_NEW"}"""))
     }
 
     @Test

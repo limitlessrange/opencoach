@@ -22,7 +22,7 @@ const routes = (conn = connection(), extra: Routes = {}): Routes => ({
   "GET /api/coach/connection": json(conn),
   "GET /api/auth/session": json({ authEnabled: true, authenticated: true, user: { username: "u", role: "USER", mustChangePassword: false } }),
   [PUT]: (b) => json(connection({ ...(b as object) })),
-  [LIST]: json({ models: ["google/gemini-3.8-flash", "perplexity/glm-5.3"] }),
+  [LIST]: json({ models: ["google/gemini-3.5-flash-lite", "perplexity/glm-5.3-flash"] }),
   ...extra,
 });
 const open = async (conn = NO_CONNECTION, extra: Routes = {}) => {
@@ -62,16 +62,16 @@ describe("Taalmodel: Perplexity", () => {
   it("choosing Perplexity fills Model and Backup; a key and Opslaan send the preset without opening a picker", async () => {
     const fetch = await open();
     await choosePerplexity();
-    expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent("google/gemini-3.8-flash");
-    expect(screen.getByRole("button", { name: "Reservemodel" })).toHaveTextContent("perplexity/glm-5.3");
+    expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent("google/gemini-3.5-flash-lite");
+    expect(screen.getByRole("button", { name: "Reservemodel" })).toHaveTextContent("perplexity/glm-5.3-flash");
     await userEvent.type(screen.getByLabelText("API-sleutel"), "pplx-secret");
     await userEvent.click(screen.getByRole("button", { name: "Opslaan" }));
     expect(await screen.findByText("Gekoppeld.")).toBeInTheDocument();
     expect(sent(fetch, "PUT", "/api/coach/connection")).toMatchObject({
       provider: "openai-compatible",
       baseUrl: BASE,
-      model: "google/gemini-3.8-flash",
-      fallbackModel: "perplexity/glm-5.3",
+      model: "google/gemini-3.5-flash-lite",
+      fallbackModel: "perplexity/glm-5.3-flash",
       providerName: "Perplexity",
       apiKey: "pplx-secret",
     });
@@ -110,7 +110,7 @@ describe("Taalmodel: Perplexity", () => {
     expect(screen.getByLabelText("Adres")).toHaveValue("https://generativelanguage.googleapis.com/v1beta/openai/");
     expect(screen.queryByRole("link", { name: /Sleutel aanmaken/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Reservemodel" })).toHaveTextContent("Geen");
-    expect(screen.getByRole("button", { name: "Model" })).not.toHaveTextContent("google/gemini-3.8-flash");
+    expect(screen.getByRole("button", { name: "Model" })).not.toHaveTextContent("google/gemini-3.5-flash-lite");
   });
 
   it("with no key the picker rows are disabled; with a key the list is asked for the Perplexity address and slash ids pick", async () => {
@@ -122,7 +122,7 @@ describe("Taalmodel: Perplexity", () => {
     await screen.findByRole("listbox");
     expect(sent(fetch, "POST", "/models")).toEqual({ provider: "openai-compatible", baseUrl: BASE, apiKey: "k" });
     await userEvent.click(screen.getByRole("option", { name: /^perplexity\/glm-5\.3/ }));
-    expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent("perplexity/glm-5.3");
+    expect(screen.getByRole("button", { name: "Model" })).toHaveTextContent("perplexity/glm-5.3-flash");
   });
 
   const describedTargets = (el: HTMLElement) => (el.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean).map((id) => document.getElementById(id));
@@ -185,15 +185,26 @@ describe("Taalmodel: Perplexity", () => {
     expect(screen.getByRole("radio", { name: "Anders" })).toBeChecked();
   });
 
-  it("with Perplexity the 'vul eerst' hint is gone, 'Al voor je gekozen' describes Model, and the rows wait for a key", async () => {
+  it("without a key one line says the model is chosen and that another one needs the key first; with a key the row opens and the line is the plain one", async () => {
     await open();
     await choosePerplexity();
     expect(screen.queryByText("Vul eerst je API-sleutel in om de modellen te zien.")).toBeNull();
-    const hint = screen.getByText("Al voor je gekozen; je hoeft hier niets te doen.");
+    const why = screen.getByText("Al voor je gekozen. Wil je een ander model? Vul dan eerst je API-sleutel in.");
     const model = screen.getByRole("button", { name: "Model" });
-    expect(describedTargets(model)).toContain(hint);
+    expect(describedTargets(model)).toContain(why);
     expect(model).toBeDisabled();
     expect(model).toHaveAttribute("data-preset", "perplexity");
+
+    await userEvent.type(screen.getByLabelText("API-sleutel"), "k");
+    expect(screen.queryByText(/Vul dan eerst je API-sleutel in/)).toBeNull();
+    expect(model).toBeEnabled();
+    expect(describedTargets(model)).toContain(screen.getByText("Al voor je gekozen; je hoeft hier niets te doen."));
+  });
+
+  it("a stored Perplexity key counts: the row is open and the line does not ask for a key", async () => {
+    await open(perplexityConn());
+    expect(screen.getByRole("button", { name: "Model" })).toBeEnabled();
+    expect(screen.queryByText(/Vul dan eerst je API-sleutel in/)).toBeNull();
   });
 
   it("the console link has a hidden new-tab note and a hidden-from-readers arrow", async () => {

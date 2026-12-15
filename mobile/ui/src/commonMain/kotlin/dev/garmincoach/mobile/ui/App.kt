@@ -215,7 +215,8 @@ fun App(
     var overlay by rememberSaveable {
         mutableStateOf(
             when {
-                settings.initialTab == "settings" || !settings.configured -> Overlay.SETTINGS
+                // ADR 0044 D10: an empty server address is the login screen's job now (not a Settings overlay behind it).
+                settings.initialTab == "settings" -> Overlay.SETTINGS
                 settings.initialTab == "gallery" -> Overlay.GALLERY
                 else -> Overlay.NONE
             },

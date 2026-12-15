@@ -3,6 +3,7 @@
   "latestDate" : "2026-12-06",
   "avg7Kg" : null,
   "changePerWeekKg" : null,
+  "noTrend" : "SHORT",
   "goalKg" : 78.0,
   "goalSource" : "PROFILE",
   "garminGoalKg" : 80.0,

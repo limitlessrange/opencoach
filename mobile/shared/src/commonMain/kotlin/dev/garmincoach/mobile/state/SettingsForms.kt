@@ -35,7 +35,7 @@ private fun ApiException.isCode(code: String) = this.code == code
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** The line a Garmin key change leaves in the Garmin group's footnote. */
-enum class KeyNotice { SAVED, REMOVED, REMOVE_FAILED }
+enum class KeyNotice { SAVED, REMOVED, REMOVE_FAILED, DEMO_READ_ONLY }
 
 /** What "Eerste synchronisatie starten" answered; the page words it with `SettingsText.syncResult`. */
 data class SyncAnswer(val result: SyncRequestResult?, val error: ApiException?)
@@ -71,7 +71,11 @@ class GarminStore(private val scope: CoroutineScope, private val api: GarminCoac
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                _notice.value = if (e.isCode("MANAGED_BY_ENVIRONMENT")) null else KeyNotice.REMOVE_FAILED
+                _notice.value = when {
+                    e.isCode("MANAGED_BY_ENVIRONMENT") -> null
+                    e.isDemoReadOnly -> KeyNotice.DEMO_READ_ONLY
+                    else -> KeyNotice.REMOVE_FAILED
+                }
             }
             _sync.value = null
             connection.reload()
@@ -127,6 +131,7 @@ class GarminKeyForm(scope: CoroutineScope, private val api: GarminCoachApi, priv
             e.isCode("INVALID_FORMAT") -> keyError(Msg.GARMIN_INVALID_FORMAT)
             e.isCode("KEY_REJECTED") -> keyError(Msg.GARMIN_KEY_REJECTED)
             e.isCode("GARMIN_UNREACHABLE") -> keyError(Msg.GARMIN_UNREACHABLE)
+            e.isDemoReadOnly -> { fail(FormError(Slot.TOP, Msg.DEMO_READ_ONLY)); FormOutcome.STAY }
             e.kind == ApiException.Kind.NETWORK || (e.status == 502 && e.code == null) -> { fail(FormError(Slot.TOP, Msg.BACKEND_UNREACHABLE)); FormOutcome.STAY }
             else -> { fail(FormError(Slot.TOP, Msg.SOMETHING_WRONG)); FormOutcome.STAY }
         }
@@ -237,8 +242,8 @@ class MealieServerForm(scope: CoroutineScope, private val api: GarminCoachApi, p
 /** R15.5: presets only fill the form; they have no server meaning. */
 enum class ModelPreset(val baseUrl: String, val displayName: String?, val defaultModel: String? = null, val defaultFallback: String? = null) {
     GEMINI("https://generativelanguage.googleapis.com/v1beta/openai/", "Google Gemini"),
-    /** R48: the address and name are the preset's (their rows are hidden); Model and Reservemodel start filled. */
-    PERPLEXITY("https://api.perplexity.ai/orchestrator/v1/", "Perplexity", "google/gemini-3.8-flash", "perplexity/glm-5.3"),
+    /** R48: the address and name are the preset's (their rows are hidden); Model and Reservemodel start filled (R49.1: the cheap pair). */
+    PERPLEXITY("https://api.perplexity.ai/orchestrator/v1/", "Perplexity", "google/gemini-3.5-flash-lite", "perplexity/glm-5.3-flash"),
     OLLAMA("http://localhost:11434/v1/", null),
     OTHER("", "");
 
@@ -440,7 +445,7 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
     /** Only Gemini needs a key before the list can load, and a stored key counts while it could still be kept (R29.3); Ollama and Anders may try without (R35). */
     val keyFirst: Boolean get() = (_preset.value == ModelPreset.GEMINI || _preset.value == ModelPreset.PERPLEXITY) && _key.value.isEmpty() && !keyKept
 
-    /** R48.6.2: `model.keyFirst` shows under Model only for a kind whose model the person picks; Perplexity's is chosen already (its rows stay disabled all the same). */
+    /** R48.6.2: `model.keyFirst` shows under Model only for a kind whose model the person picks; Perplexity's is chosen already (its rows stay disabled, and `model.chosenKeyFirst` says why, R49.2). */
     val showsKeyFirstHint: Boolean get() = keyFirst && _preset.value != ModelPreset.PERPLEXITY
 
     /** Soort, Adres or the key changed: the fetched or failed list no longer belongs to what is typed; the picker is back (the retry). */
@@ -531,6 +536,7 @@ class ModelForm(parent: CoroutineScope, private val api: GarminCoachApi, private
                     e.isCode("INVALID_FORMAT") -> fail(FormError(Slot.KEY, if (linked && opening?.apiKeySet == true && _key.value.isEmpty()) Msg.KEY_REQUIRED else Msg.NOT_SAVED))
                     e.isCode("SECRETS_KEY_MISSING") -> fail(FormError(Slot.TOP, Msg.SECRETS_MISSING))
                     e.isCode("ENV_MANAGED") -> { coach.connection.reload(); _leave.value = true }
+                    e.isDemoReadOnly -> fail(FormError(Slot.TOP, Msg.DEMO_READ_ONLY))
                     else -> fail(FormError(Slot.TOP, if (e.kind == ApiException.Kind.NETWORK) Msg.NETWORK else Msg.SOMETHING_WRONG))
                 }
             }
@@ -667,6 +673,7 @@ class PasswordForm(scope: CoroutineScope, private val api: GarminCoachApi, val i
                 e.isCode("PASSWORD_TOO_SHORT") -> FormError(Slot.NEW, Msg.TOO_SHORT)
                 e.isCode("PASSWORD_TOO_LONG") -> FormError(Slot.NEW, Msg.TOO_LONG)
                 e.status == 429 || e.isCode("TOO_MANY_ATTEMPTS") -> FormError(Slot.TOP, Msg.TOO_MANY, minutesOf(e.retryAfterSeconds))
+                e.isDemoReadOnly -> FormError(Slot.TOP, Msg.DEMO_READ_ONLY)
                 e.isCode("ORIGIN_NOT_ALLOWED") || e.isCode("INVALID_LOGIN") -> FormError(Slot.TOP, Msg.REFUSED)
                 e.kind == ApiException.Kind.NETWORK || e.status == 502 -> FormError(Slot.TOP, Msg.NETWORK)
                 else -> FormError(Slot.TOP, Msg.SOMETHING_WRONG)
@@ -757,6 +764,7 @@ class UserAddForm(scope: CoroutineScope, private val api: GarminCoachApi, privat
                 e.isCode("PASSWORD_TOO_SHORT") -> FormError(Slot.PASSWORD, Msg.TOO_SHORT)
                 e.isCode("PASSWORD_TOO_LONG") -> FormError(Slot.PASSWORD, Msg.TOO_LONG)
                 e.isCode("INVALID_USER") -> FormError(Slot.TOP, Msg.INVALID_USER)
+                e.isDemoReadOnly -> FormError(Slot.TOP, Msg.DEMO_READ_ONLY)
                 e.kind == ApiException.Kind.NETWORK || e.status == 502 -> FormError(Slot.TOP, Msg.NETWORK)
                 else -> FormError(Slot.TOP, Msg.SOMETHING_WRONG)
             },
@@ -791,6 +799,7 @@ class UserResetForm(scope: CoroutineScope, private val api: GarminCoachApi, priv
             e.isCode("USER_NOT_FOUND") -> { admin.note(AdminNote(AdminNote.Kind.ERROR, code = "USER_NOT_FOUND")); admin.users.reload(); FormOutcome.LEAVE }
             e.isCode("PASSWORD_TOO_SHORT") -> { fail(FormError(Slot.PASSWORD, Msg.TOO_SHORT)); FormOutcome.STAY }
             e.isCode("PASSWORD_TOO_LONG") -> { fail(FormError(Slot.PASSWORD, Msg.TOO_LONG)); FormOutcome.STAY }
+            e.isDemoReadOnly -> { fail(FormError(Slot.TOP, Msg.DEMO_READ_ONLY)); FormOutcome.STAY }
             e.kind == ApiException.Kind.NETWORK || e.status == 502 -> { fail(FormError(Slot.TOP, Msg.NETWORK)); FormOutcome.STAY }
             else -> { fail(FormError(Slot.TOP, Msg.SOMETHING_WRONG)); FormOutcome.STAY }
         }

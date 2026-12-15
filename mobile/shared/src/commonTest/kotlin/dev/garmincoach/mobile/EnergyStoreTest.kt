@@ -451,6 +451,17 @@ class EnergyStoreTest {
     }
 
     @Test
+    fun `a wipe a demo server refuses keeps the confirm and reads not available in the demo`() = runTest {
+        val r = rig(Server(mapOf("DELETE /api/energy" to (403 to """{"code":"DEMO_READ_ONLY"}"""))))
+        r.energy.askWipe()
+        r.energy.confirmWipe()
+        advanceUntilIdle()
+        assertEquals(WipeState(WipeState.Step.CONFIRM, failed = true, refused = true), r.energy.wipe.value)
+        assertEquals("Niet beschikbaar in de demo.", dev.garmincoach.mobile.text.EnergyText.wipeFailed(true, dev.garmincoach.mobile.i18n.Lang.NL))
+        assertEquals("Niet gewist. Probeer het opnieuw.", dev.garmincoach.mobile.text.EnergyText.wipeFailed(false, dev.garmincoach.mobile.i18n.Lang.NL))
+    }
+
+    @Test
     fun `a failed wipe keeps the confirm with its failed line`() = runTest {
         val r = rig(Server(mapOf("DELETE /api/energy" to (500 to "{}"))))
         r.energy.askWipe()

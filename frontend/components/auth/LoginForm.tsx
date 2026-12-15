@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { AuthBrand } from "./AuthBrand";
 import { ApiError } from "@/lib/api";
@@ -29,8 +29,15 @@ export function LoginForm() {
   const next = safeNext(useSearchParams().get("next"));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
+  // Busy belongs to the button that was tapped (ADR 0044 D11): which one started the login, or null when idle.
+  const [via, setVia] = useState<"form" | "demo" | null>(null);
+  const busy = via !== null;
+  // The failure shows under the button that was tapped (the demo's under the demo button), keeping role="alert".
   const [error, setError] = useState<string | null>(null);
+  const [demoFailed, setDemoFailed] = useState(false); // shows demo.unreachable under the demo button
+  // The demo server's shared account (ADR 0044 D3): kept in memory only, used for the login call, never rendered.
+  const [demo, setDemo] = useState<{ username: string; password: string } | null>(null);
+  const inFlight = useRef(false);
 
   // An expired session ends here without a logout: the last person's function set must not outlive it (E57).
   useEffect(() => {
@@ -42,7 +49,11 @@ export function LoginForm() {
     let cancelled = false;
     getSession().then(
       (s) => {
-        if (cancelled || (s.authEnabled && !s.authenticated)) return;
+        if (cancelled) return;
+        if (s.authEnabled && !s.authenticated) {
+          setDemo(s.demo ?? null);
+          return;
+        }
         nav.to(s.user?.mustChangePassword ? passwordUrl(next) : next);
       },
       () => {},
@@ -52,16 +63,32 @@ export function LoginForm() {
     };
   }, [next]);
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
-    setError(null);
+    void attempt(username, password, "form");
+  }
+
+  /** "Probeer de demo" (ADR 0044 D11): the announced account through the same login call; the fields are left as they are. */
+  const tryDemo = () => {
+    if (demo) void attempt(demo.username, demo.password, "demo");
+  };
+
+  async function attempt(name: string, secret: string, from: "form" | "demo") {
+    if (inFlight.current) return; // a double tap sends one login
+    inFlight.current = true;
+    setVia(from);
+    // The demo's line is its own: a typed-login error above the Primary stays exactly as it was (ADR 0044 D17d).
+    setDemoFailed(false);
+    if (from === "form") setError(null);
     try {
-      await login(username, password);
+      await login(name, secret);
     } catch (err) {
-      setError(loginErrorText(err, t));
-      setPassword("");
-      setBusy(false);
+      // Any failed demo attempt (401, 429, network error ...) is the demo's fault, never a login error the person did not cause.
+      if (from === "demo") setDemoFailed(true);
+      else setError(loginErrorText(err, t));
+      if (from === "form") setPassword(""); // the demo's login leaves what the person typed alone
+      setVia(null);
+      inFlight.current = false;
       return;
     }
     // ADR 0019 U9: an initial password (admin create or reset) must be changed before anything else works.
@@ -82,6 +109,11 @@ export function LoginForm() {
       <form className="auth-card" onSubmit={submit} aria-labelledby="auth-title">
         <h1 id="auth-title">{t.title}</h1>
         <p className="auth-intro">{t.intro}</p>
+        {demo && (
+          <p className="auth-demo-note" id="auth-demo-note">
+            {auth.demo.note}
+          </p>
+        )}
         <div className="auth-field">
           <label htmlFor="auth-username">{t.username}</label>
           <input
@@ -114,9 +146,20 @@ export function LoginForm() {
             {error}
           </p>
         )}
-        <button type="submit" className="ui-btn" disabled={busy}>
-          {busy ? t.submitting : t.submit}
+        {/* aria-disabled, never disabled: the tapped button keeps the focus through busy and failure; inFlight stops a second request */}
+        <button type="submit" className="ui-btn" aria-disabled={busy || undefined}>
+          {via === "form" ? t.submitting : t.submit}
         </button>
+        {demo && (
+          <button type="button" className="ui-btn2" aria-disabled={busy || undefined} aria-describedby="auth-demo-note" onClick={tryDemo}>
+            {via === "demo" ? t.submitting : auth.demo.try}
+          </button>
+        )}
+        {demo && demoFailed && (
+          <p className="auth-error" role="alert">
+            {auth.demo.unreachable}
+          </p>
+        )}
       </form>
     </main>
   );

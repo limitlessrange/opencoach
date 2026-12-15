@@ -190,6 +190,14 @@ describe("Gewicht (ADR 0028 item 8, redesign 8.2)", () => {
     expect(container.querySelector(".wk-mini")).toBeNull();
   });
 
+  it("ADR 0022 F24.10: enough points over too short a period: the page says that, with the chart", async () => {
+    serve(routes({ "GET /api/weight": json(weight({ changePerWeekKg: null, noTrend: "SHORT" })) }));
+    const { container } = render(<WeightView />);
+    await settle();
+    expect(plain(screen.getByTestId("trend").textContent)).toBe("Je weegmomenten beslaan nog een te korte periode voor een trend.");
+    expect(container.querySelector(".wk-mini")).not.toBeNull();
+  });
+
   it("a failed history read says so under 'De laatste 8 weken'; the rest of the page stays", async () => {
     serve(routes({ "GET /api/food/target/history?weeks=8": json({ code: "X" }, 500) }));
     render(<WeightView />);

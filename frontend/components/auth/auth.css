@@ -35,8 +35,8 @@
    Animations only fill backwards from their first keyframe, so reduce-motion simply switches them off. */
 .auth-sweep { transform: rotate(-50deg); transform-origin: 50px 50px; stroke-dasharray: 100; stroke-dashoffset: 0; }
 .auth-tip { transform-box: fill-box; transform-origin: center; }
-.oc-intro .auth-card > h1, .oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-field, .oc-intro .auth-card > .ui-btn,
-.oc-intro .auth-main > .pw-leave, .oc-intro .auth-name {
+.oc-intro .auth-card > h1, .oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-demo-note, .oc-intro .auth-card > .auth-field, .oc-intro .auth-card > .ui-btn,
+.oc-intro .auth-card > .ui-btn2, .oc-intro .auth-main > .pw-leave, .oc-intro .auth-name {
   animation: auth-rise 420ms ease-out both;
 }
 .oc-intro .auth-sweep { animation: auth-sweep 700ms cubic-bezier(.55, 0, .25, 1) both; }
@@ -44,12 +44,13 @@
 .oc-intro .auth-main > .auth-ghost { animation: auth-ghost 900ms cubic-bezier(.2, .8, .2, 1) 650ms both; }
 .oc-intro .auth-name { animation-delay: 620ms; }
 .oc-intro .auth-card > h1 { animation-delay: 720ms; }
-.oc-intro .auth-card > .auth-intro { animation-delay: 760ms; }
+.oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-demo-note { animation-delay: 760ms; }
 /* The nth field is found by adjacent-sibling chains, so an added div or the hidden username input changes nothing. */
-.oc-intro .auth-card > .auth-intro + .auth-field { animation-delay: 800ms; }
+.oc-intro .auth-card > .auth-intro + .auth-field, .oc-intro .auth-card > .auth-demo-note + .auth-field { animation-delay: 800ms; }
 .oc-intro .auth-card > .auth-field + .auth-field { animation-delay: 840ms; }
 .oc-intro .auth-card > .auth-field + .auth-field + .auth-field { animation-delay: 880ms; }
 .oc-intro .auth-card > .ui-btn { animation-delay: 920ms; }
+.oc-intro .auth-card > .ui-btn2 { animation-delay: 950ms; }
 .oc-intro .auth-main > .pw-leave { animation-delay: 960ms; }
 @keyframes auth-rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes auth-sweep { from { stroke-dashoffset: 100; } }
@@ -57,13 +58,19 @@
 @keyframes auth-ghost { from { opacity: 0; transform: translate(40px, -20px); } }
 @media (prefers-reduced-motion: reduce) {
   .oc-intro .auth-sweep, .oc-intro .auth-tip, .oc-intro .auth-main > .auth-ghost, .oc-intro .auth-name, .oc-intro .auth-card > h1,
-  .oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-field, .oc-intro .auth-card > .ui-btn,
-  .oc-intro .auth-main > .pw-leave { animation: none; }
+  .oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-demo-note, .oc-intro .auth-card > .auth-field, .oc-intro .auth-card > .ui-btn,
+  .oc-intro .auth-card > .ui-btn2, .oc-intro .auth-main > .pw-leave { animation: none; }
 }
 .auth-card { display: grid; gap: var(--sp-4); }
 /* 1.75rem at every width (not --fs-large-title, which grows on desktop): the fixed 30 px name must never be smaller than the title. */
 .auth-card h1 { font-size: 1.75rem; line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; letter-spacing: -0.012em; }
 .auth-card .ui-btn { margin-top: var(--sp-2); }
+/* The demo button (ADR 0044 D11) sits 8 px under the Primary, as in the app: the grid gap is 16, so pull it up by 8. */
+.auth-card .ui-btn2 { margin-top: -8px; }
+/* The demo failure line sits 8 px under the demo button, as in the app (the grid gap is 16). */
+.auth-card .ui-btn2 + .auth-error { margin-top: -8px; }
+/* The demo notice: an instruction in ink (not ink2), a full grid step under the intro (no pull-up). */
+.auth-demo-note { color: var(--ink); font-size: var(--fs-subhead); }
 /* Directly under the title (6 px, as in the app), not a full grid step away. */
 .auth-intro { color: var(--ink2); font-size: var(--fs-subhead); margin-top: calc(6px - var(--sp-4)); }
 

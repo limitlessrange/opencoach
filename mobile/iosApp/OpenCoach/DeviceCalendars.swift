@@ -1,6 +1,6 @@
 import EventKit
 import Foundation
-import GarminCoachKit
+import OpenCoachKit
 import UIKit
 
 // ADR 0023: the phone's calendars. EventKit (full read access, iOS 17 `requestFullAccessToEvents`) behind the plain Kotlin interface

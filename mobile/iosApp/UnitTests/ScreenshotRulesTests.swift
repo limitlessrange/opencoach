@@ -1,6 +1,6 @@
 import XCTest
 
-/// ADR 0032 section 12 (7, 8): the shell's rules for a screenshot (`GarminCoach/ShellModel.swift`, `ScreenshotRules`) as logic tests.
+/// ADR 0032 section 12 (7, 8): the shell's rules for a screenshot (`OpenCoach/ShellModel.swift`, `ScreenshotRules`) as logic tests.
 final class ScreenshotRulesTests: XCTestCase {
     private let tabTop = Route(key: "workout", arg: "42")
     private let feedback = Route(key: "settings-feedback", arg: "")

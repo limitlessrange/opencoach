@@ -174,6 +174,28 @@ class FunctionsStoreTest {
     }
 
     @Test
+    fun `a switch a demo server refuses says not available in the demo and offers no retry`() = runTest {
+        val demo = 403 to """{"code":"DEMO_READ_ONLY"}"""
+        val server = Server(mapOf(get to allOn, "PUT /api/functions/week" to demo, "PUT /api/functions/garmin" to demo))
+        val s = store(server)
+        s.onForeground()
+        advanceUntilIdle()
+        s.set(FunctionKey.WEEK, false)
+        advanceUntilIdle()
+        val r = s.result.value ?: error("no result")
+        assertEquals(FunctionsResult.Failed(FunctionKey.WEEK, false, refused = true), r)
+        assertTrue(s.active.value.week, "nothing was hidden")
+        assertEquals("Niet beschikbaar in de demo.", FunctionsText.result(r, Lang.NL))
+        assertEquals("Not available in the demo.", FunctionsText.result(r, Lang.EN))
+        assertEquals(false, FunctionsText.retryable(r))
+        s.answerNoGarmin()
+        advanceUntilIdle()
+        assertEquals(FunctionsResult.AnswerRefused, s.result.value)
+        assertEquals("Niet beschikbaar in de demo.", FunctionsText.result(FunctionsResult.AnswerRefused, Lang.NL))
+        assertEquals(false, FunctionsText.retryable(FunctionsResult.AnswerRefused))
+    }
+
+    @Test
     fun `a switch that fails on the network gives the switch back`() = runTest {
         val server = Server(mapOf(get to allOn, "PUT /api/functions/weight" to (0 to "")))
         val s = store(server)

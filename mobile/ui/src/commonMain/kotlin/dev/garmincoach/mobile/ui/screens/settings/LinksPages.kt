@@ -36,6 +36,7 @@ import dev.garmincoach.mobile.api.FeedStatus
 import dev.garmincoach.mobile.api.GarminCoachApi
 import dev.garmincoach.mobile.format.deviceToday
 import dev.garmincoach.mobile.i18n.deviceCalendar
+import dev.garmincoach.mobile.i18n.forms
 import dev.garmincoach.mobile.i18n.plan
 import dev.garmincoach.mobile.i18n.v4
 import dev.garmincoach.mobile.state.AdminStore
@@ -108,6 +109,7 @@ private fun LinkPage(
                 style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(horizontal = 16.dp),
             )
             if (notice == CoachNotice.FAILED) ResultLine(lang.plan["action.notSaved"], rule = false)
+            if (notice == CoachNotice.DEMO_READ_ONLY) ResultLine(lang.forms["err.DEMO_READ_ONLY"], rule = false)
             content(i, rows)
         }
     }

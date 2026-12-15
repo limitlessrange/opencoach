@@ -43,6 +43,20 @@ class WeightCompositionSnapshotTest {
         chartShot("no-water", fx("plan-profile-hold"))
     }
 
+    /**
+     * ADR 0022 F24.10: how the longest no-trend sentence (SHORT) wraps on the Vandaag tile and on Gewicht. The reason is forced onto a fixture
+     * with a goal and a composition block (the server says FEW for these weigh-ins). PNGs in ui/build/snapshots/weight-no-trend/.
+     */
+    @Test
+    fun `no trend because the weigh-ins cover too short a period`() {
+        val short = fx("adr37-weight-charts-owner-sparse").replace("\"noTrend\" : \"FEW\"", "\"noTrend\" : \"SHORT\"")
+        assertTrue(short.contains("\"noTrend\" : \"SHORT\""), "the fixture's reason was replaced")
+        val routes = mapOf("/api/weight" to short,"/api/coach/profile" to fx("adr36-food-capped-coach-profile"))
+        val shots = Snapshots.render("weight-no-trend/today", "today", all, routes = routes, lang = "nl", today = "2026-12-07") +
+            Snapshots.render("weight-no-trend/page", "weight", all, routes = routes, lang = "nl", today = "2026-12-07", onScreenTag = "weight.composition")
+        assertTrue(shots.all { it.length() > 10_000 }, "every snapshot has content: ${shots.map { "${it.name}=${it.length()}" }}")
+    }
+
     @Test
     fun `Gewicht with the composition block per verdict`() {
         // The LOSE profile of the web's `food-capped` scenario (`adr36-food-capped-coach-profile`, copied from tools/fixtures), so side-by-side shots match.

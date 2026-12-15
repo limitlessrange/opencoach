@@ -1,5 +1,5 @@
 import SwiftUI
-import GarminCoachKit
+import OpenCoachKit
 
 /// ADR 0033 section 9 (design D94): the first-run flow as a full-screen cover over the shell. Welkom is the root of its own stack; Stap 1-3 are
 /// pushed, one Compose step each (`ScreenViewController` route `onboarding`, arg = the step key). The shared `OnboardingStore` is the truth:
@@ -62,8 +62,8 @@ struct OnboardingCover: View {
         case "settings-coach-model", "settings-coach-model-pick":
             if path.last != next.key { path.append(next.key) }
         case "safari":
-            // Only Garmin's own token page (the one external link).
-            if let url = URL(string: next.arg), url.scheme == "https", url.host == "connect.garmin.com" { safari = SafariItem(url: url) }
+            // Only the key pages of Garmin (step 1) and Perplexity (the Taalmodel form over step 3).
+            if let url = ExternalPages.url(next.arg) { safari = SafariItem(url: url) }
         default:
             break
         }

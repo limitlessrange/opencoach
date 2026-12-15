@@ -35,7 +35,9 @@ import java.net.URI
  *
  * [shortThinking] (ADR 0021 R38): for a thinking model (Gemini 3) the food estimate and the chat ask for
  * `reasoning_effort: low`, so a short answer does not run past the 30 s estimate limit; planning keeps the model's default.
- * Only set for providers known to accept the field (Gemini's OpenAI endpoint); other servers may reject unknown fields.
+ * Only set for a provider and model known to accept the field ([acceptsReasoningEffort]); other servers may reject unknown fields.
+ *
+ * [cacheKey] (ADR 0021 R49.6): sends `prompt_cache_key`, one fixed word per purpose, for a provider that documents it ([acceptsCacheKey]).
  */
 class OpenAiCompatibleLanguageModel(
     /** Ends with `/`. */
@@ -48,6 +50,7 @@ class OpenAiCompatibleLanguageModel(
     private val shortThinking: Boolean = false,
     /** ADR 0029: the server takes `image_url` parts (Gemini's OpenAI endpoint); any other server fails a call with images with [ModelException.ImagesUnsupported]. */
     private val images: Boolean = false,
+    private val cacheKey: Boolean = false,
 ) : LanguageModel {
 
     override val status: ModelStatus = ModelStatus.AVAILABLE
@@ -80,6 +83,7 @@ class OpenAiCompatibleLanguageModel(
         val root = mapper.createObjectNode()
         root.put("model", model)
         if (shortThinking && request.purpose in SHORT_THINKING) root.put("reasoning_effort", "low")
+        if (cacheKey) root.put("prompt_cache_key", "opencoach-" + request.purpose.name.lowercase())
         val messages = root.putArray("messages")
         messages.addObject().put("role", "system").put("content", request.system)
         for (m in request.messages) {
@@ -193,8 +197,18 @@ class OpenAiCompatibleLanguageModel(
         /** The purposes that ask a thinking model to think briefly (R38). */
         val SHORT_THINKING = setOf(ModelPurpose.ESTIMATE_FOOD, ModelPurpose.CHAT, ModelPurpose.DAILY_NOTE)
 
-        /** Gemini's OpenAI-compatible endpoint, which maps `reasoning_effort` to its thinking level. */
-        fun acceptsReasoningEffort(base: URI): Boolean = base.host.equals("generativelanguage.googleapis.com", ignoreCase = true)
+        private const val GEMINI_HOST = "generativelanguage.googleapis.com"
+        private const val PERPLEXITY_HOST = "api.perplexity.ai"
+
+        /**
+         * Gemini's OpenAI-compatible endpoint, which maps `reasoning_effort` to its thinking level, and the Gemini models behind Perplexity
+         * (R49.4; there each model takes its own subset of values and answers 400 to another one).
+         */
+        fun acceptsReasoningEffort(base: URI, model: String): Boolean = base.host.equals(GEMINI_HOST, ignoreCase = true) ||
+            (base.host.equals(PERPLEXITY_HOST, ignoreCase = true) && model.trim().startsWith("google/gemini-", ignoreCase = true))
+
+        /** R49.6: Perplexity documents `prompt_cache_key` for its chat completions. */
+        fun acceptsCacheKey(base: URI): Boolean = base.host.equals(PERPLEXITY_HOST, ignoreCase = true)
 
         /** ADR 0029: whether [base]'s host is one of the configured image-capable hosts (`garmincoach.coach.image-hosts`, default Gemini's). */
         fun acceptsImages(base: URI, imageHosts: List<String>): Boolean = imageHosts.any { it.trim().equals(base.host, ignoreCase = true) }

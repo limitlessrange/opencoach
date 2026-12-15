@@ -3,6 +3,11 @@
 #
 # Everything it serves is made up. It needs no key and no database. Inside the container it binds 0.0.0.0; compose
 # publishes it on loopback only.
+#
+# Where the runtime image takes the stub from: `build` (default: compile it here) or `prebuilt` (CI, ADR 0044 §5.1 D8:
+# the verify job already built `garmin-stub.tar` with `assemble`; `--build-arg DIST_STAGE=prebuilt` unpacks
+# ci-stub/garmin-stub.tar from the build context and skips the Gradle stage). Everything after it is the same.
+ARG DIST_STAGE=build
 
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
@@ -26,11 +31,17 @@ COPY garmin-client/src garmin-client/src
 COPY garmin-stub/src garmin-stub/src
 RUN ./gradlew :garmin-stub:installDist --no-daemon --console=plain -x test
 
+# The distribution tar has one top folder, garmin-stub/ (bin/, lib/), as installDist writes it.
+FROM scratch AS prebuilt
+ADD ci-stub/garmin-stub.tar /workspace/garmin-stub/build/install/
+
+FROM ${DIST_STAGE} AS dist
+
 FROM eclipse-temurin:25-jre
 RUN groupadd --system --gid 10001 garmincoach \
     && useradd --system --uid 10001 --gid garmincoach --create-home --home-dir /home/garmincoach garmincoach
 WORKDIR /app
-COPY --from=build --chown=garmincoach:garmincoach /workspace/garmin-stub/build/install/garmin-stub /app
+COPY --from=dist --chown=garmincoach:garmincoach /workspace/garmin-stub/build/install/garmin-stub /app
 USER garmincoach
 ENV STUB_BIND=0.0.0.0 \
     STUB_PORT=8090 \

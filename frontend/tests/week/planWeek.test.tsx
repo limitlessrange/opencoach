@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WeightRow } from "@/components/week/WeightRow";
+import type { Weight } from "@/lib/api";
 import { dictionaries, setActiveLang } from "@/lib/i18n";
 import { isoWeekId, ledeOf, mondayOf, proposalLines as rawLines, rangeLabel, stripDomain, weekAfter, weightWords } from "@/lib/planWeek";
 import { makeW } from "@/lib/planWords";
@@ -92,6 +93,16 @@ describe("weight words (D46)", () => {
     expect(weightWords(w, weight({ changePerWeekKg: 0.09 }))?.trend).toBe("Je gewicht blijft gelijk.");
     expect(weightWords(w, weight({ changePerWeekKg: -0.09 }))?.trend).toBe("Je gewicht blijft gelijk.");
     expect(weightWords(w, weight({ changePerWeekKg: null }))?.trend).toBe("Nog te weinig weegmomenten voor een trend.");
+  });
+  it("no trend says why (ADR 0022 F24.10); an unknown reason reads as too few, and a trend wins over a reason", () => {
+    const trend = (noTrend: unknown, changePerWeekKg: number | null = null) => weightWords(w, weight({ changePerWeekKg, noTrend: noTrend as Weight["noTrend"] }))?.trend;
+    expect(trend("FEW")).toBe("Nog te weinig weegmomenten voor een trend.");
+    expect(trend("SHORT")).toBe("Je weegmomenten beslaan nog een te korte periode voor een trend.");
+    expect(trend("NOISY")).toBe("Je gewicht schommelt nog te veel voor een trend.");
+    expect(trend("SOMETHING_NEW")).toBe("Nog te weinig weegmomenten voor een trend.");
+    expect(trend(null)).toBe("Nog te weinig weegmomenten voor een trend.");
+    expect(trend("SHORT", 0)).toBe("Je gewicht blijft gelijk.");
+    expect(weightWords(w, weight({ changePerWeekKg: null, noTrend: "SHORT" }))?.spoken).toContain("Je weegmomenten beslaan nog een te korte periode voor een trend.");
   });
   it("the goal sentence uses avg7 (else latest); at goal below 0.1; nothing without a goal", () => {
     expect(weightWords(w, weight())?.goal).toBe("Nog 4,5 kg tot 80,0 kg.");

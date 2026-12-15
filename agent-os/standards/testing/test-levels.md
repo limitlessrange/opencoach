@@ -27,15 +27,19 @@ are addressed as `http://127.0.0.1:<port>` (never `localhost`, never `dynamicPor
 bind lets another process's 127.0.0.1 socket on the same port steal requests: retro 005's flaky 403/IOException.
 One server per class, `resetAll()` + stubs per test.
 
-## Safety invariants (a rule must bound untrusted output: model replies, user input)
+## Safety invariants (a rule must bound untrusted output: model replies, user input; or must hold whatever the action order: where typed credentials go, one busy guard across buttons)
 Ruled by the lead BEFORE the first brief, in the ADR, per invariant:
 1. one predicate over the WHOLE resulting state ("the accepted week after the change: the changed item has no
    violation; no other item gains one"), not a list of per-case checks;
-2. the ONE function that enforces it and every entry point that calls it (create, accept, retry, scheduled job);
+2. the ONE function that enforces it and every entry point that calls it (create, accept, retry, scheduled job); for
+   a UI store, a table action × state (idle, busy by another action, failed, superseded) → guard, fields, lines, with
+   the first edit and the other button as actions; the design-review brief carries the same table (retro 044: D17,
+   D17d and round 4 each found a new entry point);
 3. a property test written WITH that function, not after review: seeded random states that include states already
    violating other rules; soundness (whatever passes satisfies the predicate) AND liveness (named safe changes, e.g. a
    pure lowering in an overloaded week, always pass); a non-vacuity count; an oracle that does not call the code
-   under test (pairwise overlap, time and range checks written in the test).
+   under test (pairwise overlap, time and range checks written in the test). For a store: every ordered pair of
+   entry points in one frame, plus an edit during the run, against the predicate.
 A reviewer's counterexample becomes a seed or named case in that test; the fix changes the one function, never a
 special case beside it (retro 022: ADR 0021 R24-R27 + P6 took five rounds; the R26 property test used
 `Guardrails.check` as its own oracle and could not see a masked G7 overlap).

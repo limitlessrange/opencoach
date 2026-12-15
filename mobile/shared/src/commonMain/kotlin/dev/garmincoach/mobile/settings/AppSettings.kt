@@ -44,8 +44,17 @@ class AppSettings(private val store: KeyValueStore, private val tokens: TokenSto
     private val _lang = MutableStateFlow(Lang.parse(store.get(LANG)))
     val lang: StateFlow<Lang> = _lang.asStateFlow()
 
-    /** True once the user has confirmed a server address (first run shows Settings first). */
-    val configured: Boolean get() = store.get(SERVER_URL) != null
+    /**
+     * Puts the address back to [previous] after a "Probeer de demo" that found no demo (ADR 0044 D11); "" = not configured.
+     * Another address means another login, as in [setServerUrl].
+     */
+    fun restoreServerUrl(previous: String) {
+        if (previous == _serverUrl.value) return
+        tokens?.clear()
+        tokens?.useServer(previous)
+        store.set(SERVER_URL, previous)
+        _serverUrl.value = previous
+    }
 
     /** Stores a valid http(s) address; returns false (and stores nothing) for anything else. */
     fun setServerUrl(input: String): Boolean {
@@ -94,7 +103,11 @@ class AppSettings(private val store: KeyValueStore, private val tokens: TokenSto
         const val AUTH_ENABLED = "authEnabled"
         const val LANG = "lang"
         const val INITIAL_TAB = "initialTab"
-        const val DEFAULT_SERVER_URL = "http://localhost:8080"
+        /** ADR 0044 D10: no server is configured until the person types one or taps "Probeer de demo". */
+        const val DEFAULT_SERVER_URL = ""
+
+        /** ADR 0044 D11: the public demo server (a constant, not a secret). */
+        const val DEMO_SERVER_URL = "https://demo.opencoach.nl"
 
         /** "192.168.1.20:8080" -> "http://192.168.1.20:8080"; trailing slashes go; anything without a host is null. */
         fun normalizeServerUrl(input: String?): String? {

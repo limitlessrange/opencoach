@@ -218,7 +218,11 @@ class NotificationStore(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                if (e.kind == ApiException.Kind.HTTP && (e.status == 404 || e.status == 410)) TestOutcome.Gone else TestOutcome.Failed
+                when {
+                    e.kind == ApiException.Kind.HTTP && (e.status == 404 || e.status == 410) -> TestOutcome.Gone
+                    e.isDemoReadOnly -> TestOutcome.DemoReadOnly
+                    else -> TestOutcome.Failed
+                }
             }
             if (outcome == TestOutcome.Gone) dropDevice(id)
             _tests.value = _tests.value + (id to outcome)

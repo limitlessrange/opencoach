@@ -218,7 +218,7 @@ private fun FunctionsBody(app: AppStores, view: FunctionsView, open: (String, St
     // B2: the 409 line and the failed-answer line are the page's, not the Garmin block's: after a 409 the re-read says CONNECTED, the block goes,
     // and the line must stay.
     val garminResult = result
-    if (garminResult == FunctionsResult.GarminConnected || garminResult == FunctionsResult.AnswerFailed) {
+    if (garminResult == FunctionsResult.GarminConnected || garminResult == FunctionsResult.AnswerFailed || garminResult == FunctionsResult.AnswerRefused) {
         Column(Modifier.padding(horizontal = inset)) { ResultRow(garminResult, store::retry) }
     }
 

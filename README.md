@@ -125,6 +125,11 @@ Every pull request is tested on GitHub. After a merge to `main`, GitHub publishe
 in with a username and password. For the one-time setup, the coach model, backups, updates, a forgotten password and
 rolling back, see [`deploy/README.md`](deploy/README.md).
 
+The public demo server (ADR 0044 §5: synthetic data, one shared account, wiped every night, the app's *Probeer de
+demo*) is the same images plus the stub, in demo mode: [`deploy/demo/`](deploy/demo/README.md). Demo mode
+(`OPENCOACH_DEMO_ENABLED`) wipes the database at every start; it refuses to start with a real Garmin address, a real
+language model or a feedback token, so never set it on a server with your own data.
+
 ## Try it without a Garmin key: the synthetic stub (ADR 0006)
 
 ```bash

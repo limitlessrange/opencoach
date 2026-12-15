@@ -10,6 +10,7 @@ import dev.garmincoach.mobile.api.ItemStatus
 import dev.garmincoach.mobile.api.MealSlot
 import dev.garmincoach.mobile.api.MealieConnection
 import dev.garmincoach.mobile.api.MealieSync
+import dev.garmincoach.mobile.api.NoTrend
 import dev.garmincoach.mobile.api.PlanDay
 import dev.garmincoach.mobile.api.PlanInfo
 import dev.garmincoach.mobile.api.PlanIntensity
@@ -553,13 +554,20 @@ object PlanText {
 
     private fun kg(value: Double, lang: Lang) = formatNumber(abs(value), lang, 1)
 
+    /** ADR 0022 F24.10: the reason's own sentence; FEW, an unknown reason and an older server (null) keep `weight.noTrend`. */
+    private fun noTrendKey(reason: NoTrend?): String = when (reason) {
+        NoTrend.SHORT -> "weight.noTrend.SHORT"
+        NoTrend.NOISY -> "weight.noTrend.NOISY"
+        NoTrend.FEW, NoTrend.UNKNOWN, null -> "weight.noTrend"
+    }
+
     /** week-coach.md section 12: the number, the trend sentence, the goal sentence, the window; the unit joined by no-break space. */
     fun weight(r: WeightResponse, lang: Lang): WeightView {
         val latest = r.latestKg ?: return WeightView(null, null, null, null, null, lang.plan["weight.none"])
         val date = formatDayShort(r.latestDate, lang)
         val change = r.changePerWeekKg
         val trend = when {
-            change == null -> lang.plan["weight.noTrend"]
+            change == null -> lang.plan[noTrendKey(r.noTrend)]
             abs(change) < 0.1 -> lang.plan["weight.steady"]
             change < 0 -> w(lang, "weight.down", "kg" to kg(change, lang))
             else -> w(lang, "weight.up", "kg" to kg(change, lang))

@@ -176,18 +176,20 @@
    in any mode. Pressed: `--accent-press` / `--on-accent-press` (light: a lighter ink, see globals.css; light IC and dark keep the fill: the scale below
    is the only cue there). */
 .ui-btn, .wk-primary, .v3-btn, .bm-actions .bm-primary { padding: 0 var(--sp-5); border: 0; background: var(--accent); color: var(--on-accent); }
-.ui-btn:active:not(:disabled), .wk-primary:active:not(:disabled), .v3-btn:active:not(:disabled), .bm-actions .bm-primary:active:not(:disabled) { background: var(--accent-press); color: var(--on-accent-press); }
+.ui-btn:active:not(:disabled):not([aria-disabled="true"]), .wk-primary:active:not(:disabled), .v3-btn:active:not(:disabled), .bm-actions .bm-primary:active:not(:disabled) { background: var(--accent-press); color: var(--on-accent-press); }
 .ui-btn { display: flex; width: 100%; min-height: max(52px, var(--tap-min)); }
 .ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button { padding: 0 18px; border: 1px solid var(--edge); background: transparent; color: var(--ink); }
-.ui-btn2:hover:not(:disabled), .wk-outline:hover:not(:disabled), .st-outline:hover:not(:disabled), .kr-done:hover:not(:disabled), .kr-save:hover:not(:disabled), .kr-reset:hover:not(:disabled), .wh-done:hover:not(:disabled), .bm-actions button:not(.bm-primary):hover:not(:disabled) { background: var(--surface2); }
+.ui-btn2:hover:not(:disabled):not([aria-disabled="true"]), .wk-outline:hover:not(:disabled), .st-outline:hover:not(:disabled), .kr-done:hover:not(:disabled), .kr-save:hover:not(:disabled), .kr-reset:hover:not(:disabled), .wh-done:hover:not(:disabled), .bm-actions button:not(.bm-primary):hover:not(:disabled) { background: var(--surface2); }
 .wk-textbtn, .v4-textbtn, .v3-linkbtn, .kr-dismiss, .dp-today, .bm-whole { padding: 0 10px; border: 0; background: transparent; color: var(--accent-text); font-size: inherit; font-weight: 600; }
 .wk-textbtn:hover:not(:disabled), .v4-textbtn:hover:not(:disabled), .v3-linkbtn:hover:not(:disabled), .kr-dismiss:hover:not(:disabled), .dp-today:hover:not(:disabled), .bm-whole:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .ui-shell .ui-btn:disabled, .ui-shell .wk-primary:disabled, .ui-shell .v3-btn:disabled, .ui-shell .bm-actions .bm-primary:disabled { border: 0; background: var(--surface2); color: var(--ink2); box-shadow: none; cursor: default; }
 .ui-shell .ui-btn2:disabled, .ui-shell .wk-outline:disabled, .ui-shell .st-outline:disabled, .ui-shell .kr-done:disabled, .ui-shell .kr-save:disabled, .ui-shell .kr-reset:disabled, .ui-shell .wh-done:disabled, .ui-shell .bm-actions button:not(.bm-primary):disabled { border: 1px solid var(--hair); background: transparent; color: var(--ink3); cursor: default; }
 .ui-shell .wk-textbtn:disabled, .ui-shell .v4-textbtn:disabled, .ui-shell .v3-linkbtn:disabled, .ui-shell .kr-dismiss:disabled, .ui-shell .dp-today:disabled, .ui-shell .bm-whole:disabled { border: 0; background: transparent; color: var(--ink3); cursor: default; }
+/* aria-disabled (a busy button that keeps the focus, ADR 0044 D11): no hover or press cue, no pointer. */
+.ui-btn[aria-disabled="true"], .ui-btn2[aria-disabled="true"] { cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
   .ui-btn, .wk-primary, .v3-btn, .ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button { transition: background-color var(--motion) ease-out, transform var(--motion) ease-out; }
-  .ui-btn:active:not(:disabled), .wk-primary:active:not(:disabled), .v3-btn:active:not(:disabled), .ui-btn2:active:not(:disabled), .wk-outline:active:not(:disabled), .st-outline:active:not(:disabled) { transform: scale(0.97); }
+  .ui-btn:active:not(:disabled):not([aria-disabled="true"]), .wk-primary:active:not(:disabled), .v3-btn:active:not(:disabled), .ui-btn2:active:not(:disabled):not([aria-disabled="true"]), .wk-outline:active:not(:disabled), .st-outline:active:not(:disabled) { transform: scale(0.97); }
 }
 
 /* Segmented controls, one look everywhere and on both platforms (v4 D23, ADR 0028 items 12 + 18; v5 §2.7): a

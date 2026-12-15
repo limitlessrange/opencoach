@@ -14,6 +14,7 @@ import dev.garmincoach.mobile.format.formatDayHeading
 import dev.garmincoach.mobile.format.formatDayShort
 import dev.garmincoach.mobile.format.instantEpochSeconds
 import dev.garmincoach.mobile.i18n.Lang
+import dev.garmincoach.mobile.i18n.forms
 import dev.garmincoach.mobile.i18n.notify
 import dev.garmincoach.mobile.i18n.weigh
 
@@ -29,6 +30,9 @@ sealed interface TestOutcome {
     data class Refused(val status: Int, val reason: String) : TestOutcome
     data object Wait : TestOutcome
     data object Failed : TestOutcome
+
+    /** ADR 0044 D12: a demo server refuses the test (403 `DEMO_READ_ONLY`): `demo.readOnly`. */
+    data object DemoReadOnly : TestOutcome
 }
 
 /** The wording of Instellingen › Meldingen (design D79 section 2) and the feel window of the workout detail (section 3). Pure; the clock comes in as a parameter. */
@@ -215,6 +219,7 @@ object NotifyText {
             is TestOutcome.Refused -> w.w("notify.test.refused", "status" to o.status.toString(), "reason" to o.reason)
             TestOutcome.Wait -> w["notify.test.wait"]
             TestOutcome.Failed -> w["notify.test.failed"]
+            TestOutcome.DemoReadOnly -> lang.forms["err.DEMO_READ_ONLY"]
         }
     }
 

@@ -92,7 +92,10 @@ sealed interface FunctionsResult {
     data class Done(val fn: FunctionKey, val on: Boolean) : FunctionsResult
 
     /** A switch did not save: `fn.saveFailed` with `fn.retry`, which asks for [on] again. */
-    data class Failed(val fn: FunctionKey, val on: Boolean) : FunctionsResult
+    data class Failed(val fn: FunctionKey, val on: Boolean, /** ADR 0044 D12: a demo server refused it (`demo.readOnly`, no retry). */ val refused: Boolean = false) : FunctionsResult
+
+    /** ADR 0044 D12: a demo server refused the "no Garmin" answer: `demo.readOnly`, no retry. */
+    data object AnswerRefused : FunctionsResult
 
     /** `409 GARMIN_CONNECTED` on "Ik heb geen Garmin": `fn.error.GARMIN_CONNECTED`. */
     data object GarminConnected : FunctionsResult
@@ -218,7 +221,7 @@ class FunctionsStore(
                     view.reload()
                     onConsentRequired()
                 } else {
-                    _result.value = FunctionsResult.Failed(fn, on)
+                    _result.value = FunctionsResult.Failed(fn, on, refused = e.isDemoReadOnly)
                     view.reload()
                 }
             } finally {
@@ -263,7 +266,11 @@ class FunctionsStore(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                _result.value = if (NoGarminText.isConnected(e)) FunctionsResult.GarminConnected else FunctionsResult.AnswerFailed
+                _result.value = when {
+                    NoGarminText.isConnected(e) -> FunctionsResult.GarminConnected
+                    e.isDemoReadOnly -> FunctionsResult.AnswerRefused
+                    else -> FunctionsResult.AnswerFailed
+                }
                 // A failed write changes nothing and reads once; after a 409 the read says CONNECTED (a key is stored after all).
                 view.reload()
             } finally {

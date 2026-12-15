@@ -16,6 +16,13 @@ export const auth = {
     unreachable: "Kan de server niet bereiken. Controleer je verbinding en probeer het opnieuw.",
     somethingWrong: "Er ging iets mis. Probeer het zo nog eens.",
   },
+  // The public demo server (ADR 0044 section 5.1 D11, D12; words in 5.2). Only shown when the session answer has a demo block.
+  demo: {
+    try: "Probeer de demo",
+    note: "Dit is de demo. Iedereen deelt dit account en alles wordt elke nacht gewist. Vul niets persoonlijks in.",
+    readOnly: "Niet beschikbaar in de demo.",
+    unreachable: "De demo is nu niet bereikbaar. Probeer het later opnieuw.",
+  },
   account: {
     title: "Account",
     signedInAs: (username: string) => `Ingelogd als ${username}`,

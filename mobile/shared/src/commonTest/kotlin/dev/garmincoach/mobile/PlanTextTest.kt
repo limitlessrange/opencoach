@@ -11,6 +11,7 @@ import dev.garmincoach.mobile.api.IntegrationsResponse
 import dev.garmincoach.mobile.api.ItemStatus
 import dev.garmincoach.mobile.api.MealieConnection
 import dev.garmincoach.mobile.api.MealieSync
+import dev.garmincoach.mobile.api.NoTrend
 import dev.garmincoach.mobile.api.PlanIntensity
 import dev.garmincoach.mobile.api.PlanSource
 import dev.garmincoach.mobile.api.PlanStatus
@@ -463,6 +464,21 @@ class PlanTextTest {
         val empty = PlanText.weight(WeightResponse(), nl)
         assertEquals("Nog geen weegmomenten in Garmin Connect.", empty.none)
         assertNull(empty.latest)
+    }
+
+    @Test
+    fun `no trend says why and an unknown or missing reason reads as too few - ADR 0022 F24 10`() {
+        val base = weightFixture().copy(changePerWeekKg = null)
+        fun trend(reason: NoTrend?, lang: Lang = nl) = PlanText.weight(base.copy(noTrend = reason), lang).trend
+        val few = "Nog te weinig weegmomenten voor een trend."
+        assertEquals(few, trend(NoTrend.FEW))
+        assertEquals("Je weegmomenten beslaan nog een te korte periode voor een trend.", trend(NoTrend.SHORT))
+        assertEquals("Je gewicht schommelt nog te veel voor een trend.", trend(NoTrend.NOISY))
+        assertEquals(few, trend(NoTrend.UNKNOWN))
+        assertEquals(few, trend(null))
+        assertEquals("Your weigh-ins cover too short a period for a trend yet.", trend(NoTrend.SHORT, en))
+        assertEquals("Your weight still moves around too much for a trend.", trend(NoTrend.NOISY, en))
+        assertTrue(PlanText.weight(base.copy(noTrend = NoTrend.SHORT), nl).spoken.orEmpty().contains("een te korte periode"))
     }
 
     // ---- settings ----

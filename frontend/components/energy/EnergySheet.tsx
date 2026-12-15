@@ -7,6 +7,7 @@ import {
   ApiError,
   CONSENT_VERSION_MISMATCH,
   ENERGY_CONSENT_REQUIRED,
+  isDemoRefusal,
   postEnergyConsent,
   putEnergySettings,
   putFunction,
@@ -128,12 +129,13 @@ export function Sheet({ title, labelId, bar, onEscape, children }: { title: stri
  * `onEnabled` gets the view the switch answered with (it is already in the functions store).
  */
 export function EnergyEnableSheet({ outdated, onClose, onEnabled }: { outdated: boolean; onClose: () => void; onEnabled: (view: FunctionsView) => void }) {
-  const { energy, onboarding } = useT();
+  const { energy, onboarding, auth } = useT();
   const e = energy.words;
   const [step, setStep] = useState<Step>("consent");
   const [changed, setChanged] = useState(outdated);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<(() => void) | null>(null);
+  const [demoRefused, setDemoRefused] = useState(false); // ADR 0044 D12: the demo refuses the switch
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -152,6 +154,7 @@ export function EnergyEnableSheet({ outdated, onClose, onEnabled }: { outdated: 
   async function guard(run: () => Promise<void>, again: () => void) {
     setBusy(true);
     setFailed(null);
+    setDemoRefused(false);
     try {
       await run();
     } catch (err) {
@@ -163,7 +166,8 @@ export function EnergyEnableSheet({ outdated, onClose, onEnabled }: { outdated: 
         setChanged(true);
         setStep("consent");
         setFailed(() => again);
-      } else setFailed(() => again);
+      } else if (isDemoRefusal(err)) setDemoRefused(true);
+      else setFailed(() => again);
     } finally {
       if (live.current) setBusy(false);
     }
@@ -251,6 +255,11 @@ export function EnergyEnableSheet({ outdated, onClose, onEnabled }: { outdated: 
             </>
           )}
         </>
+      )}
+      {demoRefused && (
+        <p className="en-result" role="alert">
+          {auth.demo.readOnly}
+        </p>
       )}
       {failed && (
         <p className="en-result" role="alert">

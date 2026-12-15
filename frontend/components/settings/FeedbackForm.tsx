@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { previewSrc } from "@/components/ui/PhotoAttach";
-import { getFeedback, sendFeedback, type FeedbackInfo, type FeedbackProblem } from "@/lib/api";
+import { DEMO_READ_ONLY, getFeedback, sendFeedback, type FeedbackInfo, type FeedbackProblem } from "@/lib/api";
 import { lastPage } from "@/lib/lastPage";
 import { PhotoInvalidError, readPhoto, type PhotoBody } from "@/lib/photo";
 import { appVersion } from "@/lib/version";
@@ -25,7 +25,7 @@ const clean = (s: string) => s.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u
  * (never web storage); every error keeps both; a 204 replaces the form by the sent line.
  */
 export function FeedbackForm() {
-  const { feedback } = useT();
+  const { feedback, auth } = useT();
   const w = feedback.words;
   const field = useId();
   const [info, setInfo] = useState<FeedbackInfo | null>(null);
@@ -103,7 +103,8 @@ export function FeedbackForm() {
     );
   }
 
-  const errorText = (code: FeedbackProblem) => fill(w[`feedback.error.${code}`], { limit: info.dailyLimit });
+  const errorText = (code: FeedbackProblem) =>
+    code === DEMO_READ_ONLY ? auth.demo.readOnly : fill(w[`feedback.error.${code}`], { limit: info.dailyLimit });
   const announce = n >= ANNOUNCE_FROM;
 
   return (

@@ -423,8 +423,8 @@ internal fun ModelFormPage(coach: CoachStore, api: dev.garmincoach.mobile.api.Ga
                 label = p["model.model"], value = model.trim(), placeholder = p["model.pick"], loadingWord = p["model.loadingModels"],
                 loading = listState == dev.garmincoach.mobile.state.ModelList.LOADING, keyFirstHelp = if (key.isEmpty() && form.showsKeyFirstHint) p["model.keyFirst"] else null,
                 enabled = !keyFirst && !saving, error = form.errorText(dev.garmincoach.mobile.state.Slot.MODEL, words),
-                // R48.6.2: with Perplexity the values are already chosen: no key-first hint, the values in normal ink, "Al voor je gekozen".
-                hint = if (perplexity) p["model.chosenForYou"] else null,
+                // R48.6.2: with Perplexity the values are already chosen, in normal ink; R49.2: without a key the line says why the row does not open.
+                hint = if (perplexity) p[if (keyFirst) "model.chosenKeyFirst" else "model.chosenForYou"] else null,
             ) { form.openPicker(PickTarget.MODEL) { form.picking = true; onOpen("coach-model-pick", "") } }
         }
         // R39.5: Reservemodel after Model, with its hint under it; the same list, loading and failure states (one load serves both).
@@ -633,6 +633,7 @@ private fun NoticeLine(n: CoachNotice, status: CoachStatus?, lang: dev.garmincoa
         CoachNotice.OFF_DONE -> PlanText.w(lang, "coach.offDone", "provider" to (status?.let { PlanText.providerName(it, lang) } ?: lang.plan["provider.unknown"]))
         CoachNotice.SAVED -> lang.plan["profile.saved"]
         CoachNotice.FAILED -> "${lang.v4.notSaved} · ${lang.v4.retry}"
+        CoachNotice.DEMO_READ_ONLY -> lang.forms["err.DEMO_READ_ONLY"]
         CoachNotice.INVALID -> lang.plan["profile.invalid"]
         CoachNotice.WEIGHT_INVALID -> lang.plan["profile.weightGoalInvalid"]
         // "Gekoppeld." is the Taalmodel group's footnote, not a line at the top.

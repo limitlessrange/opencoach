@@ -604,16 +604,16 @@ object ChatPrompts {
         "When the context lists a focus that is due, begin your answer to the person's next message by looking back at it " +
         "(\"Twee weken geleden spraken we af ...; hoe gaat het?\"), then close it, keep it or change it with cards."
 
-    /** [note] (ADR 0027 section 5): today's latest READY note of Vandaag, with the local time it was written, so that a reply to it makes sense here. */
+    /**
+     * [note] (ADR 0027 section 5): today's latest READY note of Vandaag, with the local time it was written, so that a reply to it makes sense here.
+     * ADR 0021 R49.5: fixed rules first, what changes per turn last, so that the provider's prompt cache serves the rules again in the next turn.
+     */
     fun system(profile: CoachProfile, ctx: CoachContext, localTime: LocalTime, consults: Boolean = false, note: Pair<LocalTime, String>? = null, askedFeel: FeelAsk? = null): String = buildString {
         val language = if (profile.language == "en") "English" else "Dutch"
         append("You are the training and nutrition coach of one person and you are chatting with them. Answer in ").append(language)
         append(", short and plain, in a friendly tone, without tables.\n")
-        val partOfDay = PartOfDay.of(localTime)
-        append("Their local time is ").append(localTime.format(HH_MM)).append(" (").append(partOfDay.words).append("). ")
-        append("Greet and phrase for that time of day: say good morning only in the morning; in the evening you may look back on the day that is ending. ")
+        append("Greet and phrase for their local time of day, given below: say good morning only in the morning; in the evening you may look back on the day that is ending. ")
         append("Questions about tomorrow are answered as usual.\n")
-        append(DayWords.sentence(ctx.signals.today)).append(' ').append(DAY_RULE).append('\n')
         append("You know the person only through the context below and your tools. Never invent numbers or plans: look things up with get_week, get_day, ")
         append("get_free_slots, search_recipes and get_weight_trend. You can read all of the person's own data: get_food_day, get_checkin, get_status, ")
         append("get_activities, get_journal and get_body (ranges are at most 31 days). Never prescribe weights or weight increases (the Strength page owns them).\n")
@@ -641,16 +641,11 @@ object ChatPrompts {
         append(CLAIM_RULE).append(' ').append(FOOD_RULE).append(' ').append(HABIT_RULE).append(' ').append(OPINION_RULE).append(' ').append(TIP_RULE).append(' ').append(NO_REPEAT_RULE).append(' ').append(WEIGHT_DIRECTION_RULE).append('\n')
         append(PlannerPrompts.SPORT_BUSY).append(' ').append(PlannerPrompts.FEEL_RULE).append(' ').append(PlannerPrompts.COMPOSITION_RULE).append('\n')
         append(PlannerPrompts.MEDICAL_RULE).append('\n')
-        PlannerPrompts.scopeRules(ctx).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
-        if (note != null) {
-            append("This is the note you showed on Vandaag at ").append(note.first.format(HH_MM)).append(": ").append(note.second)
-            if (askedFeel != null) append(" It asked how activity ").append(askedFeel.activityId).append(" went (").append(askedFeel.typeKey ?: "workout").append(", ").append(askedFeel.relative).append(").")
-            append("\nIf the person reacts to it, you wrote it; answer from the context.\n")
-        }
         append(TodayChangePrompts.RULE).append(' ')
         if (consults) append(TodayChangePrompts.NEW_SESSION)
         append('\n')
         if (consults) append(CONSULT).append('\n')
+        PlannerPrompts.scopeRules(ctx).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
         if (profile.intakeDone) {
             append(INTAKE_DONE).append('\n')
         } else {
@@ -658,6 +653,14 @@ object ChatPrompts {
             append("whether they want to lose weight, maintain it or gain it (and how fast), weight goal and date, fixed sessions (weekday, time, minutes, kind, intensity), preferred times (earliest start, latest end), ")
             append("workouts per week, meal slots and what they rather do not eat. Prepare every answer with update_profile (the person taps one card per turn to save it). ")
             append("When you have asked everything, call update_profile with field intakeDone and value true.\n")
+        }
+        // From here on the text differs per turn (R49.5): nothing above may depend on the time, the day, the note or the data.
+        append("Their local time is ").append(localTime.format(HH_MM)).append(" (").append(PartOfDay.of(localTime).words).append("). ")
+        append(DayWords.sentence(ctx.signals.today)).append(' ').append(DAY_RULE).append('\n')
+        if (note != null) {
+            append("This is the note you showed on Vandaag at ").append(note.first.format(HH_MM)).append(": ").append(note.second)
+            if (askedFeel != null) append(" It asked how activity ").append(askedFeel.activityId).append(" went (").append(askedFeel.typeKey ?: "workout").append(", ").append(askedFeel.relative).append(").")
+            append("\nIf the person reacts to it, you wrote it; answer from the context.\n")
         }
         append("The context follows as JSON.\n").append(ctx.toJson())
     }

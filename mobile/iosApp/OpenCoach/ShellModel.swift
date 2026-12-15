@@ -205,6 +205,21 @@ struct SheetCoordinator {
     }
 }
 
+// MARK: - The "safari" route
+
+/// The external pages a Compose page may open in the in-app Safari view (route key "safari"), for the sheets and the onboarding cover.
+/// A new link constant in Kotlin needs its host here, else the tap does nothing.
+enum ExternalPages {
+    /// Garmin's token page (ADR 0021 R32) and Perplexity's key console (R48).
+    static let hosts: Set<String> = ["connect.garmin.com", "console.perplexity.ai"]
+
+    /// The page to open for a "safari" route's argument: https on exactly one of [hosts] and no userinfo, else nil.
+    static func url(_ arg: String) -> URL? {
+        guard let url = URL(string: arg), url.scheme == "https", url.user == nil, let host = url.host, hosts.contains(host) else { return nil }
+        return url
+    }
+}
+
 // MARK: - ADR 0032 section 12: a screenshot offers feedback (the shell's rules as pure functions)
 
 enum ScreenshotRules {

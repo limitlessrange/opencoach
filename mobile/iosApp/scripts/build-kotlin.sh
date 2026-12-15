@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Kotlin framework (GarminCoachKit) for the SDK and configuration Xcode is building.
+# Builds the Kotlin framework (OpenCoachKit) for the SDK and configuration Xcode is building.
 # Xcode does not read your shell profile, so find a JDK the way a terminal would.
 set -euo pipefail
 

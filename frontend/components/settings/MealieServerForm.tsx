@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useKeyedRead } from "@/components/useKeyedRead";
 import { useW } from "@/components/week/useW";
-import { ApiError, ENV_MANAGED, getAdminSetup, INVALID_URL, putAdminMealie } from "@/lib/api";
+import { ApiError, ENV_MANAGED, getAdminSetup, INVALID_URL, isDemoRefusal, putAdminMealie } from "@/lib/api";
 import "@/components/week/week.css";
 import "./coach-settings.css";
 import "@/components/setup/setup.css";
@@ -15,13 +15,13 @@ import "@/components/setup/setup.css";
  * Empty = no default address. `loadErrorLine` (Settings): a failed read says so with a retry instead of drawing nothing.
  */
 export function MealieServerForm({ onSaved, onAttempt, loadErrorLine = false }: { onSaved: () => void; onAttempt?: () => void; loadErrorLine?: boolean }) {
-  const { w, x } = useW();
+  const { w, x, t } = useW();
   const read = useKeyedRead("admin-setup", getAdminSetup);
   const [address, setAddress] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [env, setEnv] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [generic, setGeneric] = useState(false);
+  const [generic, setGeneric] = useState<boolean | "demo">(false); // "demo": ADR 0044 D12
   const outcome = read.outcome;
   const failed = outcome !== null && typeof outcome === "object" && "ok" in outcome && (outcome as { ok: unknown }).ok === false;
   if (outcome === null) return <div className="ui-skel su-skel" data-state="loading" />;
@@ -65,7 +65,7 @@ export function MealieServerForm({ onSaved, onAttempt, loadErrorLine = false }: 
       const code = err instanceof ApiError ? err.code : null;
       if (code === INVALID_URL) setError(w("error.INVALID_URL.mealie"));
       else if (code === ENV_MANAGED) setEnv(true);
-      else setGeneric(true);
+      else setGeneric(isDemoRefusal(err) ? "demo" : true);
     } finally {
       setBusy(false);
     }
@@ -84,7 +84,7 @@ export function MealieServerForm({ onSaved, onAttempt, loadErrorLine = false }: 
       </div>
       {generic && (
         <p className="cs-err" role="alert">
-          {w("action.notSaved")}
+          {generic === "demo" ? t.auth.demo.readOnly : w("action.notSaved")}
         </p>
       )}
       <div className="cs-row su-row">
