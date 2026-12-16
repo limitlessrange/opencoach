@@ -1,11 +1,10 @@
 # Frontend pipeline (ADR 0018 section 8, same pattern as ADR 0017): lint, typecheck, test and build, then publish
 # the image to ghcr.io. A server runs it with deploy/compose.yml and pulls :latest.
-# Every pushed branch and every pull request runs `verify`; only a push to main (or a manual run on main) publishes.
 #
-# No double work on main (Actions minutes, 2026-12-06; same as backend.yml): when this workflow already passed on an
-# integration branch for the exact SHA main was fast-forwarded to, `reuse` finds that run and main only publishes.
-# The image is built from the same SHA's source (not from a build output of that run), as it always was here.
-# No such run: main runs `verify` itself before publishing.
+# When (ADR 0017 D3), as backend.yml: once a night on main when something changed since the last green run; green
+# publishes :latest before the servers' nightly update, red publishes nothing. Pushes start nothing (tools/verify.sh).
+#   Publish now:     gh workflow run frontend.yml --ref main
+#   Test a branch:   gh workflow run frontend.yml --ref <branch>   (never publishes)
 #
 # Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
 # (label `homeserver`, deploy/runner/); a public repo always uses GitHub-hosted runners, so a fork's pull request can
@@ -13,18 +12,19 @@
 name: frontend
 
 on:
-  push:
-    # Every pushed branch runs the gates (retro 023: test integration branches before main); publish stays main-only.
-    branches: ['**']
-    paths: &paths
-      - frontend/**
-      - .github/workflows/frontend.yml
-      # The web's word-parity tests read these (ADR tables and the app's dictionaries): a change there must re-run them.
-      - docs/adr/**
-      - mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/**
+  schedule:
+    - cron: '23 23 * * *'   # UTC: 00:23 or 01:23 in Amsterdam; GitHub may start it late, the servers update at 04:00
   # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
   pull_request:
-    paths: *paths
+    paths:   # the same paths as in the `changed` job and, for main, in tools/verify.sh
+      - frontend/**
+      - .github/workflows/frontend.yml
+      # The web's tests read these (word tables, the mark, the app's dictionaries, fixtures): a change there re-runs them.
+      - docs/adr/**
+      - docs/design/v4/*.md
+      - docs/design/brand/**
+      - tools/fixtures/**
+      - mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/**
   workflow_dispatch:
 
 permissions:
@@ -35,35 +35,38 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Push to main only. Output `run-id`: a successful push run of this workflow, on another branch, for this exact SHA.
-  # Empty = run `verify` here. A failing lookup also leaves it empty (never skips the gate).
-  reuse:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+  # The nightly run only, as in backend.yml: `run=false` when nothing this pipeline depends on changed since its last
+  # green run on main. A failing lookup leaves it true (never skips the gate). A manual run always runs.
+  changed:
+    if: github.event_name == 'schedule'
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
-      run-id: ${{ steps.find.outputs.run-id }}
+      run: ${{ steps.compare.outputs.run }}
     steps:
-      - id: find
+      - uses: actions/checkout@v5
+      - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
         run: |
-          run=$(gh api "repos/$REPO/actions/workflows/frontend.yml/runs?head_sha=$SHA&event=push&status=success" \
-            --jq '[.workflow_runs[] | select(.head_branch != "main")][0].id // empty') || run=""
-          if [ -n "$run" ]; then
-            echo "Green branch run for $SHA: $GITHUB_SERVER_URL/$REPO/actions/runs/$run. verify skipped."
-          else
-            echo "No green branch run for $SHA: verify runs here."
+          run=true
+          last=$(gh api "repos/$REPO/actions/workflows/frontend.yml/runs?branch=main&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // empty') || last=""
+          if [ -n "$last" ] && git fetch -q --depth 1 origin "$last" \
+              && git diff --quiet "$last" HEAD -- frontend docs/adr docs/design/v4 docs/design/brand tools/fixtures \
+                mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n .github/workflows/frontend.yml; then
+            run=false
           fi
-          echo "run-id=$run" >> "$GITHUB_OUTPUT"
+          echo "Last green run on main: ${last:-none}. Run the gates: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
   verify:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    needs: changed
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 30   # GitHub's runner: 6 min at most; the capped self-hosted runner is slower
     env:
@@ -85,13 +88,14 @@ jobs:
       - run: npm run build
 
   publish:
-    needs: [reuse, verify]
-    # Published only when verify passed: in this run, or in the green branch run `reuse` found for this SHA.
-    # Never from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
+    needs: verify
+    # Published only when verify passed in this run. `!cancelled()`: without it the skipped `changed` job of a manual run
+    # would skip this one too. Never from a pull request, and in a public repo only from the upstream repo (not from a
+    # fork's main).
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
           && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
-          && (needs.reuse.outputs.run-id != '' || needs.verify.result == 'success') }}
+          && needs.verify.result == 'success' }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 25
     permissions:

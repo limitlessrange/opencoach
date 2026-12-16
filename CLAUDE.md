@@ -1,22 +1,25 @@
 # OpenCoach (formerly GarminCoach)
 
 Personal training coach on top of the Garmin Connect **Personal API** (read-only, pull-only, one key per
-person), self-hostable (ADR 0039). The product name in user-visible text is **OpenCoach**; `garmincoach` stays in
-packages, module/class names, config keys, the DB and storage keys (ADR 0039 §2): do not "fix" those. The iOS bundle
-ID is `com.limitlessrange.opencoach` (owner, 2026-12-14; fixed forever once uploaded to App Store Connect). Env names are `OPENCOACH_*`; the backend still reads `GARMINCOACH_*` (one WARN line at start; `OPENCOACH_`
+person), self-hostable (ADR 0039). The product is **OpenCoach**, in text and in code (packages `dev.opencoach.*`
+since 2026-12-15). `garmincoach` stays only where data or a running install hangs on it: config keys, the DB, its roles
+and `garmincoach.user_id`, applied migrations, compose project and volumes, the key path, the jar and Gradle project
+names, `app://garmincoach`, storage keys (the keychain service `dev.garmincoach.app.session`: renaming it signs everyone
+out), REST value `GARMINCOACH` (ADR 0039 §2): do not "fix" those. The iOS bundle ID is `com.limitlessrange.opencoach` (owner, 2026-12-14; fixed forever once uploaded to App Store Connect). Env names are `OPENCOACH_*`; the backend still reads `GARMINCOACH_*` (one WARN line at start; `OPENCOACH_`
 wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 0039 phase 2). Product context: `agent-os/product/`. Architecture decisions: `docs/adr/`. Next work: `docs/backlog.md` (the one ordered list, IDs `BL-n`; new open items go there); what was built and why: `docs/next-levels.md`.
 
 ## Layout and module boundaries
 
 ```
 backend/                      Gradle (Kotlin DSL) multi-module, versions in backend/gradle/libs.versions.toml
-  garmin-client/  dev.garmincoach.garmin   Typed Garmin Personal API client, token handling, FIT decoding. NO Spring.
-  core/           dev.garmincoach.core     Domain model, ports (port/), sync use case (sync/). NO Spring/HTTP/SQL.
-  app/            dev.garmincoach.app      Spring Boot: adapters only (garmin/, persistence/, web/, scheduling/, config/)
-  garmin-stub/    dev.garmincoach.stub     Synthetic Garmin server for dev/design/CI (ADR 0006). NO Spring. -> garmin-client
+  garmin-client/  dev.opencoach.garmin     Typed Garmin Personal API client, token handling, FIT decoding. NO Spring.
+  core/           dev.opencoach.core       Domain model, ports (port/), sync use case (sync/). NO Spring/HTTP/SQL.
+  app/            dev.opencoach.app        Spring Boot: adapters only (garmin/, persistence/, web/, scheduling/, config/)
+  garmin-stub/    dev.opencoach.stub       Synthetic Garmin server for dev/design/CI (ADR 0006). NO Spring. -> garmin-client
     src/main/resources/db/migration/       Flyway migrations (the schema is defined ONLY here)
 frontend/                     Next.js 16 App Router + TypeScript (single status page in level 1)
 mobile/                       iPhone/iPad app: KMP + Compose in a SwiftUI shell (ADR 0012); own Gradle build, see mobile/README.md
+site/                         Public site opencoach.nl: static HTML/CSS, no JS, NL + /en/, privacy from PRIVACY.md; nginx image (ADR 0044 amendment), see site/README.md
 backend/garmin-client/build/garmin/personal-api-schemas.txt   Flattened spec (`:garmin-client:flattenGarminSpec`): field NAMES only; types: build/openapi/*.json
 backend/garmin-client/src/main/openapi/    Spec PIN (.sha256, the spec itself is fetched at build, never committed: ADR 0039 P1) + RFC 6902 deviations patch
 docker-compose.yml            Postgres (default) + backend + frontend (profile `app`)
@@ -73,7 +76,7 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
   from the spec? Only for an OBSERVED case: add one entry to `garmin/spec-deviations.md` + the patch (no speculative
   workarounds).
 - Keep the module boundaries above. If a change seems to need a boundary violation, stop and say so.
-- Verify with the commands in "Delegation protocol" below (`test --rerun`) and report the real result.
+- Verify with `tools/verify.sh` (the lead) or your agent file's commands (a builder) and report the real result.
 
 **Never**
 - Read, print, log, store or commit a Garmin API key or bearer token yourself. Keys come only from
@@ -84,10 +87,13 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
 - Call the real Garmin API from tests or scripts. Everything is verified with WireMock.
 - Add write calls to Garmin (the API is read-only). Share one Garmin key between users, add sign-up, or make it
   commercial (Garmin ToS). Users are invite-only, each with their own key and data (ADRs 0018, 0019).
+- Do a denied tool call another way: not with another tool, a script, a subagent or in smaller steps. Tell the owner in
+  the same turn what was blocked and the reason given, do the work that does not need it, and wait for their word on the
+  rest (owner, 2026-12-15; retro 047).
 - Edit an applied Flyway migration, disable a test to get green, or lower `allWarningsAsErrors`.
 - Push, create remotes or change git history; commit only when asked, as `git commit -m <msg> -- <paths>` (only those
   paths, whatever another agent staged; a new file `git add <path>` first; never `-A`, `.` or `-a`; retros 005, 028, 039). Exception, the lead only and with the owner's
-  standing permission: push `main` and integration branches for CI (`delegation.md` "To main"), never force.
+  standing permission: push `main` after `tools/verify.sh`, and branches (`delegation.md` "To main"), never force, never `--no-verify`.
 
 ## Subagents (`.claude/agents/`)
 
@@ -143,12 +149,13 @@ and CPU; overload rebooted it.
 - Briefs name the heavy job, if any, the agent may run; every agent reads this section itself.
 
 **Verification** (tests count only if they actually ran):
-- Backend: `cd backend && ./gradlew build test --rerun --console=plain` (re-runs every test task, reuses up-to-date
-  compilation; ~4 min); `build` also runs `scenarioTest` (the heavy scenario/seed/determinism gates, JUnit tag
-  `scenario`, excluded from `test`; CI runs them in a `scenarios` job parallel to `verify`). Counts from
-  `*/build/test-results/{test,scenarioTest}/*.xml`. A new slow fidelity gate gets `@Tag("scenario")`, never a skip.
-- Frontend: `cd frontend && npm run lint && npm run typecheck && npm test && npm run build`.
-- Mobile: `cd mobile && ./gradlew build --rerun-tasks --max-workers=1 --console=plain -Dorg.gradle.jvmargs=-Xmx6g` (iOS targets included; `:shared:jvmTest` alone is not a pass; 2 workers OOM in the iOS release link, retros 026, 027).
+- Before main, the lead only: `tools/verify.sh --wait` on the merged commit (ADR 0017 D3). It runs the full checks of the
+  areas that changed, checks the machine itself and leaves the receipts the pre-push hook asks for. CI runs the gates at night.
+- The full command per area stands in `process/verification.md` only; a builder's targeted runs in its agent file. For the
+  app, `:shared:jvmTest` alone is not a pass (the iOS targets count too).
+- The backend's `build` also runs `scenarioTest` (the heavy scenario/seed/determinism gates, JUnit tag `scenario`, excluded
+  from `test`): a new slow fidelity gate gets `@Tag("scenario")`, never a skip. Counts from
+  `*/build/test-results/{test,scenarioTest}/*.xml`.
 - `UP-TO-DATE` / `FROM-CACHE` test tasks are NOT a pass (backend test tasks are never cached; `--rerun` forces them). Docker down = "app tests did not run", never green.
 
 **Retrospective.** After each deliverable (a level, a shaped spec, or plan batches: `retrospective.md`) the lead builds the retro pack, runs
@@ -159,8 +166,8 @@ and CPU; overload rebooted it.
 - Task: brief acceptance met; verification commands run for real and green; hand-back complete; code-review and (UI
   change) design-review must-fixes resolved, both hand-back paths in the done status; no ADR/contract change without
   the lead.
-- Level or plan batch: all tasks done; full backend + frontend verification green on the merged tree; CI green on the
-  branch and on main through `publish` (`delegation.md` "To main"); `docker compose --profile app
+- Level or plan batch: all tasks done; `tools/verify.sh` green on the merged tree and main pushed (`delegation.md` "To
+  main"; publishing follows at night, the next deliverable checks that run); `docker compose --profile app
   up` smoke test; README/ADR/`docs/next-levels.md` updated; deferred should-fixes and OUT items are `BL-n` rows in `docs/backlog.md`; retro applied and
   committed. An app change: after main, install and launch the build on the owner's paired iPhones (retro 029). The
   "done" report lists every user instruction given during the level with its status; any open item

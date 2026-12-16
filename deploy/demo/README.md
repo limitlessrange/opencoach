@@ -17,7 +17,7 @@ visible to the next visitor until the nightly reset; the login page says so.
 
 ## One-time setup (the server's owner)
 
-1. **Images.** CI publishes `opencoach-stub` next to `opencoach-backend` on every push to `main`. A new ghcr package
+1. **Images.** CI publishes `opencoach-stub` next to `opencoach-backend`, at night when `main` is green. A new ghcr package
    starts private: on GitHub, *Packages* › `opencoach-stub` › *Package settings* › *Change visibility* › *Public*
    (as the other two).
 2. **DNS** (at the domain's registrar): an `A` record `demo` to the server's public address, or a `CNAME` to a name

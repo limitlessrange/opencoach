@@ -39,7 +39,7 @@ capability URL: logged only as its host.
 ### 4. Keys and sending (rulings L3, L4)
 The backend makes its VAPID key pair on first use and keeps the private key encrypted with the existing `Secrets`
 store; `GARMINCOACH_VAPID_PRIVATE_KEY_FILE` may override it. The private key is never logged or returned. Encryption
-and signing use JDK crypto only, in `dev.garmincoach.app.push`, tested with the RFC 8291 Appendix A vector and a
+and signing use JDK crypto only, in `dev.opencoach.app.push`, tested with the RFC 8291 Appendix A vector and a
 WireMock push service. 404/410 deletes the subscription; 429/5xx keeps it and the next evaluation retries (the ledger
 row is written only after at least one device accepted the push).
 

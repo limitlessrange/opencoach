@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Privacy: OpenCoach</title>
+<meta name="description" content="Wat er met je gegevens gebeurt als je OpenCoach gebruikt. De app praat alleen met de server die je kiest en bevat geen advertenties, analytics of tracking.">
+<link rel="canonical" href="https://opencoach.nl/privacy/">
+<link rel="alternate" hreflang="nl" href="https://opencoach.nl/privacy/">
+<link rel="alternate" hreflang="en" href="https://opencoach.nl/en/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://opencoach.nl/privacy/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F5F8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131822">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="OpenCoach">
+<meta property="og:locale" content="nl_NL">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:title" content="Privacy: OpenCoach">
+<meta property="og:description" content="Wat er met je gegevens gebeurt als je OpenCoach gebruikt. De app praat alleen met de server die je kiest en bevat geen advertenties, analytics of tracking.">
+<meta property="og:url" content="https://opencoach.nl/privacy/">
+<meta property="og:image" content="https://opencoach.nl/assets/share-nl.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OpenCoach. Een trainingscoach die weet hoe je geslapen hebt.">
+</head>
+<body>
+<a class="skip" href="#inhoud">Naar de inhoud</a>
+
+<header class="wrap top">
+  <a class="brand" href="/" aria-label="OpenCoach, naar de startpagina">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>
+    <span>OpenCoach</span>
+  </a>
+  <nav aria-label="Hoofdmenu">
+    <ul class="nav">
+      <li><a class="wide" href="/#server">Zelf hosten</a></li>
+      <li><a class="wide" href="https://github.com/limitlessrange/opencoach">GitHub</a></li>
+      <li><a class="lang" href="/en/privacy/" hreflang="en" lang="en" aria-label="English">EN</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="inhoud" class="doc">
+  <article class="wrap prose">
+    <!-- Source: PRIVACY.md, the "Nederlands" half, verbatim. Change PRIVACY.md and both privacy pages in one commit. -->
+    <h1>Privacy</h1>
+    <p class="updated">Laatst bijgewerkt: 15 december 2026</p>
+
+    <p class="intro">OpenCoach is een app voor iPhone en iPad en een webapp. Beide praten alleen met <strong>een OpenCoach-server die je
+    kiest</strong>: je eigen server, die van iemand die je vertrouwt, of de openbare demoserver met verzonnen gegevens. De maker
+    van OpenCoach host geen server met jouw gegevens.</p>
+
+    <h2>Wat de maker van OpenCoach ontvangt</h2>
+    <p>Geen gegevens uit de app. De app bevat geen analytics, geen advertenties, geen tracking en geen eigen
+    crashrapportage. Alleen via Apple kan de maker iets zien: anonieme crashrapporten als je in iOS "Deel met
+    app-ontwikkelaars" hebt aangezet, en in de bèta de feedback en schermafbeeldingen die je zelf via TestFlight
+    instuurt. Daarvoor geldt ook het privacybeleid van Apple.</p>
+
+    <h2>Wat er naar jouw server gaat</h2>
+    <p>Alles wat je in de app invult of laat ophalen, staat op de server die je hebt gekozen: je account, check-ins,
+    eten, gewicht, dagboek, trainingen, doelen en instellingen. Wie die server beheert, is verantwoordelijk voor die
+    gegevens. Draai je hem zelf, dan ben jij dat.</p>
+    <ul>
+      <li><strong>Garmin.</strong> Als je een Garmin-sleutel invult, haalt je server daarmee je eigen gegevens op bij Garmin Connect.
+      De sleutel staat alleen op je server.</li>
+      <li><strong>Camera en foto's.</strong> De camera scant barcodes en maakt een foto van je eten. Een foto van eten gaat via je server
+      naar het taalmodel dat op die server is ingesteld, alleen om te schatten wat erop staat, en wordt niet bewaard: niet
+      op de telefoon en niet op de server. Een barcode wordt door je server opgezocht bij Open Food Facts.</li>
+      <li><strong>Agenda.</strong> Als je dat toestaat, leest de app wanneer je bezet bent. Alleen begin- en eindtijden gaan naar je
+      server; titels en details blijven op je telefoon.</li>
+      <li><strong>De coach.</strong> Vragen aan de coach en de gegevens die hij nodig heeft, gaan van je server naar het taalmodel dat de
+      beheerder van de server heeft gekozen (een lokaal model of een dienst zoals Google Gemini). Bij een dienst gelden
+      ook de voorwaarden van die dienst.</li>
+      <li><strong>Feedback.</strong> Als je server feedback aan heeft staan, wordt je bericht (met je gebruikersnaam en, als je dat kiest,
+      een schermafbeelding) een melding in de GitHub-repository die de beheerder heeft ingesteld.</li>
+      <li><strong>Meldingen.</strong> Pushmeldingen in de webapp lopen via de pushdienst van je browser. Ze bevatten geen gewicht, eten,
+      slaap of andere gezondheidsgegevens; hooguit trainingscijfers (afstand, duur) als je dat zelf aanzet.</li>
+    </ul>
+
+    <h2>Op je telefoon</h2>
+    <p>De app bewaart het serveradres en je instellingen op het toestel, en je inlogsessie in de iOS-sleutelhanger (alleen
+    op dit toestel). Uitloggen of een ander serveradres kiezen wist de sessie.</p>
+
+    <h2>De website en de demo</h2>
+    <p>De website en de demoserver lopen via Cloudflare. Cloudflare ziet daarbij je IP-adres en gebruikt dat om de pagina's
+    te tonen en te beveiligen. Op de website houden we zelf geen bezoekerslog bij en gebruiken we geen cookies. Wat je in
+    de demo invult, is zichtbaar voor andere bezoekers en wordt elke nacht gewist.</p>
+
+    <h2>Geen medisch advies</h2>
+    <p>OpenCoach geeft inzicht en suggesties over training, herstel en voeding. Het is geen medisch hulpmiddel en vervangt
+    geen arts of andere zorgverlener.</p>
+
+    <h2>Jouw rechten</h2>
+    <p>Je gegevens staan op de server die je kiest; inzien, verbeteren en verwijderen regel je met de beheerder van die
+    server. Vragen over deze verklaring of over de app: <strong><a href="mailto:opencoach@orlandosmits.nl">opencoach@orlandosmits.nl</a></strong>.</p>
+
+    <h2>Wijzigingen</h2>
+    <p>Als er iets verandert (bijvoorbeeld pushmeldingen via Apple), passen we deze pagina aan en zetten we de datum bovenaan
+    bij.</p>
+
+    <p class="back"><a href="/">Naar de startpagina</a></p>
+  </article>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="/" aria-label="OpenCoach, naar de startpagina">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>
+        <span>OpenCoach</span>
+      </a>
+      <p>OpenCoach geeft inzicht en suggesties, geen medisch advies.</p>
+      <p>Werkt met Garmin Connect.</p>
+    </div>
+    <nav aria-label="Voettekst">
+      <ul class="foot-nav">
+        <li><a href="/privacy/" aria-current="page">Privacy</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach/issues">Support</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach">GitHub</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach/blob/main/LICENSE">Licentie</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

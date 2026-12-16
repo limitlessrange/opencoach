@@ -5,6 +5,7 @@
   no database backup in the pipeline. A first version with a self-hosted runner was judged too heavy for a home server.
 
 ## Decision
+(Where and when the gates run: rulings D2 and D3 below replace parts of 1 and 2.)
 1. **Two jobs in `.github/workflows/backend.yml`, both on GitHub-hosted runners.** `verify` runs `./gradlew build`
    (warnings = errors, all tests including Testcontainers) for pushes and pull requests that touch `backend/`,
    `docs/adr/` (the shared case files the tests load) or the workflow. `publish` needs `verify` and runs only for `main`
@@ -57,3 +58,24 @@ or GitHub secrets: it is entered in the UI (the `garmin-key` volume) or set in t
   pulls them; GitHub still never connects to the server (the runner polls GitHub). The test jobs compile with a big
   Gradle heap, stop that daemon and then test with a small one next to the 1.5 GB test JVM, so they fit the 3 GB; jobs
   run one after another. Private repo and push-only triggers, so no outside code runs on the runner.
+- **D3 (lead, 2026-12-15, the owner: "is it not wiser to run the checks on the laptop and then go to main once?";
+  replaces the triggers of decision 1, for backend and frontend):** the gates run on the maintainer's machine before
+  main, and once a night on Linux before publishing.
+  - *Why.* Since 2026-12-07 the runner spent 1,705 minutes on gates and 130 on publishing. 143 gate jobs: 140 passed, 3
+    were cancelled, none failed. The same commit was often tested on its branch and again on main, and about half of the
+    time went to code that had not changed. The runner needs ~28 min for the backend gates that the laptop does in ~6.5,
+    with one job at a time, so a busy day queued for hours.
+  - *Before main.* `tools/verify.sh` runs the checks whose input files differ from `origin/main`, on the merged commit,
+    and keeps a receipt per check, keyed by the content of those files. A pre-push hook (`tools/install-hooks.sh`)
+    refuses a push to main without them. It is a guard against forgetting, not against intent (`--no-verify` exists);
+    the nightly run is the independent check. The mobile app has no CI job: this is its only gate.
+  - *At night.* `backend.yml` and `frontend.yml` run on main at 23:17 and 23:23 UTC. A run skips its gates when none of
+    its input files changed since its last green run on main. `publish` needs the gates of the SAME run to be green, so
+    nothing untested is published; a red night keeps the old `:latest`. The server updates at 04:00, so a merge is live
+    the next morning, as before.
+  - *By hand.* `gh workflow run <workflow> --ref main` tests and publishes at once; on another branch it only tests.
+    Pull requests still run the gates: the public repo needs that.
+  - *Consequences.* `:<sha>` images exist only for the commits a run published, not for every commit on main. A
+    Linux-only failure shows up the next night instead of before main; changes that only Linux can prove (workflows,
+    Dockerfiles, heap, `buildSrc`) therefore run by hand on their branch first. GitHub stops schedules in a PUBLIC repo
+    after 60 days without activity; the private repo is not affected.

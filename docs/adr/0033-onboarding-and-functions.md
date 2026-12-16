@@ -8,7 +8,7 @@ progression in v1 (§5.5, §14)). Proposed by the architect 2026-12-05. Design s
 ## Context
 Users are invite-only (ADR 0018 §1, ADR 0019 §6): the admin creates a user with a *beginwachtwoord*, the person picks a
 password at first login (`frontend/components/auth/LoginForm.tsx:60-72`) and then lands on Vandaag with the five fixed
-tabs (`mobile/ui/src/commonMain/kotlin/dev/garmincoach/mobile/ui/App.kt:62-68`, `frontend/components/ui/AppShell.tsx:18-24`)
+tabs (`mobile/ui/src/commonMain/kotlin/dev/opencoach/mobile/ui/App.kt:62-68`, `frontend/components/ui/AppShell.tsx:18-24`)
 and, on the web, a one-time "Aan de slag" offer (`LoginForm.tsx:65-71`, steps `backend/app/.../coach/ServerSetup.kt:77-91`).
 Nothing asks what the person wants to use, and a person without a Garmin gets a nagging banner
 (`frontend/components/status/TodayView.tsx:208-216`, `frontend/lib/i18n/nl/status.ts:349`), no advice on a good day

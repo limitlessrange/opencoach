@@ -8,7 +8,7 @@ just prettier Garmin metrics.
 
 1. **Garmin connection and sync** (Level 1): Personal API key via the UI, history import, scheduled sync, FIT heart
    rate series, local PostgreSQL.
-2. **Daily stats dashboard** (Level 2, ADR 0004/0005): GarminCoach readiness with factor contributions, sleep, HRV,
+2. **Daily stats dashboard** (Level 2, ADR 0004/0005): OpenCoach readiness with factor contributions, sleep, HRV,
    resting HR, Body Battery, today-so-far totals. Verdicts use personal 28-day variation. Hourly progress snapshots
    are collecting.
 3. **Workout response view** (Level 3, ADR 0007): per session, how the body responded over the next 48 hours
@@ -58,7 +58,7 @@ in-app settings (R32) are on main. Like Level 12 (v4): several `ui-ux-designer` 
 direction for web AND app. Scope: the product goal is now "a coach that plans my week, food and weight" instead of
 "explain my Garmin data", so information architecture (tabs, what Vandaag leads with: today's plan, food left, the
 coach's next step), daily flows (morning check-in → plan → log food → evening), and where the old dashboard/insight
-screens still earn a place. Starts with a shaping round with the user (how a day with GarminCoach looks now) and an
+screens still earn a place. Starts with a shaping round with the user (how a day with OpenCoach looks now) and an
 update of `mission.md`.
 
 ## In progress: Week planner + coach (ADR 0021, 2026-11-29)
@@ -85,7 +85,7 @@ Slice 2: food log + daily target (MyFitnessPal replacement). Slice 3: more provi
 
 ## Deprioritised (2026-11-20)
 
-- ~~**Outside-LLM "AI coach"**~~: reversed on 2026-11-29 by the user, who wants GarminCoach to be a real coach:
+- ~~**Outside-LLM "AI coach"**~~: reversed on 2026-11-29 by the user, who wants OpenCoach to be a real coach:
   ADR 0021 (week planner + coach). Opt-in per user, a computed summary only, provider exchangeable; today's call and the
   weekly verdict stay template-based.
 - **A separate fitness-trend charts page**: folded into "Fitter or careful".

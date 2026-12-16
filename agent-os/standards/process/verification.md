@@ -9,13 +9,15 @@ the designer). Never run a test or build through a pipe (`| tail`, `| grep`): it
 failure names (retro 018: an unnamed web failure could not be classified). Write it to a file:
 `(set -x; <cmd>) > <scratch>/<name>.log 2>&1; echo exit=$?` (the log starts with the exact command, filters
 included; retro 028) as the call's LAST command; read the exit and the file before any commit or next step (retro 042:
-a commit chained after a typecheck that exited 2). Use a new `<name>` per run so a
+a commit chained after a typecheck that exited 2). With `run_in_background` leave the `; echo exit=$?` out: the echo's 0
+becomes the task's result (retro 047: a failed 14-min app build was reported as "exit code 0"). Use a new `<name>` per run so a
 failure's log survives the re-run (retro 023: 13 GarminClientDataSourceTest failures, messages lost). Before your
 hand-back, stop every server you started, by its port; one you cannot stop goes under Open issues with its port.
 
 | Area | Command |
 |---|---|
-| Backend (all) | `cd backend && ./gradlew build test --rerun --console=plain`: `--rerun` forces every `test` task, compilation is reused when up to date (`--rerun-tasks` also redoes codegen and all compiles: slower, no extra evidence) |
+| Before main (lead) | `tools/verify.sh --wait` on the committed, merged branch (ADR 0017 D3): runs the rows below for the areas that differ from `origin/main`, refuses cached tests, keeps a receipt per area in the shared git dir. `--plan` shows what is needed. Exit 1 = a check failed (the log path is printed), 2 = not runnable (uncommitted files, behind main), 75 = machine busy or on battery. Not covered: Swift (`ShellLogic`, `xcodebuild`), simulator, stack smoke: their rows still apply |
+| Backend (all) | `cd backend && ./gradlew build test --rerun --max-workers=2 --console=plain`: `--rerun` forces every `test` task, compilation is reused when up to date (`--rerun-tasks` also redoes codegen and all compiles: slower, no extra evidence) |
 | Backend module | `./gradlew :core:test --rerun` / `:garmin-client:test --rerun` / `:app:test --rerun`. Options bind per task: `:core:test --rerun --tests A :app:test --rerun --tests B` (retro 024: `:core:test :app:test --rerun --tests X` left core UP-TO-DATE) |
 | Frontend | `cd frontend && npm run lint && npm run typecheck && npm test && npm run build` |
 | Mobile | Disk check: CLAUDE.md "Machine resources". Kotlin/Native leaves `included*`, `cstubs*`, `protocols*`,
@@ -40,10 +42,11 @@ find backend/*/build/test-results/test mobile/*/build/test-results -name '*.xml'
 - Docker down -> `:app:test` cannot run: report "app tests NOT run", never green.
 - Sleep (retro 043: two full backend runs killed by the background limit, ~2 h): on battery with the lid closed the Mac
   sleeps and `caffeinate` cannot stop it. A run of more than 5 min starts only when `pmset -g batt | head -1` says
-  `AC Power`, as `caffeinate -dims <cmd> > <scratch>/<name>.log 2>&1; echo exit=$?` (caffeinate passes the exit code
-  through, checked); on battery, ask the owner and do light steps meanwhile. A killed or stalled run whose log has
-  `clock leap detected`, or whose window shows `pmset -g log | grep -E 'Entering Sleep|Wake from'`, slept: re-run it,
-  never call it a hang or a failure.
+  `AC Power`, as `caffeinate -dims <cmd> > <scratch>/<name>.log 2>&1` (caffeinate passes the exit code through,
+  checked); on battery, ask the owner and do light steps meanwhile. A killed or stalled run, or an agent
+  that died on `ENOTFOUND` (retro 045), whose log has `clock leap detected`, or whose window shows
+  `pmset -g log | grep -E 'Entering Sleep|Wake from'`, slept: re-run or resume it, never call it a hang, a failure or a
+  network problem.
 - Report the exact command and the real outcome (pass/fail + counts). Paste failures, don't paraphrase.
 - Never disable, `@Disabled`, or weaken a test to get green.
 - A failure that does not reproduce is reported as FLAKY and fixed (N-run baseline that KEEPS the failing test XML,

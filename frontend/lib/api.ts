@@ -3247,7 +3247,7 @@ export type FoodSource = "PLANNED" | "MEALIE" | "OFF" | "OWN" | "ESTIMATE" | "QU
 /** Wire units; QUICK sends `serving` (F1.4). */
 export type FoodUnit = "g" | "ml" | "serving";
 export type TargetSource = "GARMIN" | "ADAPTIVE" | "BODY";
-/** The day-intake rule (section 1): GarminCoach entries, else Garmin's totals, else nothing. */
+/** The day-intake rule (section 1): OpenCoach entries, else Garmin's totals, else nothing. */
 export type IntakeSource = "GARMINCOACH" | "GARMIN" | "NONE";
 export type WeightPace = 0 | 0.25 | 0.5 | 0.75;
 /** ADR 0022 F23: the weight direction; `weightPaceKgPerWeek` is its magnitude. */

@@ -1,7 +1,7 @@
 # OpenCoach
 
 A personal training coach you run yourself. Works with the Garmin Connect **Personal API**, and without a Garmin too
-(ADR 0033). Formerly GarminCoach: the code still uses `garmincoach` for packages and config keys; environment
+(ADR 0033). Formerly GarminCoach: config keys, the database and the compose project still use `garmincoach`; environment
 variables are `OPENCOACH_*`, and the old `GARMINCOACH_*` names are still read (ADR 0039). It pulls your Garmin data into
 PostgreSQL, runs an initial backfill, and keeps syncing on a schedule (Level 1). The home page (Level 5, ADR 0009) is a morning check-up: a body map you tap
 when something is stiff, sore or hurts, a follow-up question the next day, one line that says what today means (with
@@ -119,8 +119,8 @@ open http://localhost:3000
 
 ## Run it on your server (ADRs 0017, 0018)
 
-Every pull request is tested on GitHub. After a merge to `main`, GitHub publishes the backend and frontend images to
-`ghcr.io`. Your server runs them with [`deploy/compose.yml`](deploy/compose.yml) and `backend.env` (from
+Every pull request is tested on GitHub. Every night GitHub tests `main` and, when green, publishes the backend and
+frontend images to `ghcr.io`. Your server runs them with [`deploy/compose.yml`](deploy/compose.yml) and `backend.env` (from
 [`deploy/server.env.example`](deploy/server.env.example)), a reverse proxy serves the web app over HTTPS, and you log
 in with a username and password. For the one-time setup, the coach model, backups, updates, a forgotten password and
 rolling back, see [`deploy/README.md`](deploy/README.md).
@@ -191,8 +191,9 @@ and are never shown again.
   `OpenCoach/<version> (<contact>)`; unset gives `self-hosted`),
   `garmincoach.coach.timeout` (90s per model call), `garmincoach.coach.turn-deadline` (110s per chat turn),
   `garmincoach.coach.daily-chat-limit` (40),
-  `garmincoach.coach.image-hosts` (hosts of the model's base URL whose models read photos, ADR 0029; default
-  `generativelanguage.googleapis.com`; any other host gets 422 `PHOTO_UNSUPPORTED` for a photo),
+  `garmincoach.coach.image-hosts` (hosts of the model's base URL whose models all read photos, ADR 0029; default
+  `generativelanguage.googleapis.com`; Gemini models behind Perplexity read photos too; any other model gets 422
+  `PHOTO_UNSUPPORTED` for a photo),
   `garmincoach.coach.sunday-cron` (Sunday 18:00 drafts, sync zone).
 - The synthetic stub stack uses a fake model, a stub Mealie and a stub calendar (`docker-compose.yml`, `backend-stub`).
 

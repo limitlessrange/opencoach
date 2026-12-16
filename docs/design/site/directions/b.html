@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OpenCoach: elke ochtend weten hoe je ervoor staat</title>
+<meta name="description" content="OpenCoach leest je slaap, herstel en training en zegt elke ochtend wat vandaag past. Een app voor je iPhone, met een server die je zelf draait.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<!--
+  Direction B "Papier" (paper and ink). Light first: white paper, ink type in Archivo's wide cut, left-aligned on a
+  grid. The one colour on the page is the day colour "Goed om te gaan" (V5-3 day-goed-fill) behind the hero phone, the
+  same surface the app's Today hero sits on; the Primary is the V5-3 light "Ink & volt" pill.
+  Dark: ink paper, the Goed panel turns deep olive with the volt day word (V5-3 dark day-goed).
+  Tokens: docs/design/v5/v5-3-tokens.json. Mock only: the product shots are V5-2 placeholders.
+-->
+<style>
+  :root {
+    --font: Archivo, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* light first (V5-3 light; the page is `surface` white) */
+    --bg: #FFFFFF; --surface2: #E6EBF1; --hair: #D5DCE5; --edge: #74808F;
+    --ink: #0B0E14; --ink2: #444C5C; --ink3: #5A6374;
+    --accent: #0B0E14; --on-accent: #CBFF33; --accent-text: #3D5C00; --accent-tint: #EEF8D2; --accent-hover: #2A303C;
+    --goed-fill: #E4FAAD; --goed-ink: #0B0E14; --goed-sig: #355202;
+    --mark: #0B0E14;
+    --phone-ring: #0B0E14;
+    --shot-bg: #F1F2EE; --shot-ink: #0D0F0D;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0B0E14; --surface2: #1C2230; --hair: #252C3B; --edge: #6E7A90;
+      --ink: #F2F5FA; --ink2: #B8C1D1; --ink3: #929CAE;
+      --accent: #CBFF33; --on-accent: #0B0E14; --accent-text: #CBFF33; --accent-tint: #262E0E; --accent-hover: #CBFF33;
+      --goed-fill: #1D2E08; --goed-ink: #F2F5FA; --goed-sig: #CBFF33;
+      --mark: #CBFF33;
+      --phone-ring: #2E3647;
+      --shot-bg: #0A0B0A; --shot-ink: #F4F6F2;
+      color-scheme: dark;
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font); font-size: 1.0625rem; line-height: 1.55;
+    font-variant-numeric: tabular-nums lining-nums; -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--accent-tint); color: var(--ink); }
+  a { color: var(--accent-text); text-decoration-thickness: 1.5px; text-underline-offset: .22em; }
+  :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; border-radius: 6px; }
+  .skip { position: absolute; left: 12px; top: -80px; z-index: 10; background: var(--ink); color: var(--bg);
+    padding: 12px 18px; border-radius: 999px; font-weight: 640; text-decoration: none; }
+  .skip:focus { top: 12px; }
+
+  .wrap { width: min(100% - 40px, 1200px); margin-inline: auto; }
+
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 12px;
+    border-bottom: 1px solid var(--hair); }
+  .brand { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; color: var(--ink); text-decoration: none;
+    font-weight: 720; font-stretch: 90%; font-size: 1.25rem; letter-spacing: -.01em; }
+  .brand svg { width: 21px; height: 21px; fill: var(--mark); flex: none; }
+  .nav { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0; list-style: none; }
+  .nav a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px;
+    padding-inline: 10px; color: var(--ink2); text-decoration: none; font-weight: 560; font-size: .9375rem; }
+  .nav a:hover { color: var(--ink); }
+  .nav .wide { display: none; }
+  @media (min-width: 700px) { .nav .wide { display: inline-flex; } }
+
+  /* type: Archivo's wide cut, medium weight, tight tracking */
+  h1, h2, h3 { margin: 0; text-wrap: balance; font-stretch: 112%; }
+  .display { font-weight: 520; letter-spacing: -.035em; line-height: 1.02; max-width: 13em;
+    font-size: clamp(2.5rem, 1.25rem + 4.9vw, 5.5rem); }
+  .h2 { font-weight: 520; letter-spacing: -.03em; line-height: 1.06; font-size: clamp(2rem, 1.3rem + 2.6vw, 3.5rem); }
+  .lede { margin: 0; color: var(--ink2); font-size: clamp(1.125rem, 1rem + .4vw, 1.3125rem); line-height: 1.5;
+    max-width: 30em; text-wrap: pretty; }
+
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px;
+    border-radius: 999px; font-weight: 640; font-size: 1.0625rem; text-decoration: none; white-space: nowrap; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-secondary { color: var(--ink); border: 1.5px solid var(--edge); }
+  .btn-secondary:hover { border-color: var(--ink); }
+  @media (prefers-reduced-motion: no-preference) {
+    .btn { transition: background-color .15s ease-out, border-color .15s ease-out, transform .1s ease-out; }
+    .btn:active { transform: scale(.97); }
+  }
+
+  /* phone */
+  .phone { --bz: calc(var(--w) * .034); width: var(--w); padding: var(--bz); border-radius: calc(var(--w) * .17);
+    background: #04060A; outline: 1px solid var(--phone-ring); flex: none; }
+  .screen { position: relative; overflow: hidden; border-radius: calc(var(--w) * .17 - var(--bz));
+    background: var(--shot-bg); container-type: inline-size; }
+  .status { display: flex; align-items: center; justify-content: space-between; height: 13.7cqw; padding: 0 8cqw 0 10cqw;
+    color: var(--shot-ink); font-size: 4.1cqw; font-weight: 640; line-height: 1; font-stretch: 100%; }
+  .island { position: absolute; top: 2.9cqw; left: 50%; width: 31cqw; height: 9.2cqw; margin-left: -15.5cqw;
+    border-radius: 5cqw; background: #000; }
+  .bat { width: 6.8cqw; height: 3.3cqw; border: .35cqw solid currentColor; border-radius: 1cqw; padding: .35cqw; }
+  .bat::before { content: ""; display: block; width: 78%; height: 100%; background: currentColor; border-radius: .3cqw; }
+  .shot { aspect-ratio: 393 / 798; overflow: hidden; }
+  .shot img { display: block; width: 100%; height: auto; }
+
+  /* hero */
+  .hero { padding-block: clamp(48px, 7vw, 112px) 0; }
+  .hero-grid { display: grid; gap: 40px; margin-top: 40px; }
+  @media (min-width: 960px) {
+    .hero-grid { grid-template-columns: 5fr 7fr; gap: 72px; align-items: start; margin-top: 56px; }
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .works { margin: 20px 0 0; color: var(--ink3); font-size: .9375rem; max-width: 30em; }
+  /* the day panel: the colour the app's hero has on a "Goed om te gaan" morning */
+  .day { background: var(--goed-fill); color: var(--goed-ink); border-radius: 32px; overflow: hidden;
+    padding: 28px 24px 0; --w: min(330px, 76vw); }
+  .day p { margin: 0; font-weight: 640; color: var(--goed-sig); font-size: 1.0625rem; text-wrap: balance; }
+  .day .phone { margin: 28px auto 0; }
+  .day .clip { height: calc(var(--w) * 1.25); overflow: hidden; }
+  @media (min-width: 960px) {
+    .day { padding: 36px 40px 0; --w: 380px; }
+    .day .clip { height: calc(var(--w) * 1.38); }
+  }
+
+  section { padding-top: clamp(88px, 10vw, 152px); }
+
+  /* features: three screens set like plates in a catalogue */
+  .plates { list-style: none; margin: 48px 0 0; padding: 0 0 8px; display: grid; gap: 28px;
+    grid-auto-flow: column; grid-auto-columns: min(290px, 74vw); overflow-x: auto; scroll-snap-type: x mandatory;
+    scrollbar-width: thin; }
+  .plates li { scroll-snap-align: start; --w: min(290px, 74vw); }
+  @media (min-width: 960px) {
+    .plates { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); grid-auto-columns: auto; gap: 56px;
+      overflow: visible; }
+    .plates li { --w: 300px; }
+  }
+  .plates h3 { margin-top: 28px; font-weight: 600; font-size: 1.375rem; line-height: 1.2; letter-spacing: -.02em; }
+  .plates p { margin: 8px 0 0; color: var(--ink2); max-width: 22em; }
+  .hint { margin: 12px 0 0; color: var(--ink3); font-size: .9375rem; }
+  @media (min-width: 960px) { .hint { display: none; } }
+
+  /* server */
+  .server-grid { display: grid; gap: 40px; border-top: 1px solid var(--hair); padding-top: 40px; }
+  @media (min-width: 960px) {
+    .server-grid { grid-template-columns: 5fr 7fr; grid-template-areas: "intro steps" "after steps";
+      grid-template-rows: auto 1fr; gap: 0 72px; padding-top: 56px; }
+    .server-grid .intro { grid-area: intro; }
+    .server-grid .steps { grid-area: steps; }
+    .server-grid .after { grid-area: after; }
+  }
+  .server-grid .lede { margin-top: 24px; }
+  .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+  .steps li { counter-increment: step; display: grid; grid-template-columns: 56px 1fr; gap: 0 16px;
+    padding-block: 24px; border-bottom: 1px solid var(--hair); }
+  .steps li:first-child { padding-top: 0; }
+  .steps li::before { content: counter(step); grid-row: 1 / span 2; font-stretch: 112%; font-weight: 300;
+    font-size: 2.5rem; line-height: 1; color: var(--ink3); }
+  .steps h3 { font-stretch: 100%; font-weight: 680; font-size: 1.1875rem; line-height: 1.3; }
+  .steps p { margin: 6px 0 0; color: var(--ink2); }
+  code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .9em; background: var(--surface2);
+    color: var(--ink); padding: .12em .4em; border-radius: 6px; white-space: nowrap; }
+  .links { display: flex; flex-direction: column; align-items: flex-start; gap: 0; margin-top: 28px; }
+  .links a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+  .fine { margin: 20px 0 0; color: var(--ink3); font-size: .9375rem; max-width: 30em; }
+
+  /* privacy */
+  .privacy { padding-bottom: clamp(88px, 10vw, 152px); }
+  .privacy .h2 { max-width: 18em; }
+  .privacy .links { margin-top: 20px; }
+
+  footer { border-top: 1px solid var(--hair); padding-block: 32px 40px; color: var(--ink3); font-size: .9375rem; }
+  .foot { display: grid; gap: 20px; }
+  @media (min-width: 860px) { .foot { grid-template-columns: 1fr auto; align-items: start; } }
+  .foot p { margin: 4px 0 0; }
+  .foot-nav { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 0; padding: 0; list-style: none; }
+  .foot-nav a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink2); font-weight: 560;
+    text-decoration: none; }
+  .foot-nav a:hover { color: var(--ink); text-decoration: underline; }
+</style>
+</head>
+<body>
+<a class="skip" href="#inhoud">Naar de inhoud</a>
+
+<header class="wrap top">
+  <a class="brand" href="/" aria-label="OpenCoach, naar de startpagina">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>
+    <span>OpenCoach</span>
+  </a>
+  <nav aria-label="Hoofdmenu">
+    <ul class="nav">
+      <li><a class="wide" href="#server">Zelf hosten</a></li>
+      <li><a class="wide" href="https://github.com/limitlessrange/opencoach">GitHub</a></li>
+      <li><a href="/en/" hreflang="en" lang="en" aria-label="English">EN</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="inhoud">
+  <section class="hero" aria-labelledby="h-hero">
+    <div class="wrap">
+      <h1 id="h-hero" class="display">Elke ochtend weten hoe je ervoor staat.</h1>
+      <div class="hero-grid">
+        <div>
+          <p class="lede">OpenCoach leest je slaap, je herstel en je training en zegt in één zin wat vandaag past: hard trainen, een gewone dag of rustig aan. Met de reden erbij.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="#testflight">TestFlight-bèta</a>
+            <a class="btn btn-secondary" href="https://demo.opencoach.nl">Probeer de demo</a>
+          </div>
+          <p class="works">Werkt met Garmin Connect. De demo draait op verzonnen gegevens en begint elke nacht opnieuw.</p>
+        </div>
+        <div class="day">
+          <p>Dinsdag 1 december: goed om te gaan.</p>
+          <div class="clip">
+            <div class="phone">
+              <div class="screen">
+                <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+                <div class="shot">
+                  <picture>
+                    <source media="(prefers-color-scheme: dark)" srcset="../../v5/shots/v52-parity/today-vandaag-393-dark.png">
+                    <img src="../../v5/shots/v52-parity/today-vandaag-393-light.png" width="393" height="1667"
+                      alt="OpenCoach op een iPhone, het scherm Vandaag. Bovenaan: Goed om te gaan. Je lijf is hersteld. Train vandaag gerust hard. Daaronder nog 820 kilocalorie te eten, het gewicht en de basketbaltraining van 19:30.">
+                  </picture>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-wat">
+    <div class="wrap">
+      <h2 id="h-wat" class="h2">Van je ochtend tot je hele week.</h2>
+      <ul class="plates" tabindex="0" aria-label="Drie schermen uit de app">
+        <li>
+          <div class="phone">
+            <div class="screen">
+              <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+              <div class="shot">
+                <picture>
+                  <source media="(prefers-color-scheme: dark)" srcset="../../v5/shots/v52-parity/coach-chat-393-dark.png">
+                  <img src="../../v5/shots/v52-parity/coach-chat-393-light.png" width="393" height="1059"                    alt="Het scherm Coach. Gevraagd: kan kracht van woensdag naar de avond? De coach antwoordt dat je woensdagavond tot 20:00 bezet bent en stelt 20:30 voor.">
+                </picture>
+              </div>
+            </div>
+          </div>
+          <h3>De coach</h3>
+          <p>Kent je agenda en je herstel. Loopt je dag anders, dan stelt hij een wijziging voor. Jij beslist.</p>
+        </li>
+        <li>
+          <div class="phone">
+            <div class="screen">
+              <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+              <div class="shot">
+                <picture>
+                  <source media="(prefers-color-scheme: dark)" srcset="../../v5/shots/v52-parity/food-393-dark.png">
+                  <img src="../../v5/shots/v52-parity/food-393-light.png" width="393" height="1467"                    alt="Het scherm Eten: nog 820 kilocalorie voor vandaag, 1.430 gegeten van een doel van 2.250, met eiwit, koolhydraten en vet, en daaronder ontbijt en lunch.">
+                </picture>
+              </div>
+            </div>
+          </div>
+          <h3>Eten en energiebalans</h3>
+          <p>Je dagdoel volgt wat je verbrandt. Schrijf op wat je eet of maak een foto.</p>
+        </li>
+        <li>
+          <div class="phone">
+            <div class="screen">
+              <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+              <div class="shot">
+                <picture>
+                  <source media="(prefers-color-scheme: dark)" srcset="../../v5/shots/v52-parity/week-draft-393-dark.png">
+                  <img src="../../v5/shots/v52-parity/week-draft-393-light.png" width="393" height="1714"                    alt="Het scherm Week met een nieuw voorstel: twee keer kracht, basketbal op dinsdag, vrijdag rustig. Per dag de trainingen met tijd, zwaarte en duur.">
+                </picture>
+              </div>
+            </div>
+          </div>
+          <h3>Training</h3>
+          <p>Je vaste trainingen, kracht en rustdagen in één weekplan dat meebeweegt met je herstel.</p>
+        </li>
+      </ul>
+      <p class="hint">Veeg voor de andere schermen.</p>
+    </div>
+  </section>
+
+  <section id="server" aria-labelledby="h-server">
+    <div class="wrap server-grid">
+      <div class="intro">
+        <h2 id="h-server" class="h2">Jouw server, jouw data.</h2>
+        <p class="lede">OpenCoach draait op een computer die jij beheert: een thuisserver, een NAS of een kleine VPS. De app op je iPhone praat alleen met die server.</p>
+      </div>
+      <ol class="steps">
+        <li>
+          <h3>Zet de server neer</h3>
+          <p>Kopieer het Compose-bestand en de instellingen naar een machine met Docker.</p>
+        </li>
+        <li>
+          <h3>Start hem</h3>
+          <p><code>docker compose up -d</code>, met HTTPS ervoor via je eigen reverse proxy.</p>
+        </li>
+        <li>
+          <h3>Verbind de app</h3>
+          <p>Vul in de app het adres van je server in en log in. Je sleutel blijft op je server.</p>
+        </li>
+      </ol>
+      <div class="after">
+        <div class="links">
+          <a href="https://github.com/limitlessrange/opencoach/blob/main/deploy/README.md">Lees de installatiegids</a>
+          <a href="https://github.com/limitlessrange/opencoach">Bekijk de code op GitHub</a>
+        </div>
+        <p class="fine">Open source onder de AGPL-3.0-licentie. Het taalmodel voor de coach kies je zelf; een lokaal model houdt alles thuis.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="privacy" aria-labelledby="h-privacy">
+    <div class="wrap">
+      <h2 id="h-privacy" class="h2">Wij krijgen je gegevens nooit te zien. De app stuurt alles naar de server die jij kiest.</h2>
+      <div class="links"><a href="/privacy/">Lees het privacybeleid</a></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="/" aria-label="OpenCoach, naar de startpagina">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>
+        <span>OpenCoach</span>
+      </a>
+      <p>Inzicht en suggesties voor je training. Geen medisch advies.</p>
+      <p>Werkt met Garmin Connect.</p>
+    </div>
+    <nav aria-label="Voettekst">
+      <ul class="foot-nav">
+        <li><a href="/privacy/">Privacy</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach/issues">Support</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach">GitHub</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach/blob/main/LICENSE">AGPL-3.0-licentie</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

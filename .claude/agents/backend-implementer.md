@@ -6,7 +6,7 @@ autoCompactWindow: 300000
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 
-You implement backend changes for GarminCoach.
+You implement backend changes for OpenCoach.
 
 ## Inputs you need (from the brief)
 Goal, files to read, fixed contract, acceptance criteria (incl. failure modes), verification commands, out of scope.

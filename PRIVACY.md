@@ -1,11 +1,11 @@
 # Privacy: OpenCoach
 
-*Laatst bijgewerkt: 14 december 2026 · English below*
+*Laatst bijgewerkt: 15 december 2026 · English below*
 
 ## Nederlands
 
-OpenCoach is een app voor iPhone en iPad en een web-app. Beide praten alleen met **een OpenCoach-server die jij
-kiest**: je eigen server, die van iemand die jij vertrouwt, of de openbare demoserver met verzonnen gegevens. De maker
+OpenCoach is een app voor iPhone en iPad en een webapp. Beide praten alleen met **een OpenCoach-server die je
+kiest**: je eigen server, die van iemand die je vertrouwt, of de openbare demoserver met verzonnen gegevens. De maker
 van OpenCoach host geen server met jouw gegevens.
 
 ### Wat de maker van OpenCoach ontvangt
@@ -15,7 +15,7 @@ app-ontwikkelaars" hebt aangezet, en in de bèta de feedback en schermafbeelding
 instuurt. Daarvoor geldt ook het privacybeleid van Apple.
 
 ### Wat er naar jouw server gaat
-Alles wat je in de app invult of laat ophalen staat op de server die jij hebt gekozen: je account, check-ins,
+Alles wat je in de app invult of laat ophalen, staat op de server die je hebt gekozen: je account, check-ins,
 eten, gewicht, dagboek, trainingen, doelen en instellingen. Wie die server beheert, is verantwoordelijk voor die
 gegevens. Draai je hem zelf, dan ben jij dat.
 
@@ -31,19 +31,24 @@ gegevens. Draai je hem zelf, dan ben jij dat.
   ook de voorwaarden van die dienst.
 - **Feedback.** Als je server feedback aan heeft staan, wordt je bericht (met je gebruikersnaam en, als je dat kiest,
   een schermafbeelding) een melding in de GitHub-repository die de beheerder heeft ingesteld.
-- **Meldingen.** Pushmeldingen in de web-app lopen via de pushdienst van je browser. Ze bevatten geen gewicht, eten,
+- **Meldingen.** Pushmeldingen in de webapp lopen via de pushdienst van je browser. Ze bevatten geen gewicht, eten,
   slaap of andere gezondheidsgegevens; hooguit trainingscijfers (afstand, duur) als je dat zelf aanzet.
 
 ### Op je telefoon
 De app bewaart het serveradres en je instellingen op het toestel, en je inlogsessie in de iOS-sleutelhanger (alleen
 op dit toestel). Uitloggen of een ander serveradres kiezen wist de sessie.
 
+### De website en de demo
+De website en de demoserver lopen via Cloudflare. Cloudflare ziet daarbij je IP-adres en gebruikt dat om de pagina's
+te tonen en te beveiligen. Op de website houden we zelf geen bezoekerslog bij en gebruiken we geen cookies. Wat je in
+de demo invult, is zichtbaar voor andere bezoekers en wordt elke nacht gewist.
+
 ### Geen medisch advies
 OpenCoach geeft inzicht en suggesties over training, herstel en voeding. Het is geen medisch hulpmiddel en vervangt
 geen arts of andere zorgverlener.
 
 ### Jouw rechten
-Je gegevens staan op de server die jij kiest; inzien, verbeteren en verwijderen regel je met de beheerder van die
+Je gegevens staan op de server die je kiest; inzien, verbeteren en verwijderen regel je met de beheerder van die
 server. Vragen over deze verklaring of over de app: **opencoach@orlandosmits.nl**.
 
 ### Wijzigingen
@@ -84,6 +89,11 @@ that is you.
 ### On your phone
 The app keeps the server address and your settings on the device, and your login session in the iOS Keychain (this
 device only). Logging out or choosing another server address deletes the session.
+
+### The website and the demo
+The website and the demo server run through Cloudflare. Cloudflare sees your IP address and uses it to show and
+protect the pages. On the website we keep no visitor log of our own and use no cookies. What you enter in the demo is
+visible to other visitors and is deleted every night.
 
 ### No medical advice
 OpenCoach gives insight and suggestions about training, recovery and food. It is not a medical device and does not

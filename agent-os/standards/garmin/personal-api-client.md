@@ -15,5 +15,5 @@ Behaviour of `GarminPersonalApiClient` (keep it):
   connect timeout; a timeout is `Transport`. Interrupt -> `Interrupted` with the interrupt flag re-set.
 - `minRequestInterval` between requests (rate limits are undocumented: be polite).
 - Each record returned as `Fetched(dto, rawJson)`: `dto` is a model GENERATED from the effective spec (ADR 0003,
-  package `dev.garmincoach.garmin.model`, in build/); unknown fields ignored.
+  package `dev.opencoach.garmin.model`, in build/); unknown fields ignored.
 - Clock and sleeper are injected so tests never wait.

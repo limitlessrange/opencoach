@@ -21,8 +21,8 @@ the food, not of the quantity.
 Related fields (`nova_groups`, `nova_groups_tags` e.g. `en:4-ultra-processed-food-and-drink-products`,
 `nova_groups_markers`) are not used. OFF's value is itself algorithmic; the owner ruled it wins.
 
-What exists (read 2026-12-13; paths as ADR 0041: `core/` = `backend/core/src/main/kotlin/dev/garmincoach/core/`,
-`app/` = `backend/app/src/main/kotlin/dev/garmincoach/app/`):
+What exists (read 2026-12-13; paths as ADR 0041: `core/` = `backend/core/src/main/kotlin/dev/opencoach/core/`,
+`app/` = `backend/app/src/main/kotlin/dev/opencoach/app/`):
 - OFF fetch asks `fields=code,product_name,product_name_nl,product_name_en,brands,serving_size,serving_quantity,nutriments`
   (`app/food/OpenFoodFactsClient.kt:157`, product `:41`, search-a-licious `:54`); `raw` is that node
   (`:98`). So **`nova_group` is NOT in any stored `food_product.raw` today**; it must be added to the fields. Cache read
@@ -203,7 +203,7 @@ count, portion, unit, kcal, macro, name, slot or date edit; it changes only thro
 - Number format: whole %, " %" as ADR 0041.
 - Words (both clients; NL / EN; verbatim; parity tests parse this table, from the line starting `- Words (both clients`;
   the foundation commit runs `node tools/words.mjs docs/adr/0042-nova-processing.md --section 8 --web frontend/lib/i18n
-  --web-file nova --app mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/NovaDict.kt` after adding the
+  --web-file nova --app mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/NovaDict.kt` after adding the
   markers by hand, retro 039 item 5):
 
 | key | NL | EN |

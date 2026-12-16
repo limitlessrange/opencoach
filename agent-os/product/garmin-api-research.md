@@ -13,7 +13,7 @@ Garmin has two developer offerings:
 | Delivery | **Pull** (REST GET) | Push / ping (webhooks) |
 | Write access | None (read-only) | The Training API can push workouts to the watch |
 
-**Terms of the Personal API:** the key may be used only by you, with tools you build or run for your own use. It may not be sold or shared, and it is "not intended for commercial applications serving multiple end users". So "others later" means each person runs their own GarminCoach with their own key. A hosted multi-user product would need the business program, which isn't accepting applications right now.
+**Terms of the Personal API:** the key may be used only by you, with tools you build or run for your own use. It may not be sold or shared, and it is "not intended for commercial applications serving multiple end users". So "others later" means each person runs their own OpenCoach with their own key. A hosted multi-user product would need the business program, which isn't accepting applications right now.
 
 ## Authentication
 
@@ -76,7 +76,7 @@ Source: the official OpenAPI spec (v1.0.0) embedded in Garmin's Swagger docs pag
 - **Acute load / load ratio / load focus**
 - Any write access, such as pushing workouts to the watch
 
-**What this means for us:** we work these out ourselves from data that *is* available. That fits what GarminCoach is meant to be anyway: a transparent readiness check you can compare with how you actually feel.
+**What this means for us:** we work these out ourselves from data that *is* available. That fits what OpenCoach is meant to be anyway: a transparent readiness check you can compare with how you actually feel.
 
 - **Readiness estimate**: combine sleep score, HRV compared with its baseline range, resting HR compared with the 7-day average, Body Battery at wake, and recent load.
 - **Acute and chronic load**: sum `activityTrainingLoad` per day, then take a 7-day acute total, a 28-day chronic total, and the ratio between them (ACWR).

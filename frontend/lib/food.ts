@@ -163,7 +163,7 @@ export const LICENSE_URL = "https://opendatacommons.org/licenses/odbl/1-0/";
 
 const counted = (e: FoodEntry): boolean => !e.hidden && !e.invalid;
 
-/** What the day's total counts (ADR 0022 section 1) as entries: GarminCoach entries, else the visible Garmin items. */
+/** What the day's total counts (ADR 0022 section 1) as entries: OpenCoach entries, else the visible Garmin items. */
 export function countedEntries(day: FoodDay): FoodEntry[] {
   if (day.intakeSource === "GARMINCOACH") return day.entries.filter((e) => e.source !== "GARMIN" && counted(e));
   if (day.intakeSource === "GARMIN") return day.entries.filter((e) => e.source === "GARMIN" && counted(e));
@@ -191,7 +191,7 @@ export function slotGroups(day: FoodDay): SlotGroup[] {
   }).filter((g) => g.entries.length > 0 || g.planned.length > 0);
 }
 
-/** food.md 7: GARMIN items that sit outside the total (visible while GarminCoach entries count) and the hidden/invalid ones. */
+/** food.md 7: GARMIN items that sit outside the total (visible while OpenCoach entries count) and the hidden/invalid ones. */
 export function garminGroups(day: FoodDay): { notCounted: FoodEntry[]; hidden: FoodEntry[] } {
   const garmin = day.entries.filter((e) => e.source === "GARMIN");
   return {

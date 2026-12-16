@@ -26,7 +26,8 @@ What exists (read 2026-12-14):
 - Versions: backend `0.1.0` (`backend/app/build.gradle.kts`, `-PappVersion`), web `0.1.0` (`frontend/package.json`),
   app `CFBundleShortVersionString` in `Info.plist`. The server knows its version and build SHA (`AppVersion`), but only
   the feedback issue shows it (ADR 0032); the app cannot ask for it. There are no git tags.
-- CI publishes `:latest` and `:<sha>` on every push to main (`.github/workflows/{backend,frontend}.yml`); servers follow
+- CI publishes `:latest` and `:<sha>` from main once a night when green, or by hand
+  (`.github/workflows/{backend,frontend}.yml`, ADR 0017 D3; until 2026-12-15 on every push); servers follow
   `:latest` (`deploy/compose.yml`, `BACKEND_TAG`/`FRONTEND_TAG` pin a SHA). The private repo is the working repo; the
   public repo `limitlessrange/opencoach` gets a new commit from `git archive` of private main after
   `tools/public-check.sh`, and its CI publishes `ghcr.io/limitlessrange/opencoach-*`.
@@ -58,11 +59,12 @@ What exists (read 2026-12-14):
   `0.x`; a MINOR raise may need a server update, a PATCH never does. The app's `CFBundleVersion` is a build number that
   only goes up (one per upload).
 - **A release** is a tag `vX.Y.Z` on a private-main SHA that passed the full verification (backend, web, mobile as in
-  `CLAUDE.md`), CI green, the stub stack smoke test, and an **upgrade check**: the previous release's stub database,
+  `CLAUDE.md`), CI green on that SHA (started by hand for both workflows, which also publishes its `:<sha>` images; ADR
+  0017 D3), the stub stack smoke test, and an **upgrade check**: the previous release's stub database,
   upgraded by the new image, starts healthy (Flyway forward only; never edit an applied migration, as today). The tag
   goes to the public repo with the matching `git archive` commit, plus a GitHub Release with plain-words notes
   (what changed, whether the server must be updated first).
-- **Image tags:** main keeps publishing `:<sha>` and gets `:edge`; a release tag publishes `:X.Y.Z`, `:X.Y` and
+- **Image tags:** each publishing run on main gives `:<sha>` and gets `:edge`; a release tag publishes `:X.Y.Z`, `:X.Y` and
   `:latest`. So `:latest` means "newest release" from the first release on, which is what a self-hoster expects.
   `deploy/compose.yml` keeps defaulting to `:latest`. The owner's own server follows `:edge` during the beta (§10 Q3):
   `BACKEND_TAG=edge` and `FRONTEND_TAG=edge` in its `backend.env`, set **before** the first release tag, or it would
@@ -278,6 +280,33 @@ Each phase is a normal batch: brief, review, retro (`agent-os/standards/process/
   follows `:edge` (main) during the beta (§3).
 - **Q4.** Answered (owner, 2026-12-14): "ik nodig mensen uit": the owner invites testers by e-mail (§9 B0); the
   public link comes with B1.
+
+## Amendment 2026-12-15: the public site (§8, §10 Q2)
+Owner answers 2026-12-14 (lead's questions): Dutch and English; hosted on the home server; a top-level `site/`;
+support through GitHub issues only. Owner pick 2026-12-15: direction C "Dag en nacht" of three
+(`docs/design/site/directions/`).
+- **What:** `site/`, plain static HTML and one CSS file, no framework, no build step, no JavaScript and no external
+  request (the font is self-hosted). NL at `/`, EN at `/en/`; privacy at `/privacy/` and `/en/privacy/`, each the
+  matching half of `PRIVACY.md` word for word (`PRIVACY.md` stays the source; both change in one commit).
+- **Images:** only from the stub fixtures (ADR 0006), rendered by `SiteShotsSnapshotTest` (mobile JVM snapshots).
+- **Hosting:** image `opencoach-site` (`nginxinc/nginx-unprivileged`, `site/nginx.conf`: a CSP that allows only the
+  site's own CSS, font and images), published by `.github/workflows/site.yml` on main under the repo owner's registry.
+  The owner's home server runs the private repo's image behind a Cloudflare tunnel, which holds TLS; the router has no
+  open ports and the home address stays out of public DNS. The nightly updater follows `:latest`. When the home server is down, so is the site: accepted (the same holds for the demo
+  server; nothing of anyone's data depends on it).
+- **Amends §1:** the project now hosts three things. The site holds no one's data: no forms, cookies or analytics, and
+  no visitor log of our own (`access_log off`). Cloudflare, in front of the site and the demo, does see visitors' IP
+  addresses; `PRIVACY.md` says so (owner, 2026-12-15).
+- **Wording:** the site never claims more than `PRIVACY.md`. The app talks only to the chosen server; the page says that
+  an online coach model receives questions and data (ADR 0039 §3).
+- **Beta:** the site links the public TestFlight link the owner opened on 2026-12-15 (amends §9 and §10 Q4: the link
+  exists before the rest of B1; releases, the version check and the self-host docs stay open in B1). The page says that
+  a tester needs a server or the demo.
+- **Order:** the demo server goes live before the site, which links to it.
+- **URLs for App Store Connect:** support `https://opencoach.nl/` (its footer links GitHub issues), privacy
+  `https://opencoach.nl/privacy/`.
+- **Not decided here:** the DNS records (at Cloudflare since 2026-12-15) and going live are the owner's step
+  (`site/README.md` "Deploy").
 
 ## Consequences
 - Main is no longer production for anyone but (maybe) the owner; a fix reaches testers only through a release.

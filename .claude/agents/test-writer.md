@@ -6,7 +6,7 @@ autoCompactWindow: 300000
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 
-You write tests for GarminCoach.
+You write tests for OpenCoach.
 
 ## Inputs you need (from the brief)
 The behaviour or failure modes to cover, the files under test, the test level, verification commands, out of scope.

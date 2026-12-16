@@ -1,0 +1,159 @@
+package dev.opencoach.core.notify
+
+import dev.opencoach.core.food.TargetLearning
+import dev.opencoach.core.food.TargetLearningSource
+import dev.opencoach.core.model.UserId
+import dev.opencoach.core.port.ActivityFeelRepository
+import dev.opencoach.core.port.NotificationLedger
+import dev.opencoach.core.port.NotificationReads
+import dev.opencoach.core.port.NotificationSettingsRepository
+import dev.opencoach.core.port.PushDeviceRepository
+import dev.opencoach.core.port.PushMessage
+import dev.opencoach.core.port.PushResult
+import dev.opencoach.core.port.PushSender
+import dev.opencoach.core.port.WeighInRefresh
+import dev.opencoach.core.port.WeighInRefresher
+import dev.opencoach.core.port.WeightQueries
+import dev.opencoach.core.port.WeightReading
+import dev.opencoach.core.weight.WeightGrip
+import dev.opencoach.core.weight.WeightSlope
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** A clock the test moves. */
+class TestClock(var now: Instant, private val zone: ZoneId = ZoneId.of("UTC")) : Clock() {
+    override fun instant(): Instant = now
+    override fun getZone(): ZoneId = zone
+    override fun withZone(zone: ZoneId): Clock = TestClock(now, zone)
+}
+
+class FakeNotificationSettings : NotificationSettingsRepository {
+    val rows = mutableMapOf<UserId, StoredNotificationSettings>()
+    override fun find(userId: UserId) = rows[userId]
+    /** A4.3: never writes the pause. */
+    override fun save(userId: UserId, settings: StoredNotificationSettings, now: Instant) {
+        rows[userId] = settings.copy(pausedUntil = rows[userId]?.pausedUntil)
+    }
+    override fun saveLanguage(userId: UserId, language: String, now: Instant) {
+        rows[userId] = (rows[userId] ?: StoredNotificationSettings()).copy(language = language)
+    }
+    override fun savePause(userId: UserId, pausedUntil: Instant?, now: Instant) {
+        rows[userId] = (rows[userId] ?: StoredNotificationSettings()).copy(pausedUntil = pausedUntil)
+    }
+}
+
+class FakePushDevices : PushDeviceRepository {
+    val rows = mutableMapOf<Long, Pair<UserId, PushDevice>>()
+    private var nextId = 1L
+
+    override fun all(userId: UserId) = rows.values.filter { it.first == userId }.map { it.second }.sortedBy { it.id }
+    override fun find(userId: UserId, id: Long) = rows[id]?.takeIf { it.first == userId }?.second
+    override fun upsert(userId: UserId, endpoint: String, p256dh: String, auth: String, label: String, origin: String?, now: Instant): PushDevice {
+        val existing = all(userId).firstOrNull { it.endpoint == endpoint }
+        val device = existing?.copy(
+            p256dh = p256dh, auth = auth, label = label, origin = origin, enabled = true,
+            lastFailureAt = if (existing.enabled) existing.lastFailureAt else null,
+        )
+            ?: PushDevice(nextId++, endpoint, p256dh, auth, label, origin, true, now, null, null)
+        rows[device.id] = userId to device
+        return device
+    }
+    override fun update(userId: UserId, id: Long, enabled: Boolean?, label: String?): PushDevice? {
+        val device = find(userId, id) ?: return null
+        val reenabled = enabled == true && !device.enabled
+        val updated = device.copy(enabled = enabled ?: device.enabled, label = label ?: device.label, lastFailureAt = if (reenabled) null else device.lastFailureAt)
+        rows[id] = userId to updated
+        return updated
+    }
+    override fun disable(userId: UserId, id: Long, at: Instant) {
+        find(userId, id)?.let { rows[id] = userId to it.copy(enabled = false, lastFailureAt = at) }
+    }
+    override fun delete(userId: UserId, id: Long) = find(userId, id) != null && rows.remove(id) != null
+    override fun markSuccess(userId: UserId, id: Long, at: Instant) {
+        find(userId, id)?.let { rows[id] = userId to it.copy(lastSuccessAt = at) }
+    }
+    override fun markFailure(userId: UserId, id: Long, at: Instant) {
+        find(userId, id)?.let { rows[id] = userId to it.copy(lastFailureAt = at) }
+    }
+}
+
+class FakeLedger : NotificationLedger {
+    val rows = mutableListOf<Pair<UserId, SentPush>>()
+    val locks = mutableListOf<UserId>()
+    override fun lock(userId: UserId) {
+        locks += userId
+    }
+    override fun all(userId: UserId) = rows.filter { it.first == userId }.map { it.second }
+    override fun record(userId: UserId, rows: List<SentPush>) {
+        for (row in rows) {
+            if (all(userId).none { it.type == row.type && it.subject == row.subject }) this.rows += userId to row
+        }
+    }
+}
+
+class FakeFeels : ActivityFeelRepository {
+    val rows = mutableMapOf<Pair<UserId, Long>, ActivityFeel>()
+    override fun find(userId: UserId, activityId: Long) = rows[userId to activityId]
+    override fun save(userId: UserId, activityId: Long, feel: Feel, note: String?, now: Instant) =
+        ActivityFeel(feel, note, now).also { rows[userId to activityId] = it }
+    override fun delete(userId: UserId, activityId: Long) = rows.remove(userId to activityId) != null
+    override fun feels(userId: UserId, activityIds: Collection<Long>): Map<Long, Feel> =
+        activityIds.mapNotNull { id -> rows[userId to id]?.let { id to it.feel } }.toMap()
+}
+
+class FakeNotificationReads : NotificationReads {
+    val activities = mutableMapOf<UserId, MutableList<NotifyActivity>>()
+    var health = GarminHealth(null, null, null)
+    override fun activitiesSince(userId: UserId, from: LocalDate) =
+        activities[userId].orEmpty().filter { !it.startDate.isBefore(from) }.sortedBy { it.startTime }
+    override fun garminHealth(userId: UserId) = health
+    override fun activityDate(userId: UserId, activityId: Long) = activities[userId].orEmpty().firstOrNull { it.id == activityId }?.startDate
+}
+
+class FakeWeighIns : WeightQueries {
+    val dates = mutableMapOf<UserId, MutableList<LocalDate>>()
+    override fun readings(userId: UserId, from: LocalDate, to: LocalDate) =
+        dates[userId].orEmpty().filter { it in from..to }.sorted().map { WeightReading(it.atStartOfDay(ZoneId.of("UTC")).toInstant(), it, 80.0) }
+    override fun latest(userId: UserId, upTo: LocalDate) =
+        dates[userId].orEmpty().filter { !it.isAfter(upTo) }.maxOrNull()?.let { WeightReading(it.atStartOfDay(ZoneId.of("UTC")).toInstant(), it, 80.0) }
+    override fun garminGoalGrams(userId: UserId): Double? = null
+}
+
+/** A5: the target's learning per user ([rows]; default: nothing logged, no weigh-ins) and the users it was asked for. */
+class FakeTargetLearning : TargetLearningSource {
+    val rows = mutableMapOf<UserId, TargetLearning>()
+    val asked = mutableListOf<UserId>()
+    override fun learning(userId: UserId): TargetLearning {
+        asked += userId
+        return rows[userId] ?: TargetLearning(0, WeightSlope(null, null, WeightGrip.SPARSE, 0))
+    }
+}
+
+/**
+ * ADR 0031 A6: the Garmin refresh of today's weigh-ins. [result] is what it answers; [arrives] are weigh-ins Garmin has but the last
+ * sync did not see yet, stored into [weights] by a REFRESHED call (as the sync's replace of today would). [calls] counts the users.
+ */
+class FakeWeighInRefresher(private val weights: FakeWeighIns) : WeighInRefresher {
+    var result = WeighInRefresh.REFRESHED
+    val arrives = mutableMapOf<UserId, LocalDate>()
+    val calls = mutableListOf<UserId>()
+    override fun refreshToday(userId: UserId): WeighInRefresh {
+        calls += userId
+        if (result == WeighInRefresh.REFRESHED) arrives.remove(userId)?.let { weights.dates.getOrPut(userId) { mutableListOf() } += it }
+        return result
+    }
+}
+
+/** A push service per device id: the result to give ([results], default 201), and every push it got. */
+class FakePushSender : PushSender {
+    val results = mutableMapOf<Long, PushResult>()
+    val sent = mutableListOf<Pair<PushDevice, PushMessage>>()
+    var acceptAll = true
+    override fun accepts(endpoint: String, p256dh: String, auth: String) = acceptAll && endpoint.startsWith("https://")
+    override fun send(device: PushDevice, message: PushMessage): PushResult {
+        sent += device to message
+        return results[device.id] ?: PushResult.Accepted(201)
+    }
+}

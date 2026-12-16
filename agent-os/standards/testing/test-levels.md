@@ -47,7 +47,7 @@ special case beside it (retro 022: ADR 0021 R24-R27 + P6 took five rounds; the R
 - Log assertions (backend): a `logging.level.*` test property sets the JVM-wide Logback level and outlives its Spring
   context in the same test JVM (several app classes set `org.springframework.web=DEBUG`, which logs request bodies:
   `grep -rl 'logging.level' backend/app/src/test`). A test that asserts what the log does NOT contain filters to the
-  app's loggers (`dev.garmincoach.`, as `CoachConnectionEndToEndTest` "no prompt or reply text…") and first asserts one
+  app's loggers (`dev.opencoach.`, as `CoachConnectionEndToEndTest` "no prompt or reply text…") and first asserts one
   expected app line, so the filter is shown to match. A pass alone says nothing about the suite (retro 042). Absence is
   checked on the message only: assert the line `contains(" : ")`, then check `substringAfter(" : ")`; the prefix holds a
   timestamp, PID, thread and port (retro 043: "7.5" matched 16:41:37.503 on public CI). Over raw `output.all` only long

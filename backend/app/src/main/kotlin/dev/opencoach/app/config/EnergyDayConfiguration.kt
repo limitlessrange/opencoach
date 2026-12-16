@@ -1,0 +1,42 @@
+package dev.opencoach.app.config
+
+import dev.opencoach.core.dashboard.DashboardInputs
+import dev.opencoach.core.dashboard.DashboardService
+import dev.opencoach.core.energy.EnergyDayService
+import dev.opencoach.core.energy.EnergyPatternsService
+import dev.opencoach.core.port.EnergyQueries
+import dev.opencoach.core.port.EnergySettingsRepository
+import dev.opencoach.core.port.GarminModes
+import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.port.JournalQueries
+import dev.opencoach.core.port.JournalRepository
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import java.time.Clock
+
+/** Wiring of the Energie day view (ADR 0034 section 6) and its insights (section 10); the calendar zone is `garmincoach.sync.zone`. */
+@Configuration(proxyBeanMethods = false)
+class EnergyDayConfiguration {
+    @Bean
+    fun energyDayService(
+        settings: EnergySettingsRepository,
+        modes: GarminModes,
+        queries: EnergyQueries,
+        dashboard: DashboardService,
+        inputs: DashboardInputs,
+        clock: Clock,
+        sync: SyncProperties,
+    ) = EnergyDayService(settings, modes, queries, dashboard, inputs, clock, sync.zone)
+
+    @Bean
+    fun energyPatternsService(
+        settings: EnergySettingsRepository,
+        queries: EnergyQueries,
+        journal: JournalRepository,
+        journalQueries: JournalQueries,
+        sessions: InsightsQueries,
+        inputs: DashboardInputs,
+        clock: Clock,
+        sync: SyncProperties,
+    ) = EnergyPatternsService(settings, queries, journal, journalQueries, sessions, inputs, clock, sync.zone)
+}

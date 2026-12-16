@@ -15,9 +15,9 @@ or document shown to a user names that method or says "Drie Batterijen"** (§7, 
 What exists and what this ADR builds on (read in the code, 2026-12-07):
 - **The check:** `fatigue_check` (one row per user and date, `level` 1-5 NOT NULL, `over_limit` nullable;
   `backend/app/src/main/resources/db/migration/V51__energy_log.sql:41-49`), written by `FatigueCheckService`
-  (`backend/core/src/main/kotlin/dev/garmincoach/core/energy/EnergyLogServices.kt:141-180`; the today-or-yesterday rule
+  (`backend/core/src/main/kotlin/dev/opencoach/core/energy/EnergyLogServices.kt:141-180`; the today-or-yesterday rule
   is `editableDate`, `:170-175`), REST `PUT/DELETE /api/energy/check/{date}`
-  (`backend/app/src/main/kotlin/dev/garmincoach/app/web/EnergyLogController.kt:80-90`), shown in the day response's
+  (`backend/app/src/main/kotlin/dev/opencoach/app/web/EnergyLogController.kt:80-90`), shown in the day response's
   `check` (`backend/app/.../web/EnergyResponse.kt:209`).
 - **Insights:** `EnergyMetric` (`backend/core/.../energy/EnergyPatterns.kt:17-23`) with `FATIGUE_NEXT` and
   `FATIGUE_SAME` fed by the fatigue series (`:105-111`); logging days = a moment or a check (`:116-117`); the headline is

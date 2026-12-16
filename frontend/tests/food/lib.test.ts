@@ -147,7 +147,7 @@ describe("macro line, meter and groups", () => {
     expect(hasUnknownMacros(day({ entries: [entry({ fatG: null })] }))).toBe(true);
     expect(hasUnknownMacros(day({ entries: [entry(), entry({ id: 2, source: "GARMIN", proteinG: null })] }))).toBe(false);
   });
-  it("Garmin items: outside the total while GarminCoach entries count; hidden and invalid in their own group", () => {
+  it("Garmin items: outside the total while OpenCoach entries count; hidden and invalid in their own group", () => {
     const g = (id: number, over = {}) => entry({ id, source: "GARMIN", ...over });
     const d = day({ entries: [entry(), g(2), g(3, { hidden: true }), g(4, { invalid: true })] });
     const groups = garminGroups(d);

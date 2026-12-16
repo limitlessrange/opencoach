@@ -21,7 +21,7 @@ an invite-only user (ADR 0018, 0019).
 
 What exists and what this ADR builds on (read in the code, 2026-12-06):
 - **Body Battery report:** `GarminPersonalApiClient.bodyBatteryReports` sends only `startDate`/`endDate`
-  (`backend/garmin-client/src/main/kotlin/dev/garmincoach/garmin/GarminPersonalApiClient.kt:67-68`). The spec's `chunks`
+  (`backend/garmin-client/src/main/kotlin/dev/opencoach/garmin/GarminPersonalApiClient.kt:67-68`). The spec's `chunks`
   query param ("Number of time intervals each day is divided into; the response includes the lowest and highest Body
   Battery readings from each interval", `backend/garmin-client/src/main/openapi/garmin-personal-api.json:1417-1418`,
   `docs/garmin/personal-api-schemas.txt:124-126`) was never sent. Observed without it: 6 points a day (ADR 0004
@@ -34,7 +34,7 @@ What exists and what this ADR builds on (read in the code, 2026-12-06):
   `latestValue`; the adapter does not map it (`GarminClientDataSource.kt:72-102`). (`bodyBatteryMostRecentValue` and
   `lastSyncTimestampGMT` named in `shape.md` belong to the v1 `UserDailySummaryDto` of `/usersummary-service/usersummary/daily`,
   `:104-107`, `:1091-1166`, an endpoint we do not call.) The stub already fills `latestValue`
-  (`backend/garmin-stub/src/main/kotlin/dev/garmincoach/stub/Wellness.kt:99-106`).
+  (`backend/garmin-stub/src/main/kotlin/dev/opencoach/stub/Wellness.kt:99-106`).
 - **The light tick:** every 5 minutes `SyncScheduler.snapshotRun` (`backend/app/.../scheduling/SyncScheduler.kt:239-282`)
   runs, per ready user, the ADR 0005 snapshot check (`snapshotFor`, `:314-329` → `SyncService.snapshotIfDue`,
   `backend/core/.../sync/SyncService.kt:287-297`, max age 55 min, `application.yml:74-75`) and the ADR 0001 A1 activity
@@ -119,7 +119,7 @@ The next free migration is **V49** (last: `V48__coach_note_feel_ask.sql`).
    name). The never-list test of ADR 0031 §5 gains: category, check level, over-limit answer, medication.
   *Amended 2026-12-06 (lead, E2 proof round):* Spring MVC at DEBUG prints request bodies, so a server with Energie
   users never runs the root logger or `org.springframework.web` at DEBUG. Our own code logs nothing on these paths, and
-  a test with `dev.garmincoach` at DEBUG enforces that.
+  a test with `dev.opencoach` at DEBUG enforces that.
 
 ### 3. The curve (L2: "curve first")
 1. **`chunks=96` on every Body Battery report request** (full runs and the energy refresh, every user: the full-run plan

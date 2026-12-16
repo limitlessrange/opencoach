@@ -9,7 +9,7 @@
   `user_id = NULLIF(current_setting('garmincoach.user_id', true), '')::bigint`. Exempt only `app_user`, `auth_session`,
   `flyway_schema_history` (a schema test enforces it). Every SQL string in `app/persistence` names `user_id` itself
   (a hygiene test enforces it); RLS is the second layer. New table = user_id + policy + grants in the same migration, its name in its group list in
-  `backend/app/src/test/kotlin/dev/garmincoach/app/support/DataTables.kt` (`MultiUserSchemaTest` compares it with the
+  `backend/app/src/test/kotlin/dev/opencoach/app/support/DataTables.kt` (`MultiUserSchemaTest` compares it with the
   schema) and in the cleanup list of every e2e class that writes it (`grep -rln '<a sibling table>' backend/app/src/test`);
   those classes join the targeted run (retro 041: `FoodEndToEndTest` leaked a row).
 - The number is 1 + the highest `V<n>` on ANY branch (parallel sessions share this repo's refs), checked again right

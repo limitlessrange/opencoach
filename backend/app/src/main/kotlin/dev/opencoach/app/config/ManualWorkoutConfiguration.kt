@@ -1,0 +1,29 @@
+package dev.opencoach.app.config
+
+import dev.opencoach.core.planner.OccurrenceService
+import dev.opencoach.core.planner.WeekPlannerService
+import dev.opencoach.core.port.GarminModes
+import dev.opencoach.core.port.ManualWorkouts
+import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.workout.ManualWorkoutService
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import java.time.Clock
+
+/** Wiring of the manual workouts (ADR 0033 section 5.5); the calendar zone is `garmincoach.sync.zone`. */
+@Configuration(proxyBeanMethods = false)
+class ManualWorkoutConfiguration {
+    @Bean
+    @Suppress("LongParameterList")
+    fun manualWorkoutService(
+        workouts: ManualWorkouts,
+        modes: GarminModes,
+        plans: WeekPlanRepository,
+        planner: WeekPlannerService,
+        occurrences: OccurrenceService,
+        transactions: TransactionRunner,
+        clock: Clock,
+        sync: SyncProperties,
+    ) = ManualWorkoutService(workouts, modes, plans, planner, occurrences, transactions, clock, sync.zone)
+}

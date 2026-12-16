@@ -64,6 +64,14 @@ Stays (nobody outside the code sees it, and renaming costs churn in every module
   the server). The keychain service string `dev.garmincoach.app.session` stays: it is a storage key inside the app.
 - The Kotlin packages `dev.garmincoach.*`, the Gradle module names, the database name, the Flyway history, the
   `app://garmincoach` origin.
+  **Amended (owner, 2026-12-15; BL-195):** the packages become `dev.opencoach.*`, with the classes (`OpenCoachApi`,
+  `OpenCoachApplication`), the Gradle group, comments, the agent files and current docs. What stays is what data or a
+  running install hangs on: database name and roles, `garmincoach.user_id`, applied Flyway files, compose project and
+  volumes, the key path in the container, the keychain service and browser/app storage keys, the config keys and the
+  `GARMINCOACH_*` fallback, `app://garmincoach`, the REST value `GARMINCOACH`; also the Gradle project and jar names
+  and the LaunchAgent label of `tools/run-local.sh`. A server that sets a log level by package
+  (`LOGGING_LEVEL_DEV_GARMINCOACH`) uses `LOGGING_LEVEL_DEV_OPENCOACH` from now on. Dated records (retros, specs,
+  proposals, design and test reports, the phase 2 rulings) keep the old paths: read `dev/garmincoach` there as `dev/opencoach`.
 - The `garmincoach.*` config keys and `GARMINCOACH_*` env vars, **until** §4 step 7: before the public release the
   backend accepts `OPENCOACH_*` as the documented names and keeps reading `GARMINCOACH_*` as a fallback (one WARN line
   at start when an old name is used), so the owner's server keeps working unchanged.
@@ -118,8 +126,8 @@ Stays (nobody outside the code sees it, and renaming costs churn in every module
 - Testers see one name that matches what the app does; Garmin is "a source", not the identity.
 - Self-hosting turns the Garmin terms from a limit into the model: no hosted service, no shared keys, no business
   program needed.
-- Two names live side by side in the code for a long time (`dev.garmincoach` packages under an OpenCoach product).
-  CLAUDE.md gets one line explaining it so agents do not "fix" it.
+- Two names live side by side: since 2026-12-15 only in names tied to data or a running install (§2), no longer in the
+  packages. CLAUDE.md lists them so agents do not "fix" them.
 - Supporting strangers' installs is new work (issues, upgrades that must never break a stranger's database: Flyway
   already requires that).
 - The name is generic: search results and a matching domain or GitHub user are not ours.

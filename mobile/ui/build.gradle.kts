@@ -19,7 +19,7 @@ composeCompiler {
 }
 
 compose.resources {
-    packageOfResClass = "dev.garmincoach.mobile.ui.res"
+    packageOfResClass = "dev.opencoach.mobile.ui.res"
 }
 
 kotlin {

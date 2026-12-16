@@ -328,11 +328,11 @@ wrapped line never starts with the dot (design-anti-patterns 2026-12-03; as `Wei
 together through the no-break join. Rounding: both clients round a one-decimal value the same way (HALF_UP on the
 response value; 0.15 → "0,2"); the W2 and W3 string tests use the same expected strings. **Dictionaries:** web
 `frontend/lib/i18n/{nl,en}/composition.ts` (new, export `composition`, registered like `batteries`). App
-`mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/CompositionDict.kt` (new, registered like
+`mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/CompositionDict.kt` (new, registered like
 `BatteriesDict`). Both are filled by
-`node tools/words.mjs docs/adr/0036-body-composition-weight.md --section 8 --web frontend/lib/i18n --web-file composition --app mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/CompositionDict.kt`.
+`node tools/words.mjs docs/adr/0036-body-composition-weight.md --section 8 --web frontend/lib/i18n --web-file composition --app mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/CompositionDict.kt`.
 Parity tests: `frontend/tests/compositionWordsParity.test.ts` and
-`mobile/shared/src/jvmTest/kotlin/dev/garmincoach/mobile/CompositionWordsParityTest.kt` parse "### 8. Words" up to
+`mobile/shared/src/jvmTest/kotlin/dev/opencoach/mobile/CompositionWordsParityTest.kt` parse "### 8. Words" up to
 "### 9." and fail (never skip) when the file or the rows are missing. Code to words: web `compositionWords(w, weight)`
 in `frontend/lib/composition.ts`; app `CompositionText.view(r: WeightResponse, lang: Lang): CompositionView?` (null when
 `composition` is null). Verdict key: `composition.verdict.<verdict>`. Course key: `composition.course.<course>.<direction>`,

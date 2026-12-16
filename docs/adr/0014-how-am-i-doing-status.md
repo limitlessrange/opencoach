@@ -348,7 +348,7 @@ null (their first arrival is unknowable; a re-sync must not invent one), so `exp
 after deploy. A derived timestamp of our own, not Garmin data: no domain-record change beyond the adapter.
 
 ### 6. Module placement
-- **core** `dev.garmincoach.core.status`: `StatusService` (orchestration, one `now`), pure objects `PerformingRules`,
+- **core** `dev.opencoach.core.status`: `StatusService` (orchestration, one `now`), pure objects `PerformingRules`,
   `RecoveryRules`, `SleepStressRules`, `HealingRules`, `VerdictLead`, `Disagreement`, `Fits`, `EffectOfTheDay`,
   `ThenVsNow`, `VerloopWeeks`, `Phase`, `NightArrival`; models `Status`, `Spot`, `Availability`. `HealingService` for
   `/api/healing/{part}`.
@@ -363,7 +363,7 @@ after deploy. A derived timestamp of our own, not Garmin data: no domain-record 
     `progressSnapshots(range)` (observedAt, stressAvg). Body log via the existing `BodyLogRepository`.
 - **app**: `persistence/JdbcStatusQueries`, V9 + the upsert change; `web/StatusController` (`/api/status`,
   `/api/healing/{part}`) with its own response DTOs (core types never serialized); `config/StatusConfiguration`;
-  `GarminCoachProperties.status.phaseOverride`.
+  `OpenCoachProperties.kt` (`StatusProperties.phaseOverride`).
 - No change to `garmin-client`, the sync streams, or the spec patch.
 
 ### 7. Stub (ADR 0006)

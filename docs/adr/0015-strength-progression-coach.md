@@ -35,7 +35,7 @@ everything comes from FIT files we already download (ADR 0009 §6 re-decoding pr
 ## Decisions
 
 ### 1. Decoding (garmin-client, no Spring)
-`dev.garmincoach.garmin.fit.FitStrengthDecoder.decode(fit: ByteArray): FitStrength` with
+`dev.opencoach.garmin.fit.FitStrengthDecoder.decode(fit: ByteArray): FitStrength` with
 `FitStrength(workoutName: String?, steps: List<FitWorkoutStep>, sets: List<FitSet>)`:
 - `FitWorkoutStep(index, durationType: String?, targetReps: Int?, category: String?, exerciseName: String?,
   weightKg: Double?, rounds: Int)`: `rounds` = the repeat count of the enclosing `REPEAT_UNTIL_STEPS_CMPLT` step

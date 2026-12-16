@@ -48,9 +48,9 @@ abstract class GenerateFixtures : DefaultTask() {
             val text = f.readText().replace("$", "\${'$'}")
             "    const val $name: String = \"\"\"$text\"\"\""
         }
-        val out = output.get().asFile.resolve("dev/garmincoach/mobile/Fixtures.kt")
+        val out = output.get().asFile.resolve("dev/opencoach/mobile/Fixtures.kt")
         out.parentFile.mkdirs()
-        out.writeText("// Generated from src/commonTest/fixtures by :shared:generateFixtures. Do not edit.\npackage dev.garmincoach.mobile\n\nobject Fixtures {\n$body\n}\n")
+        out.writeText("// Generated from src/commonTest/fixtures by :shared:generateFixtures. Do not edit.\npackage dev.opencoach.mobile\n\nobject Fixtures {\n$body\n}\n")
     }
 }
 

@@ -13,7 +13,7 @@ We need to run the full app with realistic data without the user's key and witho
 ## Decisions
 
 ### 1. A small stub server, not static WireMock mappings
-- New Gradle module `backend/garmin-stub`, package `dev.garmincoach.stub`. It is a JDK `HttpServer` app with no
+- New Gradle module `backend/garmin-stub`, package `dev.opencoach.stub`. It is a JDK `HttpServer` app with no
   Spring. It depends on `garmin-client` only for the **generated models** and the FIT SDK.
 - **Why not static WireMock mappings** (the initial proposal):
   - the data must always cover "about 90 days ending today", relative to the moment it is served;

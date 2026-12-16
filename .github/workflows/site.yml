@@ -1,0 +1,75 @@
+# Public site opencoach.nl (ADR 0044 §8, amendment 2026-12-15): static HTML/CSS in site/, served by nginx. `verify`
+# checks the static rules and smoke-tests the image; a push to main (or a manual run on main) publishes
+# ghcr.io/<owner>/opencoach-site:{latest,<sha>}. The home server runs it behind a Cloudflare tunnel (site/README.md).
+# The check takes seconds, so every push runs it (unlike backend.yml/frontend.yml: at night, ADR 0017 D3).
+#
+# Runner: as in frontend.yml, a private repo uses its self-hosted runner (label `homeserver`), a public repo
+# GitHub-hosted runners, so a fork's pull request never reaches a self-hosted machine.
+name: site
+
+on:
+  push:
+    branches: ['**']
+    paths: &paths
+      - site/**
+      - .github/workflows/site.yml
+  pull_request:
+    paths: *paths
+  # Weekly rebuild of main: nginx security fixes reach :latest without a change in site/.
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      # Static rules, then the image with compose.yml's hardening: links, 404s, security headers, redirect.
+      - run: bash site/check.sh
+
+  publish:
+    needs: verify
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+          && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: publish-site
+      cancel-in-progress: false
+    steps:
+      - name: Image name
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-site" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: site
+          pull: true   # the newest nginx base, never a cached one
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}

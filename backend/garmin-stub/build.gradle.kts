@@ -7,7 +7,7 @@ plugins {
 }
 
 application {
-    mainClass.set("dev.garmincoach.stub.MainKt")
+    mainClass.set("dev.opencoach.stub.MainKt")
 }
 
 dependencies {

@@ -241,7 +241,7 @@ export function weightedParts(text: string, parts: readonly string[]): { text: s
 }
 
 /**
- * The section of the Eten day (not on Vandaag, Week, Dagdoel or the coach cards): null (no section at all) unless the intake is GarminCoach's
+ * The section of the Eten day (not on Vandaag, Week, Dagdoel or the coach cards): null (no section at all) unless the intake is OpenCoach's
  * own entries, the server sent a block, and something counted (an empty day). "NONE" (no entry knows a value): the sentence only. Else the
  * rows of the nutrients at least one entry knows (a lower bound while `known < counted`), the coverage line, the one line naming the
  * nutrients nobody knows, and the source footnote.

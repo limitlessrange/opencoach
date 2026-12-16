@@ -6,7 +6,7 @@ autoCompactWindow: 300000
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 
-You implement frontend changes for GarminCoach (Next.js 16 App Router, React 19, TypeScript strict).
+You implement frontend changes for OpenCoach (Next.js 16 App Router, React 19, TypeScript strict).
 
 ## Inputs you need (from the brief)
 Goal, the REST contract (ADR section), files to read, acceptance criteria (incl. empty/error/unreachable states),

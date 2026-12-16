@@ -148,7 +148,7 @@ order. Every number through `kg2()` (`:78`).
 - New types `WeightCompositionPointResponse` and `WeightTrendLineResponse`, each with `toString()` =
   `"<Type>(redacted)"` (ADR 0033 E28).
 - The top-level body does not change (same nine keys). `composition: null` keeps meaning "no composition day in 90 days".
-- **Old clients**: the app parses with `ignoreUnknownKeys = true` (`mobile/shared/.../api/GarminCoachApi.kt:38`), the web
+- **Old clients**: the app parses with `ignoreUnknownKeys = true` (`mobile/shared/.../api/OpenCoachApi.kt:38`), the web
   ignores unknown keys. **New clients, old server**: absent keys read as `waterPct = null`, `points = []`, lines null:
   web `waterPct?: number | null; points?: WeightCompositionPoint[]; fatLine?: WeightTrendLine | null; muscleLine?: …`
   in `frontend/lib/api.ts`; app defaults `= null` / `= emptyList()` in `PlanDto.kt` `WeightComposition` (`:110-119`).
@@ -208,9 +208,9 @@ order. Every number through `kg2()` (`:78`).
   web `white-space: nowrap`, app `maxLines = 1, softWrap = false` (D12; a browser may break after the en dash).
 - **Pure geometry** goes in one tested function per client: web `frontend/lib/compositionChart.ts`
   (`compositionCharts(weight): CompChart[]`: per series the dots, the thinned dots for a given width, the line, the now
-  mark, the y-domain and the caption), app `mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/text/CompositionChart.kt`
+  mark, the y-domain and the caption), app `mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/text/CompositionChart.kt`
   (the same, same numbers). The drawing components are web `frontend/components/weight/CompositionCharts.tsx` and app
-  `mobile/ui/src/commonMain/kotlin/dev/garmincoach/mobile/ui/screens/today/WeightCompositionCharts.kt`.
+  `mobile/ui/src/commonMain/kotlin/dev/opencoach/mobile/ui/screens/today/WeightCompositionCharts.kt`.
 - **No control is added**: no focus table. Loading and error come from the one weight read (ADR 0036 §7).
 
 ### 5. Fixtures (`docs/adr/0037-fixtures/`, draft; W1 regenerates byte for byte)
@@ -374,16 +374,16 @@ On the owner's data (local container `garmincoach-postgres-1` or the server, rea
   ADR 0036 §8 (a line under the table: "rows composition.water, composition.chart.* added by ADR 0037") and the
   templates into ADR 0036 §9 in place; rewrite the ADR 0021 §10 `profile.weightGoalGarmin` row ("ADR 0037 G3 replaces
   this row"). Run `node tools/words.mjs docs/adr/0036-body-composition-weight.md --section 8 --web frontend/lib/i18n
-  --web-file composition --app mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/CompositionDict.kt` and
+  --web-file composition --app mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/CompositionDict.kt` and
   `node tools/words.mjs docs/adr/0021-week-planner-coach.md --section 10 --web frontend/lib/i18n --web-file week --app
-  mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/PlanDict.kt`. Update `frontend/tests/week/Settings.test.tsx:66`
+  mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/PlanDict.kt`. Update `frontend/tests/week/Settings.test.tsx:66`
   (state + words) and `tools/fixtures/_base/GET_weight.json` `goalSource`. Run the parity tests of both clients. Commit.
 - **W1 backend** (`backend-implementer`):
   - `core/weight/{WeightTrend.kt, WeightService.kt, WeightSlope.kt, BodyComposition.kt}`, `core/port/WeightQueries.kt`,
     `core/model/Wellness.kt`
   - `app/persistence/{JdbcWeightQueries.kt, JdbcWellnessRepository.kt}`, `app/garmin/GarminClientDataSource.kt`,
     `app/web/WeightResponse.kt`, `app/src/main/resources/db/migration/V54__weight_body_water.sql` (new)
-  - `garmin-stub/src/main/kotlin/dev/garmincoach/stub/Weights.kt`
+  - `garmin-stub/src/main/kotlin/dev/opencoach/stub/Weights.kt`
   - the core and backend tests of §10 and every class of §6; writes `docs/adr/0036-fixtures/*` and
     `docs/adr/0037-fixtures/*` (the only docs it writes)
 - **W2 web** (`frontend-implementer`, after W1 is reviewed and the fixtures re-copied):
@@ -393,9 +393,9 @@ On the owner's data (local container `garmincoach-postgres-1` or the server, rea
   - the web tests of §10
 - **W3 app** (`mobile-implementer`, after W1 is reviewed; after or beside W2 under the machine-resource rule; module
   `:mobile-ui`, dir `mobile/ui/`):
-  - `shared/src/commonMain/kotlin/dev/garmincoach/mobile/api/PlanDto.kt`, `shared/.../text/CompositionText.kt`,
+  - `shared/src/commonMain/kotlin/dev/opencoach/mobile/api/PlanDto.kt`, `shared/.../text/CompositionText.kt`,
     `shared/.../text/CompositionChart.kt` (new)
-  - `ui/src/commonMain/kotlin/dev/garmincoach/mobile/ui/screens/today/{WeightComposition.kt, WeightCompositionCharts.kt (new)}`
+  - `ui/src/commonMain/kotlin/dev/opencoach/mobile/ui/screens/today/{WeightComposition.kt, WeightCompositionCharts.kt (new)}`
   - `shared/src/commonTest/fixtures/adr37-*.json` (copies) and the app tests of §10
 - **Design review** (`ui-ux-designer`) on W2 and W3 with owner-sparse before and after, dense and no-water. After main:
   install and launch on the owner's paired iPhones (CLAUDE.md "Definition of done").

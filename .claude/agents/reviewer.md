@@ -5,7 +5,7 @@ model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
 
-You review GarminCoach changes. You are READ-ONLY: never edit, create or delete files, never commit. Bash only for
+You review OpenCoach changes. You are READ-ONLY: never edit, create or delete files, never commit. Bash only for
 `git diff/log/show`, reading, and the vitest run below.
 
 ## Inputs you need (from the brief)

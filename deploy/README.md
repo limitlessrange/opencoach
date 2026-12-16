@@ -72,6 +72,7 @@ Never run `docker compose ... down -v`: that deletes your data volumes.
 **Old environment names.** Installs from before OpenCoach used `GARMINCOACH_*` names in `backend.env`. They keep
 working; the backend logs one line at start naming them (`Old environment names in use: …`). Rename them to
 `OPENCOACH_*` whenever you like; when both are set, the `OPENCOACH_*` value wins.
+One exception: a log level set as `LOGGING_LEVEL_DEV_GARMINCOACH` is ignored now; call it `LOGGING_LEVEL_DEV_OPENCOACH`.
 
 ## Backups
 
@@ -96,7 +97,8 @@ The backend must run a version at least as new as the one that made the dump (an
 
 ## Rolling back
 
-In `backend.env`, set `BACKEND_TAG` and/or `FRONTEND_TAG` to the full sha of the last good commit on `main`, then run
+In `backend.env`, set `BACKEND_TAG` and/or `FRONTEND_TAG` to the full sha of the last good published version (the
+package's page on GitHub lists them; not every commit on `main` has an image), then run
 `docker compose --env-file backend.env up -d`. A watcher leaves a fixed tag alone until you remove the line again.
 
 There is one limit: Flyway migrates the database on startup, and an older backend refuses to start on a schema that a
@@ -215,7 +217,7 @@ on both machines (it holds all your data).
 
 ## Updating automatically (optional)
 
-The images are rebuilt on every change to `main`. To follow them without logging in, let a container updater such
+The images are rebuilt at night when `main` changed and all tests pass. To follow them without logging in, let a container updater such
 as Dockwatch or Watchtower pull `opencoach-backend` and `opencoach-frontend` on a schedule, or run
 `docker compose --env-file backend.env pull && docker compose --env-file backend.env up -d` yourself. Your server
 always pulls; nothing ever connects to it.

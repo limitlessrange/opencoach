@@ -84,7 +84,8 @@ product text or the barcode is, as with search). The chat history keeps a text m
 ## Rulings
 - **P1 (lead, 2026-12-01, hand-backs accepted):** (a) the port gets `LanguageModel.acceptsImages` (default false) so the
   resilient model can skip an image-less backup before a call; the OpenAI-compatible adapter takes images when its base
-  URL host is in `garmincoach.coach.image-hosts` (default `generativelanguage.googleapis.com`); other hosts → 422.
+  URL host is in `garmincoach.coach.image-hosts` (default `generativelanguage.googleapis.com`); other hosts → 422
+  (amended by P4: per model on Perplexity).
   (b) The estimate stays one structured call: the photo schema returns a product hint `{barcode, brand, name}` that the
   service resolves in Open Food Facts (barcode first, else "brand name"; a clear fit = every read word in brand+name and
   the results' kcal within 10 %); OFF trouble never fails the estimate. The coach gets a read-only
@@ -110,6 +111,15 @@ product text or the barcode is, as with search). The chat history keeps a text m
   date only), not as a file, a cache entry, base64 or a path. In memory it lives only until its estimate request is
   answered (F17.6). After a process kill an attached photo is gone and the person picks it again; the kept text is
   there. A test in each client asserts that the stored draft record holds no photo after a photo estimate.
+- **P4 (lead, 2026-12-15; the Perplexity tester got "Je taalmodel kan geen foto's lezen" with every model, Flash too):**
+  amends P1 (a) and ADR 0021 R48.4. Whether photos are taken is decided per model, not per host alone: every model of
+  an `image-hosts` host, and on `api.perplexity.ai` the `google/gemini-` models. Perplexity's chat-completions reference
+  (read 2026-12-15) lists `image_url` parts for user messages; it does not say that `url` may be a data URL, nor which
+  models read images. Gemini models do on Google's endpoint; `perplexity/glm-5.3-flash` is not known to, so as a backup
+  it is skipped for a call with a photo (R39) and as the main model it keeps the 422, also with a Gemini backup (the
+  main model decides, R39). A refusal by Perplexity (400) answers `ESTIMATE_FAILED` on the estimate and `COACH_FAILED` in
+  the chat, the existing general failures, and logs its status; text without a photo keeps working. No real call made
+  yet: BL-071 closes this. If Perplexity refuses data URLs, this ruling is withdrawn.
 
 ## Verification
 Backend: port and Gemini adapter (WireMock: inline image part, redacted logging), the estimate and chat endpoints

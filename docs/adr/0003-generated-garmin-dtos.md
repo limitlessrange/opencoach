@@ -24,7 +24,7 @@ disagreed with reality:
 - The upstream spec moves, unchanged, to `garmin-client/src/main/openapi/garmin-personal-api.json`.
 - The `org.openapi.generator` Gradle plugin (7.27.0) runs the `kotlin` generator with
   `serializationLibrary=jackson`. It generates models only (no API client and no supporting files) into
-  `garmin-client/build/generated/openapi`, with package `dev.garmincoach.garmin.model`.
+  `garmin-client/build/generated/openapi`, with package `dev.opencoach.garmin.model`.
 - Generated code is never committed. `compileKotlin` depends on generation.
 - **Why Kotlin data classes and not Java records:**
   - The spec's `required` lists map straight onto Kotlin nullability, so an absent optional field is a compile-time

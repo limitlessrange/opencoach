@@ -1,0 +1,343 @@
+package dev.opencoach.mobile.ui.screens.journal
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.api.BodyAnswer
+import dev.opencoach.mobile.api.BodyKind
+import dev.opencoach.mobile.api.BodySeverity
+import dev.opencoach.mobile.api.Home
+import dev.opencoach.mobile.body.BodyMap
+import dev.opencoach.mobile.body.BodyView
+import dev.opencoach.mobile.body.ZoomRegion
+import dev.opencoach.mobile.i18n.dagboek
+import dev.opencoach.mobile.state.BodyStore
+import dev.opencoach.mobile.state.message
+import dev.opencoach.mobile.text.BodyParts
+import dev.opencoach.mobile.text.DagboekText
+import dev.opencoach.mobile.ui.LocalLang
+import dev.opencoach.mobile.ui.LocalRegular
+import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.Chip
+import dev.opencoach.mobile.ui.components.ChipFlow
+import dev.opencoach.mobile.ui.components.Hairline
+import dev.opencoach.mobile.ui.components.Panel
+import dev.opencoach.mobile.ui.components.SectionHeader
+import dev.opencoach.mobile.ui.components.Segmented
+import dev.opencoach.mobile.ui.components.Severity
+import dev.opencoach.mobile.ui.components.SeverityMark
+import dev.opencoach.mobile.ui.components.TwoColumns
+import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.icons.GcIcons
+import dev.opencoach.mobile.ui.theme.Gc
+
+internal val KINDS = listOf(BodyKind.PAIN, BodyKind.SORE, BodyKind.STIFF)
+internal val SEVERITIES = listOf(BodySeverity.MILD, BodySeverity.MODERATE, BodySeverity.BAD)
+private val ANSWERS = listOf(BodyAnswer.BETTER, BodyAnswer.SAME, BodyAnswer.WORSE, BodyAnswer.GONE)
+
+/**
+ * Lichaam (mock `body`): front + back figure with legend and "Plek toevoegen" (tap → zoom region → part → kind and
+ * severity), today's follow-up questions, the marked spots, and what the body log shows. Data: GET /api/home `body`
+ * and `painPatterns`; writes through /api/body/today (ADR 0009).
+ */
+@Composable
+internal fun BodyPage(body: BodyStore, header: @Composable ColumnScope.() -> Unit, onOpen: (String) -> Unit, start: String? = null) {
+    val state by body.home.state.collectAsState()
+    LaunchedEffect(body) { body.home.reload() }
+    // Redesign R7: under the SwiftUI shell a zoomed region is its own native page (`journal` arg `body:<key>[|<part>]`): the
+    // whole-body page pushes it, its back is the native back. Under the Compose chrome the zoom stays a state of this page.
+    val native = dev.opencoach.mobile.ui.LocalNativeNav.current
+    val startZoom = start?.takeIf { it.isNotEmpty() && it != "add" }
+    val isZoomPage = native != null && startZoom != null
+    ScopedPage(state, header, onRetry = body.home::reload) { home ->
+        val regular = LocalRegular.current
+        var zoomKey by rememberSaveable { mutableStateOf(startZoom?.substringBefore('|')) }
+        var selected by rememberSaveable { mutableStateOf(startZoom?.substringAfter('|', "")?.ifEmpty { null }) }
+        val zoom = zoomKey?.let { BodyMap.zoomRegion(it) }
+        val t = LocalLang.current.dagboek
+        if (isZoomPage) dev.opencoach.mobile.ui.NativeTitle(zoom?.let { z -> t.zoomTitle(t.regions[z.region] ?: z.region, z.view == BodyView.FRONT) })
+        fun select(part: String, view: BodyView?) {
+            val key = BodyMap.zoomRegionFor(part, view)?.key
+            if (native != null && !isZoomPage && key != null) native.navigate("journal", "body:$key|$part")
+            else {
+                selected = part
+                zoomKey = key
+            }
+        }
+        val onZoom: (ZoomRegion?) -> Unit = { region ->
+            when {
+                native != null && !isZoomPage && region != null -> native.navigate("journal", "body:${region.key}")
+                native != null && isZoomPage && region == null -> native.back()
+                else -> { zoomKey = region?.key; if (region == null) selected = null }
+            }
+        }
+        BoxWithConstraints {
+            val wide = regular && maxWidth >= 720.dp
+            TwoColumns(
+                wide,
+                left = {
+                    Block {
+                        FigurePanel(home, zoom, selected, onZoom = onZoom, onPart = { selected = it }, startPicking = start == "add")
+                    }
+                    if (!wide) selected?.let { Block { Editor(body, home, it) { selected = null } } }
+                },
+                right = {
+                    FollowUps(body, home)
+                    Block { Marked(home) { part -> select(part, zoom?.view) } }
+                    if (wide) selected?.let { Block { Editor(body, home, it) { selected = null } } }
+                    Block { Patterns(home, onOpen) }
+                },
+            )
+        }
+    }
+}
+
+/** The marks on the map: every open part, plus a part rated today that is not open (yet). */
+internal fun marks(home: Home): Map<String, BodySeverity> {
+    val open = home.body.open.filter { it.severity != BodySeverity.UNKNOWN }.associate { it.part to it.severity }
+    val today = home.body.today.mapNotNull { e -> e.severity?.takeIf { it != BodySeverity.UNKNOWN }?.let { e.part to it } }.toMap()
+    return today + open
+}
+
+@Composable
+private fun FigurePanel(home: Home, zoom: ZoomRegion?, selected: String?, onZoom: (ZoomRegion?) -> Unit, onPart: (String) -> Unit, startPicking: Boolean = false) {
+    val lang = LocalLang.current
+    val t = lang.dagboek
+    val c = Gc.colors
+    val marks = marks(home)
+    var picking by remember { mutableStateOf(startPicking) }
+    Panel {
+        if (zoom == null) {
+            // Side by side; stacked at accessibility sizes, where the captions would not fit next to each other.
+            val stacked = Gc.a11y.accessibilitySize
+            val figures: @Composable (Modifier) -> Unit = { m ->
+                listOf(BodyView.FRONT, BodyView.BACK).forEach { view ->
+                    Column(m, horizontalAlignment = Alignment.CenterHorizontally) {
+                        BodyFigure(
+                            view, WholeBody, marks, null, t.figureA11y(view == BodyView.FRONT),
+                            if (stacked) Modifier.fillMaxWidth().height(400.dp) else Modifier.fillMaxWidth().aspectRatio(BodyMap.VIEW_W / BodyMap.VIEW_H),
+                        ) { x, y ->
+                            BodyMap.nearest(view, x, y, slop = 10f)?.let { part -> onZoom(BodyMap.zoomRegionFor(part, view)) }
+                        }
+                        Text(if (view == BodyView.FRONT) t.front else t.back, style = Gc.type.footnoteStrong, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s8))
+                    }
+                }
+            }
+            if (stacked) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s16)) { figures(Modifier.fillMaxWidth()) }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) { figures(Modifier.weight(1f)) }
+            }
+            Legend()
+            GcButton(t.addSpot, { picking = !picking }, Modifier.padding(top = Gc.spacing.s12), kind = ActionKind.Secondary, fill = true)
+            if (picking) {
+                Text(t.pickRegion, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s12, bottom = Gc.spacing.s8))
+                ChipFlow {
+                    BodyMap.regions.forEach { r ->
+                        val region = BodyMap.zoomRegions.firstOrNull { it.region == r && it.view == BodyView.FRONT } ?: BodyMap.zoomRegions.firstOrNull { it.region == r }
+                        if (region != null) Chip(t.regions[r] ?: r) { picking = false; onZoom(region) }
+                    }
+                }
+            }
+        } else {
+            Zoomed(zoom, marks, selected, onZoom, onPart)
+        }
+    }
+}
+
+@Composable
+private fun Legend() {
+    val lang = LocalLang.current
+    val sev = lang.dict.home.severity
+    Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s12), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        listOf(Severity.MILD to BodySeverity.MILD, Severity.MODERATE to BodySeverity.MODERATE, Severity.BAD to BodySeverity.BAD).forEachIndexed { i, (mark, s) ->
+            if (i > 0) Box(Modifier.size(14.dp, 1.dp))
+            SeverityMark(mark)
+            Text(" ${sev[s]}", style = Gc.type.footnote, color = Gc.colors.ink)
+        }
+    }
+}
+
+/**
+ * A zoomed region: front/back switch, the figure and the part chips. [drawBack]: the drawn "‹ Hele lichaam" row; under the SwiftUI shell
+ * the zoom is a pushed page whose bar has the title and the back (R7), but in the "Er doet iets pijn" sheet the zoom is a state of
+ * the sheet's one page, so it draws its own way back to the region picker.
+ */
+@Composable
+internal fun Zoomed(
+    zoom: ZoomRegion,
+    marks: Map<String, BodySeverity>,
+    selected: String?,
+    onZoom: (ZoomRegion?) -> Unit,
+    onPart: (String) -> Unit,
+    drawBack: Boolean = dev.opencoach.mobile.ui.LocalNativeNav.current == null,
+) {
+    val lang = LocalLang.current
+    val t = lang.dagboek
+    val c = Gc.colors
+    val regionName = t.regions[zoom.region] ?: zoom.region
+    if (drawBack) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable { onZoom(null) }, contentAlignment = Alignment.CenterStart) {
+            Text("‹ ${t.wholeBody}", style = Gc.type.subhead, color = c.ink)
+        }
+        Text(t.zoomTitle(regionName, zoom.view == BodyView.FRONT), style = Gc.type.footnoteStrong, color = c.ink2, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+    }
+    val other = BodyMap.zoomRegions.firstOrNull { it.region == zoom.region && it.view != zoom.view }
+    if (other != null) {
+        val views = listOf(BodyView.FRONT, BodyView.BACK)
+        Segmented(
+            listOf(t.front, t.back),
+            views.indexOf(zoom.view),
+            { i -> if (views[i] != zoom.view) onZoom(other) },
+            modifier = Modifier.padding(vertical = Gc.spacing.s8),
+        )
+    }
+    BodyFigure(
+        zoom.view, zoom.box, marks, selected, t.zoomTitle(regionName, zoom.view == BodyView.FRONT),
+        Modifier.fillMaxWidth().height(340.dp),
+    ) { x, y -> BodyMap.nearest(zoom.view, x, y, slop = 3f, within = zoom.parts)?.let(onPart) }
+    Text(t.zoomHint, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s8, bottom = Gc.spacing.s8))
+    ChipFlow {
+        zoom.parts.forEach { id -> Chip(BodyParts.label(id, lang), selected = id == selected) { onPart(id) } }
+    }
+}
+
+/** Kind + severity for one part (mock "Rechterkuit aanpassen"); "Niet meer" removes today's rating. */
+@Composable
+private fun Editor(body: BodyStore, home: Home, part: String, onClose: () -> Unit) {
+    val lang = LocalLang.current
+    val t = lang.dagboek
+    val h = lang.dict.home
+    val c = Gc.colors
+    val open = home.body.open.firstOrNull { it.part == part }
+    val rated = home.body.today.firstOrNull { it.part == part && it.kind != null }
+    var kind by remember(part, home) { mutableStateOf(rated?.kind ?: open?.kind) }
+    var severity by remember(part, home) { mutableStateOf(rated?.severity ?: open?.severity) }
+    val error by body.action.error.collectAsState()
+    val label = BodyParts.label(part, lang)
+    SectionHeader(t.editTitle(label, open != null || rated != null))
+    Panel {
+        Text(t.kindLabel, style = Gc.type.footnoteStrong, color = c.ink2, modifier = Modifier.padding(bottom = 6.dp))
+        Segmented(KINDS.map { cap(h.kind[it] ?: "") }, KINDS.indexOf(kind).takeIf { it >= 0 }, { kind = KINDS[it] }, a11yLabel = t.kindLabel)
+        Text(t.severityLabel, style = Gc.type.footnoteStrong, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s16, bottom = 6.dp))
+        Segmented(SEVERITIES.map { cap(h.severity[it] ?: "") }, SEVERITIES.indexOf(severity).takeIf { it >= 0 }, { severity = SEVERITIES[it] }, a11yLabel = t.severityLabel)
+        val k = kind
+        val s = severity
+        GcButton(
+            t.save, { if (k != null && s != null) body.rate(part, k, s, onClose) }, Modifier.padding(top = Gc.spacing.s16),
+            kind = ActionKind.Primary, fill = true, enabled = k != null && s != null && k != BodyKind.UNKNOWN && s != BodySeverity.UNKNOWN,
+        )
+        Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s8), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+            if (rated != null) GcButton(t.remove, { body.remove(part, onClose) }, Modifier.weight(1f), kind = ActionKind.Secondary)
+            GcButton(t.cancel, onClose, Modifier.weight(1f), kind = ActionKind.Secondary)
+        }
+        error?.let { Text(it.message(lang), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s8)) }
+    }
+}
+
+private fun cap(s: String) = s.replaceFirstChar { it.uppercaseChar() }
+
+/** "Vandaag nog te beantwoorden": one question per follow-up; one tap saves the answer. */
+@Composable
+private fun ColumnScope.FollowUps(body: BodyStore, home: Home) {
+    val lang = LocalLang.current
+    val t = lang.dagboek
+    val follow = home.body.followUps.filter { it.last.kind != BodyKind.UNKNOWN }
+    if (follow.isEmpty()) return
+    Block {
+        SectionHeader(t.followTitle)
+        Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+            follow.forEach { f ->
+                val answered = home.body.today.firstOrNull { it.part == f.part }?.answer
+                Panel {
+                    val q = DagboekText.followQuestion(f.part, lang)
+                    Text(q, style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.padding(bottom = Gc.spacing.s12))
+                    Segmented(
+                        ANSWERS.map { lang.dict.home.answer[it] ?: "" },
+                        ANSWERS.indexOf(answered).takeIf { it >= 0 },
+                        { body.answer(f.part, ANSWERS[it]) },
+                        wrapAt = 2,
+                        a11yLabel = q,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** "Gemarkeerd": severity mark, part, kind · severity · since, the trend word; tap = edit it on the map. */
+@Composable
+private fun Marked(home: Home, onSelect: (String) -> Unit) {
+    val lang = LocalLang.current
+    val t = lang.dagboek
+    val c = Gc.colors
+    val open = home.body.open.filter { it.kind != BodyKind.UNKNOWN && it.severity != BodySeverity.UNKNOWN }
+    SectionHeader(t.markedTitle)
+    Panel(padding = open.isEmpty()) {
+        if (open.isEmpty()) {
+            Text(t.markedNone, style = Gc.type.subheadRegular, color = c.ink2)
+            return@Panel
+        }
+        open.forEachIndexed { i, p ->
+            if (i > 0) Hairline()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).gcClickable { onSelect(p.part) }.padding(Gc.spacing.panel),
+                verticalAlignment = Alignment.Top,
+            ) {
+                SeverityMark(severityOf(p.severity), Modifier.padding(top = 5.dp))
+                Column(Modifier.weight(1f).padding(start = Gc.spacing.s12)) {
+                    Text(BodyParts.label(p.part, lang), style = Gc.type.takeaway, color = c.ink)
+                    Text(DagboekText.openMeta(p, home.date, lang), style = Gc.type.footnote, color = c.ink2)
+                    p.trend?.let { tr -> lang.dict.home.answer[tr]?.let { Text(it.lowercase(), style = Gc.type.footnoteStrong.copy(fontWeight = FontWeight.W500), color = c.ink, modifier = Modifier.padding(top = 2.dp)) } }
+                }
+                Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+/** "Wat je lichaamslog laat zien": flag notes, findings, the one progress line, and the footer (ADR 0009 §4). */
+@Composable
+private fun Patterns(home: Home, onOpen: (String) -> Unit) {
+    val lang = LocalLang.current
+    val t = lang.dagboek
+    val c = Gc.colors
+    val summary = DagboekText.patterns(home.painPatterns, home.body.open, lang)
+    SectionHeader(t.patternsTitle)
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+            summary.flags.forEach { Text(it, style = Gc.type.subhead, color = c.ink) }
+            summary.rows.forEach { Text(it, style = Gc.type.subheadRegular, color = c.ink) }
+            summary.progress?.let { Text(it, style = Gc.type.subheadRegular, color = c.ink) }
+            if (summary.empty && summary.flags.isEmpty()) Text(t.patternsEmpty, style = Gc.type.subheadRegular, color = c.ink)
+            Text(t.footer, style = Gc.type.footnote, color = c.ink2)
+        }
+        Hairline(Modifier.padding(top = Gc.spacing.s12))
+        dev.opencoach.mobile.ui.components.GcListItem(t.allPatterns, onClick = { onOpen("insights") })
+    }
+}

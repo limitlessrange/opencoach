@@ -124,7 +124,7 @@ never retries; logout is the only way on. Words: `AuthDict.mustChange*`, kept eq
 
 ## Workout builder (ADR 0026)
 
-The person's own workouts, made with the coach: `shared/.../api/WorkoutBuilderDto.kt` + `GarminCoachApi` (`/api/workouts/templates`,
+The person's own workouts, made with the coach: `shared/.../api/WorkoutBuilderDto.kt` + `OpenCoachApi` (`/api/workouts/templates`,
 PATCH whole steps, DELETE; `/api/coach/focus`, close), `state/WorkoutStore.kt` (`AppStores.builder`; the `focus` / `workouts` refresh
 tokens re-read it), `text/BuilderText.kt` (the dose format, one string on both clients), words in `i18n/BuilderDict.kt` (kept equal to the
 ADR's second §6 table by `BuilderWordsParityTest`; `-Pgc.adr26=<path>` points it at another checkout until the ADR is on this branch).

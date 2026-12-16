@@ -19,7 +19,16 @@ server; releases instead of "main is production"; a demo server and a push relay
 - [ ] Before the first release tag: the owner's server `backend.env` gets `BACKEND_TAG=edge` and `FRONTEND_TAG=edge`
   (ADR 0044 §3), and CI publishes `:edge` from main.
 - [ ] B1: releases (tags, image tags, changelog, upgrade check), the `server` block in `/api/auth/session` + the app's
-  "werk je server bij" screen, HTTPS self-host docs, privacy page on `opencoach.nl`, TestFlight public link.
+  "werk je server bij" screen, HTTPS self-host docs.
+- [x] TestFlight public link open since 2026-12-15 (BL-011, ahead of the rest of B1); both home pages of the site use it.
+- [x] Public site `opencoach.nl` built 2026-12-15 (BL-009; ADR 0044 §8 amendment): top-level `site/`, plain HTML/CSS,
+  no JavaScript, no external requests. The owner picked direction C "Dag en nacht" of three
+  (`docs/design/site/directions/`; build shots `docs/design/site/build-shots/`). NL at `/`, EN at `/en/`, privacy
+  pages `/privacy/` and `/en/privacy/` verbatim from `PRIVACY.md`, support = GitHub issues. Product images from the
+  stub fixtures (`SiteShotsSnapshotTest`, WebP). Image `opencoach-site` (nginx-unprivileged, strict CSP) published
+  by `.github/workflows/site.yml`; deploy note in `site/README.md`.
+- [ ] Site live (BL-194; the demo it links to is live since 2026-12-15): the container on the home server, the
+  Cloudflare tunnel and DNS records (`site/README.md` "Deploy"); then App Store Connect support URL `https://opencoach.nl/` and privacy URL `https://opencoach.nl/privacy/`.
 - [x] B1 demo server, code (ADR 0044 §5.1 D1-D17, branch `t3/demo-server`, BL-007 and BL-008 landed): demo mode in
   the backend (start guard, `DEMO_READ_ONLY` refusals, wipe at start, nightly exit 04:30, session `demo` block),
   `deploy/demo/`, CI image `opencoach-stub`, the app's empty server field + "Probeer de demo", the web login demo
@@ -31,6 +40,17 @@ server; releases instead of "main is production"; a demo server and a push relay
 - [x] Xcode project, targets, schemes, app folder and the Kotlin framework renamed from `GarminCoach`/`GarminCoachKit`
   to `OpenCoach`/`OpenCoachKit` (owner, 2026-12-15; BL-015, ADR 0039 §2 second amendment). After pulling: delete
   `mobile/iosApp/GarminCoach.xcodeproj`, run `xcodegen`, open `OpenCoach.xcodeproj` and choose the team again.
+- [x] The code followed (owner, 2026-12-15; BL-195, ADR 0039 §2 third amendment): packages `dev.garmincoach.*` are
+  `dev.opencoach.*`, `OpenCoachApi`, `OpenCoachApplication`, comments, agent files and current docs. Only names moved;
+  names tied to data or a running install stay (the list is in CLAUDE.md). Older entries below keep the old paths.
+
+## Checks on the laptop, CI once a night (ADR 0017 D3): built 2026-12-15 (branch t3/ci-lokaal-en-nachtelijk)
+Owner: why so many CI runs, why do they take so long, and is checking on the laptop and going to main once not wiser?
+Measured: 65 runs in one day from 20 pushes; 143 gate jobs since 2026-12-07 without one failure, 28 min each time on the
+capped runner for what the laptop does in 6.5. Now: `tools/verify.sh` runs the checks that belong to the change before
+main and keeps receipts, a pre-push hook asks for them, and CI tests main at night and publishes only when green. Open:
+- [ ] First nightly run (2026-12-16, from 00:17): did it start, did it skip what had not changed, did it publish?
+- [ ] Every other open branch merges main before its next push to main (the hook refuses a branch without the script).
 
 ## First beta feedback: a cheaper coach and the Perplexity form (ADR 0021 R49, ADR 0043 C19): built 2026-12-15
 The first tester (Perplexity): the coach costs too much, "Sleutel aanmaken" opens nothing, 3.5 Flash-Lite cannot be
@@ -44,6 +64,8 @@ console.perplexity.ai from the settings sheet and from onboarding step 3; with a
 - [ ] A new TestFlight build (the link and the form are in the app) and the server update; the tester picks the model
   again in Koppeling wijzigen.
 - [ ] Real Perplexity key: BL-071. Not measured: what the cache really saves.
+- [x] Second report, same day: a photo was refused with every Perplexity model. The server blocked photos for the whole
+  host; its Gemini models now take them (ADR 0029 P4, server only). [ ] The tester's real photo: BL-071.
 - [ ] Later: BL-197 (announce a known price rise), BL-198 (shorter recipe list in the context).
 
 ## Why there is no weight trend yet (ADR 0022 F24.10): built 2026-12-15 (branch t3/weging-trend-aantal-metingen)
@@ -114,7 +136,7 @@ Perplexity's Orchestrator API through the existing OpenAI-compatible adapter; no
   empty balance, for `google/gemini-3.5-flash-lite` and `perplexity/glm-5.3-flash` (the defaults since R49).
   Replace a failing default in R49.1.
 - [ ] What an empty balance returns (402?), then a plain "add credit" message if it is not one already (R48.4).
-- [ ] Photos through Perplexity: only if a real call shows inline base64 `image_url` works (R48.4).
+- [x] Photos through Perplexity: on for its Gemini models since 2026-12-15 (ADR 0029 P4); a real photo is in BL-071.
 - [ ] Install the app on both household iPhones (owner away on 2026-12-12).
 - [ ] Owner decision: deny `gh run watch` in `.claude/settings.json` (retro 038 P3, deferred).
 

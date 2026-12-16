@@ -1,9 +1,9 @@
 import com.fasterxml.jackson.databind.ObjectMapper
-import dev.garmincoach.garmin.buildtools.JsonCodec
-import dev.garmincoach.garmin.buildtools.SpecExtractor
-import dev.garmincoach.garmin.buildtools.SpecFlattener
-import dev.garmincoach.garmin.buildtools.SpecPinMismatchException
-import dev.garmincoach.garmin.buildtools.ensureSpecMatchesPin
+import dev.opencoach.garmin.buildtools.JsonCodec
+import dev.opencoach.garmin.buildtools.SpecExtractor
+import dev.opencoach.garmin.buildtools.SpecFlattener
+import dev.opencoach.garmin.buildtools.SpecPinMismatchException
+import dev.opencoach.garmin.buildtools.ensureSpecMatchesPin
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFileProperty

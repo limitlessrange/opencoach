@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# The gate before main (ADR 0017 D3): runs, on this machine, the checks that belong to what HEAD changes compared with
+# origin/main, and keeps a receipt per check. tools/install-hooks.sh installs a pre-push hook that refuses a push to
+# main without them. Branches get no heavy CI; CI tests main once a night and publishes only when green.
+#
+#   tools/verify.sh [--wait]            run what HEAD still needs (--wait: wait up to 100 min for a free machine)
+#   tools/verify.sh --plan              only say what is needed
+#   tools/verify.sh --check <sha> <base>   no runs: exit 3 when a receipt is missing (what the hook calls)
+#
+# Commit and merge origin/main first: only committed files count, and the merged tree is what goes to main.
+# A check is needed when a file it depends on differs from origin/main. Its receipt is keyed by the content of those
+# files, not by the commit, and is shared by every worktree: the same code is never tested twice on this machine.
+#
+# Exit: 0 all receipts present, 1 a check failed, 2 cannot run here (dirty tree, behind main, missing tool),
+#       3 receipts missing (--check), 75 the machine is busy (another heavy job, load, disk).
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT" || exit 2
+COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
+RECEIPTS="$COMMON/verify-receipts"
+LOGS="$COMMON/verify-logs"
+LOCK="$COMMON/verify.lock"
+AREAS="public words frontend backend mobile"
+MIN_DISK_GIB=15
+WAIT_MAX_S=6000
+
+die() { echo "verify: $1" >&2; exit "${2:-2}"; }
+
+# --- which files a check depends on (regexes over the repo paths) -----------------------------------------------------
+# A difference with main in these files makes the check necessary, and their content is the key of its receipt. A new
+# folder that tests read must be added here AND in the paths and the `changed` job of .github/workflows/{backend,frontend}.yml.
+files_of() {
+  case "$1" in
+    public)   echo '.' ;;
+    backend)  echo '^(backend/|docs/adr/([^/]+-fixtures/|[^/]+\.json$)|tools/stub/|deploy/demo/compose\.yml$)' ;;
+    frontend) echo '^(frontend/|docs/adr/|docs/design/v4/[^/]+\.md$|docs/design/brand/|mobile/shared/src/commonMain/.*/i18n/|tools/fixtures/)' ;;
+    mobile)   echo '^mobile/' ;;
+    # The tests in core and the app that compare code with files outside their module (word tables, fixtures, the web's
+    # texts) or with Swift. Both sides count: a merge can change only the other one, after the full build's receipt.
+    words)    echo '^(docs/adr/[^/]+\.md$|docs/design/v4/[^/]+\.md$|frontend/lib/i18n/|tools/fixtures/|backend/core/|mobile/)' ;;
+  esac
+}
+# Never part of a check: documentation inside a module, and for the app's build Swift (its own note in `plan`).
+ignored() {
+  case "$1" in
+    public) echo '^$' ;;
+    mobile) echo '^mobile/(([^/]+/)*[^/]+\.md|iosApp/.*)$' ;;
+    *)      echo '^(backend|frontend|mobile)/([^/]+/)*[^/]+\.md$' ;;
+  esac
+}
+
+hash_of() { # <sha> <area>
+  # The regexes go through the environment: awk -v would eat their backslashes. quotePath: é must not become "\303\251".
+  git -c core.quotePath=false ls-tree -r "$1" | INC="$(files_of "$2")" EXC="$(ignored "$2")" awk -F'\t' '$2 ~ ENVIRON["INC"] && $2 !~ ENVIRON["EXC"]' | git hash-object --stdin
+}
+needed() { [ "$(hash_of "$1" "$3")" != "$(hash_of "$2" "$3")" ]; }          # <sha> <base> <area>
+receipt() { echo "$RECEIPTS/$2-$(hash_of "$1" "$2")"; }                     # <sha> <area>
+
+# --- the checks -------------------------------------------------------------------------------------------------------
+# Each runs in a subshell with -e; stdout and stderr go to the log.
+run_public() { tools/public-check.sh HEAD; }
+run_words() {
+  (cd backend && ./gradlew :core:test --rerun --max-workers=2 --console=plain)
+  (cd mobile && ./gradlew :shared:jvmTest --rerun :mobile-ui:jvmTest --rerun --tests '*ParityTest*' --max-workers=1 --console=plain -Dorg.gradle.jvmargs=-Xmx6g)
+}
+run_frontend() { cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build; }
+run_backend() {
+  docker info >/dev/null 2>&1 || { echo "Docker is down: the app tests cannot run"; return 1; }
+  cd backend && ./gradlew build test --rerun --max-workers=2 --console=plain
+}
+run_mobile() { cd mobile && ./gradlew build --rerun-tasks --max-workers=1 --console=plain -Dorg.gradle.jvmargs=-Xmx6g; }
+
+# Gradle exits 0 when a test task did not run: a test task taken from a cache or skipped is no evidence.
+not_run() { grep -E '^> Task .*:(test|scenarioTest|jvmTest|iosSimulatorArm64Test) (UP-TO-DATE|FROM-CACHE|SKIPPED|NO-SOURCE)' "$1"; }
+
+# --- the machine ------------------------------------------------------------------------------------------------------
+busy() { # prints the reason; CLAUDE.md "Machine resources"
+  local job load cpus free
+  job=$(ps -eo etime,command | grep -E '[g]radle-wrapper\.jar|[G]radleWorkerMain|[x]codebuild |[n]ext build|[s]creenshot\.mjs|[c]hrome.*--headless' | head -1 | cut -c1-150)
+  [ -n "$job" ] && { echo "another heavy job: $job"; return 0; }
+  free=$(df -Pk "$ROOT" | awk 'NR == 2 { print int($4 / 1048576) }')
+  [ "$free" -lt "$MIN_DISK_GIB" ] && { echo "only $free GiB free ($MIN_DISK_GIB needed)"; return 0; }
+  cpus=$(getconf _NPROCESSORS_ONLN)
+  load=$(uptime | sed -E 's/.*load averages?: *([0-9]+).*/\1/')
+  [ "$load" -ge "$cpus" ] && { echo "load $load on $cpus cores"; return 0; }
+  return 1
+}
+drop_lock() { trap - EXIT; rm -rf "$LOCK"; }   # only its owner calls this
+take_lock() {
+  if mkdir "$LOCK" 2>/dev/null; then echo $$ > "$LOCK/pid"; trap drop_lock EXIT; trap 'exit 130' INT TERM HUP; return 0; fi
+  local pid; pid=$(cat "$LOCK/pid" 2>/dev/null)
+  # A killed run leaves its lock behind.
+  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$LOCK"; take_lock; return; fi
+  return 1
+}
+wait_for_machine() { # <wait: yes|no>
+  local start reason last=""
+  start=$(date +%s)
+  while :; do
+    if take_lock; then
+      reason=$(busy) || return 0
+      drop_lock
+    else
+      reason="another verify.sh is running (pid $(cat "$LOCK/pid" 2>/dev/null), $LOCK)"
+    fi
+    [ "$1" = yes ] || die "the machine is busy: $reason. Use --wait." 75
+    [ $(($(date +%s) - start)) -ge "$WAIT_MAX_S" ] && die "still busy after $((WAIT_MAX_S / 60)) min: $reason" 75
+    [ "$reason" = "$last" ] || echo "$(date +%H:%M) waiting: $reason"
+    last=$reason
+    sleep 15
+  done
+}
+
+# --- modes ------------------------------------------------------------------------------------------------------------
+missing_for() { # <sha> <base>: the needed checks without a receipt
+  local a
+  for a in $AREAS; do needed "$1" "$2" "$a" && [ ! -f "$(receipt "$1" "$a")" ] && echo "$a"; done
+  return 0
+}
+
+wait=no mode=run
+case "${1:-}" in
+  '') ;;
+  --wait) wait=yes ;;
+  --plan) mode=plan ;;
+  --check) mode=check ;;
+  *) die "usage: tools/verify.sh [--wait | --plan | --check <sha> <base>]" ;;
+esac
+
+if [ "$mode" = check ]; then
+  [ $# -eq 3 ] || die "usage: tools/verify.sh --check <sha> <base>"
+  git cat-file -e "$2^{commit}" 2>/dev/null && git cat-file -e "$3^{commit}" 2>/dev/null || die "unknown commit: git fetch origin first"
+  missing=$(missing_for "$2" "$3" | tr '\n' ' ')
+  [ -z "$missing" ] && exit 0
+  echo "verify: no receipt for: $missing" >&2
+  exit 3
+fi
+
+git fetch -q origin main || die "git fetch origin main failed"
+base=$(git rev-parse origin/main)
+head=$(git rev-parse HEAD)
+todo=$(missing_for "$head" "$base")
+for a in $AREAS; do
+  if ! needed "$head" "$base" "$a"; then echo "  $a: not needed, same as main"
+  elif [ -f "$(receipt "$head" "$a")" ]; then echo "  $a: done ($(head -1 "$(receipt "$head" "$a")"))"
+  else echo "  $a: to run"; fi
+done
+git diff --quiet "$base" "$head" -- mobile/iosApp || echo "  note: Swift changed (mobile/iosApp): run the xcodebuild ShellLogic tests yourself (mobile/README.md), this script does not"
+[ "$mode" = plan ] && exit 0
+[ -z "$todo" ] && { echo "verify: nothing to run"; exit 0; }
+
+git merge-base --is-ancestor "$base" "$head" || die "HEAD is behind origin/main: merge it first, the merged tree is what goes to main"
+[ -z "$(git status --porcelain)" ] || die "uncommitted or untracked files: commit them first (git status)"
+case "$todo" in *frontend*) [ "$(git rev-parse --absolute-git-dir)" != "$COMMON" ] || die "not in the main checkout: its next dev and node_modules are the owner's. Use a worktree" ;; esac
+[ "$(uname)" != Darwin ] || grep -q "'AC Power'" <<<"$(pmset -g batt)" || die "on battery: the Mac can sleep during the run (verification.md)" 75
+
+case "$todo" in public) ;; *) wait_for_machine "$wait" ;; esac   # the secrets check alone is light
+mkdir -p "$RECEIPTS" "$LOGS"
+if [ "$(uname)" = Darwin ]; then caffeinate -dims -w $$ & fi   # no sleep until this script ends
+for a in $todo; do
+  log="$LOGS/$a-$(date +%m%d-%H%M%S).log"
+  echo "$(date +%H:%M) $a: running, log $log"
+  start=$(date +%s)
+  # Not `if ( … )`: bash ignores -e inside a condition.
+  ( set -ex; uptime; "run_$a" ) > "$log" 2>&1 < /dev/null
+  code=$?
+  if [ $code -ne 0 ]; then echo "$a: FAILED (exit $code)"; tail -25 "$log"; exit 1; fi
+  if not_run "$log"; then echo "$a: FAILED, the test tasks above did not run"; exit 1; fi
+  if [ "$(git rev-parse HEAD)" != "$head" ] || [ -n "$(git status --porcelain)" ]; then
+    echo "$a: FAILED, the tree changed during the run"; git status --short | head; exit 1
+  fi
+  took=$(($(date +%s) - start))
+  { echo "$(date '+%Y-%m-%d %H:%M'), $((took / 60)) min $((took % 60)) s, at $(git rev-parse --short HEAD)"; echo "$log"; } > "$(receipt "$head" "$a")"
+  echo "$(date +%H:%M) $a: ok, $((took / 60)) min $((took % 60)) s"
+done
+find "$LOGS" -name '*.log' -mtime +14 -delete
+find "$RECEIPTS" -type f -mtime +60 -delete
+echo "verify: all green for $(git rev-parse --short HEAD)"

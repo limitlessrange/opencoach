@@ -13,7 +13,7 @@ What exists (read 2026-12-13):
   `EstimatedItem` `core/food/FoodEstimateService.kt:39-54`, parser `item()` `:293-317`, OFF product items
   `fromProduct()` `:272-291`, strict schemas `SCHEMA` `:480-483` and `PHOTO_SCHEMA` `:453-458`, spelled-out shapes
   `SHAPE` `:461`, `PHOTO_SHAPE` `:412`, at most 10 items `:336`. Paths below are under `backend/` unless they start with a
-  top-level directory; `core/` = `core/src/main/kotlin/dev/garmincoach/core/`, `app/` = `app/src/main/kotlin/dev/garmincoach/app/`.
+  top-level directory; `core/` = `core/src/main/kotlin/dev/opencoach/core/`, `app/` = `app/src/main/kotlin/dev/opencoach/app/`.
 - S1 (`core/food/NutritionValidator.kt:99-140`) checks name, amount, kcal, macros, alcohol and the 4/4/9/7 balance.
 - The coach's `log_food` reads items in `core/planner/ChatTools.kt:604-624` (schema `:818`, `ALCOHOL_G` `:737`); a FOOD_LOG
   card is saved through `FoodService.add` with source ESTIMATE (`core/coach/CoachActionService.kt:184-192`).
@@ -139,10 +139,10 @@ ALTER TABLE food_entry ADD COLUMN micros jsonb NULL
     fine."
 - Parser: `micros` missing, not a list, or a pair unreadable → that pair is skipped (never the item; unlike the macros at
   `FoodEstimateService.kt:302-305`, ruling V3). Pairs → `MicroBounds.clean`.
-- Coach `log_food` (and only it): each item gains an optional `micros` with the same array shape and the description
+- Coach `log_food` (and `set_fixed_meal` since V17): each item gains an optional `micros` with the same array shape and the description
   "optional: fibre, vitamins and minerals for exactly that amount, only those you can reasonably estimate; units: <list>".
   `MACROS_REQUIRED` unchanged; micros never cause a refusal. The FOOD_LOG card item payload carries `micros` and
-  `CoachActionService` passes it to `FoodService.add`. `set_fixed_meal`, `edit_food_entry`: unchanged (V10).
+  `CoachActionService` passes it to `FoodService.add`. `edit_food_entry`: unchanged (V10).
 - `FakeLanguageModel` ESTIMATE_FOOD answers include micros on one item, an out-of-bound one and an unknown id.
 
 ### 6. REST contract (additive, nullable; examples in `docs/adr/0041-fixtures/`)
@@ -295,7 +295,8 @@ coach advice on micros; sugars and saturated fat; a "micros" switch in Functies 
   Garmin micronutrient field, if the spec has one, is a later ADR on an observed need.
 - **V10:** `edit_food_entry` and `estimate-macros` (F32/F34) do not touch micros. `set_fixed_meal` (coach tool) never
   carries micros (lead, 2026-12-13, review B1: the tool has no source that "already carried" them): micros a model sends
-  there are ignored; only `log_food` parses them. A fixed meal gets micros through the editor (V15).
+  there are ignored; only `log_food` parses them. A fixed meal gets micros through the editor (V15). The
+  `set_fixed_meal` part is replaced by V17.
 - **V11:** no micros in any coach input (data minimisation, as ADR 0022 F27.7).
 - **V12:** the day `micros` block lists all 21 nutrients; `percent` is computed server-side; clients never sum micros.
 - **V13:** partial totals show "minstens"; no deficit wording or warning colour for GOAL; salt above max: neutral text.
@@ -311,6 +312,18 @@ coach advice on micros; sugars and saturated fat; a "micros" switch in Functies 
   returns it. Logging a fixed meal (PLANNED entry) writes the item's micros, scaled by the logged amount / the item's
   amount, into `food_entry.micros`; a PATCH then scales as V8. Fixed meals made before this ADR stay none known until
   they are re-made from logged entries or from an estimate.
+- **V16 (lead, 2026-12-15):** asked "waarom staan de vitamines niet bij het ontbijt", the coach made up that the person
+  has to send the values along. Its chat prompt (`ChatPrompts.MICROS_RULE`) now holds the fixed facts (one total per day
+  below the meals, never per meal; which sources know them; not a setting), says that it cannot see them, and asks for
+  micros on every `log_food` item as far as it can estimate them (the tool field stays optional, never a refusal). No
+  stored value reaches the coach: V11 stands.
+- **V17 (owner, 2026-12-15; replaces V10 for `set_fixed_meal`):** the owner's breakfast is a fixed meal and stayed
+  without vitamins. `set_fixed_meal` items take the same optional `micros` as `log_food` (the model's estimate through
+  `MicroBounds.clean`, never a refusal); the card and the profile already carried them (V15). An existing fixed meal gets
+  them when the person asks the coach: it reads a logged day and prepares the same meal again with micros, as a card.
+  For that `get_food_day` entries also give `carbsG` and `fatG` (else the coach would guess them anew and change the
+  meal); micros, alcohol and NOVA stay out of it. The NOVA group of such a meal becomes the coach's estimate. Entries
+  already logged do not change.
 
 ## Verification
 - Backend (`./gradlew build test --rerun`): `MicroBoundsTest` (unknown id, duplicate, negative, NaN, above max → unknown,

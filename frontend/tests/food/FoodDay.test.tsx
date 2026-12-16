@@ -272,7 +272,7 @@ describe("Eten: Garmin items and the day-intake rule (food.md 7)", () => {
     expect(await screen.findByRole("button", { name: "1 verborgen onderdeel" })).toBeInTheDocument();
   });
 
-  it("GarminCoach entries count: Garmin items are one collapsed group 'Ook in Garmin Connect · 2, telt niet mee' with the 'zo tellen we niets dubbel' note", async () => {
+  it("OpenCoach entries count: Garmin items are one collapsed group 'Ook in Garmin Connect · 2, telt niet mee' with the 'zo tellen we niets dubbel' note", async () => {
     serve(page({}, day({ entries: [entry(), garmin(7), garmin(8)] })));
     const { container } = render(<FoodView />);
     await ready();

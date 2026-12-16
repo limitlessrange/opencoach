@@ -208,7 +208,7 @@ itself still never leaves the phone and is never stored by the app; it is read i
      `NSUserDefaults` keys, `PlatformStore.ios.kt`; `InMemoryStore` its map). The candidates are the non-empty values of
      every `deviceCal.<key>.installId` preference on this phone, whatever server or identity the key names.
   2. **When.** Only while the current key holds no install id AND there is at least one candidate. On a push trigger
-     (launch, foreground, store change; §4) the store reads `GET /api/integrations` (`GarminCoachApi.kt:275`) at most
+     (launch, foreground, store change; §4) the store reads `GET /api/integrations` (`OpenCoachApi.kt:275`) at most
      once **successfully** per process and key: the key counts as looked up only after a successful read, so a failed
      read (offline, a server error) is tried again at the next trigger (A-cal review, 2026-12-06; the store marked the key
      before the GET, `DeviceCalendarStore.kt:220-231` at 303f0d0e). The Koppelingen page's own read of that list is used

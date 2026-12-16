@@ -1,6 +1,11 @@
 # Backend pipeline (ADR 0017): test, then publish the image to ghcr.io. A server runs it with deploy/compose.yml
 # and pulls :latest. GitHub never connects to a server.
-# Every pushed branch and every pull request runs the test jobs; only a push to main (or a manual run on main) publishes.
+#
+# When (ADR 0017 D3): once a night on main, and only when something it depends on changed since the last green run. All
+# gates run on Linux; green publishes :latest before the servers' nightly update, red publishes nothing. Pushes start
+# nothing: main is verified on the developer's machine before the push (tools/verify.sh + the pre-push hook).
+#   Publish now:     gh workflow run backend.yml --ref main
+#   Test a branch:   gh workflow run backend.yml --ref <branch>   (never publishes)
 #
 # Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
 # (label `homeserver`, deploy/runner/), capped hard at 3 GB RAM, no swap, 2 cores; a public repo always uses
@@ -15,26 +20,20 @@
 # `./gradlew build` locally still runs all of it: `check` depends on `scenarioTest` (backend/build.gradle.kts).
 # Publish does not compile again: it puts the jar that `verify` built and tested into the image (Dockerfile, JAR_STAGE),
 # and the stub distribution into the demo server's opencoach-stub image (garmin-stub/Dockerfile, DIST_STAGE; ADR 0044 §5.1).
-#
-# No double work on main (Actions minutes, 2026-12-06): main is fast-forwarded to a SHA that was already green on its
-# integration branch (delegation.md "To main"). `reuse` finds that green branch run of this workflow for the same SHA;
-# then main skips verify/scenarios and publishes the jar that branch run built and tested. No such run (a direct push
-# to main, a red or cancelled branch run, an expired jar): main runs every gate itself. Either way only a SHA whose
-# gates passed is published.
 name: backend
 
 on:
-  push:
-    # Every pushed branch runs the gates (retro 023: test integration branches before main); publish stays main-only.
-    branches: ['**']
-    paths: &paths
-      - backend/**
-      - docs/adr/**   # core/app tests load the shared case files there
-      - deploy/demo/compose.yml   # DemoComposeTest checks its backend environment (ADR 0044 §5.1)
-      - .github/workflows/backend.yml
+  schedule:
+    - cron: '17 23 * * *'   # UTC: 00:17 or 01:17 in Amsterdam; GitHub may start it late, the servers update at 04:00
   # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
   pull_request:
-    paths: *paths
+    paths:   # the same paths as in the `changed` job and, for main, in tools/verify.sh
+      - backend/**
+      - docs/adr/**   # core/app tests load the shared case files there
+      - docs/design/v4/*.md   # word tables (PushWordsTest)
+      - tools/stub/**   # the seed scenarios' SQL
+      - deploy/demo/compose.yml   # DemoComposeTest checks its backend environment (ADR 0044 §5.1)
+      - .github/workflows/backend.yml
   workflow_dispatch:
 
 permissions:
@@ -55,40 +54,37 @@ env:
   TEST_JVM: -Pgc.testHeap=1g -Pgc.testContextCache=6 -Pgc.testDbPool=3 -Pgc.testPgTmpfs=false
 
 jobs:
-  # Push to main only. Output `run-id`: a successful push run of this workflow, on another branch, for this exact SHA,
-  # whose jar has not expired. Empty = run the gates here. A failing lookup also leaves it empty (never skips a gate).
-  reuse:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+  # The nightly run only: `run=false` when nothing this pipeline depends on changed since its last green run on main, so
+  # the servers don't restart for nothing. A failing lookup leaves it true (never skips a gate). A manual run always runs.
+  changed:
+    if: github.event_name == 'schedule'
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
+      contents: read
     outputs:
-      run-id: ${{ steps.find.outputs.run-id }}
+      run: ${{ steps.compare.outputs.run }}
     steps:
-      - id: find
+      - uses: actions/checkout@v5
+      - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
         run: |
-          run=$(gh api "repos/$REPO/actions/workflows/backend.yml/runs?head_sha=$SHA&event=push&status=success" \
-            --jq '[.workflow_runs[] | select(.head_branch != "main")][0].id // empty') || run=""
-          if [ -n "$run" ]; then
-            jars=$(gh api "repos/$REPO/actions/runs/$run/artifacts?name=backend-jar" \
-              --jq '[.artifacts[] | select(.expired == false)] | length') || jars=0
-            [ "$jars" -gt 0 ] || run=""
+          run=true
+          last=$(gh api "repos/$REPO/actions/workflows/backend.yml/runs?branch=main&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // empty') || last=""
+          if [ -n "$last" ] && git fetch -q --depth 1 origin "$last" \
+              && git diff --quiet "$last" HEAD -- backend docs/adr docs/design/v4 tools/stub deploy/demo/compose.yml .github/workflows/backend.yml; then
+            run=false
           fi
-          if [ -n "$run" ]; then
-            echo "Green branch run for $SHA: $GITHUB_SERVER_URL/$REPO/actions/runs/$run. Gates skipped, its jar is published."
-          else
-            echo "No green branch run with a jar for $SHA: the gates run here."
-          fi
-          echo "run-id=$run" >> "$GITHUB_OUTPUT"
+          echo "Last green run on main: ${last:-none}. Run the gates: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
   verify:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    needs: changed
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 70   # GitHub's 2-core runner: 23 min at most; the capped home runner is slower (first runs: measure)
     steps:
@@ -124,9 +120,8 @@ jobs:
             backend/*/build/reports/tests/
             backend/*/build/test-results/*/*.xml
           retention-days: 7
-      # The jar that publish puts in the image: built here, by the build whose tests just passed. Branch runs keep it
-      # too, so main can publish it after the fast-forward (`reuse`). 1 day (45 MB each, artifact storage quota): main
-      # follows its branch within the hour; an expired jar only means main runs the gates itself.
+      # The jar that publish puts in the image: built here, by the build whose tests just passed. 1 day (45 MB each,
+      # artifact storage quota): only this run's publish job reads it.
       - name: Upload the jar
         uses: actions/upload-artifact@v5
         with:
@@ -144,8 +139,8 @@ jobs:
           retention-days: 1
 
   scenarios:
-    needs: reuse
-    if: ${{ !cancelled() && needs.reuse.outputs.run-id == '' }}
+    needs: changed
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 60   # GitHub: app 11.7 + stub 6.4 min at most; the capped home runner is slower
     steps:
@@ -178,20 +173,19 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [reuse, verify, scenarios]
-    # Published only when the gates passed: in this run, or in the green branch run `reuse` found for this SHA.
-    # Never from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
+    needs: [verify, scenarios]
+    # Published only when both gates passed in this run. `!cancelled()`: without it the skipped `changed` job of a manual
+    # run would skip this one too. Never from a pull request, and in a public repo only from the upstream repo (not from
+    # a fork's main).
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
           && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
-          && (needs.reuse.outputs.run-id != ''
-              || (needs.verify.result == 'success' && needs.scenarios.result == 'success')) }}
+          && needs.verify.result == 'success' && needs.scenarios.result == 'success' }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     permissions:
       contents: read
       packages: write
-      actions: read   # download the jar of the branch run
     concurrency:
       group: publish-backend
       cancel-in-progress: false
@@ -205,33 +199,15 @@ jobs:
           echo "STUB_IMAGE=ghcr.io/${OWNER,,}/opencoach-stub" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
       - name: Jar of this run
-        if: needs.reuse.outputs.run-id == ''
         uses: actions/download-artifact@v5
         with:
           name: backend-jar
           path: backend/ci-jar
-      - name: Jar of the green branch run
-        if: needs.reuse.outputs.run-id != ''
-        uses: actions/download-artifact@v5
-        with:
-          name: backend-jar
-          path: backend/ci-jar
-          run-id: ${{ needs.reuse.outputs.run-id }}
-          github-token: ${{ github.token }}
       - name: Stub distribution of this run
-        if: needs.reuse.outputs.run-id == ''
         uses: actions/download-artifact@v5
         with:
           name: stub-dist
           path: backend/ci-stub
-      - name: Stub distribution of the green branch run
-        if: needs.reuse.outputs.run-id != ''
-        uses: actions/download-artifact@v5
-        with:
-          name: stub-dist
-          path: backend/ci-stub
-          run-id: ${{ needs.reuse.outputs.run-id }}
-          github-token: ${{ github.token }}
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:

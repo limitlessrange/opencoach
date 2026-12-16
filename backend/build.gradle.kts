@@ -9,7 +9,7 @@ plugins {
 
 subprojects {
     apply(plugin = "org.jetbrains.kotlin.jvm")
-    group = "dev.garmincoach"
+    group = "dev.opencoach"
 
     val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("libs")
 

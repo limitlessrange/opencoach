@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Regenerates the ADR words table into both client dictionaries (no dependencies).
 //
-//   node tools/words.mjs <adr.md> --section 10 --web frontend/lib/i18n --app mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/PlanDict.kt [--web-file week] [--check]
+//   node tools/words.mjs <adr.md> --section 10 --web frontend/lib/i18n --app mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/PlanDict.kt [--web-file week] [--check]
 //
 // Reads the `| key | NL | EN |` table of "## <section>." in the ADR and rewrites ONLY the lines between
 //   // BEGIN GENERATED words ...   and   // END GENERATED words

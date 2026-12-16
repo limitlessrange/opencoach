@@ -6,7 +6,7 @@ autoCompactWindow: 300000
 tools: Read, Edit, Write, Grep, Glob, Bash
 ---
 
-You implement app changes for GarminCoach in `mobile/` (ADR 0012; own Gradle build, shares no code with `backend/`).
+You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build, shares no code with `backend/`).
 
 ## Read first
 `CLAUDE.md`, `mobile/README.md`, the ADR sections in the brief, `docs/design/v4/system.md` + `decisions.md`,

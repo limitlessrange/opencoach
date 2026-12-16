@@ -23,15 +23,14 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 
 | ID | Area | What | Source |
 |---|---|---|---|
-| BL-195 | both | Rename in the code: packages `dev.garmincoach.*` → `dev.opencoach.*`, classes (`GarminCoachApi`, `GarminCoachApplication`, …), comments and current docs (about 1,500 files; one batch, nothing else in it). **Start only when** the website branch is on main (the demo server and weight trend are) and no other branch touches much code; before the first release (BL-004). **Stays** (owner, 2026-12-15): database name and roles, `garmincoach.user_id`, applied Flyway files, compose project and volumes, the key path, keychain service and browser/app storage keys, `garmincoach.*` config keys and the `GARMINCOACH_*` fallback, origin `app://garmincoach`, REST value `GARMINCOACH`. Amend ADR 0039 §2 and CLAUDE.md with it | owner 2026-12-15 |
-| BL-001 | ops | TestFlight: invite testers (e-mail, or a link with a limit); Beta App Review approved build 1 on 2026-12-15 | ADR 0044 §9 B0 |
+| BL-001 | ops | TestFlight: invite testers (e-mail, or the public link, open since 2026-12-15; consider a tester limit on it) | ADR 0044 §9 B0 |
 | BL-002 | app | Household phones move from the old `dev.garmincoach.app` install to the TestFlight app; delete the old app | ADR 0044 §9 B0 |
 | BL-003 | ops | Owner's server on `BACKEND_TAG=edge`/`FRONTEND_TAG=edge`, CI publishes `:edge` from main; before the first release tag | ADR 0044 §3 |
 | BL-004 | ops | Releases: tag `vX.Y.Z`, image tags `:X.Y.Z`/`:X.Y`/`:latest`, `CHANGELOG.md`, upgrade check from the previous release | ADR 0044 §3 |
 | BL-005 | both | `server: {version, api}` in `GET /api/auth/session`; the app's "werk je server bij" screen below `MIN_SERVER_API` | ADR 0044 §4 |
 | BL-006 | app | Build number (`CFBundleVersion`) raised per upload without a hand edit | ADR 0044 §3 |
+| BL-194 | ops | `opencoach.nl` live: `opencoach-site` public on ghcr, container on the home server (port 30240), Cloudflare tunnel + DNS (TestFlight build 2 with "Probeer de demo" is installable since 2026-12-15); look at it once in Safari on a real iPhone, light and dark; then App Store Connect support and privacy URLs | `site/README.md` "Deploy" |
 | BL-188 | ops | Demo server live (owner steps, `deploy/demo/README.md`): `opencoach-stub` public on ghcr, DNS `demo` at mijn.host, stack + `demo.env` + NPM host → 30235 on the home server, first-night check (restart and wipe after 04:30, `docker stats` under the limits), App Store Connect review notes switch to the demo | ADR 0044 §5.1 D9, D14 |
-| BL-009 | docs | `opencoach.nl`: start page and `/privacy` (same text as `PRIVACY.md`); App Store Connect privacy URL moves there | ADR 0044 §8 |
 | BL-010 | docs | Self-host docs: HTTPS routes (reverse proxy, Tailscale, LAN only), allowed hosts | ADR 0044 §7 |
 | BL-012 | be | B2: push relay on `push.opencoach.nl` (APNs key, rate limits, instance registration) | ADR 0044 §6 |
 | BL-013 | both | B2: `ApnsPushSender`, APNS device kind, end-to-end encrypted payload, Notification Service Extension + App Groups | ADR 0044 §6 |
@@ -93,7 +92,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 |---|---|---|---|
 | BL-069 | app | Real photo tests on the iPhone with the real model: a plate with a can of cola (NOVA share), a plate (vitamins) | NL66, NL84 |
 | BL-070 | app | Real run: a dish and a jar by photo, kalkoenfilet as "4 plakjes", then 1 plakje with remembered grams | NL598 |
-| BL-071 | be | Perplexity real-key test with the new pair (`google/gemini-3.5-flash-lite`, `perplexity/glm-5.3-flash`): link, week draft, chat with a tool round, `reasoning_effort` and `prompt_cache_key` accepted, `cached_tokens` > 0 on the second chat turn, empty balance (402?), photos | NL96-99, ADR 0021 R49 |
+| BL-071 | be | Perplexity real-key test with the new pair (`google/gemini-3.5-flash-lite`, `perplexity/glm-5.3-flash`): link, week draft, chat with a tool round, `reasoning_effort` and `prompt_cache_key` accepted, `cached_tokens` > 0 on the second chat turn, empty balance (402?), a photo with a Gemini model in Eten and in a chat turn with a tool round (data URL accepted? a 400 in the log = withdraw ADR 0029 P4) | NL96-99, ADR 0021 R49, ADR 0029 P4 |
 | BL-072 | be | Coach cost C14: after 30 days compare the measured month with the estimate (mid January 2027); refresh prices and `USD_TO_EUR` when providers change them (Gemini 2027-01-01 is in) | NL36, NL37 |
 | BL-073 | ops | Retro 042 proposals P1, P5, P7, P8 and retro 038 P3 (deny `gh run watch`): owner decides | NL34, NL101 |
 | BL-074 | ops | Owner's server: reverse proxy allows >= 5 MB bodies on `/api` (photos) | NL600 |
@@ -120,6 +119,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-187 | app | `Snapshots.kt:328` gate KDoc: a gate holds EVERY request to its path (also the first GET); to hold only a write use `routes["PUT <path>"] = "HANG"` (comment only) | retro 043 P4 |
 | BL-190 | be | SourceHygieneTest rule: no `@ConditionalOnProperty(... havingValue ...)` in main code (read the typed flag, secrets.md); `SchedulingConfiguration.kt:10` is the last one, so it moves to a typed flag first; then secrets.md says "enforced by the test" | retro 044 P4, `reviewer-ace2943eeb13755e8.md` SF1 |
 | BL-191 | app | Rule what the login screen's server field shows when a typed login's session check ends Unreachable (ADR 0044 D17 is silent); `useServer`/`serverChanged` stay without the busy guard (their screens never show while the login is busy) | `mobile-implementer-a4963745fda8564c4.md` rounds 2, 3 |
+| BL-200 | app | `NativeTestNamesLintTest`: no shared or iOS test name with a character Kotlin/Native rejects (`,` and `()` are certain); with the next app change, so that it costs no extra full build | retro 047 P2 |
 | BL-086 | web | Vitest time-outs under load fail a different few tests each run: confirm on the parent commit, then fix | NL173 |
 | BL-087 | app | `AuthTest` "a wrong initial password…": MockEngine list race (ConcurrentModificationException) | NL662 |
 | BL-088 | app | Three ⌘-chord UI tests pass only one per fresh simulator boot | NL613 |
@@ -189,6 +189,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-147 | be | Catalogue body-part labels ("Rechter bovenste kuit") | NL756 |
 | BL-148 | web | Deep link `?date=` before the server's today is known | NL826 |
 | BL-149 | design | V5-3: pressed-state shot, tritanopia lime/cyan and zone 4-5 check | NL158, NL167 |
+| BL-193 | app | Coach tab: with a longer chat the proposal card is cut flat by the composer at first open (seen in a 393 × 852 snapshot); check on the phone whether the chat opens at its end | design review of `site/`, 2026-12-15 |
 
 ## P6: Later ideas (need shaping first)
 
@@ -213,7 +214,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-164 | be | Strength: recovery-aware hold/deload, plateau and planned-heavier advice | NL738 |
 | BL-165 | app | Watch app (Connect IQ) | NL608 |
 | BL-166 | be | Quality waves 2 (structure) and 3 (tests) | NL608 |
-| BL-167 | ops | A mobile CI job; shard the scenarios CI job | NL324, NL610 |
+| BL-167 | ops | A mobile CI job (a Mac runner costs money; since ADR 0017 D3 `tools/verify.sh` is the app's only gate) | NL324, NL610 |
 | BL-168 | ops | Stub compose auth switch; `screenshot.mjs` login/scenario support and overflow culprit; heavy-job lock only if overlaps recur | NL288, NL700, NL716, NL855 |
 | BL-169 | app | Custom cairn SF Symbol; iPad Compose hover; Cijfers range control; key remove/replace in the app | NL748, NL750, NL752, NL762 |
 | BL-170 | both | Scrub on sleep/load cards; v3 ledes for Trainingen, Wat werkt, Dagboek | NL750, NL758 |

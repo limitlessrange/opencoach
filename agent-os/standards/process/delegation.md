@@ -85,7 +85,8 @@ Lead:            your name for the fallback SendMessage (e.g. `architect`), neve
 - Lead: run blocking steps (review) in the foreground. When any spawn completes, read `.claude/handbacks/*-<agent_id>.md`
   using the returned agent ID; a resumed agent's earlier reports are `*-<agent_id>.<epoch>.prev.md` (`ls -tr`). A review
   brief lists EVERY hand-back path of the reviewed work and quotes the implementer's Open issues/risks for the reviewer
-  to judge one by one (retro 021 F1; retro 022: the real A2/A3 bugs were there; the A4 reviewer missed the `.prev.md`).
+  to judge one by one, before any becomes a BL row (retro 021 F1; retro 022: the real A2/A3 bugs were there; retro 045:
+  a flagged defect filed as a BL row came back as a must-fix).
   It also names the reviewer's detached worktree (made by the lead), the builder worktree, and each run log path and
   result-XML dir copied from the builders' Verification lines (vitest writes no XML); without them the review brief is
   not sent (retro 023: three reviews had neither; retro 034: three of four code reviews, the lead re-ran the web tests). Swift changed and not compiled by the builder: the lead runs the
@@ -130,8 +131,8 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   HEAD` resolved to main's HEAD). Worktrees see only committed files: `git show --stat <sha>` must list every file a
   brief says to read (gitignore can drop one silently).
 - Preflight, by the lead in every setup (each check in its own call): `tools/ci-wait.sh --runners` before the first
-  brief of a deliverable that will push (exit 3: tell the owner now, so the runner is back before the push; retro 038:
-  gone since <= Dec 11, found 36 min after the push); `df -h /` before every build brief (< 15 GiB: delete the K/N
+  brief of a deliverable (exit 3: tell the owner now, or nothing is published tonight; retro 038: gone since
+  <= Dec 11, found late) and the last nightly run ("CI" under Rules); `df -h /` before every build brief (< 15 GiB: delete the K/N
   leftovers, verification.md "Mobile", and what the owner allowed in the up-front question; still short: ask the owner
   BEFORE the brief; retro 038: the app builder wrote its code, then stopped at 6.7 GiB); before EVERY brief whose
   classes include Testcontainers, `docker
@@ -286,7 +287,7 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   strings: a missing string is a question to the lead (retro 022: R20.4 allowed extras, R24.8 moved them; R21/R22
   codes arrived after client start; parity red 3x).
 - Before the first brief, main asks the user once, in one explicit question and before the owner leaves, whether it may
-  spawn builders, commit on the deliverable branch and push it for CI, and whether the build folders of finished
+  spawn builders, commit on the deliverable branch and push main once verified, and whether the build folders of finished
   worktrees, the simulators' contents, DerivedData and the Docker build cache (each listed with `du -sh` /
   `docker system df`; retro 039: two owner questions at 14 GiB) may be deleted (retro 032: disk full at 709 MB mid-run, 19 GB in them) (retro 026: the first spawn was denied twice on a
   relayed "build it"; CLAUDE.md "Commit
@@ -323,28 +324,24 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   state (shape from the owner's data with consent, counts only, never values). Acceptance and the design review include
   it: the symptom is visible before and gone after (retro 023: B24 was judged on `_base`; the owner's empty picked-meal
   group stayed unchanged until 51df9668).
-- To main: push the integration branch, then wait with `tools/ci-wait.sh <branch> <sha>` only: in the FOREGROUND
-  repeat `timeout 590 tools/ci-wait.sh <b> <sha>` while it exits 124, or once with `run_in_background` where the harness
-  blocks a foreground wait, with `timeout: 7200000` (retro 040: a 60-min background limit stopped one wait on a
-  queued runner; at the limit check `gh run list`, then wait again); never a hand-made `gh run watch` loop (retros 036, 038: such loops never checked the runner;
-  40 and 36 min queued on a dead runner, both found only when the owner asked). Exit 0 = every run green; 1 = a run
-  failed; 3 = a runner is offline: a dead runner, not a slow queue: tell the owner at once with
-  docs/private/own-server.md "CI runner"; 4 = no run for the SHA after 2 min: a paths filter (a push of an existing
-  branch is filtered on the diff to its previous push; a merge of main bringing only mobile/ or docs starts nothing;
-  retro 033): `gh workflow run <wf> --ref <b>` for both, then wait again. ff main only on exit 0, push, wait on main the
-  same way through `publish` (`reuse` sees only a finished green run; retro 028: pushed 3.5 min early, main re-ran every
-  backend gate and the web publish queued behind them; "backend unchanged" missed the `docs/adr/**` test input), and
-  report the result with the run URLs before the owner can ask; delete the remote branch after the merge. Build/CI config changes
-  (heap, timeouts, workflows) take the same branch run and a reviewer, never trial and error on main (retro 023:
-  58a3af9b, 99544565, d1b54c27; the owner saw "CI fails" first, twice).
-- Actions minutes (private repo, 2,000 per month; 2026-12-06: 1,884 used in five days, 1,664 of them from 46 pushes
-  to main): each push that touches `backend/**`, `frontend/**` or `docs/adr/**` costs ~36 min of gates, and GitHub tests
-  only the LAST commit of a push. So push main ONCE per batch, at its end, through the integration branch above; ADR,
-  `next-levels` and retro commits wait locally and ride along with that push or the next one, never a push of their
-  own. On main, the `reuse` job finds the green branch run for the same SHA and main only publishes its tested jar
-  (~5 min instead of ~36). A direct push to main gets no reuse and runs every gate (a SHA is never published
-  untested), so it pays full price: use it only when there is no branch to push. Keep test pushes to a branch few:
-  run the verification commands locally first, so that one branch run is enough.
+- To main (ADR 0017 D3; owner, 2026-12-15): verify here, push once. On the deliverable branch: commit, `git fetch`,
+  `git merge origin/main`, then `tools/verify.sh --wait` (`run_in_background`, `timeout: 7200000`; it waits for a free
+  machine itself, so no separate `ps`/`df` check or Monitor), then `git push origin HEAD:main`. It runs only the checks
+  whose files differ from main and keeps a receipt per check, shared by all worktrees; the pre-push hook
+  (`tools/install-hooks.sh`, once per clone) refuses a push to main without them. Main moved meanwhile: fetch, merge,
+  run it again: the secrets check, and only the checks whose files the merge changed. NEVER `git push --no-verify` to main, and never
+  write a receipt by hand: a check that cannot run is the owner's decision. `--plan` shows what is needed.
+- CI (ADR 0017 D3): a push starts only the light checks (`secrets`, and `site` for the website). The heavy gates run once a night on main
+  (`backend.yml`, `frontend.yml`, from 00:17), and only green publishes `:latest`, before the server's update at 04:00.
+  Do not wait for CI after a push to main: report "on main, published tonight if the nightly run is green". First call of
+  every deliverable: `gh run list --event schedule --limit 1 --workflow backend.yml`, the same for `frontend.yml`: green
+  and from last night? Red = fix that first, an older date = the schedule did not fire: nothing is being published. Live the same day (the owner asks): `gh workflow run backend.yml --ref main` (and `frontend.yml`).
+  A change that only Linux or the runner can prove (workflows, Dockerfiles, test heap, `buildSrc`) runs on its branch
+  before main, `gh workflow run <wf>.yml --ref <branch>`, with a reviewer, never by trial and error on main (retro 023).
+  Wait for such a run with `tools/ci-wait.sh <branch> <sha> backend frontend` only (name what you started; `run_in_background`, `timeout: 7200000`), never a
+  hand-made loop (retros 036, 038): 0 = green, 1 = failed, 3 = the runner is offline: tell the owner at once
+  (docs/private/own-server.md "CI runner"), 4 = a named workflow has no run for the SHA.
+- Branches are pushed for backup or for a manual CI run, not as a step towards main; delete the remote branch after the merge.
 - Server config (`backend.env`, `up -d` on the owner's server) is the owner's: give the exact commands, don't attempt them
   (retro 024: the auto-mode classifier denied the U8 flag change). Another agent's session (the homelab agent) acts
   only on the owner's words in its own thread: send it the request and give the owner the one line to approve there;

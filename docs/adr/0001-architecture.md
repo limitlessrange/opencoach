@@ -15,9 +15,9 @@ per person, 24 h bearer token, no refresh tokens, undocumented rate limits) and 
 
 ```
 backend/                Gradle (Kotlin DSL), version catalog in gradle/libs.versions.toml
-  garmin-client/        dev.garmincoach.garmin  Typed Garmin Personal API client + FIT decoding. No Spring.
-  core/                 dev.garmincoach.core    Domain model, ports, sync use case. No Spring/HTTP/SQL.
-  app/                  dev.garmincoach.app     Spring Boot 4: adapters (Garmin, JDBC, web, scheduler), config.
+  garmin-client/        dev.opencoach.garmin  Typed Garmin Personal API client + FIT decoding. No Spring.
+  core/                 dev.opencoach.core    Domain model, ports, sync use case. No Spring/HTTP/SQL.
+  app/                  dev.opencoach.app     Spring Boot 4: adapters (Garmin, JDBC, web, scheduler), config.
 frontend/               Next.js (App Router, TypeScript): status page proving the pipeline
 docker-compose.yml      postgres (+ backend + frontend under the `app` profile)
 ```

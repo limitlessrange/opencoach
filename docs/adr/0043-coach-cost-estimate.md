@@ -14,8 +14,8 @@ the current OpenAI and Anthropic Claude models, from their official pages, with 
 measured average shows from the FIRST recorded call (no 7-day wait), over the days measured so far, and the UI says over
 how many days; the typical-use estimate stays for the link form and for a linked connection without any recorded call.
 
-What exists (read 2026-12-13; `core/` = `backend/core/src/main/kotlin/dev/garmincoach/core/`, `app/` =
-`backend/app/src/main/kotlin/dev/garmincoach/app/`):
+What exists (read 2026-12-13; `core/` = `backend/core/src/main/kotlin/dev/opencoach/core/`, `app/` =
+`backend/app/src/main/kotlin/dev/opencoach/app/`):
 - Port: `ModelPurpose { DRAFT_WEEK, REPAIR_WEEK, ADJUST, CHAT, ESTIMATE_FOOD, DAILY_NOTE }` (`core/coach/port/LanguageModel.kt:9`);
   `data class ModelReply(val text, val toolCalls, val stop)` (`:63`). Every one of its ~120 constructor calls (2 in app main,
   the rest in tests and `core/src/testFixtures/.../FakeLanguageModel.kt`) passes three positional arguments
@@ -32,12 +32,12 @@ What exists (read 2026-12-13; `core/` = `backend/core/src/main/kotlin/dev/garmin
 - Config `garmincoach.coach.*` (`app/config/CoachProperties.kt:13-31`); the stub stack runs `OPENCOACH_COACH_PROVIDER: fake`
   (`docker-compose.yml:107`).
 - Per-user table pattern: `user_id` first in the key, cascade, `user_isolation` RLS, grants (`V53__energy_batteries.sql:10-45`,
-  `V17__coach.sql:31-47`); test list `COACH_TABLES` (`backend/app/src/test/kotlin/dev/garmincoach/app/support/DataTables.kt:24`).
+  `V17__coach.sql:31-47`); test list `COACH_TABLES` (`backend/app/src/test/kotlin/dev/opencoach/app/support/DataTables.kt:24`).
   `UserScope` is thread-bound; outside a scope every insert fails (`app/persistence/UserScope.kt:10-16`). Latest migration `V57__nova_group.sql`.
 - `UrlPolicy.modelBase` accepts http and https bases, no DNS (`app/integrations/UrlPolicy.kt:38-46`). Web presets: Ollama =
   `http://localhost:11434/v1/` (`frontend/components/settings/ModelGroup.tsx:33`).
 - Words: the Taalmodel group is ADR 0021 §10 (`docs/adr/0021-week-planner-coach.md:339`, `model.*` `:570-604`), read by
-  `frontend/tests/weekWordsParity.test.tsx` and `mobile/shared/src/jvmTest/kotlin/dev/garmincoach/mobile/PlanWordsParityTest.kt`
+  `frontend/tests/weekWordsParity.test.tsx` and `mobile/shared/src/jvmTest/kotlin/dev/opencoach/mobile/PlanWordsParityTest.kt`
   (`mobile/shared/build.gradle.kts:70-71`); generator `tools/words.mjs`.
 - Prompt sizes (source bytes, an upper bound of what is sent): `ChatPrompts` 29.7 KB (`core/planner/CoachChatService.kt:341-664`),
   tool description strings ≈ 20 KB (`core/planner/ChatTools.kt`, `HubTools.kt`, resent on every call), chat history 20 messages
@@ -51,7 +51,7 @@ What exists (read 2026-12-13; `core/` = `backend/core/src/main/kotlin/dev/garmin
   (dateless ids from the 4.6 generation on; Claude 4.7+ tokenizer ≈ 30 % more tokens for the same text); OpenRouter ids
   `https://openrouter.ai/anthropic` (dotted, e.g. `anthropic/claude-sonnet-4.6`; `-fast` variants are separate ids).
   EUR/USD: ECB reference rate 1.0820 USD per EUR on 2026-12-11.
-- Zone: `garmincoach.sync.zone` (`app/config/GarminCoachProperties.kt:38`).
+- Zone: `garmincoach.sync.zone` (`app/config/OpenCoachProperties.kt:38`).
 
 ## Decision
 
@@ -228,7 +228,7 @@ belongs to the saved connection).
 ### 6. Words (new table here; ADR 0021 §10 unchanged, so `weekWordsParity`/`PlanWordsParityTest` are untouched)
 - Words (both clients; NL / EN; verbatim; parity tests parse this table from the line starting `- Words (both clients`;
   the foundation commit runs `node tools/words.mjs docs/adr/0043-coach-cost-estimate.md --section 6 --web frontend/lib/i18n
-  --web-file cost --app mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n/CostDict.kt` after adding the markers):
+  --web-file cost --app mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n/CostDict.kt` after adding the markers):
 
 | key | NL | EN |
 |---|---|---|
@@ -257,7 +257,7 @@ belongs to the saved connection).
 - Placeholders: `{amount}` two decimals, NL comma, EN dot ("0,87" / "0.87"); `{days}` whole number; `{date}` the client's
   long date of `pricesAsOf` (NL "13 december 2026", EN "13 December 2026"); `{rate}` `usdToEur` with two decimals ("0,92").
   The "€ " in NL is a normal space (no U+00A0, CLAUDE.md).
-- Parity: web `frontend/tests/costWordsParity.test.ts`, app `mobile/shared/src/jvmTest/kotlin/dev/garmincoach/mobile/CostWordsParityTest.kt`
+- Parity: web `frontend/tests/costWordsParity.test.ts`, app `mobile/shared/src/jvmTest/kotlin/dev/opencoach/mobile/CostWordsParityTest.kt`
   (the pattern of `novaWordsParity.test.ts` / `NovaWordsParityTest.kt`: parse from the marker line, FAIL when missing, row count 21).
 
 ### 7. Clients (web and app the same; layout is the designer's)
@@ -291,7 +291,7 @@ belongs to the saved connection).
   2026-12-13): `tools/fixtures/_base/GET_coach_connection.json`, `_base/PUT_coach_connection.json`,
   `food-estimate-unlinked/GET_coach_connection.json`, `not-configured/GET_coach_connection.json` (served by `tools/fixture-server.mjs`);
   `mobile/shared/src/commonTest/fixtures/plan-connection.json` (read by `TodayRedesignTest`, `PlanSnapshotTest`, `Snapshots.kt`
-  under `mobile/ui/src/jvmTest/kotlin/dev/garmincoach/mobile/ui/`); `frontend/tests/week/fixtures.ts`; tests `CoachConnectionEndToEndTest`, `CoachEnvironmentEndToEndTest`,
+  under `mobile/ui/src/jvmTest/kotlin/dev/opencoach/mobile/ui/`); `frontend/tests/week/fixtures.ts`; tests `CoachConnectionEndToEndTest`, `CoachEnvironmentEndToEndTest`,
   `CoachSecretsKeyTest`, `CrossUserIsolationTest`, `PlanDecodeTest`, `SettingsFormsTest`, `PerplexityPresetTest`,
   `PerplexityFormUiTest`, `SettingsFormsSnapshotTest`. Every copy gains `price` and `cost` (null or a fixture value) in ONE round.
 
@@ -392,7 +392,7 @@ provider without `usage`, a write failure, a rolled-back caller, ENV owner, unli
 call), `components/settings/ModelGroup.tsx`, `lib/i18n/{nl,en}/cost.ts`, tests `Model.test.tsx`, `ModelPicker.test.tsx`,
 `FallbackModel.test.tsx`, `frontend/tests/week/fixtures.ts`, `costWordsParity.test.ts`, a decode test over `0043-fixtures`.
 **M1 app** (`mobile-implementer`, after B1's review; not in parallel with W1's heavy checks): under
-`mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/`: `api/PlanDto.kt` (`:306`), `api/GarminCoachApi.kt` (`:385-431`),
-`state/SettingsForms.kt` (`ModelForm`), `i18n/CostDict.kt` (new); `mobile/ui/src/commonMain/kotlin/dev/garmincoach/mobile/ui/screens/settings/CoachSettings.kt`; tests `SettingsFormsTest`, `ModelFallbackTest`, `ModelPickerTest`, `PlanDecodeTest`, `CostWordsParityTest`,
+`mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/`: `api/PlanDto.kt` (`:306`), `api/OpenCoachApi.kt` (`:385-431`),
+`state/SettingsForms.kt` (`ModelForm`), `i18n/CostDict.kt` (new); `mobile/ui/src/commonMain/kotlin/dev/opencoach/mobile/ui/screens/settings/CoachSettings.kt`; tests `SettingsFormsTest`, `ModelFallbackTest`, `ModelPickerTest`, `PlanDecodeTest`, `CostWordsParityTest`,
 snapshots.
 Acceptance for each: §7 behaviour in the four states (MEASURED from the first call, with its day count), the fixtures decode strictly, parity green, no key/text in any log.

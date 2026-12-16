@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the curated exercise library for GarminCoach (ADR 0016 section 1).
+"""Build the curated exercise library for OpenCoach (ADR 0016 section 1).
 
 Run: python3 -I tools/library/import.py [--cache DIR]
 

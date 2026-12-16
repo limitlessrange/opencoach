@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { dictionaries } from "@/lib/i18n";
 import type { Lang } from "@/lib/i18n";
 
-const I18N = resolve(__dirname, "../../mobile/shared/src/commonMain/kotlin/dev/garmincoach/mobile/i18n");
+const I18N = resolve(__dirname, "../../mobile/shared/src/commonMain/kotlin/dev/opencoach/mobile/i18n");
 const read = (file: string) => readFileSync(resolve(I18N, file), "utf8");
 const unescape = (s: string) => s.replace(/\\"/g, '"').replace(/\\\\/g, "\\").replace(/\\\$/g, "$");
 

@@ -52,8 +52,8 @@ openApiGenerate {
     generatorName.set("kotlin")
     inputSpec.set(effectiveSpec)
     outputDir.set(generatedDir)
-    modelPackage.set("dev.garmincoach.garmin.model")
-    packageName.set("dev.garmincoach.garmin")
+    modelPackage.set("dev.opencoach.garmin.model")
+    packageName.set("dev.opencoach.garmin")
     // Models only: no API client, no supporting files.
     globalProperties.set(mapOf("models" to "", "modelDocs" to "false", "modelTests" to "false"))
     configOptions.set(mapOf("serializationLibrary" to "jackson", "dateLibrary" to "java8"))

@@ -20,7 +20,7 @@ New read tools (core, JSON out, numbers and short text only; same data rules as 
 never keys, tokens, URLs of integrations, other users, auth or admin data):
 | Tool | Returns |
 |---|---|
-| `get_food_day(date?)` | the day's entries (id, slot, name, amount, unit, kcal, protein), totals, target, planned meals |
+| `get_food_day(date?)` | the day's entries (id, slot, name, amount, unit, kcal, protein; carbs and fat since ADR 0041 V17), totals, target, planned meals |
 | `get_checkin(date?)` | the day's check-in answers (energy, spots) and whether it is open |
 | `get_status()` | today's readiness: verdict domain, night status, the main movers (as Vandaag shows them) |
 | `get_activities(from, to)` | Garmin activities in the range (max 31 days): id, date, kind, minutes, distance, load, feel (A22) |

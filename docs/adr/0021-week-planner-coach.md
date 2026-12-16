@@ -1318,9 +1318,10 @@ off §10/§11): web and app in parallel against this contract. Phase C: stub sta
      its stored values. Saving works
      without opening either picker. Saving with no typed and no stored key shows `model.keyNeeded` on the key row and
      sends nothing (Perplexity only; other kinds keep today's behaviour).
-  4. Photos stay off for Perplexity (`garmincoach.coach.image-hosts` unchanged): inline base64 `image_url` is not
-     documented for the Orchestrator API. No speculative error mapping: Perplexity's documented 402 (model above the
-     account's tier) stays `ModelException.Rejected` until a real call shows what an empty balance returns.
+  4. Photos: superseded by ADR 0029 P4 (2026-12-15; on for the Gemini models there). Was: off for Perplexity
+     (`garmincoach.coach.image-hosts` unchanged), inline base64 `image_url` not documented for the Orchestrator API.
+     No speculative error mapping: Perplexity's documented 402 (model above the account's tier) stays
+     `ModelException.Rejected` until a real call shows what an empty balance returns.
   5. Open until a real-key test (owner, after the build): the default and backup each pass a link, a week draft
      (structured output), a coach chat with a tool round and an empty-balance call; a default that fails is replaced
      here before the friend uses it. Recorded in `docs/next-levels.md`.

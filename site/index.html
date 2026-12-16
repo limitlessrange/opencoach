@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>OpenCoach, een trainingscoach op je eigen server</title>
+<meta name="description" content="OpenCoach bekijkt je slaap, je herstel en je agenda en zegt of je vandaag hard kunt trainen. De app staat op je iPhone, de rest op een server die je zelf draait.">
+<link rel="canonical" href="https://opencoach.nl/">
+<link rel="alternate" hreflang="nl" href="https://opencoach.nl/">
+<link rel="alternate" hreflang="en" href="https://opencoach.nl/en/">
+<link rel="alternate" hreflang="x-default" href="https://opencoach.nl/">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F2F5F8">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131822">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="OpenCoach">
+<meta property="og:locale" content="nl_NL">
+<meta property="og:locale:alternate" content="en_GB">
+<meta property="og:title" content="OpenCoach, een trainingscoach op je eigen server">
+<meta property="og:description" content="OpenCoach bekijkt je slaap, je herstel en je agenda en zegt of je vandaag hard kunt trainen. De app staat op je iPhone, de rest op een server die je zelf draait.">
+<meta property="og:url" content="https://opencoach.nl/">
+<meta property="og:image" content="https://opencoach.nl/assets/share-nl.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="OpenCoach. Een trainingscoach die weet hoe je geslapen hebt.">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#inhoud">Naar de inhoud</a>
+
+<header class="wrap top">
+  <a class="brand" href="/" aria-label="OpenCoach, naar de startpagina">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>
+    <span>OpenCoach</span>
+  </a>
+  <nav aria-label="Hoofdmenu">
+    <ul class="nav">
+      <li><a class="wide" href="#server">Zelf hosten</a></li>
+      <li><a class="wide" href="https://github.com/limitlessrange/opencoach">GitHub</a></li>
+      <li><a class="lang" href="/en/" hreflang="en" lang="en" aria-label="English">EN</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="inhoud">
+  <section class="hero center" aria-labelledby="h-hero">
+    <div class="wrap">
+      <h1 id="h-hero" class="verdict"><span class="v1">Een trainingscoach</span> <span class="v2">die weet hoe je geslapen hebt</span></h1>
+      <p class="lede">OpenCoach bekijkt 's ochtends je slaap, je herstel en je agenda. Je ziet of je hard kunt trainen of het beter rustig aan kunt doen, en waarom. De app staat op je iPhone, de rest op je eigen server.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://testflight.apple.com/join/6zt5zek2">Installeer de bèta</a>
+        <a class="btn btn-secondary" href="https://demo.opencoach.nl/">Probeer de demo</a>
+      </div>
+      <p class="works">Werkt met Garmin Connect. In de demo staan verzonnen gegevens.</p>
+
+      <div class="anno">
+        <div class="phone">
+          <div class="screen">
+            <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+            <div class="shot">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/assets/shots/today-nl-dark.webp" type="image/webp">
+                <img src="/assets/shots/today-nl-light.webp" width="786" height="1544" fetchpriority="high"
+                  alt="OpenCoach op een iPhone, het scherm Vandaag. Bovenaan, op een limoengroen vlak: Goed om te gaan, gereedheid 82. Je lijf is hersteld. Train vandaag gerust hard. Daaronder nog 820 kcal te eten, een gewicht van 84,2 kilo dat daalt, de basketbaltraining van 19:30 (zwaar, 90 minuten) en Even checken, met de knop Vertel het de coach.">
+              </picture>
+            </div>
+            <div class="home" aria-hidden="true"></div>
+          </div>
+        </div>
+        <ul class="labels" aria-label="Wat je op het scherm Vandaag ziet">
+          <li class="l y-answer">
+            <h2>Advies voor vandaag</h2>
+            <p>Van goed om te gaan tot een rustdag, met de reden erbij.</p>
+          </li>
+          <li class="l y-food">
+            <h2>Eten</h2>
+            <p>Verbrand je meer, dan gaat je dagdoel omhoog. Hier zie je hoeveel je nog over hebt.</p>
+          </li>
+          <li class="r y-train">
+            <h2>Training</h2>
+            <p>Wat er vandaag op het programma staat, ook je vaste trainingen.</p>
+          </li>
+          <li class="r y-coach">
+            <h2>De coach</h2>
+            <p>Als je weinig energie hebt of het druk krijgt, geef je dat hier door. De coach stelt dan een andere training voor.</p>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="center" aria-labelledby="h-coach">
+    <div class="wrap">
+      <h2 id="h-coach" class="verdict-2"><span class="v1">Overleg met de coach</span> <span class="v2">als je week anders loopt</span></h2>
+      <p class="lede">Je kunt bijvoorbeeld vragen of je krachttraining naar de avond kan. De coach kijkt wanneer je tijd hebt en doet een voorstel. Je plan verandert pas als je daarmee akkoord gaat.</p>
+      <div class="pair">
+        <div class="phone">
+          <div class="screen">
+            <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+            <div class="shot">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/assets/shots/coach-nl-dark.webp" type="image/webp">
+                <img src="/assets/shots/coach-nl-light.webp" width="786" height="1544" loading="lazy" decoding="async"
+                  alt="Het scherm Coach. Gisteren gevraagd: kan kracht van woensdag naar de avond? De coach antwoordt dat je woensdagavond tot 20:00 bezet bent en stelt 20:30 voor. Vandaag had je weinig energie; de coach stelt voor om het basketbal van 19:30 op gewone intensiteit te doen, 60 minuten in plaats van zwaar en 90, met de keuzes Doe maar en Hou het plan.">
+              </picture>
+            </div>
+            <div class="home" aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status" aria-hidden="true"><span>9:41</span><span class="island"></span><span class="bat"></span></div>
+            <div class="shot">
+              <picture>
+                <source media="(prefers-color-scheme: dark)" srcset="/assets/shots/week-nl-dark.webp" type="image/webp">
+                <img src="/assets/shots/week-nl-light.webp" width="786" height="1544" loading="lazy" decoding="async"
+                  alt="Het scherm Week: je plan voor 30 november tot 6 december. Twee keer kracht, basketbal op dinsdag, vrijdag rustig. Daaronder vandaag, dinsdag 1 december, een rustige dag met basketbal om 19:30, en het voorstel van de coach om er een gewone training van 60 minuten van te maken.">
+              </picture>
+            </div>
+            <div class="home" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="server" class="band" aria-labelledby="h-server">
+    <div class="wrap band-grid">
+      <div>
+        <svg class="bigmark" viewBox="0 0 100 100" aria-hidden="true"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>
+        <h2 id="h-server"><span class="v1">Zelf hosten</span> <span class="v2">met Docker</span></h2>
+        <p class="lede">Je gegevens staan op een server die je zelf beheert. Dat kan een thuisserver zijn, een NAS of een kleine VPS.</p>
+      </div>
+      <div class="how">
+        <ol class="steps">
+          <li>
+            <h3>Zet de bestanden klaar</h3>
+            <p>Kopieer het Compose-bestand en de instellingen naar een machine met Docker.</p>
+          </li>
+          <li>
+            <h3>Start de server</h3>
+            <p>Dat doe je met <code>docker compose up -d</code>. Voor HTTPS gebruik je je eigen reverse proxy.</p>
+          </li>
+          <li>
+            <h3>Log in met de app</h3>
+            <p>Vul in de app het adres van je server in en log in met je account.</p>
+          </li>
+        </ol>
+        <div class="links">
+          <a href="https://github.com/limitlessrange/opencoach/blob/main/deploy/README.md">Lees de installatiegids</a>
+          <a href="https://github.com/limitlessrange/opencoach">Bekijk de code op GitHub</a>
+        </div>
+        <p class="fine model">De coach gebruikt een taalmodel dat de beheerder van de server kiest. Bij een online model gaan je vragen en de gegevens die de coach nodig heeft naar die dienst. Bij een lokaal model gebeurt dat niet.</p>
+        <p class="fine">OpenCoach is open source (AGPL-3.0).</p>
+      </div>
+      <div class="beta">
+        <h3>De app testen</h3>
+        <p>De iPhone-app is nog in bèta. Je <a href="https://testflight.apple.com/join/6zt5zek2">installeert hem via TestFlight</a>. Je hebt er wel een OpenCoach-server bij nodig, van jezelf of van iemand die je vertrouwt. Wil je eerst rondkijken, dan kan dat in de demo.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="privacy center" aria-labelledby="h-privacy">
+    <div class="wrap">
+      <h2 id="h-privacy" class="verdict-2"><span class="v1">De app praat alleen</span> <span class="v2">met de server die je kiest</span></h2>
+      <p class="lede">Er zitten geen advertenties, analytics of tracking in. In het privacybeleid staat wat er wel gebeurt met je gegevens.</p>
+      <div class="links"><a href="/privacy/">Lees het privacybeleid</a></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <a class="brand" href="/" aria-label="OpenCoach, naar de startpagina">
+        <svg viewBox="0 0 100 100" aria-hidden="true"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>
+        <span>OpenCoach</span>
+      </a>
+      <p>OpenCoach geeft inzicht en suggesties, geen medisch advies.</p>
+      <p>Werkt met Garmin Connect.</p>
+    </div>
+    <nav aria-label="Voettekst">
+      <ul class="foot-nav">
+        <li><a href="/privacy/">Privacy</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach/issues">Support</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach">GitHub</a></li>
+        <li><a href="https://github.com/limitlessrange/opencoach/blob/main/LICENSE">Licentie</a></li>
+      </ul>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
