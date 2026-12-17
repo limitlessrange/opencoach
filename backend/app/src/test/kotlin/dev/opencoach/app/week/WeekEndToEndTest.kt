@@ -14,6 +14,7 @@ import dev.opencoach.app.persistence.JdbcWeekPlanRepository
 import dev.opencoach.app.persistence.JdbcWellnessRepository
 import dev.opencoach.app.integrations.ics
 import dev.opencoach.app.integrations.vevent
+import dev.opencoach.app.outbound.OutsideCalls
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.OwnerScopeExtension
 import dev.opencoach.app.support.PostgresTestContainer
@@ -26,6 +27,7 @@ import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.port.LanguageModel
 import dev.opencoach.core.coach.port.LanguageModels
 import dev.opencoach.core.coach.port.ModelReply
+import dev.opencoach.core.coach.port.ModelRequest
 import dev.opencoach.core.coach.port.ModelStatus
 import dev.opencoach.core.coach.port.ModelStop
 import dev.opencoach.core.model.UserId
@@ -67,10 +69,19 @@ import java.util.concurrent.TimeUnit
 private val NOW: Instant = Instant.parse("2026-11-29T10:00:00Z")
 private const val MEALIE_TOKEN = "WEEK-MEALIE-TOKEN-5d2e"
 
-/** The model of the test: whatever [model] is, for every user. */
+/** The model of the test: whatever [model] is, for every user. Like the real one it refuses to answer inside a database transaction. */
 class SwitchableModels : LanguageModels {
     @Volatile var model: LanguageModel = FakeLanguageModel(ModelStatus.NOT_CONFIGURED) { _, _ -> error("no model") }
-    override fun forUser(userId: UserId): LanguageModel = model
+
+    override fun forUser(userId: UserId): LanguageModel {
+        val inner = model
+        return object : LanguageModel by inner {
+            override fun complete(request: ModelRequest): ModelReply {
+                OutsideCalls.refuseInsideTransaction("the language model")
+                return inner.complete(request)
+            }
+        }
+    }
 }
 
 /**

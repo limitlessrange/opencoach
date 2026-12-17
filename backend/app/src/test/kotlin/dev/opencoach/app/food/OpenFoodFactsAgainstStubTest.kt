@@ -56,6 +56,7 @@ class OpenFoodFactsAgainstStubTest {
 
         assertThat(found.map { it.code }).containsExactly("8710000000011")
         assertThat(found.single().per100.proteinG).isEqualTo(10.0)
+        assertThat(found.single().brand).isEqualTo("Bakkerij Stub")
         assertThat(client.search("zuivel").map { it.name }).containsExactly("Halfvolle melk", "Griekse yoghurt")
     }
 }

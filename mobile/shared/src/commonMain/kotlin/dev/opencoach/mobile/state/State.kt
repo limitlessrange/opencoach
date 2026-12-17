@@ -37,29 +37,58 @@ class Loader<T>(
     private val nowMs: () -> Long = Freshness::nowMs,
     /** The calendar day an instant falls on (device zone); data answered on another day is stale. Tests pass their own. */
     private val dayOf: (Long) -> Long = Freshness::dayOf,
+    /** The number a read takes BEFORE its request leaves (a counter, never the served data); see [startedAt]. */
+    private val stamp: () -> Long = { 0L },
     private val fetch: suspend () -> T,
 ) {
     private val _state = MutableStateFlow<LoadState<T>>(LoadState.Loading)
     val state: StateFlow<LoadState<T>> = _state.asStateFlow()
     private var job: Job? = null
 
+    /** The [stamp] taken when the read of the data on show began (0 = nothing answered yet); [set] takes one at the moment it is called. */
+    var startedAt: Long = 0L
+        private set
+
     /** When the data on show was answered ([nowMs]); null = nothing answered yet. */
     private var answeredAtMs: Long? = null
 
     /** The hard read: after a write, on pull to refresh, on Retry. A newer load cancels an older one. */
-    fun reload() {
+    fun reload(keepOnError: Boolean = false) {
         job?.cancel()
         val current = _state.value
         _state.value = if (current is LoadState.Data) current.copy(refreshing = true) else LoadState.Loading
+        val started = stamp()
         job = scope.launch {
             _state.value = try {
-                LoadState.Data(fetch()).also { answeredAtMs = nowMs() }
+                LoadState.Data(fetch()).also { answeredAtMs = nowMs(); startedAt = started }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                LoadState.Error(e)
+                // [keepOnError]: a read behind a write (the data on show is right, only its refresh failed) keeps what it had.
+                if (keepOnError && current is LoadState.Data) current.copy(refreshing = false) else LoadState.Error(e)
             }
         }
+    }
+
+    /**
+     * [reload], then wait for it: true when the data on show is a landed read (not an error). A read that another read replaced counts as
+     * landed (v5 section 13.5): the newer one is waited for too, because it reads the same verdict again. The check-in's "Meegenomen"
+     * waits for it, because it may only stand when the verdict it names has been read again.
+     */
+    suspend fun reloadAndAwait(): Boolean {
+        reload()
+        return awaitRead()
+    }
+
+    /** Waits for the read under way (and any that replaces it): true when the data on show is a landed read, not an error. */
+    suspend fun awaitRead(): Boolean {
+        while (true) {
+            val running = job ?: return false
+            running.join()
+            if (job === running) break
+        }
+        val now = _state.value
+        return now is LoadState.Data && !now.refreshing
     }
 
     /**
@@ -88,6 +117,7 @@ class Loader<T>(
     /** A mutation answered with the new value (e.g. the Journal after a PUT): show it without another GET. */
     fun set(value: T) {
         job?.cancel()
+        startedAt = stamp()
         _state.value = LoadState.Data(value)
         answeredAtMs = nowMs()
     }

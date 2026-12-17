@@ -26,8 +26,8 @@ verification commands, out of scope.
   hand-back. A revert that does not compile, or a test task that did not run, is no evidence (retro 020: a vacuous
   VO2-tail test; a stale "0 failed"). Focus targets, availability (unknown/off) and late answers (item removed,
   editor closed or unmounted) are behaviour: each gets its revert line (retro 027).
-- Revert ONE mutation per run, right after each fix: copy the file to `<scratch>/` before the mutation, restore from that copy and check `cmp -s <file> <scratch>/<copy>` (never stage or `git checkout` to restore: the index is shared with parallel builders, retro 039), and append `item | mutation | failing test as observed (N failed)` to `<worktree>/revert.log` right after that run (retro 030: rows written before the run recorded intent); a check
-  not in that file did not happen (retro 025: compaction lost revert names twice; one revert was left in place). A
+- Revert ONE mutation per run, right after each fix: copy the file to `<scratch>/` before the mutation, undo it with Edit and check `cmp -s <file> <scratch>/<copy>` (never `cp` over a repo file, never stage or `git checkout`; retros 039, 050), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; a check
+  not in that file did not happen (retros 025, 030, 050: a shared log lost the web's rows). A
   mocked answer that follows another must be one the server can give after it, from the ADR fixture of that state
   (after a 409 GARMIN_CONNECTED the re-read is CONNECTED; a counter test opens the flow first) (retro 025).
 - Reads, writes, polls and live regions follow `agent-os/standards/frontend/ui-states.md` "Reads, writes and polls".
@@ -37,9 +37,9 @@ First call: `ls frontend/node_modules/.bin/next`; missing (a fresh worktree) = `
 symlinked `node_modules`); say so in Verification (retro 041).
 One command per Bash call; output to a file, never a pipe (verification.md):
 ```bash
-cd frontend && (set -x; npm run lint) > <scratch>/lint-<n>.log 2>&1; echo exit=$?
-cd frontend && (set -x; npm run typecheck) > <scratch>/tsc-<n>.log 2>&1; echo exit=$?
-cd frontend && (set -x; npx vitest related --run <every source file you changed>) > <scratch>/vitest-<n>.log 2>&1; echo exit=$?
+cd frontend && (set -x; npm run lint) > <scratch>/lint-<n>.log 2>&1; rc=$?; echo exit=$rc; exit $rc
+cd frontend && (set -x; npm run typecheck) > <scratch>/tsc-<n>.log 2>&1; rc=$?; echo exit=$rc; exit $rc
+cd frontend && (set -x; npx vitest related --run <every source file you changed>) > <scratch>/vitest-<n>.log 2>&1; rc=$?; echo exit=$rc; exit $rc
 ```
 `vitest related` also runs the neighbouring tests that import your files (if it misbehaves, run your test files plus
 their directories) (retro 025: cross-cutting failures surfaced only in neighbouring runs). Changed a `.css` file or

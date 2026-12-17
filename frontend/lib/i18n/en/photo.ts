@@ -11,6 +11,11 @@ export const photo: Dict["photo"] = {
     "photo.invalid": "I can't read this photo. Try another one.",
     "photo.unsupported": "Your language model can't read photos. Describe it in text.",
     "estimate.fromProduct": "from Open Food Facts",
+    "estimate.otherProduct": "Change product",
+    "estimate.pickProduct": "Choose product",
+    "estimate.unsure.one": "1 possible product found",
+    "estimate.unsure.other": "Several products found",
+    "estimate.options": "Which product is it?",
     "photo.preparing": "Preparing photo…",
   },
 };

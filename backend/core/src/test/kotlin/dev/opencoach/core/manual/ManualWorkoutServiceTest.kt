@@ -2,9 +2,9 @@ package dev.opencoach.core.manual
 
 import dev.opencoach.core.OTHER_USER
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.garmin.GarminConnectedException
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.onboarding.GarminConnectedException
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.planner.PlannedKind
 import dev.opencoach.core.planner.PlannerWorld
 import dev.opencoach.core.planner.WorkoutStatus

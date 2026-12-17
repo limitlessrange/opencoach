@@ -1,8 +1,9 @@
 // V5-2 (docs/design/v5/system.md §13, §14; ADR 0024 §4.5 "Amendment V5-2"): the Vandaag layout. One flat stack in phone
 // order below the wide breakpoint, two column containers above it (the DOM is the visual order in both), "Vraag je coach" as the
-// last row of the Even checken card in every state of it, the Primary hugging its label. jsdom does no layout, so the CSS is
+// last row of the Even checken card in every state of it (the card has no Primary, §13.5). jsdom does no layout, so the CSS is
 // pinned by its rules.
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -123,12 +124,30 @@ describe("Vandaag layout: wide (two column containers)", () => {
 describe("Vandaag layout: 'Vraag je coach' is the last row of the Even checken card in every state", () => {
   const link = (card: Element | null) => within(card as HTMLElement).getByRole("link", { name: "Vraag je coach" });
 
-  it("open question, compact: after the actions", async () => {
+  it("open question (the five words): after the status line", async () => {
     serve();
     const { container } = await open();
     const card = container.querySelector(".v4-check") as HTMLElement;
     expect(card.lastElementChild).toBe(link(card));
-    expect(card.querySelector(".v4-check-ask")?.nextElementSibling).toBe(link(card));
+    expect(card.querySelector(".v5-feel-foot")?.nextElementSibling).toBe(link(card));
+  });
+
+  it("the tick icon does not carry the card's class", async () => {
+    const s: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots: [] } };
+    const home = f.homeFor(s);
+    serve(s, { ...home, body: { ...home.body, followUps: [] } });
+    const base = globalThis.fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", (p: string, i?: RequestInit) => (i?.method === "PUT" ? Promise.resolve(json({ date: f.DATE, energy: 2, updatedAt: s.now })) : base(p, i)));
+    const { container } = await open();
+    await userEvent.click(screen.getByRole("radio", { name: "Moe" }));
+    const tick = await waitFor(() => {
+      const t = container.querySelector(".v5-feel-st svg");
+      expect(t).not.toBeNull();
+      return t as SVGElement;
+    });
+    expect(tick).toHaveClass("v4-tick");
+    expect(tick).not.toHaveClass("v4-check");
+    expect(container.querySelectorAll(".v4-check")).toHaveLength(1); // the card only
   });
 
   it("the row carries the coach (speech bubble) icon, never a sparkle", async () => {
@@ -187,13 +206,47 @@ describe("Vandaag layout: CSS (status.css)", () => {
   const css = readFileSync(join(__dirname, "../../components/status/status.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = (sel: string) => css.match(new RegExp(`(?:^|\\})\\s*${sel.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
-  it("the Primary hugs its label at every width: auto width, never the full-width bar of ui.css", () => {
-    const primary = rule(".v4-check-ask .ui-btn");
-    expect(primary).toMatch(/width: auto;/);
-    expect(primary).toMatch(/flex: none;/);
-    // no rule for the check card's actions stretches it again (any width, any breakpoint)
-    for (const m of css.matchAll(/([^{}]*\.v4-check-ask[^{}]*)\{([^}]*)\}/g)) expect(m[2], m[1]).not.toMatch(/width: 100%|align-items: stretch|flex-direction: column/);
-    expect(rule(".v4-check-ask")).toMatch(/display: flex;/);
+  it("the compact check-in card is gone with its CSS (no Primary, no 'Zelf invullen'), the open card has its own rules", () => {
+    for (const dead of ["v4-check-compact", "v4-check-ask", "v4-check-self", "v4-check-h"]) expect(css, dead).not.toMatch(new RegExp(`\\.${dead}(?![\\w-])`));
+    // the status line's full height from the first view: the box of "Opnieuw" at 44 and at the large-text 56
+    expect(rule(".v5-feel-foot")).toMatch(/min-height: calc\(var\(--tap-min\) - 26px\);/);
+    expect(rule(".v5-feel-foot")).not.toMatch(/min-height: \d+px/);
+    // §13.5 "No jump": a spot's own line is reserved from the moment its track is open, in the Vandaag card only
+    expect(rule(".v5-feel .v4-saved, .v5-feel .v4-saved:empty")).toMatch(/min-height: calc\(var\(--tap-min\) - 26px\);/);
+    expect(rule(".v4-saved:empty")).toMatch(/min-height: 0;/); // everywhere else the empty line stays flat
+    expect(rule(".v5-feel-foot[data-linked]")).toMatch(/min-height: var\(--tap-min\);/);
+  });
+
+  it("design review fixes: status line keeps its height before another row, the track fits a selected word, the failed line and the spot heading align, the day row keeps its height", () => {
+    expect(css).toContain(".v5-feel-foot:has(+ .v4-q) { min-height: var(--tap-min); margin-top: 0; }"); // M1
+    expect(css).toContain(".v5-feel .v5-feel-foot:not([data-linked]) + .v3-extra { margin-top: 8px; }");
+    expect(rule(".v5-feel .v3-extra")).toMatch(/margin: 0; padding-inline: 0;/); // S5
+    expect(css).toMatch(/@media \(max-width: 389px\) \{ \.v5-feel \.ui-track > button svg \{ position: absolute;/); // S1, second round: 375 too ("Slechter" 74-77 in 73)
+    expect(css).toMatch(/@media \(max-width: 389px\) \{ \.v5-feel \.ui-track \{ min-height: 56px; \}/); // W-S1: room for the tick above the word
+    expect(css).toMatch(/@media \(max-width: 389px\) \{ html\[data-display="large"\] \.v5-feel \.ui-track > button \{ font-size: 1\.0625rem; \}/); // W-S1: "Empty" and "Slechter" at 360 large text
+    expect(rule(".v5-feel-st > .v4-taken")).toMatch(/align-items: flex-start; text-wrap: balance;/); // W-N1
+    expect(rule(".v5-feel-st > .v4-taken > svg")).toMatch(/margin-top: 3px;/);
+    expect(rule(".v4-check-done .v3-extra, .v4-check-done .v5-ask")).toMatch(/margin-inline: 16px; padding-inline: 0;/); // W-N2: the answered card's dividers are inset
+    expect(css).toMatch(/html\[data-display="large"\] \.v5-feel \.ui-track > button svg \{ position: absolute;/);
+    expect(rule(".ui-shell .v5-feel-st .v4-textbtn")).toMatch(/margin-inline: -2px;/); // S2
+    expect(rule(".v5-feel-foot[data-linked] .v5-feel-st")).toMatch(/padding-block: 3px;/);
+    expect(rule(".v3-verdict .v3-day")).toMatch(/min-height: var\(--tap-min\);/); // S4 (44 px; the token, so large text gets 56)
+    expect(rule(".v5-feel .v4-q-h")).toMatch(/padding-inline-start: 20px;/); // S6
+    expect(rule(".v5-feel-st > .v4-taken, .v5-feel-st > .v4-saved-in")).toMatch(/display: flex;/); // no jump: "Meegenomen" keeps the 18 px line
+    expect(rule(".v5-feel .v4-q-h > .sev")).toMatch(/margin-inline-start: -20px;/);
+    expect(rule(".v3-verdict .v5-reason > span")).toMatch(/text-wrap: balance;/); // N1
+    expect(rule(".v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev")).toMatch(/width: 18px; height: 18px;/); // N2
+  });
+
+  it("'Opnieuw' while it sends (aria-disabled) is grey, not underlined and has no pointer (S3)", () => {
+    const ui = readFileSync(join(__dirname, "../../app/ui.css"), "utf8");
+    expect(ui).toMatch(/\.ui-shell \.v4-textbtn\[aria-disabled="true"\] \{ color: var\(--ink3\); cursor: default; text-decoration: none; \}/);
+  });
+
+  it("the tick has a class of its own: the card's class (surface, padding) never lands on the icon; 'Vraag je coach' keeps its 16 side padding in the answered card", () => {
+    expect(css).toMatch(/svg\.v4-tick \{[^}]*width: 12px;/);
+    expect(css).not.toMatch(/svg\.v4-check/);
+    expect(rule(".v4-check-done .v3-extra, .v4-check-done .v5-ask")).toMatch(/padding-inline: 0;/); // the 16 is now the row's margin, so its divider is inset
   });
 
   it("before the client has measured, only a >= 1176px window hides the page; phones never", () => {

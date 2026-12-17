@@ -1,6 +1,7 @@
 package dev.opencoach.app.connection
 
 import dev.opencoach.app.auth.AuthException
+import dev.opencoach.app.outbound.OutsideCalls
 import dev.opencoach.core.model.UserId
 import dev.opencoach.garmin.GarminApiException
 import dev.opencoach.garmin.KeySource
@@ -85,6 +86,7 @@ class GarminConnectionService(
         requireNotEnvironmentManaged(userId)
         val key = validKey(apiKey)
         val expiry = validExpiry(expiresOn)
+        OutsideCalls.refuseInsideTransaction("Garmin")
         try {
             keys.client(userId).verifyApiKey(key)
         } catch (_: GarminApiException.Unauthorized) {

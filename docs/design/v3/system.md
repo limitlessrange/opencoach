@@ -141,7 +141,7 @@ v3 adds rules, verified with the v2 WCAG script (2026-11-23):
 | **SlopeTable** ("Jij nu, en 4 weken geleden", Verloop root) | rows Rusthartslag ◆, HRV ●, VO2 max, Slaap ■, Pijndagen ◐: then (hollow) → now (metric shape), values both sides, a neutral direction word from `direction` (lager · gelijk · hoger; korter/langer; minder/meer). Takeaway names facts, never "beter/fitter". 7-day means, 28 days apart; pain days per 4 weeks. Table semantics. |
 | **WeekRow** (Verloop) | "Deze week · 16 – 22 nov" + Presteren word · "N van 7 ochtenden hersteld" · "N keer kort geslapen" (0: "nooit kort geslapen", 1: "1 keer kort geslapen", no sleep: "geen slaap gemeten"; D81 S21) (counts, no new words). **D84 (B10/B20, 2026-12-03):** under the counts one line per sport from `weeks[].sports` (at most 3, served order): "Hardlopen 3 keer · 21,4 km · belasting 312" (EN "Running 3 times · 21.4 km · load 312"; the km and load parts only when served), then "+{n} andere" (EN "+{n} more") for the rest; no sport line in a week without sessions. |
 | **DayRow** (Verloop) | day · sport(s) from `performing.days[].typeKeys` or "rust" · readiness (`/api/history`) · ›. **No stair or call word**: past call levels are not served (ADR 0014, ADR 0011 U8). |
-| **ReadinessReceipt** (Cijfers) | v2 receipt, **without band words**: "66 van 100", threshold strip "onder 50 · Rustige dag | 50–74 · Gewone dag | 75+ · Goed om te gaan" with an ink dot, then the cap sentence "66 geeft Gewone dag. Twee signalen buiten je normaal (● HRV, ◆ rusthartslag) maken het Rustige dag.", slot bar, written sum. |
+| **ReadinessReceipt** (Cijfers) | v2 receipt, **without band words**: "66 van 100", threshold strip "onder 50 · Rustige dag | 50–74 · Gewone dag | 75+ · Goed om te gaan" with an ink dot, then the cap sentence "66 geeft Gewone dag. Twee signalen buiten je normaal (● HRV, ◆ rusthartslag) maken het Rustige dag.", slot bar, written sum. *(2026-12-16, ADR 0014 S32: the cap sentence drops "buiten je normaal": "Twee signalen maken het Rustige dag." · EN "2 signals make it Easy day.")* |
 | **LoadTwoLines** (Cijfers, Presteren page) | daily load bars (`load`), rolling **7-day sum** (2.25 pt ink) and **28-day average week** (1.75 pt `ink2` dashed), labelled at the right end "7 dagen 540 / gem. week 492"; kv rows incl. "Je normale week (8 weken) 400–560". **No ratio, no zone.** |
 | **VO2Trend** | 12 weekly points, ink line, today big; ticks at 44/47/50; takeaway "VO2 max 47: gelijk sinds augustus." + fitness age. Change only counted at ≥ 1 point in 12 weeks. |
 | **AllNumbersRow** | v2 BandRow + source pill (Garmin · onze berekening · jouw log); section heads carry the domain word ("Herstel · Nog bezig"). |
@@ -193,7 +193,7 @@ else RECOVERY, else SLEEP_STRESS, else NONE; `lead.session` gives "{zaterdag}").
 | RECOVERY IN_PROGRESS (no session) | Je lijf is nog bezig met herstellen. | Your body is still recovering. |
 | RECOVERY BEHIND · RECOVERED | Je herstel loopt achter. · Je lijf is hersteld. | Your recovery is behind. · Your body has recovered. |
 | RECOVERY BEHIND under NORMAL / GO, first far-off metric (ADR 0014 S8c, D83; 2026-12-03; BEHIND under EASY / REST keeps the row above) | HRV: Je HRV ligt vandaag flink onder je normaal. · RESTING_HR: Je rusthartslag ligt vandaag flink boven je normaal. · BODY_BATTERY_AT_WAKE: Je Body Battery ligt vandaag flink onder je normaal. | Your HRV is well below your normal today. · Your resting heart rate is well above your normal today. · Your Body Battery is well below your normal today. |
-| RECOVERY BEHIND under NORMAL / GO, no far-off metric (all three off; S8c) | HRV, rusthartslag en Body Battery liggen vandaag alle drie buiten je normaal. | HRV, resting heart rate and Body Battery are all outside your normal today. |
+| RECOVERY BEHIND under NORMAL / GO, no far-off metric (all three off; S8c) | HRV, rusthartslag en Body Battery zijn vandaag alle drie minder goed. (2026-12-16, ADR 0014 S32) | HRV, resting heart rate and Body Battery are all worse today. |
 | SLEEP_STRESS SHORT / RESTLESS (evening BUSY) | Je sliep kort. · Je sliep onrustig. · (Je had een drukke dag.) | Your sleep was short. · You slept restlessly. · (You had a busy day.) |
 | PERFORMING BUILDING / MUCH_MORE | Je bouwt op: meer dan normaal deze week. · Je trainde veel meer dan normaal. | You're building up: more than usual this week. · You trained much more than usual. |
 | BODY (+ part, `healingState`) | Je {rechterkuit} is {stijf}, dag {4}: {op schema}. | Your {right calf} is {stiff}, day {4}: {on track}. |
@@ -208,8 +208,17 @@ else RECOVERY, else SLEEP_STRESS, else NONE; `lead.session` gives "{zaterdag}").
 | pending / learning | Begin rustig: {zaterdag} was zwaar. · Doe vandaag wat goed voelt. | Start easy: {Saturday} was hard. · Do what feels good today. |
 | NORMAL / GO under a RECOVERY BEHIND lead (S8c, D83): planned session today · none | Train zoals gepland; houd het rustig als het zwaar voelt. · Je kunt gewoon trainen; houd het rustig als het zwaar voelt. | Train as planned; keep it easy if it feels hard. · You can train as usual; keep it easy if it feels hard. |
 
-**Because**: "Vooral door {mark}{mover 1} en {mark}{mover 2}." (EN "Mostly because of … and …"). Movers: "HRV onder je
-normaal", "rusthartslag boven je normaal", "korte slaap" (EN "a short sleep"; D81 S6), "zwaar {sport} {dag}", "{part} {kind}".
+**Because**: "Vooral door {mark}{mover 1} en {mark}{mover 2}." (EN "Mostly because of … and …"). Movers (2026-12-16, ADR
+0014 S32: a comparative, never "normaal"): "lagere HRV", "hogere rusthartslag", "lagere Body Battery", "lagere slaapscore" (EN
+"lower HRV", "higher resting heart rate", "lower Body Battery", "a lower sleep score"), "weinig energie" ("low energy"), "korte slaap" (EN "a
+short sleep"; D81 S6), "zwaar {sport} {dag}", "{part} {kind}".
+**Reason line in the hero** (2026-12-16, ADR 0014 S31; no full stop, trailing " ›"): "Door {mover} en {mover}" · "Ook door …" · "Niet
+voluit door …" (EN "Because of …" · "Also because of …" · "Not all out because of …"); without movers "{HRV} en {rusthartslag} zijn in orde"
+· "{Body Battery} lager, de rest in orde" · with only two values judged "{HRV} lager, {rusthartslag} in orde" · "{HRV} lager,
+{rusthartslag} hoger" · "Ook {lagere Body Battery}" (EN "… and … look good" · "… lower, the rest looks good" · "… lower, … looks good" ·
+"… lower, … higher" · "Also …"). When it stands, the "Vooral door" line is absent.
+**Sign on a planned session** (2026-12-16, ADR 0014 S29): "Zwaarder dan je advies" · "Liever niet: je {onderrug}" (EN "Harder than your
+advice" · "Better not: your {lower back}").
 **Because link** (ADR 0014 S9a, D83; 2026-12-03): the line is ONE link to the first mover's page (Herstel at that
 metric, Slaap, Presteren, the spot page; ENERGY_LOW and the state sentences: no link) with a trailing " ›" in `ink3`;
 spoken label = the plain line + "Opent {page title}." with the target page's own title (Herstel · Slaap en stress ·
@@ -228,6 +237,8 @@ belasting". `ok` empty → the Past row is absent.
 |---|---|---|
 | Presteren | **{4} trainingen**, iets meer dan je normale week. Je conditie blijft gelijk. | **{4} workouts**, a bit more than your usual week. Your fitness is steady. |
 | Herstel | **HRV {46} ms** (hoe soepel je hart varieert in je slaap): onder je normaal. | **HRV {46} ms** (how smoothly your heart rate varies in your sleep): below your normal. |
+| Herstel, all three off (2026-12-16, ADR 0014 S32) | **HRV {46} ms, rusthartslag {56} en Body Battery {41}**: vandaag alle drie minder goed. | … : all three worse today. |
+| Herstel page, a card's sentence when the value is inside the range but worse than the last 7 days (S32) | {56} vandaag, binnen normaal ({49–56}), maar {hoger} dan de laatste 7 dagen. | {56} today, within normal ({49–56}), but {higher} than the last 7 days. |
 | Slaap | **{6 u 12}**, {1 u 18} korter dan je lijf vroeg. Stress tot nu toe {laag}. | **{6 h 12}**, {1 h 18} less than your body asked for. Stress so far {low}. |
 | Evening Slaap | Stress {laag}. **Body Battery** zakte van {61} naar {31}. | Stress {low}. **Body Battery** fell from {61} to {31}. |
 | Jargon one-liners | HRV: hoe soepel je hart varieert in je slaap · Body Battery: je energievoorraad, 0–100 · belasting: hoe zwaar je trainingen samen waren · VO2 max: hoe goed je lijf zuurstof gebruikt | HRV: … · Body Battery: your energy reserve, 0–100 · load: how hard your workouts were together · VO2 max: how well your body uses oxygen |

@@ -222,3 +222,12 @@ Added 2026-12-13 (retro 042, coach cost design reviews, web and app):
 Added 2026-12-15 (retro 044, demo login design reviews):
 - A placeholder in the label's colour (ink2): it reads as an entered value. Placeholders are ink3, one line, and
   silent for screen readers when a label names the field.
+
+Added 2026-12-16 (estimate products, design review of issue 9):
+- A choice list opened inside a list item with the same left edge, type size and full-width hairlines as the items
+  around it: the choices read as more items. Indent the nested list and give it a heading; set its
+  names one step smaller where the scale has a step.
+
+Added 2026-12-17 (retro 053, D98):
+- A scale that moves between pages of one chart: a label column sized to its text (`auto`, `fit-content`) changes the
+  bars' width, so one length means two numbers. Label columns have one width on all pages; acceptance measures two pages.

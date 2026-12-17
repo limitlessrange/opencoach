@@ -1,6 +1,7 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.weight.WeightDirection
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate

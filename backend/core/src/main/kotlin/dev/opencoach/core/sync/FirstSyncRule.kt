@@ -1,7 +1,7 @@
 package dev.opencoach.core.sync
 
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.CompletedVia
-import dev.opencoach.core.onboarding.GarminMode
 import java.time.Duration
 import java.time.Instant
 

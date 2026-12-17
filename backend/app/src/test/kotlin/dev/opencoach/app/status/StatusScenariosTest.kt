@@ -127,8 +127,8 @@ class StatusScenariosTest {
         @Bean @Primary fun testClock(): Clock = clock
 
         /** These scenarios are a stub-synced, connected user (ADR 0033 section 1): the call is the Garmin one, as before the check-in-only call. */
-        @Bean @Primary fun testGarminModes(): dev.opencoach.core.port.GarminModes =
-            dev.opencoach.core.port.GarminModes { dev.opencoach.core.onboarding.GarminMode.CONNECTED }
+        @Bean @Primary fun testGarminModes(): dev.opencoach.core.garmin.GarminModes =
+            dev.opencoach.core.garmin.GarminModes { dev.opencoach.core.garmin.GarminMode.CONNECTED }
     }
 
     companion object {
@@ -177,7 +177,7 @@ class StatusScenariosTest {
     @Autowired lateinit var queries: StatusQueries
     @Autowired lateinit var weeks: WeekVerdictService
     @Autowired lateinit var mapper: JsonMapper
-    @Autowired lateinit var modes: dev.opencoach.core.port.GarminModes
+    @Autowired lateinit var modes: dev.opencoach.core.garmin.GarminModes
     @Autowired lateinit var postgres: TestDatabase
 
     /**

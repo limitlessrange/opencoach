@@ -24,6 +24,7 @@ import dev.opencoach.app.support.loopbackWireMock
 import dev.opencoach.app.support.stubActivityFile
 import dev.opencoach.app.support.stubFixtures
 import dev.opencoach.app.support.stubToken
+import dev.opencoach.app.support.transactionsWithoutDatabase
 import dev.opencoach.core.food.FoodSlot
 import dev.opencoach.core.model.BodyBatteryEvent
 import dev.opencoach.core.model.BodyBatterySample
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
+import org.springframework.transaction.IllegalTransactionStateException
 import java.net.URI
 import java.time.Clock
 import java.time.Duration
@@ -1189,6 +1191,15 @@ class GarminClientDataSourceTest {
         )
 
         assertThatThrownBy { source.sleep(range) }.isInstanceOf(GarminSourceException.Unauthorized::class.java)
+    }
+
+    @Test
+    fun `Garmin is not asked while a database transaction is open, and nothing is recorded about the key`() {
+        assertThatThrownBy { transactionsWithoutDatabase().execute { dataSource().weight(range) } }.isInstanceOf(IllegalTransactionStateException::class.java)
+
+        assertThat(server.allServeEvents).isEmpty()
+        assertThat(acceptances).isEmpty()
+        assertThat(rejections).isEmpty()
     }
 
     companion object {

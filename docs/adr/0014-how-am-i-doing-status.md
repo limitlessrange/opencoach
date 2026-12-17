@@ -507,20 +507,23 @@ words are in `docs/design/v3/system.md` §9.2 and §9.3 (B23/B10 rows dated 2026
      GO. Under EASY and REST the stronger sentence "Je herstel loopt achter." stays (the call already says it).
   2. Sentence 1 = the first metric of `recovery.metrics` (served order HRV, RESTING_HR, BODY_BATTERY_AT_WAKE) with
      `farOff == true`, worded "Je {metric} ligt vandaag flink {onder/boven} je normaal." (`lead.behindFar.<METRIC>`);
-     with no far-off metric (S4: then all three are off) "HRV, rusthartslag en Body Battery liggen vandaag alle drie
-     buiten je normaal." (`lead.behindAll`). A served BEHIND with neither (impossible by S4) keeps `lead.behind`.
+     with no far-off metric (S4: then all three are off) "HRV, rusthartslag en Body Battery zijn vandaag alle drie minder
+     goed." (`lead.behindAll`; words of 2026-12-16, S32). A served BEHIND with neither (impossible by S4) keeps `lead.behind`.
      "Vandaag", not "vannacht": D81 rule 2 (Garmin files the reading under the wake-up date) and the glossary ban.
   3. Sentence 2 under such a lead = one sentence that carries the caution: with a planned session today (ADR 0025 A19
      `hasPlannedToday`) "Train zoals gepland; houd het rustig als het zwaar voelt." (`act.behindPlanned`), else "Je kunt
      gewoon trainen; houd het rustig als het zwaar voelt." (`act.behindNoPlan`). It replaces `act.GO`, `act.NORMAL`
      and `act.normalNoPlan` only where those would be chosen: the night-pending, evening, after-session-easy and
      learning branches of sentence 2 keep their order and words. The spoken verdict (§11) follows automatically.
+     *(2026-12-16: beside a session heavier than the call the no-plan sentences stand; S30.)*
   4. Tests (behaviour names, both clients' status copy tests, NL and EN): `a far-off HRV under a normal call names the
      metric and keeps the caution in the advice`, `a far-off resting heart rate under a go call names it`, `a far-off
      Body Battery names it`, `the first far-off metric wins in the served order`, `all three off without a far-off
      metric names all three`, `under an easy or rest call the behind lead keeps its own sentence`, `the caution names
      the plan only when today has a planned session`, `the spoken verdict carries the new sentences`.
-- **S9a (B23): the because line is one link to the first mover's page.** "Vooral door ● HRV onder je normaal." could
+- **S9a (B23): the because line is one link to the first mover's page.** *(2026-12-16: the reason stands in the hero
+  when S31 gives a line there, and this card line is then absent; the targets below hold for both. The mover words are S32's.)*
+  "Vooral door ● HRV onder je normaal." could
   not be tapped. The line (both clients, every place it is drawn: phone under the prompt slot, wide in the verdict)
   becomes ONE link whose target is decided by the **first** mover in `verdict.because`:
   | First mover | Web | App (`TodaySub` key) |
@@ -534,7 +537,7 @@ words are in `docs/design/v3/system.md` §9.2 and §9.3 (B23/B10 rows dated 2026
   never a link. The lead (sentence 1) is **not** a link: the verdict is one heading with one spoken sentence (§11) and
   two adjacent links to one page would say the same thing twice; the because line sits right under it. Visible: the
   line as now plus a trailing " ›" in `ink3` (the "Gereedheid 83 ›" door pattern), hit target ≥ 44 pt. Spoken: ONE
-  link whose label is the plain line followed by `because.opens` ("Vooral door HRV onder je normaal. Opent Herstel.");
+  link whose label is the plain line followed by `because.opens` ("Vooral door lagere HRV. Opent Herstel.");
   in the app the line stops being hidden from accessibility (it was hidden because it carried nothing to act on).
   **Focus on the metric.** Web: each Herstel metric card (`components/status/DomainView.tsx`, the `m-{id}` sections)
   gets `id="herstel-{hrv|rhr|bb}"` and `tabIndex={-1}`; once the cards render, a hash naming one scrolls it into view
@@ -574,3 +577,63 @@ words are in `docs/design/v3/system.md` §9.2 and §9.3 (B23/B10 rows dated 2026
 - During the first backfill (call INSUFFICIENT_DATA, fewer than 14 days with data) the headline is ADR 0033
   `today.first` / `today.firstDeck`.
 - `weeks[].sports` (S16c) also counts manual workouts (sessions and distance; load unchanged).
+
+## Amendment 2026-12-16 (Vandaag: the plan beside the advice, the reason under it, one "normaal"; owner's yes; architect)
+
+Source: `docs/design/ux/2026-12-16-vandaag.md` (F1, F2, F3). No REST change: both clients compute S29–S32 from
+`/api/status` and `/api/week`, and both pass `docs/adr/0014-today-line-cases.json`. Build index with the file lists:
+`docs/proposals/ux-vandaag-1-rulings.md`.
+
+- **S29 The sign on a planned session (Vandaag only, per session).** Session steps REST 1, EASY 2, NORMAL 3, HARD 4; call
+  steps REST 1, EASY 2, NORMAL 3, GO 4.
+  1. No sign at all when the item is not PLANNED or MOVED, when `call.status != OK` or `level` is null, or when a GARMIN
+     night is PENDING (the stair shows no step then).
+  2. **HARDER** when the session's step is known, is not REST and is higher than the call's step: "Zwaarder dan je
+     advies" (`plan.sign.harder`), on EASY, REST and NORMAL; on GO it cannot occur.
+  3. Else **BETTER_NOT** when a served `fits.avoid` row with `because == PATTERN` and a `part` has a `typeKey` of the item's
+     kind (table `kindTypeKeys` in the case file, a copy of `PlanModels.kt:38-51`): "Liever niet: je {onderrug}"
+     (`plan.sign.betterNot`), on every level, GO too. The first served row that matches gives the part. A `LEVEL` row gives
+     no sign.
+  4. Only one sign per session; HARDER wins. It follows the served data alone, so it stays after "Hou het plan" and goes
+     when the session or the advice changes.
+- **S30 Sentence 2 does not say "as planned" over a heavier session.** In S8c.3 and ADR 0025 A19 "a planned session today"
+  becomes "a planned session today, and no item that is not SKIPPED is heavier than the call" (the step test of S29.2; DONE
+  counts, so the sentence does not turn back after training). Otherwise the no-plan sentences stand: "Je kunt gewoon
+  trainen." and `act.behindNoPlan`. On a CHECKIN call without reasons `nog.good.s2` gives way the same way.
+- **S31 One reason line in the hero, under sentence 2.**
+  1. **No line** when: the first-sync headline stands, `call` is not OK or has no level, `basis` is CHECKIN, the night is
+     PENDING or MISSING, the lead is LEARNING, `disagreement` is FEEL_LOWER, the phase is EVENING, or it is AFTER_SESSION with a
+     session today. The why card then keeps what it says now.
+  2. **With movers** (max two of `because`, in served order): leave out the ones the headline already names, then
+     | Headline (lead) | Names |
+     |---|---|
+     | BODY with `part` | the COMPLAINT of that part |
+     | RECOVERY IN_PROGRESS with `lead.session` on D−1 | HARD_YESTERDAY |
+     | RECOVERY BEHIND under NORMAL or GO: `behindFar` · `behindAll` | that metric's SIGN_WORSE · all three |
+     | SLEEP_STRESS SHORT or NEARLY_ENOUGH · RESTLESS | SIGN_WORSE SLEEP_DURATION · SLEEP_SCORE |
+     | PERFORMING BUILDING or MUCH_MORE | LOAD_HIGH |
+     | FEEL | ENERGY_LOW |
+
+     Nothing left = no line. Else the opening "Ook door " when something was left out; otherwise "Door " on EASY and REST and
+     "Niet voluit door " on NORMAL (a reason there only keeps the day from being a hard one). Two movers join with " en ".
+  3. **Without movers**, on NORMAL and GO only, from `recovery.metrics` (needs `recovery.state`; judged metrics in served
+     order): none off "{HRV} en {rusthartslag} zijn in orde" (the first two); one off "{Body Battery} lager, de rest in orde", but
+     with only two values judged the other one is named, "{HRV} lager, {rusthartslag} in orde" (EN "… lower, … looks good"): "de rest"
+     would speak for a value nobody measured (lead, 2026-12-16); two off "{HRV} lager, {rusthartslag} hoger"; when the headline names a value that is off, only "Ook {lagere Body Battery}" for what is
+     left, or no line. The direction is fixed by S4: HRV and Body Battery "lager", resting heart rate "hoger". On EASY and REST
+     without movers there is no line: the readiness number above the headline is then the reason (S9 keeps it out of `because`).
+  4. **Link:** the whole line is ONE link, " ›" at the end, no full stop, no metric marks. Target = S9a for the first mover
+     that is **shown**; the lines of point 3 go to Herstel (`/herstel` · `herstel`); a line whose first mover is ENERGY_LOW is
+     plain text. Spoken: the line, a full stop, then `because.opens`. It comes right after the headline in the spoken order.
+  5. **One place per page.** The why card draws its movers line only when the hero draws no line (S31.1, "the headline is
+     the whole cause", or the app's fold dropped it: `docs/design/v5/system.md` §13.4). With a hero line the card starts at
+     the notes or Past / Liever niet; without any content there is no card.
+- **S32 "Normaal" means the 28-day range, nowhere else.** Which values count as off does not change (S4). A value that is only worse than
+  the last 7 days is called "lager" or "hoger", never "onder/boven je normaal":
+  - the movers: "lagere HRV", "hogere rusthartslag", "lagere Body Battery", "lagere slaapscore" (EN "lower HRV", "higher resting heart
+    rate", "lower Body Battery", "a lower sleep score"), in the hero and in "Vooral door …"; "weinig energie" / "low energy" in
+    both clients (the web said "je lage energie");
+  - all three off: "HRV, rusthartslag en Body Battery zijn vandaag alle drie minder goed." and, after the values, ": vandaag alle
+    drie minder goed.";
+  - the Herstel card of a value IN_RANGE whose sign is WORSE adds ", maar {hoger} dan de laatste 7 dagen".
+  `behindFar` keeps "flink onder/boven je normaal": far off is always outside the range (`RecoveryRules.kt:64,73-81`).

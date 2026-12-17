@@ -13,6 +13,11 @@ final class ScreenshotRulesTests: XCTestCase {
         XCTAssertNil(ScreenshotRules.screen(sheet: .foodEdit("7"), sheetBusy: true, sheetTop: nil, tabTop: tabTop))
     }
 
+    func testTheSaveMealSheetIsIgnored() {
+        XCTAssertNil(ScreenshotRules.screen(sheet: .mealSave("2026-12-01"), sheetBusy: true, sheetTop: nil, tabTop: tabTop))
+        XCTAssertNil(ScreenshotRules.screen(sheet: .mealSave("2026-12-01"), sheetBusy: true, sheetTop: Route(key: "food-meal-save", arg: ""), tabTop: tabTop))
+    }
+
     func testTheOptInSheetIsIgnored() {
         XCTAssertNil(ScreenshotRules.screen(sheet: .optIn, sheetBusy: true, sheetTop: nil, tabTop: tabTop))
     }

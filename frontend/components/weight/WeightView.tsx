@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { HistoryChart } from "@/components/food/HistoryChart";
 import { useF } from "@/components/food/useF";
 import { useFoodDay } from "@/components/food/useFoodDay";
@@ -15,7 +15,11 @@ import { WeightMini } from "@/components/week/WeightRow";
 import { useQuiet } from "@/components/week/useQuiet";
 import { useV } from "@/components/week/useV";
 import { hasWeighDays, weighDaysOf, weighDaysText } from "@/lib/weigh";
-import { getCoachProfile, getGarminMode, getTargetHistory, getWeight, type Weight } from "@/lib/api";
+import { getCoachProfile, getGarminMode, getWeight, type Weight } from "@/lib/api";
+import { BurnedEaten } from "@/components/weight/BurnedEaten";
+import { useHistory } from "@/components/weight/useHistory";
+import { showsBurned } from "@/lib/burned";
+import { ifLeft } from "@/lib/leftFocus";
 import "@/components/nogarmin/nogarmin.css";
 import { CompositionCharts } from "@/components/weight/CompositionCharts";
 import { compositionWords, makeC } from "@/lib/composition";
@@ -68,7 +72,16 @@ export function WeightView() {
   const { v } = useV();
   const weight = useQuiet("gewicht-weight", getWeight, "profile");
   const profile = useQuiet("gewicht-profile", getCoachProfile, "profile");
-  const history = useQuiet("gewicht-history", useCallback(() => getTargetHistory(8), []));
+  const history = useHistory();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useRef(false);
+  // D98 section 4 (FAILED): a read that lands while Probeer opnieuw has focus moves it to the heading, never to the page top
+  useLayoutEffect(() => {
+    if (history.state === "ready" && retryFocus.current) {
+      retryFocus.current = false;
+      headingRef.current?.focus();
+    }
+  }, [history.state]);
   const food = useFoodDay(null);
   // Shown once: the param leaves the URL after the first render, so a reload does not repeat the notice (as the app).
   const savedParam = useSearchParams()?.get("saved") === "1";
@@ -168,20 +181,58 @@ export function WeightView() {
   // ADR 0036: only a known direction yields the course sentence; the direction comes from the profile read above
   const comp = data ? compositionWords(c, data, prof ? directionOf(prof) : null) : null;
 
-  const days = history.state === "ready" ? history.data.days : null;
   // O3 fix 2 C9: the chart key depends on the mode (Garmin's burned calories are not drawn without one): it holds until known
   const modeNoGarmin = useNoGarmin(weight);
   const noGarmin = fresh ? canEnter : modeNoGarmin;
-  const chart: ReactNode =
-    history.state === "loading" || noGarmin === null ? (
-      <div className="ui-skel gw-skel-chart" data-state="loading" />
-    ) : days === null ? (
-      <p className="ft-problem" role="alert">
-        {f("target.historyError")}
-      </p>
-    ) : (
-      <HistoryChart days={chartDays(days, localToday())} noGarmin={noGarmin} />
+  // D98 section 1: "Gegeten en verbrand" or the existing chart, never both. Mode not known yet: the answer decides.
+  const burned = history.state === "ready" && showsBurned(history.data, noGarmin);
+  const nothingKnown = history.state === "loading" && noGarmin !== true;
+  let histBody: ReactNode;
+  if (history.state === "failed") {
+    histBody = (
+      <>
+        <p className="ft-problem" role="alert">
+          {f("target.historyError")}
+        </p>
+        <button
+          type="button"
+          className="wk-outline"
+          aria-disabled={history.busy || undefined}
+          aria-busy={history.busy || undefined}
+          onFocus={() => {
+            retryFocus.current = true;
+          }}
+          onBlur={(e) =>
+            ifLeft(e.currentTarget, () => {
+              retryFocus.current = false;
+            })
+          }
+          onClick={() => !history.busy && history.retry()}
+        >
+          {f("food.retry")}
+        </button>
+      </>
     );
+  } else if (history.state === "ready" && burned) {
+    histBody = <BurnedEaten history={history.data} toHeading={() => headingRef.current?.focus()} />;
+  } else if (history.state === "ready" && noGarmin !== null) {
+    histBody = <HistoryChart days={chartDays(history.data.days, localToday())} noGarmin={noGarmin} />;
+  } else {
+    histBody = <div className="ui-skel gw-skel-chart" data-state="loading" />;
+  }
+  const histSection: ReactNode = nothingKnown ? (
+    <div className="be-skel" data-state="loading">
+      <div className="ui-skel be-skel-lead" />
+      <div className="ui-skel be-skel-week" />
+    </div>
+  ) : (
+    <section className="gw-hist" aria-labelledby="gw-hist-h">
+      <h2 id="gw-hist-h" className="ft-sechead" tabIndex={-1} ref={headingRef}>
+        {burned ? f("burned.title") : f("target.history")}
+      </h2>
+      {histBody}
+    </section>
+  );
 
   const dagdoelValue = food.state.kind !== "ready" ? "—" : f(`food.targetRow.${knownSource(food.state.day.target) ?? "NONE"}`);
   const dagdoel =
@@ -261,12 +312,7 @@ export function WeightView() {
           <Door href={PACE_DOOR} label={f("profile.pace")} value={paceValue} />
           {prof && hasWeighDays(prof) && <Door href={WEIGH_DOOR} label={v("profile.weighDays")} value={weighDaysText(v, f, weighDaysOf(prof))} />}
         </div>
-        <section className="gw-hist" aria-labelledby="gw-hist-h">
-          <h2 id="gw-hist-h" className="ft-sechead">
-            {f("target.history")}
-          </h2>
-          {chart}
-        </section>
+        {histSection}
         <div className="gw-rows">{dagdoel}</div>
       </main>
     </>

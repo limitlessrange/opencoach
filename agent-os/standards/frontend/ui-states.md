@@ -21,6 +21,20 @@
 - A live region announces a state change once; never a number that moves with each poll.
 - Hidden is not unmounted: a CSS-hidden iframe or component still fetches; mount it only where it shows.
 - Tests: deferred responses answering out of order, and a GET in flight during a PUT.
+- A component that saves (card, editor, sheet) has its table in the design doc or ADR BEFORE the first brief: action ×
+  state (idle, running, waiting, failed, superseded) → guard, fields, lines. Actions: the first edit, the other button,
+  answers landing in another order, a timer, leaving and coming back, another panel, tab, page or device, the sheet
+  opening or closing, the day pager, a new day, log-out or a session not yet known, a re-read that lands or fails. Above
+  it four rules: who owns the unsent and stored answers and what ends them (day and account, never the card); which
+  answer wins; every other place that writes the same fact (grep the PUT in both clients); which line may say "saved" or
+  "done" (retros 044, 050, 051).
+- The same table for a component that keeps a choice (week, open rows) while reads land. It also names every other reader
+  of that store (grep its `reload`) and what can replace the component (error page, other section). An outside cell is
+  tested by the event itself (the pull, the other page's failed read, an answer across the week's edge), nothing tapped
+  first; a call on the store does not count (retro 053: 4 of 4 musts stood in the table).
+- A test that something fits (fold, one row, width) also asserts what gave way for it: what is still on screen on the
+  fullest day. An order of giving way is ruled on measured heights (retro 051: the five words fitted, the advice was gone).
 
-Design: follow `docs/design/direction.md` and avoid `agent-os/standards/frontend/design-anti-patterns.md`; check layouts with
-`tools/screenshot.mjs` (360/1440, light/dark).
+Design: follow `docs/design/v5/v5-3-floodlight-cobalt.md`, then `v5/system.md`, then `v4/system.md`; avoid
+`agent-os/standards/frontend/design-anti-patterns.md`; usability principles and severity: the `ux-principles` skill. Check layouts
+with `tools/screenshot.mjs` (360/1440, light/dark).

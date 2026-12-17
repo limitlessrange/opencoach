@@ -655,7 +655,8 @@ opens the intake in an empty conversation (R37).
 `weight.steady` when |changePerWeekKg| < 0.1. Numbers via `Intl` with one decimal.
 - Separator " · " is space, U+00B7, space. Ranges from `Intl` ("30 nov – 6 dec", en dash with spaces). `{kg}`
   and its unit are joined with a no-break space. Square brackets in a template = optional part.
-- `weight.toGoal` / `weight.atGoal` use `avg7Kg`, falling back to `latestKg`; "at goal" when |difference| < 0.1.
+- `weight.toGoal` / `weight.atGoal` use `latestKg`, the number shown beside them, so the sum adds up (owner 2026-12-16;
+  was `avg7Kg`); "at goal" when |difference| < 0.1.
 - `mealie.FAILED` is a meal-line suffix (" · niet in Mealie").
 - `source=FALLBACK`: clients render `proposal.fallback.{trigger}` / `fallback.focus` / `draft.fallback.{reason}`
   and ignore the server's `why`/`focus` text (R5).

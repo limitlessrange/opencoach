@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { useT } from "@/components/i18n/LangProvider";
 import { loadError, plainError, UNREACHABLE } from "@/lib/errors";
+import "./page-state.css";
 
 type Back = { href: string; label: string };
 

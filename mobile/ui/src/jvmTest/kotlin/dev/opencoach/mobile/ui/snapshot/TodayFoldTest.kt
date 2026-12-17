@@ -7,7 +7,14 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.api.ApiJson
+import dev.opencoach.mobile.api.CallLevel
+import dev.opencoach.mobile.api.CallReason
+import dev.opencoach.mobile.api.CallReasonCode
+import dev.opencoach.mobile.api.EffectMetric
 import dev.opencoach.mobile.api.OpenCoachApi
+import dev.opencoach.mobile.api.PlanIntensity
+import dev.opencoach.mobile.api.WeekResponse
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
@@ -103,7 +110,11 @@ class TodayFoldTest {
     private val answers = listOf(TodayTags.DATE, TodayTags.STAIR, TodayTags.PLAN, TodayTags.FOOD, TodayTags.WEIGHT, TodayTags.PROMPT)
 
     /** Renders Vandaag on [d] and answers each answer's (top, bottom) in device points, or fails when one is missing. */
-    private fun measure(d: Device, a11y: PlatformA11y? = null, foodJson: String = lunchOpen, profile: String = HOLD): Map<String, Pair<Float, Float>> {
+    private fun measure(
+        d: Device, a11y: PlatformA11y? = null, foodJson: String = lunchOpen, profile: String = HOLD, lang: Lang = Lang.NL,
+        /** Another status and week than the worst case's. */
+        day: Map<String, String> = emptyMap(),
+    ): Map<String, Pair<Float, Float>> {
         val found = linkedMapOf<String, Pair<Float, Float>>()
         val contentHeight = (d.height - d.barBottom).toInt()
         runDesktopComposeUiTest(d.width, contentHeight) {
@@ -111,19 +122,19 @@ class TodayFoldTest {
             setContent {
                 val scope = rememberCoroutineScope()
                 val host = remember {
-                    val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
+                    val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to lang.code)))
                     val api = OpenCoachApi(
                         "http://fixtures",
                         Snapshots.fixtureClient(
                             "status", week = "adr20-status-early-watch",
-                            routes = mapOf("/api/food" to foodJson, "/api/coach/note" to note, "/api/coach/profile" to File(fixtures, "$profile.json").readText()),
+                            routes = mapOf("/api/food" to foodJson, "/api/coach/note" to note, "/api/coach/profile" to File(fixtures, "$profile.json").readText()) + day,
                         ),
                     )
                     AppHost(settings, { api }, scope, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 }).also { hostRef = it }
                 }
                 GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
                     CompositionLocalProvider(
-                        LocalLang provides Lang.NL,
+                        LocalLang provides lang,
                         LocalNativeNav provides NativeNav({ _, _ -> }, {}),
                         // ScreenViewController: the bottom safe area (the tab bar) + 16.
                         LocalBottomClearance provides (d.height - d.tabTop + 16f).dp,
@@ -135,13 +146,13 @@ class TodayFoldTest {
             }
             // The profile (the order's direction) and the weight (the goal line) have answered, and the page has drawn the order.
             waitUntil(timeoutMillis = 10_000) {
-                (answers + TodayTags.CHECK_ASK + TodayTags.NOTE).all { onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } &&
+                (answers + TodayTags.ENERGY + TodayTags.NOTE).all { onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() } &&
                     hostRef?.stores?.let { it.coach.profile.state.value is LoadState.Data && it.plan.weight.state.value is LoadState.Data } == true
             }
             waitForIdle()
             waitForIdle()
-            val optional = listOf(TodayTags.GOAL_LINE, TodayTags.TREND_LINE).filter { onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            (answers + TodayTags.CHECK_ASK + TodayTags.NOTE + optional).forEach { tag ->
+            val optional = listOf(TodayTags.HERO, TodayTags.HERO_VERDICT, TodayTags.HERO_REASON, TodayTags.GOAL_LINE, TodayTags.TREND_LINE).filter { onAllNodesWithTag(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            (answers + TodayTags.ENERGY + TodayTags.NOTE + optional).forEach { tag ->
                 // Position and size, not boundsInRoot: those are clipped to the window, so a node below the fold would read as 0 high.
                 val n = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first()
                 val top = n.positionInRoot.y / density.density
@@ -153,8 +164,8 @@ class TodayFoldTest {
     }
 
     /** The four answers' first lines: the stair word row, the plan section's header and first row, the readouts' values, the prompt header. */
-    private fun assertAboveTheFold(d: Device, foodJson: String = lunchOpen, profile: String = HOLD) {
-        val m = measure(d, foodJson = foodJson, profile = profile)
+    private fun assertAboveTheFold(d: Device, foodJson: String = lunchOpen, profile: String = HOLD, lang: Lang = Lang.NL) {
+        val m = measure(d, foodJson = foodJson, profile = profile, lang = lang)
         val limit = d.tabTop - 8f
         // The plan block and the prompt slot run on below the fold; their header and first line must not: 120 pt covers
         // "Gepland" + one row, 44 pt the prompt card's padding and title row; a readout's value sits in its first 80 pt.
@@ -165,8 +176,9 @@ class TodayFoldTest {
             TodayTags.FOOD to minOf(m.getValue(TodayTags.FOOD).second, m.getValue(TodayTags.FOOD).first + 80f),
             TodayTags.WEIGHT to minOf(m.getValue(TodayTags.WEIGHT).second, m.getValue(TodayTags.WEIGHT).first + 80f),
             TodayTags.PROMPT to m.getValue(TodayTags.PROMPT).first + 44f,
-            // ADR 0024 §4.3.3 (replaces the §4.1 energy-track assertion): the compact check-in card's Primary ("Vertel het de coach").
-            TodayTags.CHECK_ASK to m.getValue(TodayTags.CHECK_ASK).second,
+            // v5 §13.4 (2026-12-16, part 2): the row of five words, the check-in's energy track, ends above the tab bar (the target the
+            // compact card's Primary was in between, ADR 0024 §4.3.3).
+            TodayTags.ENERGY to m.getValue(TodayTags.ENERGY).second,
         )
         firstLines.forEach { (tag, bottom) -> assertTrue(bottom <= limit, "${d.name}: $tag ends at $bottom pt, less than 8 pt above the tab bar top at ${d.tabTop} pt") }
         // D78: in goal order the goal line is one of the first lines and never drops; day order has none.
@@ -176,6 +188,45 @@ class TodayFoldTest {
             assertTrue(goal.second <= limit, "${d.name}: the goal line ends at ${goal.second} pt, less than 8 pt above the tab bar top at ${d.tabTop} pt")
         } else {
             assertTrue(goal == null, "${d.name}: day order has no goal line: $m")
+        }
+    }
+
+    /** A day with a heavy session in the evening: its plan row carries the sign "Zwaarder dan je advies" on a careful day. */
+    private fun heavyEvening(status: String): Map<String, String> {
+        val base = ApiJson.decodeFromString<WeekResponse>(File(fixtures, "plan-week-accepted.json").readText())
+        val heavy = base.acceptedToday.single().copy(intensity = PlanIntensity.HARD, start = "19:30", fixed = false, why = null)
+        return mapOf("/api/status" to status, "/api/week" to ApiJson.encodeToString(WeekResponse.serializer(), base.copy(acceptedToday = listOf(heavy))))
+    }
+
+    private val twoMovers = listOf(
+        CallReason(CallReasonCode.SIGN_WORSE, metric = EffectMetric.HRV),
+        CallReason(CallReasonCode.SIGN_WORSE, metric = EffectMetric.RESTING_HR),
+    )
+
+    /**
+     * v5 §13.4 (check after the fix, 2026-12-16): the day the page is for. A careful day, a heavy session tonight and a meal still to eat: the
+     * advice AND the reason stay in the hero on iPhone 17, with the check-in above the tab bar; the readout charts give way for them.
+     */
+    @Test
+    fun `on a careful day with a heavy session and an open meal the reason stays in the hero on iPhone 17`() {
+        val day = heavyEvening(BehindNormal.json(CallLevel.EASY, twoMovers))
+        for (profile in listOf(HOLD, LOSE)) for (lang in listOf(Lang.NL, Lang.EN)) {
+            val m = measure(iphone17, profile = profile, lang = lang, day = day)
+            val reason = m[TodayTags.HERO_REASON]
+            assertTrue(reason != null, "$profile $lang: the hero has its reason line: $m")
+            assertTrue(reason.second <= m.getValue(TodayTags.HERO).second, "$profile $lang: the line is inside the hero: $m")
+            assertTrue(m.getValue(TodayTags.ENERGY).second <= iphone17.tabTop - 8f, "$profile $lang: the five words end above the tab bar: $m")
+        }
+    }
+
+    /** The advice ("Beweeg vandaag licht.") is the last to leave the hero: on the worst-case day and on a good day the headline is whole. */
+    @Test
+    fun `the advice stays in the hero on iPhone 17 on the fullest day and on a good day with an open meal`() {
+        // Nothing gives way on a screen this tall, so its headline is the whole one.
+        val tall = Device("tall", 402, 1700, 116f, 1617f)
+        for (day in listOf(emptyMap(), heavyEvening(File(fixtures, "adr-t1-good-day.json").readText()))) for (profile in listOf(HOLD, LOSE)) {
+            fun headline(d: Device) = measure(d, profile = profile, day = day).getValue(TodayTags.HERO_VERDICT).let { it.second - it.first }
+            assertEquals(headline(tall), headline(iphone17), 1f, "$profile: the headline keeps its advice")
         }
     }
 
@@ -241,6 +292,14 @@ class TodayFoldTest {
 
     @Test
     fun `the four answers sit above the tab bar on iPhone 17`() = assertAboveTheFold(iphone17)
+
+    /** A-M1 (design review): in English the five words are ONE row too, so the fold holds in English as in Dutch (it was 130 pt high, two rows). */
+    @Test
+    fun `the four answers sit above the tab bar on iPhone 17 in English`() = assertAboveTheFold(iphone17, lang = Lang.EN)
+
+    /** The same in goal order, the tightest case in Dutch (778 of 783): the English words must fit as well (BL-206 review nit). */
+    @Test
+    fun `the four answers and the goal line sit above the tab bar on iPhone 17 in goal order in English`() = assertAboveTheFold(iphone17, profile = LOSE, lang = Lang.EN)
 
     /** ADR 0022 F22 (D76): the Eten readout's second footnote line (the carbs) must not push the four answers below the fold. */
     @Test

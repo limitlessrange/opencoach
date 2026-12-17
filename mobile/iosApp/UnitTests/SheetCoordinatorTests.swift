@@ -31,6 +31,34 @@ final class SheetCoordinatorTests: XCTestCase {
         XCTAssertEqual(c.dismissed().next, .sheet(.foodEdit("26")))
     }
 
+    // ADR 0022 D97 2: the save form is a sheet of its own (one at a time like the others).
+    func testTheSaveMealSheetShowsAloneAndWaitsForAnotherSheet() {
+        var c = SheetCoordinator()
+        XCTAssertTrue(c.present(.mealSave("2026-12-01")))
+        XCTAssertEqual(c.active, .mealSave("2026-12-01"))
+        XCTAssertFalse(c.present(.mealSave("2026-12-01")), "the same sheet twice is a no-op")
+        XCTAssertFalse(c.present(.foodEdit("26")))
+        XCTAssertNil(c.active, "the save sheet is asked to go")
+        let (closed, next) = c.dismissed()
+        XCTAssertEqual(closed, .mealSave("2026-12-01"), "its cleanup runs for the save sheet")
+        XCTAssertEqual(next, .sheet(.foodEdit("26")))
+    }
+
+    func testTheSaveMealSheetHasItsOwnIdPerDay() {
+        XCTAssertEqual(ShellSheet.mealSave("2026-12-01").id, "mealSave:2026-12-01")
+        XCTAssertNotEqual(ShellSheet.mealSave("2026-12-01").id, ShellSheet.mealSave("2026-12-02").id)
+    }
+
+    func testACommandOverACleanSaveSheetWaitsAndOverADirtyOneIsIgnored() {
+        var c = SheetCoordinator()
+        c.present(.mealSave("2026-12-01"))
+        XCTAssertNil(c.command(.tab(.week), dirty: true))
+        XCTAssertNotNil(c.active, "a typed name is never dismissed by a command")
+        XCTAssertNil(c.command(.tab(.week), dirty: false))
+        XCTAssertNil(c.active)
+        XCTAssertEqual(c.dismissed().next, .command(.tab(.week)))
+    }
+
     func testTheSameSheetTwiceIsANoOp() {
         var c = SheetCoordinator()
         c.present(.settings(""))
@@ -234,6 +262,69 @@ final class SheetCoordinatorTests: XCTestCase {
         // The landing `navigate` uses: Vandaag for a hidden route, nil (the route proceeds) for the others.
         XCTAssertEqual(Route(key: "food-target", arg: "").landing(isOff: off), .today)
         XCTAssertNil(Route(key: "weight", arg: "").landing(isOff: off))
+    }
+
+    // ---- ADR 0022 D97: the add sheet's stack of food pages (the three pages of Mijn maaltijden and the steps) ----
+
+    private func path(_ keys: String...) -> [Route] { keys.map { Route(key: $0, arg: "") } }
+
+    func testTheMealPagesAreThreeRoutesOfTheStackAndTheStepsAreNot() {
+        XCTAssertEqual(FoodStack.mealPages, ["food-meals", "food-meal", "food-meal-change"])
+        XCTAssertTrue(FoodStack.isFoodPage("food-meal-change"))
+        XCTAssertTrue(FoodStack.isFoodPage("food-amount"))
+        XCTAssertFalse(FoodStack.isFoodPage("settings-feedback"))
+        XCTAssertFalse(FoodStack.steps.contains("food-meals"), "a meal page is not a step: a back from it never cancels the step")
+    }
+
+    func testKotlinsKeysBecomeOnePageEach() {
+        XCTAssertEqual(FoodStack.pages(step: "root", meals: FoodStack.keys("meals,meal")), ["food-meals", "food-meal"])
+        XCTAssertEqual(FoodStack.pages(step: "root", meals: FoodStack.keys("meal")), ["food-meal"], "a meal from Zoeken has no list under it")
+        XCTAssertEqual(FoodStack.pages(step: "root", meals: FoodStack.keys("meals,meal,meal-change")), ["food-meals", "food-meal", "food-meal-change"])
+        XCTAssertEqual(FoodStack.pages(step: "root", meals: FoodStack.keys("")), [])
+    }
+
+    func testALateEstimateWaitsBehindTheMealPagesAndComesWhenTheyGo() {
+        XCTAssertEqual(FoodStack.pages(step: "estimate", meals: ["meals"]), ["food-meals"])
+        XCTAssertEqual(FoodStack.pages(step: "estimate", meals: []), ["food-estimate"])
+    }
+
+    /// Review M1: the add sheet pushes the meal pages on a wide day too (the door in its root must open something); only the save form and the panel are docked.
+    func testTheAddSheetPushesTheMealPagesOnAWideDayToo() {
+        XCTAssertEqual(FoodStack.pages(step: "root", meals: ["meals", "meal"]), ["food-meals", "food-meal"])
+        XCTAssertEqual(FoodStack.pages(step: "amount", meals: []), ["food-amount"])
+    }
+
+    func testTheStackReplacesOnlyTheLeadingFoodPagesAndKeepsAFormOnTop() {
+        let feedback = Route(key: "settings-feedback", arg: "")
+        let now = path("food-meals", "food-meal") + [feedback]
+        XCTAssertEqual(FoodStack.apply(now, pages: ["food-meals"]), path("food-meals") + [feedback])
+        XCTAssertEqual(FoodStack.apply([], pages: ["food-meals"]), path("food-meals"))
+        XCTAssertEqual(FoodStack.apply(path("food-meals", "food-meal"), pages: []), [])
+        XCTAssertEqual(FoodStack.apply(path("food-estimate"), pages: ["food-amount"]), path("food-amount"), "a step is replaced in place")
+    }
+
+    func testAPopThatLeavesFewerMealPagesIsTheOnesAndTellsKotlinWhatRemains() {
+        let applied = ["meals", "meal", "meal-change"]
+        XCTAssertEqual(FoodStack.popTarget(path: path("food-meals", "food-meal"), applied: applied), ["meals", "meal"])
+        XCTAssertEqual(FoodStack.popTarget(path: path("food-meals"), applied: ["meals", "meal"]), ["meals"])
+        XCTAssertEqual(FoodStack.popTarget(path: [], applied: ["meals", "meal"]), [], "both pages popped at once")
+        XCTAssertEqual(FoodStack.popTarget(path: [], applied: ["meal"]), [])
+    }
+
+    func testNoPopWhenKotlinOrAWideDayMovedThePages() {
+        XCTAssertNil(FoodStack.popTarget(path: path("food-meals", "food-meal"), applied: ["meals", "meal"]), "same pages")
+        XCTAssertNil(FoodStack.popTarget(path: path("food-meals", "food-meal"), applied: ["meals"]), "a push is not a pop")
+        // the day went wide: the stack applied no meal page, so nothing the path holds can be a pop
+        XCTAssertNil(FoodStack.popTarget(path: [], applied: []))
+        // pages that are not the bottom of what was applied are not a pop of it
+        XCTAssertNil(FoodStack.popTarget(path: path("food-meal"), applied: ["meals", "meal"]))
+    }
+
+    func testTheSaveFormIsASheetOnlyWhileTheStoreHoldsOneAndTheDayIsNotWide() {
+        XCTAssertEqual(MealSaveRules.sheetDate(open: "2026-12-01", docked: false), "2026-12-01")
+        XCTAssertNil(MealSaveRules.sheetDate(open: "2026-12-01", docked: true), "from 940 pt the form is drawn in place")
+        XCTAssertNil(MealSaveRules.sheetDate(open: "", docked: false), "no form, no sheet")
+        XCTAssertNil(MealSaveRules.sheetDate(open: "", docked: true))
     }
 
     // ADR 0033 section 3.3: the `+`, its long press and ⌘N are one command; it goes with Eten.

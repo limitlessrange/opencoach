@@ -8,7 +8,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * A [BackgroundWork] that queues [delegate]'s work only once the running transaction has committed (at once when there is none).
  * A coach card that starts slow work (ADR 0025 A11, the week draft) creates its rows in the tap's transaction; the executor must not
- * look for them before they exist, and must not run at all when the transaction rolls back.
+ * look for them before they exist, and must not run at all when the transaction rolls back. The same for what [CoachTriggers] starts.
  */
 class AfterCommitWork(private val delegate: BackgroundWork) : BackgroundWork {
     /**

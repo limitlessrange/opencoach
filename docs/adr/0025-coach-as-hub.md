@@ -105,6 +105,7 @@ server-rendered (§6). No confirm: a link changes nothing.
 | portion.portie.one | portie | serving |
 | portion.portie.other | porties | servings |
 | action.FIXED_MEAL.title | Vaste maaltijd instellen · {slot}, {days} | Set a fixed meal · {slot}, {days} |
+| action.FIXED_MEAL.fill | Vult ook de vitamines en mineralen in bij wat je {day} al van deze maaltijd hebt gelogd. Calorieën en hoeveelheden blijven gelijk. | Also fills in the vitamins and minerals of what you already logged of this meal {day}. Calories and amounts stay the same. |
 | action.FIXED_MEAL.confirm | Instellen | Set |
 | action.FIXED_MEAL.done | {Slot} staat nu als vaste maaltijd in je plan. | {Slot} is now a fixed meal in your plan. |
 | action.CHECKIN.title | Check-in van vandaag | Today's check-in |
@@ -577,3 +578,11 @@ Settings › Coach form shows (ADR 0021 §10 `profile.*` keys); numbers in the c
      applies above it.
   3. **Test:** `CoachTalkTest` checks that the chat system prompt carries both rules and that `JOURNAL_RULE` names every
      item. The model's behaviour itself is checked by hand on the owner's phone (prompt rules have no fake-model proof).
+- **A26 (owner, 2026-12-15; screenshot of the chat): no removal nobody asked for, and one language per answer.** Asked
+  "kun je het ontbijt van vandaag dan ook nog aanpassen?", the coach prepared a FOOD_DELETE card for the banana and then
+  began its answer with "Ah, my apologies!". Prompt only, no new tool, kind or contract:
+  1. **`DELETE_RULE`** (`ChatPrompts`, and the `delete_food` tool text): only when the person clearly asks to remove that
+     food; changing or adding something never means removing, nor is removing a step towards something else; unsure = ask.
+  2. Every word of the answer is in the profile's language, also an apology or exclamation.
+  3. What was asked then is possible now: a FIXED_MEAL card can also fill in the vitamins and minerals of what is logged
+     of that meal today (`action.FIXED_MEAL.fill`, payload `fillDate`, ADR 0041 V18).

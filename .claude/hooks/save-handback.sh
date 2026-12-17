@@ -10,7 +10,7 @@ msg=$(jq -r '.tool_input.message // empty' <<<"$in")
 # A project agent's hand-back always ends with its Self-assessment; without it this is a progress note, and it would end
 # the run (retro 030: "Placeholder: not final."). Exit 2 blocks the call and hands stderr to the agent; nothing is saved.
 case "$name" in
-  backend-implementer-*|frontend-implementer-*|mobile-implementer-*|test-writer-*|reviewer-*|ui-ux-designer-*|agentic-specialist-*)
+  backend-implementer-*|frontend-implementer-*|mobile-implementer-*|test-writer-*|reviewer-*|ui-ux-designer-*|ux-lead-*|ux-evaluator-*|agentic-specialist-*)
     if ! grep -q 'Self-assessment' <<<"$msg"; then
       echo "Not sent: SubagentHandback ends your run and takes only the FULL hand-back from your agent file (incl. Self-assessment). Finish first (waits are foreground until-loops, delegation.md), then send the full report." >&2
       exit 2

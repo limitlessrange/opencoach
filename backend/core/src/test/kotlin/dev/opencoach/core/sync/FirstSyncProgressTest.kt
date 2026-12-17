@@ -1,8 +1,8 @@
 package dev.opencoach.core.sync
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.SleepDays
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

@@ -207,6 +207,79 @@ class BodyTargetEndToEndTest : OnboardingWebTestBase() {
         }
     }
 
+    // ------------------------------------------------------------------------------------------------ ADR 0022 F37: burned next to eaten
+
+    private fun ate(date: String, kcal: Int) = db.update(
+        "INSERT INTO food_entry (user_id, calendar_date, slot, source, name, kcal, created_at, updated_at) VALUES (?, ?::date, 'LUNCH', 'QUICK', 'Lunch', ?, now(), now())",
+        owner, date, kcal,
+    )
+
+    private fun burnedBy(date: String, total: Double, bmr: Double?) = db.update(
+        "INSERT INTO daily_summary (user_id, calendar_date, raw, synced_at, total_kcal, bmr_kcal) VALUES (?, ?::date, '{}', now(), ?, ?)",
+        owner, date, total, bmr,
+    )
+
+    /**
+     * Today is Saturday 2026-12-05, `weeks=2` runs Sunday 11-22 to today: the ISO weeks of Monday 11-23 (full) and 11-30 (running).
+     * 11-22 has no Monday after it in the range, 11-28 has no Garmin value, 11-27 is eaten too little (incomplete), 11-29 has no log.
+     */
+    private fun seedBurnedAndEaten() {
+        (22..30).forEach { burnedBy("2026-11-$it", 2600.0, 1700.0) }
+        (1..5).forEach { burnedBy("2026-12-0$it", 2600.0, if (it == 3) null else 1700.0) }
+        db.update("DELETE FROM daily_summary WHERE calendar_date = '2026-11-28'")
+        listOf(23, 24, 25, 26).forEach { ate("2026-11-$it", 2400) }
+        ate("2026-11-27", 900)
+        ate("2026-11-28", 2400)
+        ate("2026-11-30", 2700)
+        ate("2026-12-01", 2500)
+        ate("2026-12-02", 2600)
+        ate("2026-12-05", 800)
+    }
+
+    @Test
+    fun `the history sends what a connected person burned next to what they ate, per day and per week`() {
+        storeKey()
+        seedBurnedAndEaten()
+
+        val json = body(get("/api/food/target/history?weeks=2").andExpect { status { isOk() } })
+        val read = com.jayway.jsonpath.JsonPath.parse(json)
+        fun day(date: String, field: String): Any? = read.read<List<Any?>>("$.days[?(@.date=='$date')].$field").single()
+
+        assertThat(listOf("burnedKcal", "burnedRestingKcal", "burnedActiveKcal", "balanceKcal").map { day("2026-11-24", it) }).containsExactly(2600, 1700, 900, -200)
+        assertThat(listOf("burnedKcal", "burnedRestingKcal", "burnedActiveKcal", "balanceKcal").map { day("2026-11-22", it) }).containsExactly(2600, 1700, 900, null)
+        assertThat(day("2026-11-27", "burnedKcal")).isEqualTo(2600)
+        assertThat(day("2026-11-27", "balanceKcal")).describedAs("eaten 900: an incomplete day").isNull()
+        assertThat(day("2026-11-28", "burnedKcal")).describedAs("no Garmin value").isNull()
+        assertThat(day("2026-11-28", "balanceKcal")).isNull()
+        assertThat(day("2026-11-29", "balanceKcal")).describedAs("nothing eaten").isNull()
+        assertThat(listOf("burnedKcal", "burnedRestingKcal", "burnedActiveKcal").map { day("2026-12-03", it) }).describedAs("no resting value").containsExactly(2600, null, null)
+        assertThat(day("2026-11-30", "balanceKcal")).isEqualTo(100)
+        assertThat(listOf("burnedKcal", "balanceKcal").map { day("2026-12-05", it) }).describedAs("today").containsExactly(2600, null)
+        assertThat(read.read<Any>("$.weeks")).isEqualTo(
+            listOf(
+                mapOf("from" to "2026-11-23", "countedDays" to 4, "meanBalanceKcal" to -200),
+                mapOf("from" to "2026-11-30", "countedDays" to 3, "meanBalanceKcal" to null),
+            ),
+        )
+    }
+
+    @Test
+    fun `a person without a Garmin gets no burned numbers and no weeks, and the rest of the history as before`() {
+        put("/api/functions/garmin", """{"answer":"NO"}""").andExpect { status { isOk() } }
+        seedBurnedAndEaten()
+
+        val json = body(get("/api/food/target/history?weeks=2").andExpect { status { isOk() } })
+        val read = com.jayway.jsonpath.JsonPath.parse(json)
+
+        assertThat(read.read<List<Any?>>("$.days[*].burnedKcal")).hasSize(14).containsOnlyNulls()
+        assertThat(read.read<List<Any?>>("$.days[*].burnedRestingKcal")).containsOnlyNulls()
+        assertThat(read.read<List<Any?>>("$.days[*].burnedActiveKcal")).containsOnlyNulls()
+        assertThat(read.read<List<Any?>>("$.days[*].balanceKcal")).containsOnlyNulls()
+        assertThat(read.read<List<Any?>>("$.weeks")).isEmpty()
+        assertThat(json).contains("\"burnedKcal\":null", "\"weeks\":[]")
+        assertThat(read.read<List<Double>>("$.days[?(@.date=='2026-11-24')].intakeKcal")).containsExactly(2400.0)
+    }
+
     // ------------------------------------------------------------------------------------------------ section 7: nothing leaves the server
 
     @Test

@@ -4,9 +4,9 @@ import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.energy.EnergyDayService
 import dev.opencoach.core.energy.EnergyPatternsService
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.InsightsQueries
 import dev.opencoach.core.port.JournalQueries
 import dev.opencoach.core.port.JournalRepository

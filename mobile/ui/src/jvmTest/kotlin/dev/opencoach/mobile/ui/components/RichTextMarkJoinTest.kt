@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
  */
 @OptIn(ExperimentalTestApi::class)
 class RichTextMarkJoinTest {
-    private val because: Rich = listOf(Piece("Vooral door "), Piece("HRV onder je normaal", bold = true, mark = Mark.HRV), Piece("."))
+    private val because: Rich = listOf(Piece("Vooral door "), Piece("lagere HRV", bold = true, mark = Mark.HRV), Piece("."))
     private val twoMovers: Rich = listOf(
         Piece("Vooral door "), Piece("HRV", bold = true, mark = Mark.HRV), Piece(" en "), Piece("slaapscore", bold = true, mark = Mark.SLEEP), Piece("."),
     )
@@ -103,7 +103,7 @@ class RichTextMarkJoinTest {
                     val text = buildAnnotatedString {
                         append("Vooral door ")
                         appendInlineContent("m", " ")
-                        append("HRV onder je normaal.")
+                        append("lagere HRV.")
                     }
                     val at = "Vooral door ".length
                     val ph = listOf(AnnotatedString.Range(Placeholder(0.9.em, 0.9.em, PlaceholderVerticalAlign.TextCenter), at, at + 1))

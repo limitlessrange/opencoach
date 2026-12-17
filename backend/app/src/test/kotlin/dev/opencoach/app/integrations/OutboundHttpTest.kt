@@ -8,12 +8,14 @@ import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import dev.opencoach.app.support.CLOSED_LOOPBACK_URL
 import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
+import dev.opencoach.app.support.transactionsWithoutDatabase
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.springframework.transaction.IllegalTransactionStateException
 import java.net.InetAddress
 import java.net.URI
 import java.time.Duration
@@ -197,6 +199,16 @@ class OutboundHttpTest {
         server.stubFor(get(urlPathEqualTo("/old")).willReturn(aResponse().withStatus(302).withHeader("Location", "/new")))
 
         assertThat(http.send("GET", uri("/old")).status).isEqualTo(302)
+    }
+
+    @Test
+    fun `nothing is sent while a database transaction is open`() {
+        server.stubFor(get(urlPathEqualTo("/ok")).willReturn(aResponse().withBody("hello")))
+
+        assertThatThrownBy { transactionsWithoutDatabase().execute { http.get(uri("/ok"), emptyMap(), anyScheme) } }.isInstanceOf(IllegalTransactionStateException::class.java)
+        assertThatThrownBy { transactionsWithoutDatabase().execute { http.send("GET", uri("/ok")) } }.isInstanceOf(IllegalTransactionStateException::class.java)
+
+        assertThat(server.allServeEvents).isEmpty()
     }
 
     @Test

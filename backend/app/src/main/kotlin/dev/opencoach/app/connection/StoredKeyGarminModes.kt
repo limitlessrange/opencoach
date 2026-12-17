@@ -1,9 +1,9 @@
 package dev.opencoach.app.connection
 
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.GarminAnswer
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.OnboardingRepository
 
 /**

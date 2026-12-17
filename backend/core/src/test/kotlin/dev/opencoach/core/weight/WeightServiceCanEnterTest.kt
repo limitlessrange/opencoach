@@ -1,9 +1,9 @@
 package dev.opencoach.core.weight
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.notify.FakeWeighIns
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.port.GarminModes
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock

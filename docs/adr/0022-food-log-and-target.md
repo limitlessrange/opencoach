@@ -36,7 +36,9 @@ Facts checked (2026-11-29):
 - Weight arrives in grams in reality (ADR 0021 R30, observed 2026-11-29); weight trend is in kg after that fix.
 
 ## 0. What leaves the server (amends ADR 0021 §0)
-- Open Food Facts receives only barcodes and search text, with the generic User-Agent of §4; never a user id.
+- Open Food Facts receives only barcodes and search text, with the generic User-Agent of §4; never a user id. The brand
+  and product name that a description names count as search text (ADR 0029 P5). The server never sends the description
+  itself; the name is the model's own short text, cut to length (the remaining risk is in P5.1).
 - The user's language model receives only the food description of a `describe` request (plus the language), or, for
   "Laat de coach schatten" on a logged item (F32) or on an item of a fixed meal (F34), that item's name and amount (plus
   the language). Requires the coach opt-in and the user's own connection (ADR 0021 R16); no other context.
@@ -394,7 +396,7 @@ in" cannot be done there); everything else F34 shows reuses existing rows (F34.6
 | estimate.label | Wat heb je gegeten? | What did you eat? |
 | estimate.placeholder | Bijvoorbeeld: twee boterhammen met kaas en een appel | For example: two cheese sandwiches and an apple |
 | estimate.submit | Schat in | Estimate |
-| estimate.privacy | Je beschrijving gaat naar {provider} om te schatten. Er gaat verder niets mee. | Your description goes to {provider} for the estimate. Nothing else goes with it. |
+| estimate.privacy | Je beschrijving gaat naar {provider} om te schatten. Noem je een merk, dan zoeken we dat product op bij Open Food Facts. Er gaat verder niets mee. | Your description goes to {provider} for the estimate. If you name a brand, we look that product up at Open Food Facts. Nothing else goes with it. |
 | estimate.working | De coach schat in… | The coach is estimating… |
 | estimate.count | {n} van 500 | {n} of 500 |
 | estimate.tooShort | Schrijf minstens 3 tekens. | Write at least 3 characters. |
@@ -555,6 +557,58 @@ in" cannot be done there); everything else F34 shows reuses existing rows (F34.6
 | target.learn.weight.manual | Daarvoor is ook je gewicht nodig: vul je weegmomenten in bij Gewicht. | Your weight is needed too: enter your weigh-ins under Weight. |
 | target.floorNote.BODY | Lager dan je ondergrens gaat je dagdoel nooit: niet onder wat je in rust verbrandt, geschat uit je lengte, leeftijd en gewicht, en nooit onder 1.200\u00A0kcal. | Your daily target never goes below your minimum: not below what you burn at rest, estimated from your height, age and weight, and never below 1,200\u00A0kcal. |
 | target.floorNote.NONE | Lager dan 1.200\u00A0kcal gaat je dagdoel nooit. | Your daily target never goes below 1,200\u00A0kcal. |
+| food.meals.title | Mijn maaltijden | My meals |
+| food.meals.save | Bewaar maaltijd | Save meal |
+| food.meals.save.spoken | Bewaar maaltijd: {slot} | Save meal: {slot} |
+| food.meals.nameHint | Bijvoorbeeld: havermout met banaan | For example: oatmeal with banana |
+| food.meals.nameMissing | Geef de maaltijd een naam. | Give the meal a name. |
+| food.meals.itemCount | Kies 1 tot 30 onderdelen. | Choose 1 to 30 items. |
+| food.meals.leftOut | Zonder calorie\u00EBn, dus niet mee te bewaren: {names} | Without calories, so can't be saved: {names} |
+| food.meals.replaceAsk | Je hebt al een maaltijd met deze naam. Wil je die vervangen door deze? | You already have a meal with this name. Replace it with this one? |
+| food.meals.replace | Vervangen | Replace |
+| food.meals.saved | {name} staat nu in Mijn maaltijden, bij Toevoegen. | {name} is now in My meals, under Add. |
+| food.meals.rowLine | {kcal}[ \u00B7 {names}] | {kcal}[ \u00B7 {names}] |
+| food.meals.filter | Zoek in je maaltijden | Search your meals |
+| food.meals.loadError | Je maaltijden konden niet geladen worden. | Your meals couldn't be loaded. |
+| food.meals.tooMuch | Met zoveel porties wordt een onderdeel te groot. Kies er minder. | With that many servings an item gets too large. Choose fewer. |
+| food.meals.edit | Maaltijd aanpassen | Edit meal |
+| food.meals.addHint | Iets erbij? Voeg 1 portie toe aan je dag, zet het eten erbij en bewaar de maaltijd onder dezelfde naam. | Want to add something? Add 1 serving to your day, add the food and save the meal under the same name. |
+| food.meals.changed | {name} is aangepast. | {name} was changed. |
+| food.meals.stale | Deze maaltijd is intussen veranderd; er is niets opgeslagen. Kijk de onderdelen na. | This meal changed in the meantime; nothing was saved. Check the items. |
+| error.MEAL_STALE | Je dag is intussen veranderd; er is niets bewaard. Kijk de onderdelen na. | Your day changed in the meantime; nothing was saved. Check the items. |
+| error.SAVED_MEAL_NAME_TAKEN | Je hebt al een maaltijd met deze naam. | You already have a meal with this name. |
+| error.SAVED_MEAL_LIMIT | Je hebt al 100 maaltijden bewaard. Verwijder er eerst een in Mijn maaltijden. | You already have 100 saved meals. Delete one in My meals first. |
+| error.SAVED_MEAL_NOT_FOUND | Deze maaltijd staat niet meer in Mijn maaltijden. | This meal is no longer in My meals. |
+| burned.title | Gegeten en verbrand | Eaten and burned |
+| burned.lastWeek | Vorige week | Last week |
+| burned.prevWeek | Een week terug | One week back |
+| burned.nextWeek | Een week verder | One week forward |
+| burned.mean.under | {kcal} kcal minder | {kcal} kcal less |
+| burned.mean.over | {kcal} kcal meer | {kcal} kcal more |
+| burned.mean.tail | gegeten dan verbrand, gemiddeld per dag over de {n} dagen die meetellen | than you burned, on average per day over the {n} days that count |
+| burned.mean.even | Ongeveer evenveel | About as much |
+| burned.mean.evenTail | gegeten als verbrand, gemiddeld per dag over de {n} dagen die meetellen | as you burned, on average per day over the {n} days that count |
+| burned.mean.few | Nog geen gemiddelde. Dagen die meetellen: {n} van de 4 die nodig zijn. | No average yet. Days that count: {n} of the 4 needed. |
+| burned.key.eaten | gegeten | eaten |
+| burned.key.burned | verbrand | burned |
+| burned.key.unit | kcal | kcal |
+| burned.eaten | gegeten {kcal} kcal | eaten {kcal} kcal |
+| burned.burned | verbrand {kcal} kcal | burned {kcal} kcal |
+| burned.row.under | {kcal} minder | {kcal} less |
+| burned.row.over | {kcal} meer | {kcal} more |
+| burned.row.even | ongeveer gelijk | about equal |
+| burned.row.today | vandaag loopt nog | today isn't over yet |
+| burned.row.noFood | niets opgeschreven | nothing logged |
+| burned.row.noGarmin | niets van Garmin | nothing from Garmin |
+| burned.row.waiting | wacht op Garmin | waiting for Garmin |
+| burned.row.none | geen gegevens | no data |
+| burned.day.under | {kcal} kcal minder gegeten dan verbrand. | You ate {kcal} kcal less than you burned. |
+| burned.day.over | {kcal} kcal meer gegeten dan verbrand. | You ate {kcal} kcal more than you burned. |
+| burned.day.equal | Evenveel gegeten als verbrand. | You ate as much as you burned. |
+| burned.resting | Verbrand in rust | Burned at rest |
+| burned.active | Verbrand door bewegen | Burned by moving |
+| burned.day.noParts | Hoeveel daarvan in rust was, is voor deze dag niet bekend. | How much of that was at rest isn't known for this day. |
+| burned.foot | Wat je verbrandt is een schatting van Garmin. Een dag telt mee als hij voorbij is, je eten volledig is en Garmin een waarde heeft. | What you burn is Garmin's estimate. A day counts when it's over, your food is complete and Garmin has a value. |
 
 ## 11. Order
 F0 tools (retro 022 P11; in progress) · F1 Garmin: daily-summary kcal + FOOD_LOG stream · F2 food log core +
@@ -1715,3 +1769,104 @@ the server's card text; `{kcal}` in the client's number format.
      `a failed skip keeps the row and says so`; `a skipped meal is not Vandaag's current planned meal`; `the add flow's
      Gepland still lists a skipped meal`; app: `a swipe end-to-start skips the meal`. Fixtures: the day fixtures gain
      `skipped` (false; one fixture with a skipped meal).
+- **F36 (lead, 2026-12-16; GitHub issue 10: "bepaalde ontbijten, avondeten, recepten kunnen herhalen en ergens
+  opslaan"; owner agreed the shape the same day): "Mijn maaltijden", a meal you save once and log again on any day.**
+  "Ook vandaag" (F20) copies an earlier day without a name, a fixed meal (F15) belongs to weekdays, "Eerder toegevoegd"
+  (F29) is one product at a time.
+  1. **Meaning.** A saved meal is a name and 1 to 30 items, per user, with no meal of the day and no weekday. It holds a
+     COPY of what was logged: later edits of the day do not change it, and changing or deleting it never changes a logged
+     entry. One portion = the meal as saved. Nothing of it goes to the model, the planner or Mealie (owner asked,
+     2026-12-16: a logged meal is no recipe, the planner picks from the Mealie recipes, Mealie is mostly shared with the
+     household; a button "also in Mealie" is BL-204).
+  2. **What an item keeps** (one core function; the F20.2 rule, but without loss). OFF, OWN, ESTIMATE, QUICK and MEALIE entries
+     keep source, name, amount, unit, nutrition, product or recipe ref, own product link and snapshot, portion, count and
+     portion nutrition, micros and NOVA. A PLANNED entry with a recipe becomes MEALIE. A PLANNED entry of a fixed meal, or
+     without a recipe, becomes ESTIMATE with the same name, amount, unit, nutrition, micros and NOVA. GARMIN, hidden
+     and invalid entries, and entries without kcal, cannot be saved.
+  3. **Portions** p: more than 0, at most 20, at most 2 decimals. Logging multiplies amount, count, kcal, macros, alcohol and
+     micros by p from the stored values and rounds only the result (kcal and grams as `round1`); portion nutrition (of ONE
+     portion) and NOVA stay. A QUICK item keeps amount 1 serving; only its nutrition is multiplied. Each result passes S1 as
+     CONVERTED (a copy is no new input), all of them before the first insert. A saved item whose recipe or own product is
+     gone still logs (its stored numbers; the own product link is cleared by the foreign key). Nothing teaches the portion
+     memory (as F20.2). Decimals (review, 2026-12-16): an amount is rounded to 2, a count to 4, so one portion keeps its
+     size (0.25 stuk at half a portion is 0.125, not 0.13). A size change in the PUT stores the multiplied nutrition UNROUNDED
+     and never drops a macro, so a size and back loses nothing; the answer and the logged entry are rounded, and only logging
+     leaves out macros that S1 does not believe. Logged micros are held to their bounds (as an OFF entry). One accepted
+     exception: a size so large that a nutrient passes its bound (ADR 0041) loses that one nutrient when the meal is read.
+  4. **Schema (new Flyway file).** `food_saved_meal (user_id, id identity, name text 1..120, created_at, updated_at,
+     last_used_at, PRIMARY KEY (user_id, id))`, unique `(user_id, lower(name))`; `food_saved_meal_item (user_id, id
+     identity, meal_id, position int, <the food_entry columns an item keeps, same types and checks; source without
+     PLANNED and GARMIN>, PRIMARY KEY (user_id, id), FOREIGN KEY (user_id, meal_id) ON DELETE CASCADE, own product
+     foreign key ON DELETE SET NULL (own_product_id) as V41)`. Both: `user_id` -> app_user ON DELETE CASCADE,
+     `user_isolation` RLS, grants as V41.
+  5. **REST (new).** Meal JSON: `{ "id": 3, "name": "Havermout met banaan", "kcal": 412.0, "proteinG": 14.2|null,
+     "carbsG": …|null, "fatG": …|null, "items": [item…] }`; totals are the sums of one portion, a macro is null when any item does
+     not know it. Item JSON: `{ "id": 9, "source", "name", "brand": …|null, "amount", "unit", "portion": …|null,
+     "count": …|null, "kcal", "proteinG", "carbsG", "fatG", "alcoholG" }`; `portion` and `count` as in the F5.1 entry.
+     - `GET /api/food/meals` → 200 `{ "meals": [meal…] }`, last used first (saving counts as using), then id descending.
+     - `POST /api/food/meals` `{ "name": "…", "entryIds": [41, 42], "replace": false }` → 201 meal. The items are those
+       entries of this user, in the order given. Checks in order: 400 `INVALID_NUTRITION` field `name` (trimmed and cleaned as F28.2, 1 to 120 code points);
+       400 `INVALID_PARAMETER` (no ids, more than 30, or an id twice); 409 `MEAL_STALE` when one id is unknown, another user's
+       or cannot be saved (2); 409 `SAVED_MEAL_NAME_TAKEN` when a meal has the name (case-insensitive) and `replace` is not
+       true; 409 `SAVED_MEAL_LIMIT` at 100 meals. `replace: true` with the name taken puts the new items in the existing
+       meal (same id, the new spelling of the name; no limit check); without such a meal it creates one.
+     - `PUT /api/food/meals/{id}` `{ "name": "…", "items": [ { "id": 9, "amount": 60.0 }, { "id": 10, "count": 2 },
+       { "id": 11 } ] }` → 200 meal: the full list in order; an item left out is removed, at least one stays. An
+       item gives `amount` or `count` (the latter only when it has a portion; a size change multiplies the item as rule 3 does),
+       or neither = unchanged. Errors: name as POST; 404 `SAVED_MEAL_NOT_FOUND`; 400 `INVALID_PARAMETER` (empty list, an id twice or not of this
+       meal or absent, both sizes, a size on a QUICK item, `count` without a portion; of ALL items before any size); 400
+       `INVALID_NUTRITION` (S1, the size, a count above 100);
+       409 `SAVED_MEAL_NAME_TAKEN` (another meal has the name). A food is added by logging the meal, adding the food and saving
+       under the same name.
+     - `DELETE /api/food/meals/{id}` → 204 | 404 `SAVED_MEAL_NOT_FOUND`.
+     - `POST /api/food/days/{date}/meals` `{ "mealId": 3, "slot": "LUNCH", "portions": 1 }` → 201 `{ "entries": [F5.1
+       entry…] }` in item order, one transaction; `last_used_at` = now. The slot may already hold entries. The same date rule as
+       `POST /entries`. 400 `INVALID_DATE`, `INVALID_PARAMETER` (slot, portions; absent too), 404 `SAVED_MEAL_NOT_FOUND`, 400
+       `INVALID_NUTRITION` (S1). Undo deletes the returned ids (F20.3).
+     Host/Origin/JSON filter, RLS and demo refusals as every food write.
+  6. **Clients (both).** Save from a meal with at least one entry that can be saved, on the day page; leaving items out is possible. The
+     name field is empty at first (which saved meal an entry came from is not stored, so it is not guessed). A name that
+     exists asks "replace?" in place. The add flow lists the saved meals; one opens a step with its items, the
+     portions and the meal of the day, one Primary that logs it, and "change" (name, sizes, remove an item, delete the meal). After
+     logging: `food.added` with the meal's name and `food.undo`. Placement, states, focus and words: `docs/design/v4/saved-meals.md` (D97).
+     An older server answers 404 on `GET /api/food/meals`: the app shows no list and no save verb.
+  7. **Tests (behaviour names).** core `SavedMealsTest`: `a saved meal keeps what each kind of entry holds` (one row per
+     source of rule 2, micros and NOVA included); `a fixed meal's item is saved with its amount`; `changing the day later does not change the
+     saved meal`; `half a portion halves everything but the nutrition of one portion`; `two portions and back does not
+     drift`; `a saved recipe or own product that is gone still logs`; `one item over the limit logs nothing`; `the same
+     name asks before it replaces`; `replacing keeps the id`; `logging teaches no portion`; `a resized item scales from its
+     stored values`. app: `SavedMealsEndToEndTest` (every route, every error in its order), atomicity as
+     `FoodCopyAtomicityTest`, `CrossUserIsolationTest` (another user's meal, entry and own product → 404 or `MEAL_STALE`, no row),
+     a migration test (RLS, cascade, SET NULL), `MultiUserSchemaTest`.
+- **F37 (lead, 2026-12-16; GitHub issue 11: "Detail overzicht met verbrand tov gegeten"; owner agreed the shape the same
+  day): what you ate next to what you burned, per day.** The 8-week chart compares eaten with the target and draws what
+  you burn only as an average (D81); Garmin's value of the single day is stored (`daily_summary`) but never shown.
+  1. **Burned** of a day = Garmin's `total_kcal` (> 0, else unknown). **Resting** = its `bmr_kcal` (> 0, else unknown);
+     **active** = burned minus resting, so the two always add up (not `active_kcal`). Resting unknown or above burned: both
+     parts are null and burned stays. Whole kcal; burned and resting are rounded first, active is their difference.
+  2. **Difference** of a day = eaten minus burned, from the two rounded numbers, so it is the difference of what is shown.
+     Negative = ate less than burned. Only for a day before today that is complete (`ExpenditureEstimator.isComplete`,
+     §3) and has a burned value; every other day has none. Today has burned and eaten (both still running) and no difference.
+     **Yesterday waits for the watch** (design round, 2026-12-16): after midnight yesterday's stored value can still be the one of last
+     evening's sync, so too low, and the difference would look final. Yesterday therefore gets its difference only when today's `daily_summary`
+     has a measured heart rate (`min_heart_rate` not null): then the watch has uploaded after midnight. Without that it gets one a day
+     later: a sync reads 3 days again (`SyncSettings.overlapDays`). A client tells this case by a complete day with both numbers and no difference.
+  3. **Week** = ISO week, Monday to Sunday. Its mean = the mean of the differences of its days, rounded to 10 half away from zero (as
+     `WeekBalance`), with the number of days it counts. Under 4 counted days (`WeekBalance.MIN_COUNTED_DAYS`) the mean is null: that says nothing
+     about a week. The running week is listed too. A week that starts before the range is left out (half a week is no week).
+  4. **Who.** Only mode CONNECTED (E42, E47 of ADR 0033: without a Garmin its burned calories are hidden). For every other mode
+     the server sends null for the fields of rules 1 and 2 and an empty `weeks`. An estimate is never put in their place: `expenditureKcal` is a
+     different thing (an average to steer by), and neither the target nor the learning changes.
+  5. **REST.** `GET /api/food/target/history` gains, additive: per day `burnedKcal|null`, `burnedRestingKcal|null`,
+     `burnedActiveKcal|null`, `balanceKcal|null` (whole numbers), and beside `days` `weeks: [ {from, countedDays,
+     meanBalanceKcal|null} ]`, oldest first. `days` ends with the server's today, so a client takes the last day as today. Errors as they are. No migration, no new Garmin call. A client reads an absent field as null
+     (an older server): no burned value in the whole answer = the part is not shown.
+  6. **Clients (both).** On Gewicht: eaten and burned per day with the difference, the mean per week, and a tap on a day for resting and
+     active. The server decides every difference and mean; a client never computes one. No judgement in colour or words (D63): eating less
+     than you burn is not "good". Placement, states, focus and words: `docs/design/v4/burned-eaten.md` (D98).
+  7. **Tests (behaviour names).** core: `a complete day has the difference of the numbers shown`; `an incomplete day shows both and no
+     difference`; `today has no difference`; `yesterday has no difference until the watch uploaded today`; `a day before yesterday does not wait
+     for the watch`; `a day without a Garmin value has no difference`; `resting and active add up to burned`;
+     `resting above burned leaves both out`; `three counted days give no mean`; `four counted days give a mean rounded to ten, half away from
+     zero`; `a week that starts before the range is left out`; `without a Garmin nothing burned is sent`; `the target and the learning stay
+     the same`. app: the end-to-end test of the history (values, mode without a Garmin, another user's days), the read-endpoint query list.

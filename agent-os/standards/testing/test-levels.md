@@ -7,7 +7,9 @@
 | `app` persistence | SQL against real Postgres | `@PersistenceTest` (JdbcTest slice + `PostgresTestContainer`) | yes |
 | `app` web | controller contract | `@WebMvcTest` | no |
 | `app` end-to-end | full sync Garmin -> DB -> REST | `@SpringBootTest` + `PostgresTestContainer` + WireMock (`GarminStubs`) | yes |
-| `frontend` | formatting + component states | Vitest, Testing Library, `fetch` mocked per URL, never by call order (retro 017: a new read broke WorkoutList/TodayView tests) | no |
+| `core`, `app` architecture | package and layer rules (`global/module-boundaries.md`) | ArchUnit, `Ratchet` (`core/src/testFixtures`) | no |
+| `app` read endpoints | SQL statements per `GET`, fixed in `performance/read-endpoint-queries.txt`; a new `GET` needs a line; times in `build/reports/read-endpoints.md` | `ReadEndpointQueriesTest` (tag `scenario`), `StatementCounter` | yes |
+| `frontend` | formatting + component states | Vitest, Testing Library, `fetch` mocked per URL, never by call order (retro 017: a new read broke WorkoutList/TodayView tests); a "ready" wait asks for what only the loaded state draws, never a heading alone (retro 053) | no |
 
 - Prefer fakes over mocks in `core`; mocks only at framework seams.
 - Fixed `Clock`, injected sleepers: no `Thread.sleep`, no real time, no real network, no real key. Enforced for every
@@ -32,9 +34,8 @@ Ruled by the lead BEFORE the first brief, in the ADR, per invariant:
 1. one predicate over the WHOLE resulting state ("the accepted week after the change: the changed item has no
    violation; no other item gains one"), not a list of per-case checks;
 2. the ONE function that enforces it and every entry point that calls it (create, accept, retry, scheduled job); for
-   a UI store, a table action × state (idle, busy by another action, failed, superseded) → guard, fields, lines, with
-   the first edit and the other button as actions; the design-review brief carries the same table (retro 044: D17,
-   D17d and round 4 each found a new entry point);
+   a UI store, the table of `frontend/ui-states.md` "A component that saves"; the design-review brief carries the same
+   table (retro 044);
 3. a property test written WITH that function, not after review: seeded random states that include states already
    violating other rules; soundness (whatever passes satisfies the predicate) AND liveness (named safe changes, e.g. a
    pure lowering in an overloaded week, always pass); a non-vacuity count; an oracle that does not call the code

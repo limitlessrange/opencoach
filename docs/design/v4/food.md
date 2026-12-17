@@ -357,7 +357,8 @@ Wat heb je gegeten?                                          <- label 15 560 ink
 │ een appel                                     │
 └──────────────────────────────────────────────┘
                                    412 van 500              <- estimate.count from 450 on
-Je beschrijving gaat naar Google Gemini om te schatten. Er gaat verder niets mee.   <- estimate.privacy, foot ink2
+Je beschrijving gaat naar Google Gemini om te schatten. Noem je een merk, dan zoeken we dat product op bij Open
+Food Facts. Er gaat verder niets mee.                        <- estimate.privacy, foot ink2
 ( Schat in )                                                 <- the pane's ink capsule
 ```
 - `POST /api/food/estimate {text, language}` (language = the app's switch). While it runs (up to 30 s):
@@ -415,6 +416,27 @@ Appel …
   with its error, and `estimate.partial` shows above the list (no silent loss, no double save on retry).
 - Spoken: list labelled by the title; each item "{name}, {amount}, {kcal} kcal, schatting"; verbs carry the name
   ("Weglaten: Appel").
+- **Which product (2026-12-16, ADR 0029 P6).** An item with products in Open Food Facts has one row between its note
+  line and its verbs: the product line, then the verb with a disclosure chevron.
+
+```
+Kipfilet Jumbo                                 165 kcal
+150 g · eiwit 37 g
+Jumbo · 110 kcal per 100 g   Ander product ⌄               <- clear: foot ink2 | ink 600 verb
+AH kipfilet                                     44 kcal
+Meerdere producten gevonden   Kies product ⌃               <- doubt: foot 600 ink, until the person answers
+    Welk product is het?                                   <- the list: indented 16; names on the web one step smaller than an item, in the app the same 15
+    AH bio Kipfilet
+    Albert Heijn · 126 kcal per 100 g
+    Schatting van de coach                            ✓    <- always last; current = 600 + check
+    110 kcal per 100 g
+    Productgegevens: Open Food Facts (ODbL)
+Aanpassen   Weglaten
+```
+  - A doubt never blocks "toevoegen": the coach's estimate stands. Any tap in the list answers it, also "Schatting van
+    de coach": the line then reads "Schatting van de coach · 110 kcal per 100 g", the verb "Ander product".
+  - A tap closes the list and gives the focus back to the verb. With "Aanpassen" open the list still stands above the
+    fields. At an accessibility size the verb drops under the line and the check stands above the name.
 
 ## 6. Entry editor (D58)
 

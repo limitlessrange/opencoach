@@ -23,8 +23,21 @@ function rows(): { key: string; nl: string; en: string }[] {
 
 describe("ADR 0024 4.3 check-in words parity (web)", () => {
   const table = rows();
-  it("parses both rows", () => {
-    expect(table.map((r) => r.key)).toEqual(["checkin.askCoach", "checkin.self"]);
+  it("parses the nine rows (the amended table of 2026-12-16: no checkin.self)", () => {
+    expect(table.map((r) => r.key)).toEqual([
+      "checkin.askCoach",
+      "checkin.counts",
+      "checkin.provisional",
+      "checkin.saved",
+      "checkin.savedProvisional",
+      "checkin.savedShort",
+      "checkin.moreSpot",
+      "checkin.moreSpots",
+      "checkin.failed",
+    ]);
+  });
+  it("checkin.self is gone from both dictionaries", () => {
+    for (const lang of ["nl", "en"] as const) expect(dictionaries[lang].status.checkin).not.toHaveProperty("self");
   });
   for (const lang of ["nl", "en"] as const) {
     it(`${lang}: every row is in the status dictionary, verbatim`, () => {

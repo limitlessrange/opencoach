@@ -132,7 +132,7 @@ describe("Beschrijven with a photo (ADR 0029)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Schat in" }));
     await screen.findByRole("heading", { name: "Schatting van de coach" });
     expect(document.querySelector(".fa-assume")).toBeNull();
-    expect(screen.queryByText(/Open Food Facts/)).toBeNull();
+    expect(screen.queryByText(/uit Open Food Facts/)).toBeNull(); // the privacy sentence names Open Food Facts too
   });
 
   it("PHOTO_INVALID shows photo.invalid; PHOTO_UNSUPPORTED shows photo.unsupported", async () => {

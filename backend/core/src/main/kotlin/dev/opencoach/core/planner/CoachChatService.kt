@@ -523,6 +523,7 @@ object ChatPrompts {
     /**
      * ADR 0041 V16 and V17: the items of `log_food` and `set_fixed_meal` carry micros, and the coach knows where the app shows them. It sees no
      * values (V11), so without these facts it made up an answer to "waarom staan de vitamines niet bij het ontbijt" (owner, 2026-12-15).
+     * V18: asked to add them to today's breakfast it offered to delete the banana; the same card now fills them in on what is logged today.
      */
     const val MICROS_RULE = "Give every log_food and set_fixed_meal item also its micros (fibre, vitamins and minerals for exactly that amount), as far as you can reasonably estimate them; leave out only what you do not know. " +
         "What the app does with them: the page Eten shows \"Vitamines en mineralen\" once per day, below all meals, as the total of that day, never per meal; " +
@@ -531,9 +532,17 @@ object ChatPrompts {
         "they are not known for quick kcal entries, the person's own products, recipes, food from Garmin, and an older fixed meal that was made without them. " +
         "When the person wants a fixed meal they already have to get them, make it again: read a recent day on which it was logged with get_food_day (ask what is in it when you find none), " +
         "and call set_fixed_meal with the same slot, name and weekdays and the same items, amounts, kcal and macros, now with micros. " +
-        "It then counts from the next time the meal is logged; what is already logged stays as it is. " +
+        "It then counts from the next time the meal is logged, and when the answer of set_fixed_meal has fillsToday true the same tap also fills them in on what is already logged of that meal today, with the same calories and amounts. " +
+        "So when the person asks to add vitamins or minerals to a fixed meal they already logged today, read today with get_food_day and call set_fixed_meal again with the names and units it lists, also when the meal was made with micros before. " +
+        "The meal itself must not change: its items add up to the kcal of that meal in the context's fixedMeals, so leave out what they ate extra today, and where they ate more or less today keep the usual amount of an earlier day (the app scales what it fills in); " +
+        "never remove or log anything for it. With fillsToday false, do not say that today changes. Other days and other logged food cannot get them afterwards: say so. " +
         "You cannot see which items have them or how much: when the person asks why vitamins or minerals are missing, say these facts in plain words and that you cannot see them yourself, and never guess the cause. " +
         "It is not a setting, and the person never has to supply the values. When you do not know how something in the app works, say so; never make it up."
+
+    /** ADR 0025 A26: "kun je het ontbijt aanpassen" once got a card that removed the banana (owner, 2026-12-15). */
+    const val DELETE_RULE = "Use delete_food only when the person clearly asks to remove or delete that food (\"verwijder\", \"haal weg\", \"die heb ik niet gegeten\"). " +
+        "Adjusting, changing or adding something (\"aanpassen\", \"toevoegen\") never means removing, and you never remove food as a step towards something else: " +
+        "when you cannot do what they ask, say so, and when you are not sure what they mean, ask."
 
     /**
      * ADR 0029 section 3, added to the system prompt of a turn that carries a photo (and only that turn: later turns see the marker, not the image).
@@ -626,7 +635,8 @@ object ChatPrompts {
     fun system(profile: CoachProfile, ctx: CoachContext, localTime: LocalTime, consults: Boolean = false, note: Pair<LocalTime, String>? = null, askedFeel: FeelAsk? = null): String = buildString {
         val language = if (profile.language == "en") "English" else "Dutch"
         append("You are the training and nutrition coach of one person and you are chatting with them. Answer in ").append(language)
-        append(", short and plain, in a friendly tone, without tables.\n")
+        append(", short and plain, in a friendly tone, without tables. Every word of your answer is in ").append(language)
+        append(", also an apology or an exclamation; never mix in another language.\n")
         append("Greet and phrase for their local time of day, given below: say good morning only in the morning; in the evening you may look back on the day that is ending. ")
         append("Questions about tomorrow are answered as usual.\n")
         append("You know the person only through the context below and your tools. Never invent numbers or plans: look things up with get_week, get_day, ")
@@ -649,7 +659,8 @@ object ChatPrompts {
         append("When they tell you they did a planned workout or skipped it (today or earlier), use set_workout_status with the id from get_week. ")
         append(FEEL_LINE).append(' ')
         append("When an entry in the food log is wrong, use edit_food (amount, unit, kcal or slot); to remove one, use delete_food. ")
-        append("Change or delete a food entry only after the person said so, one entry per call, with the id from get_food_day. ")
+        append("Change a food entry only after the person said so, one entry per call, with the id from get_food_day. ")
+        append(DELETE_RULE).append(' ')
         append("Use request_week_draft only when they ask for a new plan or want a change that is too big for propose_change; their accepted plan stays until they accept the new proposal. ")
         append("All of these prepare a card as well: say that you prepared it. ")
         append("With show_link you can add a button to a page of the app (at most 3). You cannot turn the coach on or off.\n")

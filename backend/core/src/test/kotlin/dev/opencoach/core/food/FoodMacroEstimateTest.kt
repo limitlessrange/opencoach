@@ -232,6 +232,22 @@ class FoodMacroEstimateTest {
     }
 
     @Test
+    fun `the macros come from the model only - a product with that name and without macros is never looked up (ADR 0029 P5)`() {
+        val source = FakeProductSource().also { it.products["8710400000000"] = product(name = "Jumbo kipfilet", kcal = 110.0, protein = null, carbs = null, fat = null) }
+        val reply = """{"items":[{"name":"Jumbo kipfilet","amount":150,"unit":"g","kcal":170,"protein":35,"carbs":0,"fat":3,"product":{"brand":"Jumbo","name":"kipfilet"}}]}"""
+        val estimates = FoodEstimateService(profiles, FakeLanguageModels(answering(reply)), EstimateLimits(), clock, ZONE, 30, products = FoodProductService(repository, source, clock))
+        assertThat(estimates.estimate(TEST_USER, "150 g Jumbo kipfilet", "nl").items.single().product).isNotNull // the describe route does find it
+        source.calls.clear()
+        seed(1, FoodSource.ESTIMATE, name = "Jumbo kipfilet", amount = 150.0, unit = FoodUnit.GRAM, kcal = 165.0)
+
+        val logged = FoodMacroEstimate(food, estimates).estimate(TEST_USER, 1, "nl")
+        val item = FoodMacroEstimate(food, estimates).estimateItem(TEST_USER, candidate(name = "Jumbo kipfilet", amount = 150.0, unit = FoodUnit.GRAM, kcal = 165.0), "nl")
+
+        assertThat(listOf(logged, item).map { it.filled }).allMatch { MacroField.PROTEIN in it }
+        assertThat(source.calls).isEmpty()
+    }
+
+    @Test
     fun `an item estimate stores nothing`() {
         seed(1)
         val before = repository.entries(TEST_USER, day)

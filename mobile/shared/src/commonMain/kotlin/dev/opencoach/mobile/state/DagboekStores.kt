@@ -22,6 +22,8 @@ class BodyStore(
     private val api: OpenCoachApi,
     /** A rating or answer was written: its other readers (Vandaag's home, Kracht's advice) are read again, hard. */
     private val onChanged: () -> Unit = {},
+    /** Where a follow-up answer goes: the day's check-in queue ([TodayStore.answerSpot]), so a save of the same part never crosses another. Null = written here. */
+    private val answerVia: ((part: String, answer: BodyAnswer) -> Unit)? = null,
 ) {
     val home: Loader<Home> = Loader(scope) { api.home() }
     val action = ActionStatus()
@@ -33,7 +35,10 @@ class BodyStore(
 
     fun remove(part: String, onDone: () -> Unit = {}) = write(onDone) { api.deleteBodyRating(part) }
 
-    fun answer(part: String, answer: BodyAnswer) = write({}) { api.putFollowUp(part, answer) }
+    fun answer(part: String, answer: BodyAnswer) {
+        val via = answerVia
+        if (via != null) via(part, answer) else write({}) { api.putFollowUp(part, answer) }
+    }
 
     /**
      * D81 B17: the "Er doet iets pijn" sheet's save (PUT /api/body/today/{part}, dated today by the server), answered with whether it

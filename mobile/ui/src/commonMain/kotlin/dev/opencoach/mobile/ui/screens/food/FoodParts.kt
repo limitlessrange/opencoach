@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.testTag
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.platform.withGcIme
 import dev.opencoach.mobile.ui.components.spokenAs
@@ -78,6 +79,7 @@ import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.Spinner
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.screens.settings.FormTextField
+import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.SecondaryEdgeWidth
 import dev.opencoach.mobile.ui.theme.secondaryEdge
@@ -131,15 +133,16 @@ internal fun Polite(text: String, modifier: Modifier = Modifier, style: androidx
     Text(text, style = style, color = Gc.colors.ink, modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite })
 }
 
-/** An ink 600 text verb, at least 44 pt high. */
+/** An ink 600 text verb, at least 44 pt high. [expanded] (null = it opens nothing in place) draws the disclosure chevron after the words. */
 @Composable
-internal fun Verb(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String? = null, onClick: () -> Unit) {
-    Box(
+internal fun Verb(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String? = null, expanded: Boolean? = null, onClick: () -> Unit) {
+    Row(
         modifier.heightIn(min = 44.dp).gcClickable(enabled = enabled, onClick = onClick)
             .then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken; role = androidx.compose.ui.semantics.Role.Button } else Modifier),
-        contentAlignment = Alignment.CenterStart,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)
+        Text(text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, modifier = Modifier.weight(1f, fill = false))
+        if (expanded != null) Icon(if (expanded) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.padding(start = 4.dp).size(if (Gc.a11y.accessibilitySize) 28.dp else 18.dp))
     }
 }
 
@@ -327,10 +330,11 @@ internal fun androidx.compose.ui.text.TextStyle.hyphenated(): androidx.compose.u
 
 /** A row that is one tap target (a result, a recent item, a recipe): name, a second line, › at the end. */
 @Composable
-internal fun PickRow(title: String, second: String?, spoken: String, onClick: () -> Unit) {
+internal fun PickRow(title: String, second: String?, spoken: String, tag: String? = null, focus: FocusRequester? = null, onClick: () -> Unit) {
     val c = Gc.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).gcClickable(onClick = onClick).clearAndSetSemantics { contentDescription = spoken; role = Role.Button }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(onClick = onClick)
+            .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (tag != null) testTag = tag }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {

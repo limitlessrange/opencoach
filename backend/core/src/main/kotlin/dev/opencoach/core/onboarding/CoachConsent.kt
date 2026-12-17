@@ -1,5 +1,7 @@
 package dev.opencoach.core.onboarding
 
+import dev.opencoach.core.garmin.GarminMode
+
 /** The twelve parts of "what the coach gets" (ADR 0033 section 3.4), declared in the order the server returns them. */
 enum class ConsentPart { RECOVERY, FEEL, WORKOUTS, WEIGHT, SPOTS, JOURNAL, GOALS, FREE_TIME, RECIPES, FOOD, ESTIMATES, CHAT }
 

@@ -79,12 +79,15 @@ class AppHost(
             val gen = auth.generation.value
             val existing = current
             if (existing != null && url == now && generation == gen) return existing
+            // (v5 §13.5: the old stores' check-in queue sees its `sessionAlive` turn false and sends nothing that waits.)
             existing?.api?.close()
             return AppStores(
                 scope, build(now), todayDate ?: ::deviceToday, { settings.lang.value.code }, scanner, minuteOfDay ?: ::deviceMinuteOfDay,
                 deviceCalendars = deviceCalendars, prefs = settings.keyValues, photos = photos,
                 // ADR 0023: the source belongs to the user logged in on this server, not to the server.
                 deviceScope = { auth.identity()?.let { who -> "$now|$who" } },
+                // v5 §13.5: "still the session the queue was made in", not "is the user's name known" (a launch on a bad line has none).
+                sessionAlive = { auth.generation.value == gen && settings.serverUrl.value == now },
             ).also { current = it; url = now; generation = gen }
         }
 

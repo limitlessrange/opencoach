@@ -8,6 +8,7 @@ import { loadError } from "@/lib/errors";
 import { AddPanel } from "./AddPanel";
 import { useF } from "./useF";
 import { useFoodDay } from "./useFoodDay";
+import { useSavedMeals } from "./useSavedMeals";
 import "@/components/week/week.css";
 import "./food.css";
 
@@ -16,6 +17,7 @@ function FoodAddPage({ date, name, photo }: { date: string | null; name: string 
   const { f, t } = useF();
   const router = useRouter();
   const { state, reread, retry } = useFoodDay(date);
+  const saved = useSavedMeals();
   const isToday = date === null;
   const back = isToday ? "/food" : `/food?date=${date}`;
   const title = isToday ? f("food.add.title") : f("food.add.titleDay", { date: dateLabel(date) });
@@ -60,6 +62,7 @@ function FoodAddPage({ date, name, photo }: { date: string | null; name: string 
           isToday={isToday}
           planned={state.day.plannedMeals.filter((p) => !p.logged)}
           docked={false}
+          savedMeals={saved}
           onChanged={() => void reread()}
           onCancel={() => router.push(back)}
           quick={name ? { n: 1, form: { name } } : null}

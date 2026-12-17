@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openToday } from "../ui/openToday";
+import { SpotView } from "@/components/status/SpotView";
 import { TodayView } from "@/components/status/TodayView";
 import type { Home, Status } from "@/lib/api";
 import { setActiveLang } from "@/lib/i18n";
+import { logout } from "@/lib/auth";
 import { announceRefresh } from "@/lib/refresh";
 import * as f from "../fixtures/status";
 import { expectGlobalActions } from "../ui/globalActions";
@@ -40,8 +42,6 @@ function serve(s: Status, home: Home | Error = f.homeFor(s), extra?: Handler) {
   return fn;
 }
 
-/** ADR 0024 4.3: the open check-in is compact until "Zelf invullen" expands it in place. */
-const expand = () => fireEvent.click(screen.getByRole("button", { name: /Zelf invullen|Fill it in yourself/ }));
 const ready = async () => {
   await screen.findByRole("heading", { level: 1 });
 };
@@ -99,7 +99,6 @@ describe("Today (design v3 §3.1): morning, data in", () => {
     expect(rows.map((l) => l.getAttribute("href"))).toEqual(["/body?from=today"]);
     expect(rows[0].querySelector("b")?.textContent).toBe("Er doet iets pijn");
     expect(container.textContent).not.toMatch(/Ergens pijn of stijf/);
-    expand();
     expect(container.textContent).not.toMatch(/Tik het aan in Lichaam/);
   });
 
@@ -189,27 +188,34 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
   const putsOf = (fetch: ReturnType<typeof serve>) => fetch.mock.calls.filter((c) => c[1]?.method === "PUT").map((c) => [c[0], JSON.parse(String(c[1]?.body))]);
   const reads = (fetch: ReturnType<typeof serve>, path: string) => fetch.mock.calls.filter((c) => c[0] === path).length;
 
-  it("is compact while open: title, count, 'Vertel het de coach' (the one ink action) and 'Zelf invullen'; no answer controls", async () => {
+  it("first view (§13.5): the five words stand open, none selected, the status line counts, no Primary, the spots wait behind a link", async () => {
     setActiveLang("nl");
     serve(f.morning);
     const { container } = render(<TodayView />);
     await ready();
-    const panel = screen.getByRole("region", { name: "Even checken" });
-    expect(within(panel).getByText("3 vragen · telt mee in je advies")).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Vertel het de coach" })).toBeInTheDocument();
-    expect(within(panel).getByRole("button", { name: "Zelf invullen" })).toBeInTheDocument();
-    expect(within(panel).queryAllByRole("radio")).toHaveLength(0);
-    expect(container.querySelectorAll(".ui-btn")).toHaveLength(1);
+    // §13.5 "Spoken": the title is the track's name, so it is not read twice more as a region name
+    expect(screen.queryByRole("region", { name: "Hoe voel je je?" })).toBeNull();
+    const panel = screen.getByRole("heading", { name: "Hoe voel je je?" }).closest("section") as HTMLElement;
+    const energy = within(panel).getByRole("radiogroup", { name: "Hoe voel je je?" });
+    expect(within(energy).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Leeg", "Moe", "Oké", "Fris", "Vol"]);
+    expect(within(panel).queryAllByRole("radio", { checked: true })).toHaveLength(0);
+    expect(panel.querySelector(".v5-feel-st")).toHaveTextContent("Telt mee in je advies");
+    expect(within(panel).getByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
+    expect(within(panel).queryAllByRole("radiogroup")).toHaveLength(1); // the spots are not open yet
+    expect(panel.querySelector(".ui-btn, .ui-btn2, .v3-btn")).toBeNull();
+    expect(container.querySelectorAll(".v3-btn, .ui-btn")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Zelf invullen" })).toBeNull();
   });
 
-  it("'Vertel het de coach' goes to the coach with the check-in intent", async () => {
+  it("'Vertel het de coach' is a quiet link in the title row, to the coach with the check-in intent", async () => {
     setActiveLang("nl");
-    push.mockClear();
     serve(f.morning);
     render(<TodayView />);
     await ready();
-    fireEvent.click(screen.getByRole("button", { name: "Vertel het de coach" }));
-    expect(push).toHaveBeenCalledWith("/coach?intent=checkin");
+    const link = screen.getByRole("link", { name: "Vertel het de coach" });
+    expect(link).toHaveAttribute("href", "/coach?intent=checkin");
+    expect(link.closest(".v5-feel-h")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Vertel het de coach" })).toBeNull();
   });
 
   it("re-reads status and home on the refresh tokens checkin, today and body, and the check-in starts over on the new data", async () => {
@@ -220,25 +226,29 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       await ready();
       const reads = () => fetch.mock.calls.filter((c) => c[0] === "/api/status").length;
       const before = reads();
-      expand();
-      expect(screen.queryAllByRole("radio").length).toBeGreaterThan(0);
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      expect(screen.getAllByRole("radiogroup")).toHaveLength(3);
       act(() => announceRefresh([token]));
       await waitFor(() => expect(reads()).toBe(before + 1));
-      // frozen questions were dropped: compact again
-      expect(await screen.findByRole("button", { name: "Zelf invullen" })).toBeInTheDocument();
+      // frozen questions were dropped: the card is new, the spots wait behind their link again
+      expect(await screen.findByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
+      expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
       unmount();
     }
   });
 
-  it("'Zelf invullen' expands the check-in in place: one radio track per question, no Antwoorden / Later / Opslaan", async () => {
+  it("'Nog 2 plekken' opens all due spots at once under the status line, the link goes, focus moves to the first track: one radio track per question, no Antwoorden / Later / Opslaan", async () => {
     setActiveLang("nl");
     serve(f.morning);
     const { container } = render(<TodayView />);
     await ready();
-    expand();
-    const panel = screen.getByRole("region", { name: "Even checken" });
-    expect(within(panel).queryByRole("button", { name: "Vertel het de coach" })).toBeNull();
-    expect(within(panel).getByText("3 vragen · telt mee in je advies")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    const panel = screen.getByRole("heading", { name: "Hoe voel je je?" }).closest("section") as HTMLElement;
+    expect(within(panel).queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(within(panel).getAllByRole("radiogroup")).toHaveLength(3);
+    const first = within(within(panel).getByRole("radiogroup", { name: "Rechter bovenste kuit vergeleken met gisteren" })).getAllByRole("radio")[0];
+    expect(first).toHaveFocus();
+    expect(panel.querySelector(".v5-feel-st")).toHaveTextContent("Telt mee in je advies");
     const energy = within(panel).getByRole("radiogroup", { name: "Hoe voel je je?" });
     expect(within(energy).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Leeg", "Moe", "Oké", "Fris", "Vol"]);
     expect(within(panel).getByRole("radiogroup", { name: "Rechter bovenste kuit vergeleken met gisteren" })).toBeInTheDocument();
@@ -257,12 +267,14 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     const fetch = serveCheckin();
     render(<TodayView />);
     await ready();
-    expand();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("radio", { name: "Oké" }));
     await waitFor(() => expect(putsOf(fetch)).toEqual([["/api/checkin/today", { energy: 3 }]]));
     expect(screen.getByRole("radio", { name: "Oké" })).toHaveAttribute("aria-checked", "true");
-    expect(await screen.findByText("Opgeslagen · telt mee in je advies")).toBeInTheDocument();
+    // the spots link stands beside the status line: the short form
+    expect(await screen.findByText("Opgeslagen")).toBeInTheDocument();
+    expect(document.querySelector(".v5-feel-st")).toHaveTextContent(/^Opgeslagen$/);
+    await user.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
     await user.click(screen.getAllByRole("radio", { name: "Zelfde" })[0]);
     await user.click(screen.getAllByRole("radio", { name: "Beter" })[1]);
     await waitFor(() => expect(putsOf(fetch)).toHaveLength(3));
@@ -287,7 +299,6 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     const fetch = serveCheckin();
     render(<TodayView />);
     await ready();
-    expand();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("radio", { name: "Oké" }));
     await user.click(screen.getByRole("radio", { name: "Oké" }));
@@ -301,18 +312,704 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(screen.queryByRole("button", { name: /ongedaan/i })).toBeNull();
   });
 
-  it("a failed save reverts the segment and offers 'Try again' under that track", async () => {
+  it("a failed energy save (500) goes back to no word, names the tapped word in the status line (the spots link stays) and Opnieuw sends the same value", async () => {
+    setActiveLang("nl");
     const fetch = serveCheckin(true);
     render(<TodayView />);
     await ready();
-    expand();
-    await userEvent.click(screen.getByRole("radio", { name: "OK" }));
-    expect(await screen.findByText(/Not saved/)).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "OK" })).toHaveAttribute("aria-checked", "false");
-    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(fetch.mock.calls.filter((c) => c[1]?.method === "PUT")).toHaveLength(2));
-    expect(fetch.mock.calls.filter((c) => c[1]?.method === "PUT")).toHaveLength(2);
-    expect(JSON.parse(String(fetch.mock.calls.filter((c) => c[1]?.method === "PUT")[1][1]?.body))).toEqual({ energy: 3 });
+    await userEvent.click(screen.getByRole("radio", { name: "Moe" }));
+    const line = document.querySelector(".v5-feel-st") as HTMLElement;
+    await waitFor(() => expect(line).toHaveTextContent("‘Moe’ is niet opgeslagen · Opnieuw"));
+    expect(line.textContent).toContain(`opgeslagen${String.fromCharCode(0xa0)}· Opnieuw`); // S2: the dot never starts a line
+    expect(screen.getByRole("radio", { name: "Moe" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
+    expect(line).not.toHaveTextContent("Opgeslagen");
+    await userEvent.click(within(line).getByRole("button", { name: "Opnieuw" }));
+    await waitFor(() => expect(putsOf(fetch)).toHaveLength(2));
+    expect(putsOf(fetch)).toEqual([["/api/checkin/today", { energy: 2 }], ["/api/checkin/today", { energy: 2 }]]);
+  });
+
+  it("a failed spot save says it under that spot's own track, not in the status line", async () => {
+    setActiveLang("nl");
+    const fetch = serveCheckin(true);
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    await userEvent.click(screen.getAllByRole("radio", { name: "Zelfde" })[0]);
+    const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+    await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("‘Zelfde’ is niet opgeslagen · Opnieuw"));
+    expect(row.querySelector(".v4-saved")?.textContent).toContain(`opgeslagen${String.fromCharCode(0xa0)}· Opnieuw`); // S2
+    expect(within(row).getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "false");
+    expect(document.querySelector(".v5-feel-st")).toHaveTextContent("Telt mee in je advies");
+    await userEvent.click(within(row).getByRole("button", { name: "Opnieuw" }));
+    await waitFor(() => expect(putsOf(fetch)).toHaveLength(2));
+    expect(putsOf(fetch)[1]).toEqual(["/api/body/today/gastrocnemius-right/follow-up", { answer: "SAME", tagActivityId: null }]);
+  });
+
+  it("after a tap with no spots due the line says '✓ Opgeslagen · telt mee in je advies' (provisional: 'je advies is voorlopig'), under the words", async () => {
+    setActiveLang("nl");
+    const noSpots: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots: [] } };
+    const home = f.homeFor(noSpots);
+    serve(noSpots, { ...home, body: { ...home.body, followUps: [] } }, (method, path) => (method === "PUT" && path.includes("checkin") ? json({ date: f.DATE, energy: 2, updatedAt: f.morning.now }) : undefined));
+    const { unmount } = render(<TodayView />);
+    await ready();
+    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: "Moe" }));
+    const line = document.querySelector(".v5-feel-st") as HTMLElement;
+    await waitFor(() => expect(line).toHaveTextContent("Opgeslagen · telt mee in je advies"));
+    expect(line.querySelector("svg.v4-tick")).not.toBeNull();
+    expect(line.querySelector("svg")?.classList.contains("v4-check")).toBe(false);
+    unmount();
+    const pending: Status = { ...f.nightPending, recovery: { ...f.nightPending.recovery, spots: [] } };
+    const pHome = f.homeFor(pending);
+    serve(pending, { ...pHome, body: { ...pHome.body, followUps: [] } }, (method, path) => (method === "PUT" && path.includes("checkin") ? json({ date: f.DATE, energy: 2, updatedAt: f.morning.now }) : undefined));
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(screen.getByRole("radio", { name: "Moe" }));
+    await waitFor(() => expect(document.querySelector(".v5-feel-st")).toHaveTextContent("Opgeslagen · je advies is voorlopig"));
+  });
+
+  it.each([
+    ["PENDING", f.nightPending],
+    ["MISSING", f.nightMissing],
+  ])("night %s: the provisional words follow the served verdict.provisional (first view and after a tap)", async (_n, s) => {
+    setActiveLang("nl");
+    const noSpots: Status = { ...s, recovery: { ...s.recovery, spots: [] } };
+    const home = f.homeFor(noSpots);
+    serve(noSpots, { ...home, body: { ...home.body, followUps: [] } }, (method, path) => (method === "PUT" && path.includes("checkin") ? json({ date: f.DATE, energy: 2, updatedAt: s.now }) : undefined));
+    render(<TodayView />);
+    await ready();
+    expect(document.querySelector(".v5-feel-st")).toHaveTextContent("Geeft een voorlopig advies");
+    await userEvent.click(screen.getByRole("radio", { name: "Moe" }));
+    await waitFor(() => expect(document.querySelector(".v5-feel-st")).toHaveTextContent("Opgeslagen · je advies is voorlopig"));
+  });
+
+  it("the words follow the served field, not the night: provisional false with a PENDING night says the normal words", async () => {
+    setActiveLang("nl");
+    const s: Status = { ...f.nightPending, verdict: { ...f.nightPending.verdict, provisional: false } };
+    serve(s);
+    render(<TodayView />);
+    await ready();
+    expect(document.querySelector(".v5-feel-st")).toHaveTextContent("Telt mee in je advies");
+  });
+
+  it("evening: the same card, the journal row stands above the hairline and 'Vraag je coach' in the open state and with the spots open", async () => {
+    setActiveLang("nl");
+    const open: Status = { ...f.evening, verdict: { ...f.evening.verdict, checkin: { done: false, energy: null, spotAnswers: [] } } };
+    serve(open);
+    const { container } = render(<TodayView />);
+    await ready();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    const journal = within(card).getByRole("link", { name: /Iets dat je dag kleurde/ });
+    expect(journal).toHaveAttribute("href", "/journal?from=check-in");
+    expect(journal.querySelector(".ui-chev")).not.toBeNull(); // N2: the grey chevron of the other rows, not a bold "›"
+    expect(journal.querySelector("b[aria-hidden]")).toBeNull();
+    expect(journal.nextElementSibling).toBe(within(card).getByRole("link", { name: "Vraag je coach" }));
+    expect(card.querySelector(".v5-feel-foot")?.nextElementSibling).toBe(journal);
+    await userEvent.click(within(card).getByRole("button", { name: /^Nog \d plek/ }));
+    expect(within(card).getByRole("link", { name: /Iets dat je dag kleurde/ }).nextElementSibling).toBe(within(card).getByRole("link", { name: "Vraag je coach" }));
+  });
+
+  it("Wijzig opens the words and today's answered spots, all selected, with '✓ Opgeslagen'", async () => {
+    setActiveLang("nl");
+    serve(after);
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: "Wijzig" }));
+    expect(screen.getByRole("radio", { name: "Oké" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getAllByRole("radio", { checked: true })).toHaveLength(3);
+    expect(document.querySelector(".v5-feel-st")).toHaveTextContent(/^Opgeslagen$/);
+    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+  });
+
+  it("a spot answered gets its own line under its track, and after Opnieuw succeeded the focus is on the selected word", async () => {
+    setActiveLang("nl");
+    let fail = true;
+    const fetch = serve(f.morning, f.homeFor(f.morning), (method, path) => {
+      if (method !== "PUT") return undefined;
+      if (fail) return json({}, 500);
+      return json(path.includes("checkin") ? { date: f.DATE, energy: 2, updatedAt: f.morning.now } : f.homeFor(after).body);
+    });
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+    await userEvent.click(within(row).getByRole("radio", { name: "Zelfde" }));
+    await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("niet opgeslagen"));
+    fail = false;
+    await userEvent.click(within(row).getByRole("button", { name: "Opnieuw" }));
+    await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("Opgeslagen · telt mee in je advies"));
+    expect(within(row).getByRole("radio", { name: "Zelfde" })).toHaveFocus();
+    expect(putsOf(fetch)).toHaveLength(2);
+  });
+
+  /**
+   * A server whose check-in and follow-up PUTs wait until the test answers them, in the order they ARRIVE. `sent` lists what the
+   * server received; `answer(i, response)` settles the i-th request. Reads are served from the morning.
+   */
+  function slowPuts(spots = false, extra?: Handler, status: Status | null = null) {
+    const s = status ?? (spots ? f.morning : noSpots());
+    const home = f.homeFor(s);
+    const base = serve(s, spots ? home : { ...home, body: { ...home.body, followUps: [] } }, extra).getMockImplementation() as (p: string, i?: RequestInit) => Promise<Response>;
+    const sent: { path: string; body: unknown }[] = [];
+    const waiting: ((r: Response) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string, init?: RequestInit) => {
+        if (init?.method !== "PUT") return base(path, init);
+        sent.push({ path, body: JSON.parse(String(init.body)) });
+        return new Promise<Response>((res) => waiting.push(res));
+      }),
+    );
+    const stored = (body: unknown) => json({ date: f.DATE, energy: (body as { energy?: number }).energy ?? 3, updatedAt: f.morning.now });
+    return {
+      sent,
+      ok: (i: number) => act(async () => waiting[i](stored(sent[i].body))),
+      fail: (i: number) => act(async () => waiting[i](json({}, 500))),
+    };
+  }
+  const noSpots = (s: Status = f.morning): Status => ({ ...s, recovery: { ...s.recovery, spots: [] } });
+  const line = () => document.querySelector(".v5-feel-st") as HTMLElement;
+  const word = (name: string) => screen.getByRole("radio", { name });
+  const selected = (name: string) => expect(word(name)).toHaveAttribute("aria-checked", "true");
+  const notSelected = (name: string) => expect(word(name)).toHaveAttribute("aria-checked", "false");
+
+  it("§13.5 saving: one request per track at a time; a tap while one is under way waits and only the LAST waiting tap is sent (the server never ends on an older answer)", async () => {
+    setActiveLang("nl");
+    const server = slowPuts();
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(word("Moe"));
+    await userEvent.click(word("Oké"));
+    await userEvent.click(word("Fris"));
+    expect(server.sent.map((x) => x.body)).toEqual([{ energy: 2 }]); // Oké and Fris wait
+    selected("Fris"); // the card shows the word tapped last
+    await server.ok(0);
+    await waitFor(() => expect(server.sent.map((x) => x.body)).toEqual([{ energy: 2 }, { energy: 4 }])); // Oké was never sent
+    await server.ok(1);
+    await waitFor(() => expect(line()).toHaveTextContent(/^Opgeslagen · telt mee in je advies$/));
+    selected("Fris");
+  });
+
+  it("§13.5 saving: the older answer fails, the newer tap is then sent and decides the selection and the line", async () => {
+    setActiveLang("nl");
+    const server = slowPuts();
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(word("Moe"));
+    await userEvent.click(word("Oké"));
+    await server.fail(0);
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    selected("Oké");
+    notSelected("Moe");
+    expect(line()).not.toHaveTextContent("niet opgeslagen"); // nothing failed that the card still shows
+    await server.ok(1);
+    await waitFor(() => expect(line()).toHaveTextContent(/^Opgeslagen/));
+    selected("Oké");
+  });
+
+  it("§13.5 saving: the older answer lands, the newer one then fails: the selection is the answer the server STORED, and the line names the failed word", async () => {
+    setActiveLang("nl");
+    const server = slowPuts();
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(word("Moe"));
+    await userEvent.click(word("Oké"));
+    await server.ok(0);
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    selected("Oké"); // under way: the word tapped last
+    expect(line()).toHaveTextContent(/^Telt mee in je advies$/);
+    await server.fail(1);
+    await waitFor(() => expect(line()).toHaveTextContent("‘Oké’ is niet opgeslagen · Opnieuw"));
+    selected("Moe");
+    notSelected("Oké");
+  });
+
+  it("§13.5 saving: a stored energy that fails goes back to the stored word (no race, one tap)", async () => {
+    setActiveLang("nl");
+    const server = slowPuts();
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(word("Moe"));
+    await server.ok(0);
+    await waitFor(() => expect(line()).toHaveTextContent(/^Opgeslagen/));
+    await userEvent.click(word("Fris"));
+    await server.fail(1);
+    await waitFor(() => expect(line()).toHaveTextContent("‘Fris’ is niet opgeslagen · Opnieuw"));
+    selected("Moe");
+    notSelected("Fris");
+  });
+
+  const flush = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it("§13.5 'Meegenomen': a tap after it takes the line away at once, a failed save then says so with Opnieuw, a stored one says Opgeslagen", async () => {
+    setActiveLang("nl");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = slowPuts();
+    render(<TodayView />);
+    await ready();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(word("Moe"));
+    await server.ok(0);
+    await flush(1300);
+    await waitFor(() => expect(line()).toHaveTextContent("Meegenomen · je advies blijft Rustige dag"));
+    await user.click(word("Fris"));
+    expect(line()).not.toHaveTextContent("Meegenomen");
+    await server.fail(1);
+    await waitFor(() => expect(line()).toHaveTextContent("‘Fris’ is niet opgeslagen · Opnieuw"));
+    expect(line()).not.toHaveTextContent("Meegenomen");
+    selected("Moe");
+    await user.click(within(line()).getByRole("button", { name: "Opnieuw" }));
+    await server.ok(2);
+    await waitFor(() => expect(line()).toHaveTextContent(/^Opgeslagen · telt mee in je advies$/));
+    selected("Fris");
+  });
+
+  it("§13.5 'Meegenomen': a save that lands late and one that fails never end in 'Meegenomen' above a failed line (spot fails after the others are stored)", async () => {
+    setActiveLang("nl");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = slowPuts(true);
+    render(<TodayView />);
+    await ready();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(word("Moe"));
+    await server.ok(0);
+    await user.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    await user.click(screen.getAllByRole("radio", { name: "Zelfde" })[0]); // slow
+    await user.click(screen.getAllByRole("radio", { name: "Beter" })[1]); // fast
+    await server.ok(2);
+    await flush(1300); // the wait is over, a save is still under way: no re-read yet
+    expect(screen.queryByText(/Meegenomen/)).toBeNull();
+    await server.fail(1);
+    await flush(100);
+    const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+    await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("‘Zelfde’ is niet opgeslagen · Opnieuw"));
+    await flush(2000);
+    expect(screen.queryByText(/Meegenomen/)).toBeNull();
+    expect(line()).not.toHaveTextContent("Meegenomen");
+  });
+
+  it("§13.5 'Meegenomen': a tap a second after the first save restarts the wait; the line says it only once the last answer is stored", async () => {
+    setActiveLang("nl");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = slowPuts();
+    const fetch = vi.mocked(globalThis.fetch);
+    render(<TodayView />);
+    await ready();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(word("Moe"));
+    await server.ok(0);
+    await flush(1000);
+    await user.click(word("Oké")); // slow line
+    await flush(1500); // the first wait would have run out here
+    expect(fetch.mock.calls.filter((c) => c[0] === "/api/status")).toHaveLength(1); // no re-read while "Oké" is open
+    expect(screen.queryByText(/Meegenomen/)).toBeNull();
+    await server.ok(1);
+    await flush(1300);
+    await waitFor(() => expect(line()).toHaveTextContent("Meegenomen · je advies blijft Rustige dag"));
+    selected("Oké");
+  });
+
+  describe("§13.5 the queue belongs to the day, not to the card", () => {
+    it("'Moe' then 'Oké' on a slow line, the person leaves before 'Moe' lands: 'Oké' is sent, and coming back shows it as stored", async () => {
+      setActiveLang("nl");
+      const server = slowPuts();
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(word("Moe"));
+      await userEvent.click(word("Oké")); // waits behind "Moe"
+      first.unmount(); // another page
+      await server.ok(0);
+      await waitFor(() => expect(server.sent.map((x) => x.body)).toEqual([{ energy: 2 }, { energy: 3 }])); // the last answer is not lost
+      await server.ok(1);
+      render(<TodayView />); // back on Vandaag (the status says nothing yet: it was read before the answers landed)
+      await ready();
+      selected("Oké");
+      expect(line()).toHaveTextContent(/^Opgeslagen/);
+    });
+
+    it("the same, and the last answer fails: coming back shows the stored word and the failed line", async () => {
+      setActiveLang("nl");
+      const server = slowPuts();
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(word("Moe"));
+      await userEvent.click(word("Oké"));
+      first.unmount();
+      await server.ok(0);
+      await waitFor(() => expect(server.sent).toHaveLength(2));
+      await server.fail(1);
+      render(<TodayView />);
+      await ready();
+      selected("Moe");
+      expect(line()).toHaveTextContent("‘Oké’ is niet opgeslagen · Opnieuw");
+    });
+
+    it("leave and come back while a request runs, then tap again: never two requests for one track at the same time", async () => {
+      setActiveLang("nl");
+      const server = slowPuts();
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(word("Moe"));
+      first.unmount();
+      render(<TodayView />);
+      await ready();
+      selected("Moe"); // the running request is the card's again
+      await userEvent.click(word("Oké"));
+      expect(server.sent.map((x) => x.body)).toEqual([{ energy: 2 }]); // "Oké" waits
+      await server.ok(0);
+      await waitFor(() => expect(server.sent.map((x) => x.body)).toEqual([{ energy: 2 }, { energy: 3 }]));
+    });
+
+    it("leaving within 1.2 s after a tap: the re-read stays due while no card is there, and runs once when the card is back", async () => {
+      setActiveLang("nl");
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const server = slowPuts();
+      const fetch = vi.mocked(globalThis.fetch);
+      const statusReads = () => fetch.mock.calls.filter((c) => c[0] === "/api/status").length;
+      const first = render(<TodayView />);
+      await ready();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(word("Moe"));
+      await server.ok(0);
+      first.unmount();
+      expect(statusReads()).toBe(1);
+      await flush(6000);
+      expect(statusReads()).toBe(1); // nobody to show it to: still due
+      render(<TodayView />);
+      await ready();
+      selected("Moe");
+      // the new page's own read, and the due re-read, once; the heading can be there before the card's effect starts that re-read (slow CI)
+      await waitFor(() => expect(statusReads()).toBe(3));
+      await flush(5000);
+      expect(statusReads()).toBe(3);
+    });
+
+    /** The status with the energy answered (`done` as the server says it); no spots. */
+    const checkinOf = (energy: number | null, done = false): Status => {
+      const s = noSpots();
+      return { ...s, verdict: { ...s.verdict, checkin: { done, energy, spotAnswers: [] } } };
+    };
+    /** A status GET that is held until the test lets it land (it STARTS when asked): for a read that started before an answer was stored. */
+    function heldStatus() {
+      let release: (r: Response) => void = () => undefined;
+      let armed = false;
+      let promise: Promise<Response> | null = null;
+      return {
+        arm: () => {
+          armed = true;
+          promise = new Promise<Response>((r) => (release = r));
+        },
+        release: (s: Status) => release(json(s)),
+        handler: ((method: string, path: string) => {
+          if (method !== "GET" || path !== "/api/status" || !armed) return undefined;
+          armed = false; // the read that follows is the server's own answer
+          return promise as unknown as Response; // adopted as a promise by the mock
+        }) as Handler,
+      };
+    }
+    const statusReads = () => vi.mocked(globalThis.fetch).mock.calls.filter((c) => c[0] === "/api/status").length;
+
+    it("own save 'Moe', another page, the coach stores 'Fris', back on Vandaag: 'Fris' is selected", async () => {
+      setActiveLang("nl");
+      let coach = false;
+      const server = slowPuts(false, (method, path) => (method === "GET" && path === "/api/status" && coach ? json(checkinOf(4)) : undefined));
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(word("Moe"));
+      await server.ok(0);
+      first.unmount();
+      coach = true; // the coach's card stored "Fris" while Vandaag was not on screen
+      render(<TodayView />);
+      await ready();
+      selected("Fris");
+      notSelected("Moe");
+    });
+
+    it("'Oké' stored, then a status whose read STARTED before arrives with 'Moe': 'Oké' stays", async () => {
+      setActiveLang("nl");
+      const held = heldStatus();
+      const server = slowPuts(false, held.handler);
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(word("Oké")); // slow line
+      first.unmount();
+      held.arm();
+      render(<TodayView />); // its status read starts now ...
+      await server.ok(0); // ... "Oké" is stored ...
+      held.release(checkinOf(2)); // ... and the older read lands with "Moe"
+      await screen.findByRole("radio", { name: "Oké" });
+      selected("Oké");
+      notSelected("Moe");
+      expect(line()).toHaveTextContent(/^Opgeslagen/);
+    });
+
+    it("'Moe' stored; 'Oké' then 'Fris' on a slow line, leave, come back: the card is open, 'Fris' is sent and shown", async () => {
+      setActiveLang("nl");
+      const server = slowPuts(false, undefined, checkinOf(2, true));
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Wijzig" }));
+      await userEvent.click(word("Oké")); // slow
+      await userEvent.click(word("Fris")); // waits
+      first.unmount();
+      render(<TodayView />); // the status still says "Moe": the card would be collapsed, but a save is under way
+      await screen.findByRole("radio", { name: "Fris" });
+      selected("Fris");
+      await server.ok(0);
+      await waitFor(() => expect(server.sent.map((x) => x.body)).toEqual([{ energy: 3 }, { energy: 4 }]));
+      await server.ok(1);
+      selected("Fris");
+      expect(line()).toHaveTextContent(/^Opgeslagen/);
+    });
+
+    it("'Wijzig' on a status older than a stored answer opens the tracks and leaves the queue alone: 'Oké' stays", async () => {
+      setActiveLang("nl");
+      const held = heldStatus();
+      const server = slowPuts(false, held.handler, checkinOf(2, true));
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Wijzig" }));
+      await userEvent.click(word("Oké"));
+      first.unmount();
+      held.arm();
+      render(<TodayView />); // reads "Moe" (started before the answer was stored)
+      await server.ok(0);
+      held.release(checkinOf(2, true));
+      await userEvent.click(await screen.findByRole("button", { name: "Wijzig" })); // collapsed: nothing is running any more
+      selected("Oké");
+      notSelected("Moe");
+    });
+
+    it("'Moe' stored, 'Oké' slow, leave, come back, it fails: the card is open and names 'Oké' with Opnieuw", async () => {
+      setActiveLang("nl");
+      const server = slowPuts(false, undefined, checkinOf(2, true));
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Wijzig" }));
+      await userEvent.click(word("Oké"));
+      first.unmount();
+      render(<TodayView />);
+      await screen.findByRole("radio", { name: "Oké" });
+      await server.fail(0);
+      expect(line()).toHaveTextContent("‘Oké’ is niet opgeslagen · Opnieuw");
+      selected("Moe");
+      expect(within(line()).getByRole("button", { name: "Opnieuw" })).toBeInTheDocument();
+    });
+
+    it("card 'Zelfde' (slow), 'Slechter' (waits), spot page 'Beter': the server ends on 'Beter' and both pages show it", async () => {
+      setActiveLang("nl");
+      const server = slowPuts(true, (method, path) => (method === "GET" && path === "/api/healing/gastrocnemius-right" ? json(f.healingCalf) : undefined));
+      const card = render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      const row = () => document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+      await userEvent.click(within(row()).getByRole("radio", { name: "Zelfde" }));
+      await userEvent.click(within(row()).getByRole("radio", { name: "Slechter" }));
+      card.unmount();
+      const page = render(<SpotView part="gastrocnemius-right" />);
+      await userEvent.click(await screen.findByRole("radio", { name: "Beter" }));
+      await server.ok(0);
+      await waitFor(() => expect(server.sent.map((x) => (x.body as { answer: string }).answer)).toEqual(["SAME", "BETTER"])); // "Slechter" never goes
+      await server.ok(1);
+      expect(screen.getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true");
+      page.unmount();
+      render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      expect(within(row()).getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("a spot that failed on the card and was answered on its page: the failure is gone and 'Meegenomen' can come", async () => {
+      setActiveLang("nl");
+      const oneSpot: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots: [f.calf] } };
+      const server = slowPuts(true, (method, path) => (method === "GET" && path === "/api/healing/gastrocnemius-right" ? json(f.healingCalf) : undefined), oneSpot);
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(word("Moe"));
+      await server.ok(0);
+      await userEvent.click(screen.getByRole("button", { name: /^Nog 1 plek/ }));
+      const row = () => document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+      await userEvent.click(within(row()).getByRole("radio", { name: "Zelfde" }));
+      await server.fail(1);
+      await waitFor(() => expect(row().querySelector(".v4-saved")).toHaveTextContent("niet opgeslagen"));
+      first.unmount();
+      const page = render(<SpotView part="gastrocnemius-right" />);
+      await userEvent.click(await screen.findByRole("radio", { name: "Beter" }));
+      await server.ok(2);
+      page.unmount();
+      render(<TodayView />);
+      await ready();
+      expect(await screen.findByText(/Meegenomen · je advies/, undefined, { timeout: 4000 })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /^Nog 1 plek/ }));
+      expect(row().querySelector(".v4-saved")).not.toHaveTextContent("niet opgeslagen");
+      expect(within(row()).getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("the re-read comes due while the page is still loading: it is not spent there, it runs once when the card is back", async () => {
+      setActiveLang("nl");
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const held = heldStatus();
+      const server = slowPuts(false, held.handler);
+      const first = render(<TodayView />);
+      await ready();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(word("Moe"));
+      await server.ok(0);
+      first.unmount();
+      held.arm();
+      render(<TodayView />); // loading: the status read is held
+      await flush(3000); // the 1.2 s wait is over while no card is on screen
+      expect(statusReads()).toBe(2); // the first page's read and this page's own, no re-read yet
+      held.release(checkinOf(null));
+      await screen.findByRole("radio", { name: "Moe" });
+      await waitFor(() => expect(statusReads()).toBe(3)); // the card is back: the planned re-read runs
+      await flush(5000);
+      expect(statusReads()).toBe(3); // once
+    });
+
+    it("a newer status fills in: an answer given on the spot page (or another device) shows as selected, and 'Meegenomen' can still come", async () => {
+      setActiveLang("nl");
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const elsewhere: Status = { ...f.morning, verdict: { ...f.morning.verdict, checkin: { done: false, energy: 2, spotAnswers: [{ part: "knee-left", answer: "BETTER" }] } } };
+      let stored = false;
+      // the spot's question stays in this visit's card (home still lists it); the re-read after the energy tap serves the newer status
+      serve(f.morning, f.homeFor(f.morning), (method, path) => {
+        if (method === "PUT") {
+          stored = true;
+          return json({ date: f.DATE, energy: 2, updatedAt: f.morning.now });
+        }
+        return stored && path === "/api/status" ? json(elsewhere) : undefined;
+      });
+      render(<TodayView />);
+      await ready();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      const knee = document.querySelector('[data-q="knee-left"]') as HTMLElement;
+      expect(within(knee).queryAllByRole("radio", { checked: true })).toHaveLength(0);
+      await user.click(within(document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement).getByRole("radio", { name: "Zelfde" }));
+      await flush(1300);
+      await waitFor(() => expect(within(knee).getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true"));
+      expect(knee.querySelector(".v4-saved")).toBeEmptyDOMElement(); // no own save, no line of its own
+    });
+
+    it("the date changes with the page open: a fresh card, nothing selected, no 'Meegenomen' from yesterday", async () => {
+      setActiveLang("nl");
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const tomorrow: Status = { ...noSpots(), date: "2026-11-23", verdict: { ...noSpots().verdict, checkin: { done: false, energy: null, spotAnswers: [] } } };
+      let stored = false;
+      const home = f.homeFor(noSpots());
+      serve(noSpots(), { ...home, body: { ...home.body, followUps: [] } }, (method, path) => {
+        if (method === "PUT") {
+          stored = true;
+          return json({ date: f.DATE, energy: 2, updatedAt: f.morning.now });
+        }
+        return stored && path === "/api/status" ? json(tomorrow) : undefined;
+      });
+      render(<TodayView />);
+      await ready();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await user.click(word("Moe"));
+      await flush(1300);
+      await waitFor(() => expect(document.querySelector(".v3-date")).toHaveTextContent("Maandag 23 november"));
+      expect(screen.getAllByRole("radio")).toHaveLength(5);
+      expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
+      expect(line()).toHaveTextContent(/^Telt mee in je advies$/);
+    });
+
+    it("log out with a tap waiting: no request follows, and the next account sees nothing of the queue", async () => {
+      setActiveLang("nl");
+      const server = slowPuts(false, (method, path) => (method === "POST" && path === "/api/auth/logout" ? new Response(null, { status: 204 }) : undefined));
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(word("Moe"));
+      await userEvent.click(word("Oké")); // waits
+      await logout();
+      await server.ok(0); // the first answer lands after the log-out
+      await new Promise((r) => setTimeout(r, 30));
+      expect(server.sent.map((x) => x.body)).toEqual([{ energy: 2 }]); // "Oké" is never sent
+      first.unmount();
+      render(<TodayView />); // the next account
+      await ready();
+      expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
+    });
+  });
+
+  it("§13.5 'Meegenomen': the re-read is a changed advice: 'je advies is nu …'", async () => {
+    setActiveLang("nl");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const s = noSpots();
+    const easier: Status = { ...s, verdict: { ...s.verdict, call: { ...s.verdict.call, level: "REST" } } };
+    let stored = false;
+    serve(s, { ...f.homeFor(s), body: { ...f.homeFor(s).body, followUps: [] } }, (method, path) => {
+      if (method === "PUT") {
+        stored = true;
+        return json({ date: f.DATE, energy: 2, updatedAt: f.morning.now });
+      }
+      return stored && path === "/api/status" ? json(easier) : undefined;
+    });
+    render(<TodayView />);
+    await ready();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(word("Moe"));
+    await flush(1500);
+    await waitFor(() => expect(line()).toHaveTextContent(/Meegenomen · je advies is nu \S/));
+  });
+
+  it("§13.5 a spot answered says it in its own line with the provisional words while the night is pending", async () => {
+    setActiveLang("nl");
+    serve(f.nightPending, f.homeFor(f.nightPending), (method, path) => (method === "PUT" && path.includes("follow-up") ? json(f.homeFor(after).body) : undefined));
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(screen.getByRole("button", { name: /^Nog \d plek/ }));
+    const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+    expect(row.querySelector(".v4-saved")).toBeEmptyDOMElement(); // there from the moment its track is open
+    await userEvent.click(within(row).getByRole("radio", { name: "Zelfde" }));
+    await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("Opgeslagen · je advies is voorlopig"));
+  });
+
+  it("§13.5 Opnieuw: it stays in place and cannot be used while it sends; failed again = it keeps the focus; stored = the focus goes to the selected word", async () => {
+    setActiveLang("nl");
+    const server = slowPuts();
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(word("Moe"));
+    await server.fail(0);
+    const retry = await within(line()).findByRole("button", { name: "Opnieuw" });
+    retry.focus();
+    await userEvent.click(retry);
+    expect(server.sent).toHaveLength(2);
+    const sending = within(line()).getByRole("button", { name: "Opnieuw" });
+    expect(sending).toBe(retry); // still the same button, in place
+    expect(sending).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(sending); // not usable while it sends
+    expect(server.sent).toHaveLength(2);
+    await server.fail(1);
+    await waitFor(() => expect(within(line()).getByRole("button", { name: "Opnieuw" })).not.toHaveAttribute("aria-disabled"));
+    expect(within(line()).getByRole("button", { name: "Opnieuw" })).toHaveFocus();
+    await userEvent.click(within(line()).getByRole("button", { name: "Opnieuw" }));
+    await server.ok(2);
+    await waitFor(() => expect(line()).toHaveTextContent(/^Opgeslagen/));
+    expect(word("Moe")).toHaveFocus();
+  });
+
+  it("§13.5 Opnieuw: the focus is not pulled back when it moved to another control while the retry was under way", async () => {
+    setActiveLang("nl");
+    const server = slowPuts();
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(word("Moe"));
+    await server.fail(0);
+    const retry = await within(line()).findByRole("button", { name: "Opnieuw" });
+    await userEvent.click(retry);
+    word("Vol").focus(); // the person went on to another word of the track without tapping it
+    await server.ok(1);
+    await waitFor(() => expect(line()).toHaveTextContent(/^Opgeslagen/));
+    expect(word("Vol")).toHaveFocus();
   });
 
   it("the next visit renders collapsed: 'Meegenomen: …' + Wijzig, no tracks", async () => {
@@ -331,7 +1028,6 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     const fetch = serveCheckin();
     render(<TodayView />);
     await ready();
-    expand();
     const energy = screen.getByRole("radiogroup", { name: "Hoe voel je je?" });
     const radios = within(energy).getAllByRole("radio");
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
@@ -344,18 +1040,37 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(radios[2]).toHaveAttribute("aria-checked", "true");
   });
 
-  it("with three spots: 2 rows + 'en 1 andere' under Herstel; '+1 plek' in the panel opens the third", async () => {
+  it("with three spots: 2 rows + 'en 1 andere' under Herstel; 'Nog 3 plekken' opens all three at once, focus on the first track; 'Nog 1 plek' for one", async () => {
     setActiveLang("nl");
     serve(f.threeSpots);
-    const { container } = render(<TodayView />);
+    const { container, unmount } = render(<TodayView />);
     await ready();
-    expand();
     expect(container.querySelectorAll(".v3-heal .v3-spot")).toHaveLength(2);
     expect(screen.getByRole("link", { name: /^en 1 andere: rechter voorste schouder/ })).toHaveAttribute("href", "/body/front-deltoid-right");
-    expect(screen.getByText("4 vragen · telt mee in je advies")).toBeInTheDocument();
-    expect(screen.getAllByRole("radio", { name: "Weg" })).toHaveLength(2);
-    await userEvent.click(screen.getByRole("button", { name: "+1 plek" }));
+    expect(screen.getByText("Telt mee in je advies")).toBeInTheDocument();
+    expect(screen.queryAllByRole("radio", { name: "Weg" })).toHaveLength(0);
+    await userEvent.click(screen.getByRole("button", { name: "Nog 3 plekken" }));
     expect(screen.getAllByRole("radio", { name: "Weg" })).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(within(screen.getAllByRole("radiogroup")[1]).getAllByRole("radio")[0]).toHaveFocus(); // the first spot's track (the energy track is [0])
+    unmount();
+    const one: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots: [f.calf] } };
+    const home = f.homeFor(one);
+    serve(one, { ...home, body: { ...home.body, followUps: home.body.followUps.slice(0, 1) } });
+    render(<TodayView />);
+    await ready();
+    expect(await screen.findByRole("button", { name: "Nog 1 plek" })).toBeInTheDocument();
+  });
+
+  it("energy stored earlier, spots due: the five words stand there with the stored word selected and '✓ Opgeslagen' beside the spots link", async () => {
+    setActiveLang("nl");
+    const stored: Status = { ...f.morning, verdict: { ...f.morning.verdict, checkin: { done: true, energy: 4, spotAnswers: [] } } };
+    serve(stored);
+    render(<TodayView />);
+    await ready();
+    expect(screen.getByRole("radio", { name: "Fris" })).toHaveAttribute("aria-checked", "true");
+    expect(document.querySelector(".v5-feel-st")).toHaveTextContent(/^Opgeslagen$/);
+    expect(screen.getByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
   });
 
   it("without /api/home the answers still show; the panel asks only for energy", async () => {
@@ -363,8 +1078,8 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     serve(f.morning, new TypeError("down"));
     render(<TodayView />);
     await ready();
-    expect(screen.getByText("1 vraag · telt mee in je advies")).toBeInTheDocument();
-    expand();
+    expect(screen.getByText("Telt mee in je advies")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
     expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
   });
 });
@@ -384,9 +1099,9 @@ describe("Today: states (§10), same positions, only the words change", () => {
     expect(container.querySelector(".v3-heal")).not.toBeNull();
     // The check-in is open; Nu ophalen is the ONE ink button on the screen (D6, ADR 0028 item 12): the ask steps down
     // to the outline capsule while the night is pending.
-    expect(screen.getByText(/vragen? · geeft een voorlopig advies$/)).toBeInTheDocument();
+    expect(document.querySelector(".v5-feel-st")).toHaveTextContent("Geeft een voorlopig advies");
     expect(Array.from(container.querySelectorAll(".v3-btn, .ui-btn")).map((b) => b.textContent)).toEqual(["Nu ophalen"]);
-    expect(screen.getByRole("button", { name: "Vertel het de coach" })).toHaveClass("ui-btn2");
+    expect(container.querySelector(".v4-check .ui-btn2")).toBeNull();
     expect(container.querySelector(".v5-why-fits")).toHaveTextContent(/^Al bekend/);
     expect(container.querySelector(".v3-top")).toHaveTextContent(/Laatste sync gisteren/);
 

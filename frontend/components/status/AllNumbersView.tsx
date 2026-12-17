@@ -77,7 +77,7 @@ function Receipt({ s }: { s: Status }) {
   const within = seg === 0 ? score / 50 : seg === 1 ? (score - 50) / 25 : Math.min(1, (score - 75) / 25);
   const base = callWord(t, s.verdict.baseLevel);
   const call = callWord(t, s.verdict.call.level);
-  // W17: only the LIMITS reasons that bind the final level count as "signalen buiten je normaal"; a weekly verdict is not
+  // W17 (S32: the words say "signalen", no longer "buiten je normaal"): only the LIMITS reasons that bind the final level count; a weekly verdict is not
   // a reading. With none left and WEEK_CAREFUL binding, the receipt says the weekly verdict did it (capWeek).
   const binds = (r: { effect: string; cap: string | null }) => r.effect === "LIMITS" && r.cap === s.verdict.call.level;
   const n = s.verdict.call.reasons.filter((r) => binds(r) && r.code !== "READINESS" && r.code !== "WEEK_CAREFUL").length;

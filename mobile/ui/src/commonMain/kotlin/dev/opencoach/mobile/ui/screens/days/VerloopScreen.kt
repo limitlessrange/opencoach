@@ -135,7 +135,10 @@ fun VerloopScreen(
                     // native toolbar's; the Compose chrome (the snapshot host) draws no settings circle.
                     // E32: mode NONE has no top line (nothing to sync, no date).
                     if (!none) Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.weight(1f)) { UpdatedButton(StatusText.topLine(status, lang).second.removePrefix(" · "), syncing, today::fetchNow) }
+                        // D16 (amended 2026-12-16): the same flag as Vandaag; a failed fetch is said in front of the age.
+                        val failure by today.fetchFailure.collectAsState()
+                        val shown = StatusText.readout(status, lang, failure)
+                        Box(Modifier.weight(1f)) { UpdatedButton(shown, syncing, today::fetchNow, failed = failure?.shows(status.lastSyncedAt) == true) }
                     }
                     if (none) {
                         // E42, o3-fixes-2 A1: `nog.verloop` in the lede style of D92 (sub 15/21 ink2, as the Trainingen deck), an accessible

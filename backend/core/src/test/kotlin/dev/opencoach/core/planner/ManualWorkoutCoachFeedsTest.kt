@@ -22,8 +22,8 @@ import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.manual.FakeManualWorkouts
 import dev.opencoach.core.notify.FakeWeighIns
 import dev.opencoach.core.port.TargetQueries
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.status.FakeStatusQueries
 import dev.opencoach.core.status.StatusService

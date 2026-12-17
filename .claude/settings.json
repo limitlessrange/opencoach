@@ -27,7 +27,10 @@
       "Bash(git push *+*)",
       "Bash(git remote add:*)",
       "Bash(curl*personal.connectapi.garmin.com*)",
-      "Bash(sed -i:*)"
+      "Bash(sed -i:*)",
+      "Bash(pkill -f*)",
+      "Bash(pkill * -f*)",
+      "Bash(killall *)"
     ],
     "ask": [
       "Bash(docker compose *down* -v*)",
@@ -36,6 +39,17 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if command -v strata >/dev/null 2>&1; then strata changes --session-start --timeout 5; fi",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "SubagentHandback",
@@ -49,7 +63,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^(backend-implementer|frontend-implementer|mobile-implementer|test-writer|reviewer|ui-ux-designer|agentic-specialist|general-purpose)$",
+        "matcher": "^(backend-implementer|frontend-implementer|mobile-implementer|test-writer|reviewer|ui-ux-designer|ux-lead|ux-evaluator|agentic-specialist|general-purpose)$",
         "hooks": [
           {
             "type": "command",

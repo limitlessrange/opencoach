@@ -1,6 +1,6 @@
 package dev.opencoach.core.notify
 
-import dev.opencoach.core.planner.WeightDirection
+import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightGrip
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

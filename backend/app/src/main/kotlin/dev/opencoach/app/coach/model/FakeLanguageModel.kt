@@ -1,5 +1,6 @@
 package dev.opencoach.app.coach.model
 
+import dev.opencoach.app.outbound.OutsideCalls
 import dev.opencoach.core.coach.port.LanguageModel
 import dev.opencoach.core.coach.port.ModelMessage
 import dev.opencoach.core.coach.port.ModelPurpose
@@ -31,6 +32,7 @@ class FakeLanguageModel : LanguageModel {
     override val acceptsImages: Boolean = true
 
     override fun complete(request: ModelRequest): ModelReply {
+        OutsideCalls.refuseInsideTransaction("the language model") // a stand-in obeys the rule of the real one, or the stub stack hides the mistake
         val reply = when (request.purpose) {
             ModelPurpose.DRAFT_WEEK, ModelPurpose.REPAIR_WEEK -> text(week(request))
             ModelPurpose.ADJUST -> text(adjust(request))

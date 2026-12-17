@@ -8,7 +8,7 @@ reverse proxy (Nginx Proxy Manager, Caddy, Traefik, …) makes the web app reach
 log in there. The decisions are in ADR 0017 (delivery), ADR 0018 (login and public access) and ADR 0039 (self-hosting).
 
 ```
-internet --https--> reverse proxy --> frontend (host port 30233) --/api/*--> backend (host port 30234) --> postgres
+internet --https--> reverse proxy --> frontend (host port 30233) --/api/*--> backend --> postgres
 ```
 
 Want to look first, without a Garmin key or a server? Run the synthetic stack from the repo root (README "Quick
@@ -32,13 +32,25 @@ compose project name `garmincoach-server` (the first line of `compose.yml`): the
 rename makes your data look gone.
 
 **2. Reverse proxy:** send your domain over HTTPS to port `30233` of this host.
+- **Where the proxy runs decides one line in `backend.env`.** Both ports answer on this machine only, because they speak
+  plain HTTP and a firewall such as ufw does not stop Docker's ports:
+
+  | Your proxy runs | `OPENCOACH_BIND` in `backend.env` | The proxy forwards to |
+  |---|---|---|
+  | on this machine, not in Docker | leave it out | `127.0.0.1:30233` |
+  | in Docker on this machine | `172.17.0.1` (check with `ip -4 addr show docker0`) | `172.17.0.1:30233` |
+  | on another machine in your network | this server's LAN address | that address, port `30233` |
+
+  Never `0.0.0.0`: on a rented server that puts the app on the internet without HTTPS. With `172.17.0.1` the other
+  containers on this machine can reach the web app too; they still need a login. No `docker0` (rootless Docker, Docker
+  Desktop)? Then leave `OPENCOACH_BIND` out, connect the proxy's container to the network `garmincoach-server_default`
+  and forward to `frontend:3000`.
 - With Nginx Proxy Manager: add a *Proxy Host*. *Domain Names*: your `PUBLIC_HOST`. *Scheme*: `http`. *Forward
-  Hostname / IP*: this host; *Port*: `30233`. If NPM runs in Docker on the same host, use the Docker bridge address
-  `172.17.0.1` (see `ip -4 addr show docker0`): it does not change, unlike a LAN address. (`127.0.0.1` would point at
-  NPM's own container.) *SSL*: request a Let's Encrypt certificate, turn on *Force SSL* and *HTTP/2*. No custom
-  locations are needed.
-- Keep ports 30233 and 30234 closed on your router: the public entry is the proxy over HTTPS. The backend port 30234 is
-  for direct calls on your own network (add your server's LAN address as `EXTRA_HOST` in `backend.env`).
+  Hostname / IP* and *Port*: from the table. *SSL*: request a Let's Encrypt certificate, turn on *Force SSL* and
+  *HTTP/2*. No custom locations are needed.
+- Keep ports 30233 and 30234 closed on your router: the public entry is the proxy over HTTPS. You need the backend port
+  30234 only for direct calls on your own network: set `OPENCOACH_BACKEND_BIND` and `EXTRA_HOST` to this server's LAN
+  address.
 - Photos (ADR 0029) send up to 2.5 MB per request. If a photo fails with "413 Request Entity Too Large", raise the
   proxy's body limit (NPM: the proxy host's *Advanced* tab, `client_max_body_size 5m;`).
 
@@ -74,6 +86,27 @@ working; the backend logs one line at start naming them (`Old environment names 
 `OPENCOACH_*` whenever you like; when both are set, the `OPENCOACH_*` value wins.
 One exception: a log level set as `LOGGING_LEVEL_DEV_GARMINCOACH` is ignored now; call it `LOGGING_LEVEL_DEV_OPENCOACH`.
 
+## Moving to the closed ports (installs from before 2026-12-17)
+
+Updating the images does not change your `compose.yml`. With an older one, ports 30233 and 30234 answer on every network
+address of the server, without HTTPS, also when ufw says they are closed. Take the new file once:
+1. Look up where your proxy runs in the table under "Reverse proxy" and, if it says so, add `OPENCOACH_BIND` to
+   `backend.env`. Without it a proxy in Docker or on another machine answers "502 Bad Gateway" after step 2. A script or
+   updater of your own must pass `--env-file backend.env` too, or it does not see the line.
+2. Keep your old file (`cp compose.yml compose.yml.bak`), put the new `deploy/compose.yml` in its place, carry over your
+   own changes, and run `docker compose --env-file backend.env up -d`. Your data stays: the volumes keep their names.
+3. Check: `docker compose --env-file backend.env ps` shows `127.0.0.1` or your own address before `:30233` and `:30234`,
+   never `0.0.0.0`. Open your domain and log in.
+
+Back to the old way: put `compose.yml.bak` back and run `up -d`.
+
+## Encrypt the server's disk
+
+The database on the disk is not encrypted by OpenCoach. Turn on disk encryption of the machine itself (LUKS on Linux, the
+encrypted volume option of a NAS or hosting provider). Then a stolen, sold or returned disk is unreadable. It does not help
+against someone who gets into the running server: there the disk is unlocked. Against that: install updates, use long
+passwords, and keep the ports closed as above.
+
 ## Backups
 
 Two volumes hold everything: the database and `garmin-key` (the Garmin key file and `secrets.key`, the key that
@@ -82,7 +115,8 @@ encrypts stored model keys, tokens and calendar links). Lose `secrets.key` and e
 docker compose --env-file backend.env exec -T postgres pg_dump -U garmincoach -Fc garmincoach > opencoach-$(date +%F).dump
 docker run --rm -v garmincoach-server_garmin-key:/k -v "$PWD":/b alpine tar czf /b/garmin-key-$(date +%F).tgz -C /k .
 ```
-Keep both files somewhere safe (they hold all your data and keys). Restore, in the folder with `compose.yml`:
+Both files are unencrypted: together they hold everyone's health data and the keys. Encrypt them before they leave the
+server, and do not keep them in the same place. Restore, in the folder with `compose.yml`:
 ```bash
 docker compose --env-file backend.env stop backend frontend
 docker run --rm -v garmincoach-server_garmin-key:/k -v "$PWD":/b alpine sh -c 'tar xzf /b/garmin-key-<date>.tgz -C /k'

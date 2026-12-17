@@ -3,11 +3,13 @@ package dev.opencoach.core.onboarding
 import dev.opencoach.core.energy.ConsentState
 import dev.opencoach.core.energy.EnergyConsent
 import dev.opencoach.core.energy.EnergyConsentRequiredException
+import dev.opencoach.core.garmin.GarminConnectedException
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.CoachProfileRepository
 import dev.opencoach.core.port.EnergySettingsRepository
 import dev.opencoach.core.port.FunctionsRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.OnboardingRepository
 import dev.opencoach.core.port.TransactionRunner
 import java.time.Clock
@@ -40,9 +42,6 @@ data class FunctionsView(
     val energyConsent: ConsentState,
     val onCountAll: Int,
 )
-
-/** 409 GARMIN_CONNECTED: a key is stored, so the "Heb je een Garmin?" answer (and manual entry, later) is closed. */
-class GarminConnectedException : RuntimeException("A Garmin is connected")
 
 /**
  * The ONLY writer of `user_functions` (ADR 0033 section 3.1, invariant I3): [fix] inserts the defaults once, [set] changes one switch.

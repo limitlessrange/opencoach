@@ -5,8 +5,8 @@ import dev.opencoach.core.food.FoodUnit
 import dev.opencoach.core.planner.CoachProfile
 import dev.opencoach.core.planner.FixedSession
 import dev.opencoach.core.planner.ProfileFields
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.planner.Words
+import dev.opencoach.core.weight.WeightDirection
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
@@ -48,7 +48,7 @@ object ActionCards {
         val (title, lines, confirm, done, refresh) = when (val p = action.payload) {
             is FoodLogPayload -> food(p, lang, today)
             is ProfilePayload -> profile(p, lang)
-            is FixedMealPayload -> fixedMeal(p, lang)
+            is FixedMealPayload -> fixedMeal(p, lang, today)
             is FocusPayload -> BuilderCards.focus(p, lang, today)
             is WorkoutNewPayload -> BuilderCards.workoutNew(p, lang, today)
             is WorkoutChangePayload -> BuilderCards.workoutChange(p, lang)
@@ -102,11 +102,13 @@ object ActionCards {
         return lines
     }
 
-    private fun fixedMeal(p: FixedMealPayload, lang: String): Rendered {
+    private fun fixedMeal(p: FixedMealPayload, lang: String, today: LocalDate): Rendered {
         val slot = CoachActionWords.mealWord(p.slot.name, lang).lowercase(Locale.forLanguageTag(lang))
+        val lines = itemLines(p.items, lang)
+        p.fillDate?.let { lines += CoachActionWords.text("action.FIXED_MEAL.fill", lang, mapOf("day" to day(it, lang, today))) }
         return Rendered(
             CoachActionWords.text("action.FIXED_MEAL.title", lang, mapOf("slot" to slot, "days" to CoachActionWords.days(p.weekdays, lang))),
-            itemLines(p.items, lang),
+            lines,
             CoachActionWords.text("action.FIXED_MEAL.confirm", lang),
             CoachActionWords.text("action.FIXED_MEAL.done", lang, mapOf("Slot" to CoachActionWords.mealWord(p.slot.name, lang))),
             listOf("profile", "food", "week"),

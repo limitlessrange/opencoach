@@ -94,7 +94,7 @@ internal object OpenFoodFacts {
             put("code", p.code)
             put("product_name", p.name)
             put("product_name_nl", p.name)
-            put("brands", if (brandsAsList) listOf(p.brand) else p.brand)
+            put("brands", if (brandsAsList) listOf("xx:${p.brand}") else p.brand) // the search gives brands as tags (observed 2026-12-16)
             p.servingSize?.let { put("serving_size", it) }
             p.servingG?.let { put("serving_quantity", it) }
             put("nutriments", nutriments)

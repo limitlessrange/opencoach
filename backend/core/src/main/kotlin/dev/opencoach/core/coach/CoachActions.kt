@@ -65,7 +65,14 @@ data class ProfilePayload(val changes: List<ProfileChange>) : ActionPayload {
  * `set_fixed_meal` (ADR 0025 A9): the fixed meal the tap adds, or puts in the place of the one of the same slot with overlapping
  * weekdays. [items] passed S1 when the card was made.
  */
-data class FixedMealPayload(val slot: MealSlot, val name: String, val weekdays: List<DayOfWeek>, val items: List<EstimatedItem>) : ActionPayload {
+data class FixedMealPayload(
+    val slot: MealSlot,
+    val name: String,
+    val weekdays: List<DayOfWeek>,
+    val items: List<EstimatedItem>,
+    /** ADR 0041 V18: the day whose logged items of this meal get their micros with the same tap; null = none to fill in (also a card stored before it existed). */
+    val fillDate: LocalDate? = null,
+) : ActionPayload {
     override val kind get() = ActionKind.FIXED_MEAL
 }
 
@@ -237,12 +244,12 @@ object ActionPayloads {
                 "dropped" to payload.dropped,
                 "items" to payload.items.map(::itemMap),
             )
-            is FixedMealPayload -> linkedMapOf(
+            is FixedMealPayload -> linkedMapOf<String, Any?>(
                 "slot" to payload.slot.name,
                 "name" to payload.name,
                 "weekdays" to payload.weekdays.map { it.name },
                 "items" to payload.items.map(::itemMap),
-            )
+            ).also { m -> payload.fillDate?.let { m["fillDate"] = it.toString() } }
             is ProfilePayload -> linkedMapOf("changes" to payload.changes.map { linkedMapOf("field" to it.field, "value" to it.value) })
             is FocusPayload -> linkedMapOf("topic" to payload.topic, "conclusion" to payload.conclusion, "reviewOn" to payload.reviewOn.toString())
             is WorkoutNewPayload -> linkedMapOf(
@@ -341,6 +348,7 @@ object ActionPayloads {
                 root["name"] as? String ?: throw IllegalArgumentException("name"),
                 (root["weekdays"] as? List<*> ?: throw IllegalArgumentException("weekdays")).map { DayOfWeek.valueOf(it as? String ?: throw IllegalArgumentException("weekday")) },
                 (root["items"] as? List<*> ?: throw IllegalArgumentException("items")).map { item(it as? Map<*, *> ?: throw IllegalArgumentException("item")) },
+                (root["fillDate"] as? String)?.let(LocalDate::parse),
             )
             ActionKind.PROFILE -> ProfilePayload(
                 (root["changes"] as? List<*> ?: throw IllegalArgumentException("changes")).map {

@@ -74,13 +74,16 @@ describe("V1 Vandaag during the first sync", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(O["today.first"]);
     expect(container.querySelector(".v3-fetch")).toBeNull();
     expect(screen.queryByText(S.fetch.hint)).toBeNull();
-    expect(container.querySelector(".v4-check-ask button")).toHaveClass("ui-btn");
+    // §13.5: the check-in card has no Primary in any state: the five words stand open
+    expect(container.querySelector(".v4-check .ui-btn, .v4-check .ui-btn2")).toBeNull();
+    expect(container.querySelectorAll(".v4-check [role=radio]")).toHaveLength(5);
   });
 
-  it("without a first sync the pending night still draws the fetch control and steps the ask down", async () => {
+  it("without a first sync the pending night still draws the fetch control; the check-in card still has no button of its own", async () => {
     const { container } = await renderToday(firstSyncStatus, functionsAllOn(), null);
     expect(container.querySelector(".v3-fetch")).not.toBeNull();
-    expect(container.querySelector(".v4-check-ask button")).toHaveClass("ui-btn2");
+    expect(container.querySelector(".v4-check .ui-btn, .v4-check .ui-btn2")).toBeNull();
+    expect(container.querySelectorAll(".v4-check [role=radio]")).toHaveLength(5);
   });
 });
 
@@ -143,9 +146,10 @@ describe("V8 V9 V1 the flow's preview", () => {
     expect(container.querySelector(".v3-verdict")).not.toHaveAttribute("data-enter");
   });
 
-  it("V1 the ask is the outline capsule and no ink button is drawn", async () => {
+  it("V1 the preview draws the same check-in card (the five words, no outline capsule any more) and no ink button", async () => {
     const { container } = await open();
-    expect(container.querySelector(".v4-check-ask button")).toHaveClass("ui-btn2");
+    expect(container.querySelector(".v4-check .ui-btn, .v4-check .ui-btn2")).toBeNull();
+    expect(container.querySelectorAll(".v4-check [role=radio]")).toHaveLength(5);
     expect(container.querySelector(".v3-btn")).toBeNull();
     expect(container.querySelector(".v3-fetch")).toBeNull();
   });

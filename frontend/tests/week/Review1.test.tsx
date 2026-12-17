@@ -81,7 +81,10 @@ describe("R18/R20.1: FALLBACK workouts", () => {
     const today = render(<TodayView />);
     await screen.findByRole("heading", { level: 1 });
     await waitFor(() => expect(today.container.querySelector(".v5-plan .v3-fit-link")).not.toBeNull());
-    expect(plain(today.container.querySelector(".v5-plan .v3-fit-link")?.textContent)).toBe("07:00 Kracht Gewoon · 45 min"); // V5-2: the title over the intensity + minutes subline
+    // V5-2: the title over the intensity + minutes subline (ADR 0014 S29: a heavier-than-advice session adds a third line, the sign; not part of this rule)
+    const link = today.container.querySelector(".v5-plan .v3-fit-link") as HTMLElement;
+    expect(plain(link.querySelector(".v5-plan-title")?.textContent)).toBe("07:00 Kracht");
+    expect(plain(link.querySelector(".v5-plan-sub")?.textContent)).toBe("Gewoon · 45 min");
   });
 });
 
@@ -140,7 +143,7 @@ describe("D49: weight row", () => {
     serve({ "GET /api/weight": json(weight()) });
     const { container } = render(<WeightRow />);
     expect(await screen.findByRole("heading", { level: 2, name: "Gewicht" })).toBeInTheDocument();
-    expect(Array.from(container.querySelectorAll(".wk-weight-sent b")).map((b) => b.textContent)).toEqual(["0,4", "4,5", "80,0"]);
+    expect(Array.from(container.querySelectorAll(".wk-weight-sent b")).map((b) => b.textContent)).toEqual(["0,4", "4,2", "80,0"]);
   });
 
   it("wide (the row is 480 px or more) the mini moves under the sentence", async () => {

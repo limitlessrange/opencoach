@@ -119,12 +119,15 @@ enum ShellSheet: Identifiable, Equatable {
     case form(Route)
     /// The coach opt-in from a tab stack (D42); inside a sheet it is a push instead.
     case optIn
+    /// ADR 0022 D97 2: the save form of "Bewaar maaltijd" on a day (the date), from the day page's verb. Never on a wide window (it is drawn in place then).
+    case mealSave(String)
 
     var id: String {
         switch self {
         case .settings: "settings"
         case .foodAdd(let d): "foodAdd:\(d)"
         case .foodEdit(let e): "foodEdit:\(e)"
+        case .mealSave(let d): "mealSave:\(d)"
         case .form(let r): "form:\(r.key):\(r.arg)"
         case .optIn: "optIn"
         }
@@ -205,6 +208,53 @@ struct SheetCoordinator {
     }
 }
 
+// MARK: - ADR 0022 D97: the add sheet's stack of food pages
+
+/// The add sheet's pushed food pages: the steps (amount, recipe, estimate, scan, own) and the three pages of "Mijn maaltijden" (`food-meals`,
+/// `food-meal`, `food-meal-change`). Kotlin is the truth: the store decides which pages exist (`foodStep` and the meal stack's keys), the native stack
+/// follows it, and a native pop (the bar's back, the edge swipe) is told to Kotlin, which answers with the pages it still shows.
+enum FoodStack {
+    static let steps: Set<String> = ["food-amount", "food-recipe", "food-estimate", "food-scan", "food-own"]
+    static let mealPages: Set<String> = ["food-meals", "food-meal", "food-meal-change"]
+
+    static func isFoodPage(_ key: String) -> Bool { steps.contains(key) || mealPages.contains(key) }
+
+    /// The meal stack's keys as Kotlin sends them (`meals,meal`), "" = none.
+    static func keys(_ text: String) -> [String] { text.isEmpty ? [] : text.split(separator: ",").map(String.init) }
+
+    /// The meal keys (`meals`, `meal`, `meal-change`) of [pages], a list of route keys.
+    static func mealKeys(of pages: [String]) -> [String] {
+        pages.filter { mealPages.contains($0) }.map { String($0.dropFirst("food-".count)) }
+    }
+
+    /// The route keys the stack should hold for the add flow: the meal pages when there are some (a late estimate waits behind them), else the pushed step.
+    /// The add sheet pushes the meal pages whether the day is wide or not (a wide day's docked panel stays at its root while the sheet is open; review M1).
+    static func pages(step: String, meals: [String]) -> [String] {
+        if !meals.isEmpty { return meals.map { "food-" + $0 } }
+        return step == "root" ? [] : ["food-" + step]
+    }
+
+    /// [path] with its leading run of food pages replaced by [pages] (a page asked for on top of them, the feedback form, stays on top).
+    static func apply(_ path: [Route], pages: [String]) -> [Route] {
+        let rest = path.drop(while: { isFoodPage($0.key) })
+        return pages.map { Route(key: $0, arg: "") } + rest
+    }
+
+    /// A native pop: [path] now holds fewer meal pages than the stack last applied ([applied], their keys), the same pages from the bottom. The keys that
+    /// remain are what Kotlin goes back to; nil = no pop (Kotlin moved the pages itself, or the window went wide and the pages were dropped).
+    static func popTarget(path: [Route], applied: [String]) -> [String]? {
+        let now = mealKeys(of: path.map(\.key))
+        guard now.count < applied.count, Array(applied.prefix(now.count)) == now else { return nil }
+        return now
+    }
+}
+
+/// Whether the save form of "Bewaar maaltijd" is a sheet: only when the store holds an open form ([open] = its date, "" = none) and the day page does
+/// not draw it in place (from 940 pt it does, in the day's column).
+enum MealSaveRules {
+    static func sheetDate(open: String, docked: Bool) -> String? { open.isEmpty || docked ? nil : open }
+}
+
 // MARK: - The "safari" route
 
 /// The external pages a Compose page may open in the in-app Safari view (route key "safari"), for the sheets and the onboarding cover.
@@ -233,7 +283,7 @@ enum ScreenshotRules {
     static func screen(sheet: ShellSheet?, sheetBusy: Bool, sheetTop: Route?, tabTop: Route) -> Route? {
         guard let sheet else { return sheetBusy ? nil : tabTop }
         switch sheet {
-        case .foodEdit, .optIn: return nil
+        case .foodEdit, .optIn, .mealSave: return nil
         case .settings: return sheetTop ?? Route(key: "settings", arg: "")
         case .foodAdd: return sheetTop ?? Route(key: "food-add", arg: "")
         case .form(let r): return sheetTop ?? r

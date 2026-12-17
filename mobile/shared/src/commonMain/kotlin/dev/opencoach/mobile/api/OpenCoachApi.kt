@@ -86,6 +86,12 @@ const val BARCODE_TIMEOUT_MS = 8_000L
 /** ADR 0033 O4 (B4): `GET /api/functions` gives up after 10 s (all on); the tabs never wait for it, but Instellingen › Functies does. */
 const val FUNCTIONS_TIMEOUT_MS = 10_000L
 
+/**
+ * The check-in's two PUTs (energy, a spot's answer) give up after 10 s, as the web does: before this they kept the engine's own limit
+ * (about 60 s on iOS, none on the JVM), so a request that never answered left the card "saving" for a minute.
+ */
+const val SAVE_TIMEOUT_MS = 10_000L
+
 /** The first session check: 4 s to connect, 8 s in all; then the app says the server cannot be reached (the engine's own limit is about 60 s). */
 const val SESSION_CONNECT_TIMEOUT_MS = 4_000L
 const val SESSION_TIMEOUT_MS = 8_000L
@@ -209,7 +215,10 @@ class OpenCoachApi(
     suspend fun deleteFeel(activityId: Long) { send(HttpMethod.Delete, "/api/workouts/$activityId/feel") { header(HttpHeaders.Origin, APP_ORIGIN) } }
 
     suspend fun checkinToday(): CheckInToday = get("/api/checkin/today")
-    suspend fun putCheckin(energy: Int): CheckIn = put("/api/checkin/today", CheckInInput(energy))
+    suspend fun putCheckin(energy: Int): CheckIn = put("/api/checkin/today", CheckInInput(energy)) {
+        // Both timeouts: the Darwin engine maps only the socket one (R24.7).
+        timeout { requestTimeoutMillis = SAVE_TIMEOUT_MS; socketTimeoutMillis = SAVE_TIMEOUT_MS }
+    }
 
     suspend fun journal(): Journal = get("/api/journal")
     suspend fun putJournalEntry(day: JournalDayKey, item: JournalItem, time: String? = null, parts: List<String> = emptyList()): Journal =
@@ -225,7 +234,9 @@ class OpenCoachApi(
         put("/api/body/today/${part.encodeURLPathPart()}", BodyRatingInput(kind, severity, tagActivityId))
     suspend fun deleteBodyRating(part: String): Body = delete("/api/body/today/${part.encodeURLPathPart()}")
     suspend fun putFollowUp(part: String, answer: BodyAnswer, tagActivityId: Long? = null): Body =
-        put("/api/body/today/${part.encodeURLPathPart()}/follow-up", FollowUpInput(answer, tagActivityId))
+        put("/api/body/today/${part.encodeURLPathPart()}/follow-up", FollowUpInput(answer, tagActivityId)) {
+            timeout { requestTimeoutMillis = SAVE_TIMEOUT_MS; socketTimeoutMillis = SAVE_TIMEOUT_MS }
+        }
 
     /** ADR 0015: open advice and the exercises. */
     suspend fun strength(): StrengthOverview = get("/api/strength")
@@ -561,6 +572,19 @@ class OpenCoachApi(
     /** ADR 0022 F20: copies `from`'s [slot] to [date]'s slot in one transaction. 201 the created entries | 409 COPY_STALE | 400 INVALID_DATE. */
     suspend fun copyFood(date: String, from: String, slot: MealSlot): List<FoodEntry> =
         post<FoodCopyInput, FoodCopyResponse>("/api/food/days/${date.encodeURLPathPart()}/copy", FoodCopyInput(from, slot)).entries
+    /**
+     * ADR 0022 F36.5: the person's saved meals. 200 | 404 on an older server (no list, no save verb: the store decides, D97 3).
+     */
+    suspend fun savedMeals(): SavedMeals = get("/api/food/meals")
+    /** 201 the meal | 400 INVALID_NUTRITION (field `name`), INVALID_PARAMETER | 409 MEAL_STALE, SAVED_MEAL_NAME_TAKEN, SAVED_MEAL_LIMIT. */
+    suspend fun saveMeal(input: SavedMealSaveInput): SavedMeal = post("/api/food/meals", input)
+    /** 200 the meal | 400 INVALID_NUTRITION, INVALID_PARAMETER | 404 SAVED_MEAL_NOT_FOUND | 409 SAVED_MEAL_NAME_TAKEN. */
+    suspend fun putSavedMeal(id: Long, input: SavedMealPutInput): SavedMeal = put("/api/food/meals/$id", input)
+    /** 204 | 404 SAVED_MEAL_NOT_FOUND. */
+    suspend fun deleteSavedMeal(id: Long) { send(HttpMethod.Delete, "/api/food/meals/$id") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+    /** 201 the created entries | 400 INVALID_DATE, INVALID_PARAMETER, INVALID_NUTRITION | 404 SAVED_MEAL_NOT_FOUND. */
+    suspend fun logSavedMeal(date: String, input: SavedMealLogInput): List<FoodEntry> =
+        post<SavedMealLogInput, SavedMealLogResponse>("/api/food/days/${date.encodeURLPathPart()}/meals", input).entries
     /** 200 | 400 | 404 ENTRY_NOT_FOUND. */
     suspend fun patchFoodEntry(id: Long, input: FoodEntryInput): FoodEntry =
         call(HttpMethod.Patch, "/api/food/entries/$id") { header(HttpHeaders.Origin, APP_ORIGIN); contentType(ContentType.Application.Json); setBody(input) }
@@ -716,11 +740,12 @@ class OpenCoachApi(
     private suspend inline fun <reified T> get(path: String, crossinline block: HttpRequestBuilder.() -> Unit = {}): T =
         call(HttpMethod.Get, path) { block() }
 
-    private suspend inline fun <reified B : Any, reified T> put(path: String, body: B): T =
+    private suspend inline fun <reified B : Any, reified T> put(path: String, body: B, crossinline more: HttpRequestBuilder.() -> Unit = {}): T =
         call(HttpMethod.Put, path) {
             header(HttpHeaders.Origin, APP_ORIGIN)
             contentType(ContentType.Application.Json)
             setBody(body)
+            more()
         }
 
     private suspend inline fun <reified B : Any, reified T> post(path: String, body: B): T =

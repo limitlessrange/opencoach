@@ -23,10 +23,15 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 
 | ID | Area | What | Source |
 |---|---|---|---|
+| BL-244 | ops | **Blocks live.** One backup and one restore command, always encrypted, recovery key never on the server; the unencrypted recipe leaves `deploy/README.md`; restore tested on an empty server | ADR 0046 §1.2 |
+| BL-245 | ops | **Blocks live.** The way to the hosts: Actions on SHA, base images on digest, Dependabot update PRs, image scan, provenance attestations (done 2026-12-17: 2FA required in the GitHub organisation, Dependabot alerts on) | ADR 0046 §1.6 |
+| BL-248 | be | **Blocks live.** Login role by default and the database owner's password out of the running backend (migrations in a separate step); ruling first: how an existing install moves | ADR 0046 §1.4 |
+| BL-249 | both | **Blocks live.** "Veiligheid" page for admins: what is not safe yet and what to do; after BL-244 and BL-248 | ADR 0046 §1.5 |
+| BL-256 | ops | Owner's server (homelab repo): take over the closed ports, read-only containers and database network in its own compose file; encrypt the updater's nightly `pg_dumpall` or say how long it stays | ADR 0046 Consequences |
 | BL-001 | ops | TestFlight: invite testers (e-mail, or the public link, open since 2026-12-15; consider a tester limit on it) | ADR 0044 §9 B0 |
 | BL-002 | app | Household phones move from the old `dev.garmincoach.app` install to the TestFlight app; delete the old app | ADR 0044 §9 B0 |
 | BL-003 | ops | Owner's server on `BACKEND_TAG=edge`/`FRONTEND_TAG=edge`, CI publishes `:edge` from main; before the first release tag | ADR 0044 §3 |
-| BL-004 | ops | Releases: tag `vX.Y.Z`, image tags `:X.Y.Z`/`:X.Y`/`:latest`, `CHANGELOG.md`, upgrade check from the previous release | ADR 0044 §3 |
+| BL-004 | ops | Releases: tag `vX.Y.Z`, image tags `:X.Y.Z`/`:X.Y`/`:latest`, `CHANGELOG.md` (starts with the closed ports and the new `compose.yml`, ADR 0046 §1.1), upgrade check from the previous release | ADR 0044 §3 |
 | BL-005 | both | `server: {version, api}` in `GET /api/auth/session`; the app's "werk je server bij" screen below `MIN_SERVER_API` | ADR 0044 §4 |
 | BL-006 | app | Build number (`CFBundleVersion`) raised per upload without a hand edit | ADR 0044 §3 |
 | BL-194 | ops | `opencoach.nl` live: `opencoach-site` public on ghcr, container on the home server (port 30240), Cloudflare tunnel + DNS (TestFlight build 2 with "Probeer de demo" is installable since 2026-12-15); look at it once in Safari on a real iPhone, light and dark; then App Store Connect support and privacy URLs | `site/README.md` "Deploy" |
@@ -41,6 +46,11 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | ID | Area | What | Source |
 |---|---|---|---|
 | BL-186 | be | Two whole-line log-absence checks can match the log prefix: `DeviceCalendarEndToEndTest.kt:506` ("10:00"/"09:00" match the timestamp in that minute), `BodyTargetEndToEndTest.kt:226` (short digits over raw output); test-writer, message only as in `test-levels.md` | retro 043 |
+| BL-250 | be | Keep less: FIT file gone once decoded, raw Garmin JSON after 90 days (first move the three values still read from `raw`); `CLAUDE.md` and `raw-plus-parsed.md` change with it; after BL-244, so people can make a backup first | ADR 0046 §2.1, §2.2 |
+| BL-251 | both | Routes: off for new users, a setting, start and end cut off every stored route; check Garmin's activity JSON for coordinates | ADR 0046 §2.3, §2.4 |
+| BL-252 | both | Export your own data and delete your own account, both after the password | ADR 0046 §2.6 |
+| BL-253 | both | A period per person for history and for coach chats, default keep everything | ADR 0046 §2.5 |
+| BL-254 | both | Second factor at login (TOTP or passkeys, ruling first) and a list of signed-in devices | ADR 0046 §3 |
 | BL-017 | be | Core `ManualWorkout`/`ManualWorkoutDraft`/`ManualWeighIn` default `toString` prints title/kg | NL373 |
 | BL-018 | be | A `DataAccessException` detail could log a title at ERROR | NL374 |
 | BL-019 | be | Check-in endpoint has no body size cap | NL850 |
@@ -70,7 +80,7 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | BL-043 | web | Vandaag at a 200 px viewport overflows by 52 px | NL589 |
 | BL-044 | web | Synchronisatie panel's long key-file path overflows at 390 px | NL711 |
 | BL-045 | web | Because-line after a session shows the session, not the WEEK_CAREFUL mover | NL693 |
-| BL-046 | app | AX5: words break inside ("binnengekomen", "Trainingscijfers", "Ovengebakken"); Skia does not hyphenate | NL545, NL602 |
+| BL-046 | app | AX5: words break inside ("binnengekomen", "Trainingscijfers", "Ovengebakken", "Getting better" in a sore spot's answers); Skia does not hyphenate | NL545, NL602, BL-206 |
 | BL-047 | app | AX5: "›" (`GcButtons.kt:97-107`) and "↗" (`GarminPages.kt:163`) can break from their word | NL586 |
 | BL-048 | app | Steppers lack the adjustable trait (VoiceOver) | NL638 |
 | BL-049 | app | "Slaap & stress" truncates in the iPhone segmented switcher | NL751 |
@@ -79,10 +89,27 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | BL-052 | app | iPad 11" portrait tab bar hides Dagboek behind a chevron (needs an iPad layout decision) | NL639 |
 | BL-053 | app | Managing own Energie activities in the app (web has it) | NL324 |
 | BL-192 | both | The target page's `target.grip.SPARSE` says "Nog te weinig wegingen om van te leren" when there are enough weigh-ins over too short a period; give it the reason Gewicht has (`weightGrip` would need it too) | ADR 0022 F24.10 review |
+| BL-207 | both | Vandaag: a planned session whose time has passed still reads as to come; the row does not look at the clock (check the app) | UX audit Vandaag 2026-12-16, "Dropped" |
+| BL-208 | web | "De backend is nu niet bereikbaar. Controleer of hij draait" speaks to the person who runs the server, not to a family member | UX audit Vandaag F10 |
+| BL-233 | app | A failed answer about a sore spot can be lost without a line: tap on a slow line, change tab and come back, then it fails; the card shows "Nog n plekken" or even "Meegenomen" (`TodayScreen.kt` questions and `opened` do not look at the queue, the web does). The spot page and the body page send through the queue but do not draw its state (`SpotPage.kt:202`, `BodyPage.kt:273`); both clients: a failed spot the status no longer lists keeps the card open without a line | re-check BL-206, `reviewer-ac3c91e869030b4e0.md` SF1, SF3 |
+| BL-227 | web | "Net bijgewerkt" appears about 9 s after a tap on refresh, also when the server's own sync with Garmin failed: the line must say what happened | build BL-206 |
+| BL-228 | web | A failed refresh ("Ophalen lukte niet") is forgotten when you go from Vandaag to Verloop and back: the page then shows the old time as if nothing failed | build BL-206 |
 
 ## P2: Next cleanup batch
 
-Empty. Cleanup batch 1 (2026-12-14, rulings `docs/proposals/cleanup-1-rulings.md`) closed BL-016, BL-054 to BL-062,
+Backend structure and speed (measured 2026-12-16; the tests that guard the numbers are the source):
+
+| ID | Area | What | Source |
+|---|---|---|---|
+| BL-215 | be | Every statement outside a transaction takes its own connection plus a round trip for role and user: `home` 43, `week` 40, `status` and `food` 33 statements. One connection per read request, never around an outside call; then the repeated reads of the profile and of activities | `ReadEndpointQueriesTest` |
+| BL-216 | be | `core`: 21 packages form one cycle (`weight` and `feedback` are out, ADR 0045). Ports to their own feature (out of `core/port`), one feature at a time, then split `planner`, the hub, with its own ADR | `core-package-cycles.txt`, `core-port-types.txt` |
+| BL-217 | be | `app`: 12 of 14 packages form one cycle; five classes use a `Jdbc*` class directly, one repository outside `persistence`, one controller on a repository port | `AppArchitectureTest`, `app-package-cycles.txt` |
+| BL-218 | ops | `ReadEndpointQueriesTest` measures Energie without consent, chat, own products and own workouts without data: seed them | `read-endpoint-queries.txt` |
+| BL-220 | be | Features share their models and controllers read `*Queries` ports directly; decide per feature that moves (BL-216) whether others get a small record of their own instead | Strata `spi-ports-return-info-classes`, `inbound-adapters-only-call-use-cases` |
+| BL-221 | be | Small end of the architecture rules: `SyncScheduler` makes its own system clock as a default (take the bean, then let `ClockRule` refuse it outside `config`) | review of 90da3db8 and 860f371e, retro 049 |
+| BL-237 | ops | The nightly publish starts too late: GitHub began it at 11:13 and 04:18 Amsterdam time in the first two nights, the servers update at 04:00. Start it from the home server, or let the servers update later | retro 052 (048 asked for this at a second late night) |
+
+Cleanup batch 1 (2026-12-14, rulings `docs/proposals/cleanup-1-rulings.md`) closed BL-016, BL-054 to BL-062,
 BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to P4; its OUT items already had rows
 (BL-085, BL-094, BL-095, BL-114) or got new ones (BL-183 to BL-185). The next batch takes rows from P1 and P4.
 
@@ -119,7 +146,6 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-187 | app | `Snapshots.kt:328` gate KDoc: a gate holds EVERY request to its path (also the first GET); to hold only a write use `routes["PUT <path>"] = "HANG"` (comment only) | retro 043 P4 |
 | BL-190 | be | SourceHygieneTest rule: no `@ConditionalOnProperty(... havingValue ...)` in main code (read the typed flag, secrets.md); `SchedulingConfiguration.kt:10` is the last one, so it moves to a typed flag first; then secrets.md says "enforced by the test" | retro 044 P4, `reviewer-ace2943eeb13755e8.md` SF1 |
 | BL-191 | app | Rule what the login screen's server field shows when a typed login's session check ends Unreachable (ADR 0044 D17 is silent); `useServer`/`serverChanged` stay without the busy guard (their screens never show while the login is busy) | `mobile-implementer-a4963745fda8564c4.md` rounds 2, 3 |
-| BL-200 | app | `NativeTestNamesLintTest`: no shared or iOS test name with a character Kotlin/Native rejects (`,` and `()` are certain); with the next app change, so that it costs no extra full build | retro 047 P2 |
 | BL-086 | web | Vitest time-outs under load fail a different few tests each run: confirm on the parent commit, then fix | NL173 |
 | BL-087 | app | `AuthTest` "a wrong initial password…": MockEngine list race (ConcurrentModificationException) | NL662 |
 | BL-088 | app | Three ⌘-chord UI tests pass only one per fresh simulator boot | NL613 |
@@ -145,9 +171,13 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-108 | web | Test gaps: one shared Primary selector list, x-domain fallback without weight, large-text goal note, past-date/saved/error shots, null MetricEffect, service worker in a real browser, revert checks of batch 10 | NL160, NL239, NL250, NL405, NL545, NL853, NL854 |
 | BL-109 | ops | Fixture and stub gaps: vandaag-large, weight-empty, battery -large and Gisteren, weigh-day seed, PERFORMING verdict and healing states, workout with both mornings NOT_YET, CONNECTED with manual rows, stub S2/S3 at other dates, 28-day LOSS_* stub test, hand-derived web fixtures from backend shape tests, mock backend PUTs and `/api/insights` | NL219, NL265, NL290, NL291, NL356, NL376, NL561, NL753, NL760, NL838, NL851 |
 | BL-110 | ops | Overlap detector false positives (dialogs over text, pinned action bar) | NL111 |
-| BL-111 | docs | ADR fixes: ADR 0022 F15.4/F15.6 (old summed entry), ADR 0019 §9 rules into the standards, U22 and ADR 0031 §5 notes for the battery tables, `ui-states.md` cites design v1, `week-coach.md:482` goal text | NL240, NL292, NL408, NL673, NL767 |
+| BL-111 | docs | ADR fixes: ADR 0022 F15.4/F15.6 (old summed entry), ADR 0019 §9 rules into the standards, U22 and ADR 0031 §5 notes for the battery tables, `week-coach.md:482` goal text | NL240, NL292, NL408, NL673, NL767 |
 | BL-112 | be | Small code nits: trend `toDate` from the slope, fully qualified names in three tests and `CoachActionService`, nullable `NotificationService` (A24.8), vacuous half of `WeightCompositionJsonShapeTest`, `fitness` -> `call` dependency, broad catch and duplicate fake in check-in, `DashboardController.dashboard(requested)` | NL247, NL248, NL263, NL462, NL463, NL696, NL787, NL850 |
 | BL-113 | app | Small code nits: `RuledText` to shared components, stale ⌘1-5 comment, Fake repository dedup, Daily note loader folds a same-text reload | NL296, NL327, NL604, NL787 |
+| BL-229 | both | Remove the reason texts no screen draws any more (web `WL/call.ts`, `rangeLine`, `v2Reason`, `nl/day.ts`, app `TodayText` reasons, `CallText.reason`, `WeekText.reasonLine`, `StatusText.strip`); the list is in the rulings, U4 "Out of scope" | `docs/proposals/ux-vandaag-1-rulings.md` |
+| BL-230 | app | `V3Dict` is at the JVM limit of 255 constructor arguments: one more word does not compile; split it by screen (new words go in `ReasonDict`/`RedesignDict` until then) | build BL-206 |
+| BL-231 | both | Check-in queue, small ends: the app's wiring (`onSpotStored`, `heldInVisit`) has no test of its own; after a save that timed out but did land, the web may take a read that started before that save (the app does not, `sentAt` in `CheckinSaver.kt`); an answer waiting on Vandaag can be sent after a newer one from the web's `/check-in`, the morning card or the coach card (seconds, on a slow line); comments with old step numbers in `TodayLine.kt:263`, `TodayScreen.kt:1168`; unused `picked` in `CheckInPanel.tsx` `editQuestions` | build BL-206, v5 §13.5 |
+| BL-234 | app | App snapshots draw the tab bar with 88 pt of room, the phone needs 99 (`TabBarClearance`): pictures at the "real" height show slightly too much | UX check BL-206, retro 051 |
 
 ## P5: Polish (UI nits)
 
@@ -190,13 +220,34 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-148 | web | Deep link `?date=` before the server's today is known | NL826 |
 | BL-149 | design | V5-3: pressed-state shot, tritanopia lime/cyan and zone 4-5 check | NL158, NL167 |
 | BL-193 | app | Coach tab: with a longer chat the proposal card is cut flat by the composer at first open (seen in a 393 × 852 snapshot); check on the phone whether the chat opens at its end | design review of `site/`, 2026-12-15 |
+| BL-210 | both | Large text pushes the check-in on Vandaag below the first screen: decide in the check-in audit (T2) | UX audit Vandaag F8 |
+| BL-211 | web | Vandaag: "Training, herstel en slaap" opens its numbers below the screen; the reason in the hero is now a door to the same numbers (BL-206), so decide whether this row can go | UX audit Vandaag F9 |
+| BL-232 | both | The why card of web and app differs in the evening, after a session and without last night's sleep (which sentence it keeps): rule it once | build BL-206 |
+| BL-238 | web | 18 test files wait for a heading that the loading state can draw too (`ready = () => screen.findByRole("heading"`): two such tests gave three red runs. Run them once with every answer 50 ms late and repair what fails | retro 053, AF2 |
+| BL-239 | app | Gewicht at large text: at the largest normal size "Streefgewi/cht" and "aanko/men" break inside the word and the week label wraps as "6 / dec"; at AX5 the "›" of the goal rows stands loose (near BL-047) | design review issue 11 |
+| BL-240 | web | At 200 % text the sidebar cuts "OpenCoach" and "Instellingen" | design review issue 11 |
+| BL-241 | app | Controls built on `gcClickable` show no keyboard focus (iPad with a keyboard); only "Gegeten en verbrand" draws its own ring | design review issue 11 |
+| BL-242 | both | "Gegeten en verbrand", small ends: web, a history read that hangs blocks the later ones of that visit; app, no test that another login starts with an empty week; server, `TargetService.history()` is used by tests only | reviews issue 11 |
+| BL-212 | both | Vandaag, small words: "0,9 SD", "Gereedheid 57" without "van 100", "+1 plek", "Doe maar"; web: one line of text during a long load | UX audit Vandaag, severity 1 |
 
 ## P6: Later ideas (need shaping first)
 
 | ID | Area | What | Source |
 |---|---|---|---|
+| BL-255 | be | Seal coach chats, free text and route points in the database with the server's key; after BL-244, BL-250 and BL-251, check first whether it is still worth it | ADR 0046 §4 |
 | BL-197 | both | Coach cost: say a known price rise beforehand (`gemini-3.8-flash` and `gemini-3.6-flash` double on 2027-01-01; the table has the row, the cost line shows only today's price) | beta feedback 2026-12-15 |
 | BL-198 | be | Coach cost: the chat and note context carries the whole recipe list (up to 150) while `search_recipes` exists; measure, then send fewer | beta feedback 2026-12-15 |
+| BL-201 | both | The estimate of a fixed meal (Instellingen) names the product and offers the others, as the confirm step does | ADR 0029 P6 |
+| BL-202 | both | Say it when the Open Food Facts lookup of an estimate failed or was rate limited: now that looks the same as "no product found" | code review issue 9 |
+| BL-203 | both | Product choice, small ends: only the prompt protects kcal the person typed; `otherBrands` is not cached; after changing the portion kind and back the app keeps the old size and the web takes the product's; the focus after a choice is not checked with real VoiceOver | reviews issue 9, retro 048 |
+| BL-204 | both | A saved meal also in Mealie as a recipe, by a button of its own ("Zet ook in Mealie"); never by itself | ADR 0022 F36.1, owner 2026-12-16 |
+| BL-205 | both | Saved meals, later: the coach chat logs one by name; share one with another user of the server | ADR 0022 F36 |
+| BL-222 | web | An estimate that lands while Mijn maaltijden is open is lost when, on a wide screen, a planned meal without calories is then added through Snel: open Snel as the existing detour | review issue 10, retro 050 |
+| BL-223 | app | iPad, three older faults on Eten: turning the screen with the keyboard open leaves the lower half blank until a field is tapped again; once the "+" sheet was used, turning puts the docked panel back at its start (`sheetClosed` leaves the panel's session closed); with Eten on another day, "+" opened and closed from Vandaag leaves the docked panel adding to today | simulator walk and review issue 10 |
+| BL-224 | app | `Snapshots` writes an AX5 picture also in parts of one screen high: at 13,000 px nobody can read it whole, and both design faults of issue 10 were there | retro 050 |
+| BL-225 | app | Eten while the next day still loads (slow connection): "Gegeten" on a row of the old day, still on screen, is posted to the new date | review issue 10, older fault |
+| BL-226 | app | The add flow's root, small ends: it shows "verwijderd" of another day than it adds to; with the "+" sheet open the docked panel behind it can spend a focus ask; a re-read that empties the list clears a newer "toegevoegd" line | review issue 10 |
+| BL-236 | both | "Gegeten en verbrand": from a day that is "niet volledig" or has "niets opgeschreven" to that day's Eten page | design issue 11 (D98) |
 | BL-150 | both | NOVA v2: week view, coach naming it, NOVA on search results | NL76 |
 | BL-151 | both | Vitamins v2: Mealie recipes and own products, weekly view, the coach reading micros | NL91 |
 | BL-152 | both | Energie: week report (PDF/print), family view, share link | NL322 |
@@ -204,7 +255,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-154 | both | Weight: day-level hint for short-term jumps; fat and muscle lines in the chart | NL269, NL271 |
 | BL-155 | be | Drop `fatLine`/`muscleLine` from `GET /api/weight` at the next change of that body | NL227 |
 | BL-156 | design | Batteries: short statements, a moment that names the part it charges | NL290 |
-| BL-157 | both | Week planner rework (own shaping round) | NL442 |
+| BL-157 | both | Week planner rework (own shaping round). Found 2026-12-17: drafts are made but no plan was ever accepted, and `AdjustService.run` stops without an accepted plan, so no adjust card (T1-T4) was ever made. Direction to shape (owner, 2026-12-17: some people want a push, others have a clear goal and need no written plan): ask "Kun je hulp of een duwtje gebruiken bij het plannen van je week?" in the setup, and once to who never chose; Weekplan stays off until a yes. On = the coach brings it: the week as a message on Sunday, today's workout in the daily note, one question after a missed one; each push has its own switch in Meldingen. Later, if missed: adjust fixed sessions without an accepted plan | NL442 |
 | BL-158 | both | Dismissed FEEL card per-kind text (ADR 0025 word change) | NL449 |
 | BL-159 | both | Push v1.1: food-not-logged opt-in, strength PR highlight | NL564 |
 | BL-160 | be | The coach reads the feel; faster activity poll for T1 | NL546, NL547 |

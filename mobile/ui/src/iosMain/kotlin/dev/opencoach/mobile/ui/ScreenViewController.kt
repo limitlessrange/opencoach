@@ -274,6 +274,9 @@ private fun Route(
         // Sheet roots: the add flow, the entry editor, the opt-in (R5: one sheet at a time).
         "food-add" -> FoodAddRoute(stores.foodAdd, stores.food, foodHooks(onNavigate), arg.ifEmpty { null }, step = false)
         "food-amount", "food-recipe", "food-estimate", "food-scan", "food-own" -> FoodAddRoute(stores.foodAdd, stores.food, foodHooks(onNavigate), null, step = true)
+        // D97: the pages of Mijn maaltijden (each page of the native stack draws its own) and the save form's sheet.
+        "food-meals", "food-meal", "food-meal-change" -> dev.opencoach.mobile.ui.screens.food.MealPageRoute(stores.foodAdd, stores.food, route)
+        "food-meal-save" -> dev.opencoach.mobile.ui.screens.food.MealSaveRoute(stores.food)
         "food-edit" -> arg.toLongOrNull()?.let { EntryEditorScreen(stores.food, it, onClose = onBack) }
         "optin" -> OptInRoute(stores.coach)
         "settings" -> SettingsScreen(host.settings, stores.sync, stores.api, auth = host.auth, coach = stores.coach, plan = stores.plan, garmin = stores.garmin, admin = stores.admin, start = arg, app = stores)
@@ -361,7 +364,7 @@ fun FoodScanSupported(): Boolean = iosHost.scanner.supported
  * The Eten tab was selected (C6): its day is read again, hard on purpose. The day page is the tab's own screen (a meal logged by
  * the coach, the watch or another device must show at once) and the row and the day share one GET of today, so it costs one request.
  */
-fun FoodTabSelected() = iosHost.stores.food.reloadAll()
+fun FoodTabSelected() = iosHost.stores.food.tabSelected()
 
 /** ADR 0018: the startup session check; the shell shows the app, the login screen or nothing (yet) by [ObserveAuth]. */
 fun StartAuth() { iosHost.auth.start() }
@@ -838,11 +841,54 @@ fun ObserveFoodStep(onChange: (String) -> Unit): AuthObservation = AuthObservati
 /** Native back from a pushed step is "cancel": nothing was saved, the pane is back. */
 fun FoodStepCancel() = iosHost.stores.foodAdd.back()
 
+/**
+ * D97 3: calls [onChange] with the stack of the "Mijn maaltijden" pages, comma-joined (`meals`, `meals,meal`, `meal`, `meals,meal,meal-change`, `meal,meal-change`,
+ * "" at the root), now and whenever it changes. The shell keeps its native stack equal to it.
+ */
+fun ObserveMealStack(onChange: (String) -> Unit): AuthObservation = AuthObservation(
+    CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+        iosHost.stores.foodAdd.meals.page.map { dev.opencoach.mobile.state.MealStack.join(dev.opencoach.mobile.state.MealStack.keys(it)) }.distinctUntilChanged().collect { onChange(it) }
+    },
+)
+
+/**
+ * The native stack was popped (the bar's back, the edge swipe) down to [keys]: the flow goes back to exactly those pages. Returns the keys the flow shows now
+ * (a write that runs, or the change page's question, keeps a page), so the shell puts a page back that did not leave.
+ */
+fun FoodStepsChanged(keys: String): String {
+    val flow = iosHost.stores.foodAdd.meals
+    return dev.opencoach.mobile.state.MealStack.join(flow.backTo(dev.opencoach.mobile.state.MealStack.parse(keys)))
+}
+
+/** The change page's "Weggooien": the typed changes go and the log step is back. */
+fun MealChangeDiscard() = iosHost.stores.foodAdd.meals.discardChange()
+
+/** Calls [onChange] with whether a write of the meal pages runs: the bar's back and the edge swipe are off then. */
+fun ObserveMealsBusy(onChange: (Boolean) -> Unit): AuthObservation = AuthObservation(
+    CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { iosHost.stores.foodAdd.meals.busy.collect { onChange(it) } },
+)
+
+/** Calls [onChange] with whether the day page draws the add flow docked (from 940 pt): then the pages and the save form are in place and nothing native opens. */
+fun ObserveMealsDocked(onChange: (Boolean) -> Unit): AuthObservation = AuthObservation(
+    CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { iosHost.stores.foodAdd.meals.docked.collect { onChange(it) } },
+)
+
+/** Calls [onChange] with the date of the open save form ("Bewaar maaltijd"), "" when none is open. */
+fun ObserveMealSave(onChange: (String) -> Unit): AuthObservation = AuthObservation(
+    CoroutineScope(SupervisorJob() + Dispatchers.Main).launch { iosHost.stores.food.meals.saveForm.map { it?.date.orEmpty() }.distinctUntilChanged().collect { onChange(it) } },
+)
+
+/** The save sheet was cancelled or swiped away: the form closes (a late answer finds none). */
+fun MealSaveClosed() = iosHost.stores.food.meals.closeSave()
+
 /** The add sheet closed: the next opening starts clean and Vandaag's row is read again. */
 fun FoodAddClosed() {
-    iosHost.stores.foodAdd.close()
+    iosHost.stores.foodAdd.sheetClosed()
     iosHost.stores.food.reloadAll()
 }
+
+/** The "+" sheet is the active sheet (or not): the docked panel behind it stays at its root while it is. */
+fun FoodAddSheetActive(on: Boolean) = iosHost.stores.foodAdd.meals.setSheetOpen(on)
 
 /** Vandaag is on top again (a page above it was popped): the Eten row is read again (D54). */
 fun FoodRowAppeared() = iosHost.stores.food.reloadRowIfStale()
@@ -1010,6 +1056,9 @@ fun ShellWords(): Map<String, String> {
         // ADR 0022 food.md 4, 6: Eten, Dagdoel and the add flow's sheet (titles are fixed words; the product name never sits in the bar).
         "food-target" to lang.food["target.title"], "food-amount" to lang.food["food.amount.title"], "food-scan" to lang.food["food.add.title"],
         "food-own" to lang.food["food.own.formTitle"], "food-recipe" to lang.food["food.amount.title"], "food-estimate" to lang.food["estimate.confirmTitle"], "food-edit" to lang.food["food.edit.title"],
+        // D97: Mijn maaltijden. The log step's title is the amount step's (as the recipe step); the save form's is the verb.
+        "food-meals" to lang.food["food.meals.title"], "food-meal" to lang.food["food.amount.title"], "food-meal-change" to lang.food["food.edit.title"],
+        "food-meal-save" to lang.food["food.meals.save"],
         "foodDone" to lang.food["food.done"], "foodCancel" to lang.food["food.cancel"], "foodSave" to lang.food["food.save"],
         "foodBackSearch" to lang.food["food.method.SEARCH"], "foodBackDescribe" to lang.food["food.method.DESCRIBE"],
         "foodScanHint" to lang.food["food.scan.hint"], "foodScanTitle" to lang.food["food.scan"],

@@ -4,16 +4,16 @@ import Link from "next/link";
 import { Chevron } from "@/components/ui/Chevron";
 import { workoutHref } from "@/lib/builder";
 import { addDays } from "@/lib/dates";
-import type { WeekResponse } from "@/lib/api";
+import type { PlannedWorkout, WeekResponse } from "@/lib/api";
 import { intensityStep, intensityWord, kindWord, rangeLabel, workoutLine, workoutName } from "@/lib/planWeek";
 import type { W } from "@/lib/planWords";
-import type { FitRow } from "@/lib/status";
+import type { FitRow, PlanSession } from "@/lib/status";
 import { ProposalCard, useDecisions } from "./ProposalCard";
 import { useW } from "./useW";
 import "./week.css";
 
 /** D40: today's plan as the third label/value row (Past / Liever niet / Gepland). Absent without an accepted plan. */
-export function plannedRow(w: W, week: WeekResponse | null): FitRow | null {
+export function plannedRow(w: W, week: WeekResponse | null, signOf?: (item: PlannedWorkout) => PlanSession["sign"]): FitRow | null {
   if (!week) return null;
   const items = week.acceptedToday;
   // ADR 0025 A15: without a plan, today's fixed session / extra still shows (planned, done or skipped)
@@ -27,16 +27,23 @@ export function plannedRow(w: W, week: WeekResponse | null): FitRow | null {
       : items.map((i) => `${i.start} ${kindWord(w, i.kind)}${inline(i.status)}`);
   // ADR 0026 section 4: a planned workout of the person's own opens its page (the first one still to do, else the first)
   const own = items.find((i) => i.workoutId != null && i.status === "PLANNED") ?? items.find((i) => i.workoutId != null);
-  // V5-2 (the app's row): one session = sport badge, "start title", and under it the stair, the intensity word and "90 min · vaste training"
-  const only = items.length === 1 ? items[0] : null;
-  const workout = only
-    ? (() => {
-        const word = intensityWord(w, only.intensity);
-        const line = workoutLine(w, only);
-        return { kind: only.kind, start: only.start, title: workoutName(w, only, fallback), step: intensityStep(only.intensity), word, rest: line.startsWith(word) ? line.slice(word.length) : ` · ${line}` };
-      })()
-    : undefined;
-  return { term: w("today.planned"), rich: [parts.join(", ")], href: own?.workoutId != null ? workoutHref(own.workoutId) : "/week", workout };
+  // V5-2 (the app's row), ADR 0014 S29: one ROW per session, each its own link: sport badge, "start title", and under it the stair,
+  // the intensity word and "90 min · vaste training", then the sign when the session clashes with the advice
+  const workouts: PlanSession[] = items.map((i) => {
+    const word = intensityWord(w, i.intensity);
+    const line = workoutLine(w, i);
+    return {
+      kind: i.kind,
+      start: i.start,
+      title: workoutName(w, i, fallback),
+      step: intensityStep(i.intensity),
+      word,
+      rest: line.startsWith(word) ? line.slice(word.length) : ` · ${line}`,
+      href: i.workoutId != null ? workoutHref(i.workoutId) : "/week",
+      sign: signOf?.(i),
+    };
+  });
+  return { term: w("today.planned"), rich: [parts.join(", ")], href: own?.workoutId != null ? workoutHref(own.workoutId) : "/week", workouts };
 }
 
 /**

@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { PageError, PageLoading } from "@/components/home/PageState";
 import { SpotHelp } from "@/components/coach/SpotHelp";
 import { SeverityMark } from "@/components/v2/Marks";
 import { Track } from "@/components/ui/Track";
-import { ApiError, getHealing, INVALID_PART, NO_FOLLOW_UP, putFollowUp, type BodyAnswer, type Healing } from "@/lib/api";
+import { readStarted } from "@/lib/checkinSaver";
+import { ApiError, getHealing, INVALID_PART, NO_FOLLOW_UP, type BodyAnswer, type Healing, type Spot } from "@/lib/api";
+import { useSpotAnswer } from "./useCheckinSaver";
 import { partPhrase } from "@/lib/bodyParts";
 import { ANSWERS } from "@/lib/followUps";
 import { patternKey, patternWhat } from "@/lib/painCopy";
@@ -15,40 +17,39 @@ import { Lede } from "./AllNumbersView";
 import { HealCurve } from "./Charts";
 import "./status.css";
 
-type State = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; h: Healing };
+/** `readAt`: when the read started (before its request left), for the day's check-in queue (v5 §13.5). */
+type State = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; h: Healing; readAt: number };
 
 /**
  * Today's question for this spot (D81 section 3, B17): the Vandaag track, the same follow-up record as Even checken's
  * (one answer counts). A tap SAVES (no Opslaan); another tap changes it; a failed save reverts the segment and says
  * "Niet opgeslagen · Opnieuw". The track stays after an answer, with today's answer selected.
  */
-function TodayQuestion({ h, onSaved }: { h: Healing; onSaved: () => void }) {
-  const { status: t } = useT();
+function TodayQuestion({ h, readAt, onSaved }: { h: Healing; readAt: number; onSaved: () => void }) {
   const open = h.open;
-  const todays = open?.days[open.days.length - 1];
-  const server: BodyAnswer | null = open?.answeredToday ? (todays?.answer ?? null) : null;
-  // What the person tapped last wins over the server's reading until the next read lands; a failed save puts it back.
-  const [picked, setPicked] = useState<BodyAnswer | null>(null);
-  const [failed, setFailed] = useState<BodyAnswer | null>(null);
-  const [closed, setClosed] = useState(false);
   if (!open) return null;
-  const selected = picked ?? server;
-  const part = partPhrase(h.part);
+  return <OpenQuestion h={h} open={open} readAt={readAt} onSaved={onSaved} />;
+}
 
-  async function save(answer: BodyAnswer) {
-    const before = picked;
-    setPicked(answer);
-    setFailed(null);
-    setClosed(false);
-    try {
-      await putFollowUp(h.part, answer);
-      onSaved();
-    } catch (e) {
-      setPicked(before);
-      if (e instanceof ApiError && e.code === NO_FOLLOW_UP) setClosed(true);
-      else setFailed(answer);
-    }
-  }
+function OpenQuestion({ h, open, readAt, onSaved }: { h: Healing; open: Spot; readAt: number; onSaved: () => void }) {
+  const { status: t } = useT();
+  const todays = open.days[open.days.length - 1];
+  const server: BodyAnswer | null = open.answeredToday ? (todays?.answer ?? null) : null;
+  // §13.5: this page answers through the day's queue, the one the Vandaag card uses: its taps, failures and stored answers are shared.
+  // The last day of an open episode is today.
+  const { picked, track, tap, retry } = useSpotAnswer(todays?.date ?? open.lastEntryDate, h.part, server, readAt);
+  const failed = track?.kind === "failed" ? track : null;
+  const closed = failed?.error instanceof ApiError && failed.error.code === NO_FOLLOW_UP;
+  const selected = picked;
+  const part = partPhrase(h.part);
+  // a stored answer, by a tap or by "Opnieuw": the page reads its healing again (the verdict on Vandaag is the queue's re-read);
+  // not when it was already stored at the first draw
+  const kind = track?.kind;
+  const was = useRef(kind);
+  useEffect(() => {
+    if (was.current !== "saved" && kind === "saved") onSaved();
+    was.current = kind;
+  }, [kind, onSaved]);
 
   return (
     <section className="v3-panel v3-card" aria-labelledby="v3-spot-q">
@@ -61,13 +62,13 @@ function TodayQuestion({ h, onSaved }: { h: Healing; onSaved: () => void }) {
         label={t.checkin.spotTrack(part)}
         options={ANSWERS.map((a) => ({ value: a, label: t.strip.answers[a] }))}
         value={selected}
-        onSelect={(v) => void save(v)}
+        onSelect={tap}
       />
       <p className="v4-saved" aria-live="polite">
-        {failed !== null && (
+        {failed !== null && !closed && (
           <>
             {t.checkin.notSaved} ·{" "}
-            <button type="button" className="v4-textbtn" onClick={() => void save(failed)}>
+            <button type="button" className="v4-textbtn" aria-disabled={failed.retrying || undefined} onClick={() => !failed.retrying && retry()}>
               {t.checkin.retry}
             </button>
           </>
@@ -97,8 +98,9 @@ export function SpotView({ part }: { part: string }) {
 
   useEffect(() => {
     let live = true;
+    const readAt = readStarted();
     getHealing(part).then(
-      (h) => live && setState({ kind: "ready", h }),
+      (h) => live && setState({ kind: "ready", h, readAt }),
       (error: unknown) => live && setState({ kind: "error", error }),
     );
     return () => {
@@ -149,7 +151,7 @@ export function SpotView({ part }: { part: string }) {
               </div>
             </section>
           )}
-          <TodayQuestion h={h} onSaved={reread} />
+          <TodayQuestion h={h} readAt={state.readAt} onSaved={reread} />
           <div className="v3-block">
             <SpotHelp part={part} />
           </div>

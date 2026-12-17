@@ -5,8 +5,8 @@ import dev.opencoach.app.support.TEST_NOW
 import dev.opencoach.app.support.rawJson
 import dev.opencoach.app.support.testUser
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.WeightReading
-import dev.opencoach.core.port.WeightSource
+import dev.opencoach.core.weight.port.WeightReading
+import dev.opencoach.core.weight.port.WeightSource
 import dev.opencoach.core.model.WeightEntry
 import dev.opencoach.core.model.WeightGoal
 import org.assertj.core.api.Assertions.assertThat

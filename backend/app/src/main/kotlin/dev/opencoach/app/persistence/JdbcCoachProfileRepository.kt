@@ -11,9 +11,9 @@ import dev.opencoach.core.planner.FixedMeal
 import dev.opencoach.core.planner.FixedSession
 import dev.opencoach.core.planner.Intensity
 import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.port.CoachProfileRepository
 import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.weight.WeightDirection
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.math.BigDecimal

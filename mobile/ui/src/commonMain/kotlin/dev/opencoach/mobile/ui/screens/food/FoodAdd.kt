@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.heightIn
@@ -23,11 +26,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import dev.opencoach.mobile.ui.components.gcClickable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.fillMaxSize
 import dev.opencoach.mobile.state.PlannedFocusTarget
@@ -43,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.api.EstimateItem
 import dev.opencoach.mobile.api.FoodRecentItem
 import dev.opencoach.mobile.api.FoodRecipe
 import dev.opencoach.mobile.api.FoodUnit
@@ -57,6 +64,11 @@ import dev.opencoach.mobile.ui.components.PhotoAttach
 import dev.opencoach.mobile.state.AddMethod
 import dev.opencoach.mobile.state.AddStep
 import dev.opencoach.mobile.state.LookupState
+import dev.opencoach.mobile.state.MealPage
+import dev.opencoach.mobile.state.MealStack
+import dev.opencoach.mobile.state.MealFocusTarget
+import androidx.compose.foundation.focusable
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.testTag
 import dev.opencoach.mobile.state.AmountForm
 import dev.opencoach.mobile.state.EstimateConfirmForm
@@ -81,6 +93,7 @@ import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.ResultLine
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.Spinner
+import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -112,18 +125,36 @@ class AddHooks(val onOptIn: () -> Unit, val onLinkModel: () -> Unit)
 @Composable
 fun AddPanel(add: FoodAddStore, food: FoodStore, hooks: AddHooks, mode: AddMode, modifier: Modifier = Modifier, title: Boolean = false, onFinished: () -> Unit = {}) {
     val step by add.step.collectAsState()
+    // D97 3: the pages of "Mijn maaltijden" (list, log step, change page) are shown before the step behind them (a late estimate waits in the draft).
+    val flowPage by add.meals.page.collectAsState()
+    val sheetOpen by add.meals.sheetOpen.collectAsState()
+    // The docked panel and the "+" sheet share one flow: while the sheet is open (it shows the pages natively) the panel behind it stays at its root.
+    val mealPage = if (mode == AddMode.DOCKED) MealStack.panelPage(flowPage, sheetOpen) else flowPage
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         when {
+            mode == AddMode.STEP && mealPage != MealPage.Root -> MealPagesContent(add, food, mealPage, inline = false, onDone = onFinished)
+            mode == AddMode.DOCKED && mealPage != MealPage.Root -> MealPagesContent(add, food, mealPage, inline = true, onDone = onFinished)
             mode == AddMode.STEP -> StepContent(add, step, inline = false, onDone = onFinished)
             mode == AddMode.DOCKED && step !is AddStep.Root -> StepContent(add, step, inline = true, onDone = onFinished)
-            else -> RootPanes(add, food, hooks, title)
+            else -> RootPanes(add, food, hooks, title, docked = mode == AddMode.DOCKED)
         }
     }
 }
 
 @Composable
-private fun RootPanes(add: FoodAddStore, food: FoodStore, hooks: AddHooks, title: Boolean) {
+private fun RootPanes(add: FoodAddStore, food: FoodStore, hooks: AddHooks, title: Boolean, docked: Boolean) {
     val lang = LocalLang.current
+    val notice by add.meals.notice.collectAsState()
+    val mealAsk by add.meals.focusAsk.collectAsState()
+    val resultFocus = remember { FocusRequester() }
+    // D97 3 / review S4: the result line of a saved meal takes focus in the docked panel (it has no bar to do it; a sheet shows the page natively).
+    val titleFocus = remember { FocusRequester() }
+    LaunchedEffect(mealAsk?.seq) {
+        val ask = mealAsk
+        if (docked && ask?.target == MealFocusTarget.RESULT) { withFrameNanos { }; runCatching { resultFocus.requestFocus() }; add.meals.focusTaken(ask.seq) }
+        // The list closed to the root by itself (review S3): the panel has no bar, so its title takes the focus.
+        if (docked && title && ask?.target == MealFocusTarget.ROOT_HEADING) { withFrameNanos { }; runCatching { titleFocus.requestFocus() }; add.meals.focusTaken(ask.seq) }
+    }
     val dayState by food.day.state.collectAsState()
     val selected by add.method.collectAsState()
     val result by add.result.collectAsState()
@@ -136,7 +167,10 @@ private fun RootPanes(add: FoodAddStore, food: FoodStore, hooks: AddHooks, title
     // F31.2: the default (Beschrijven) follows the coach profile and the model, which may arrive after the panel painted.
     val availability = add.watch.map { it.collectAsState().value }
     val method = remember(dayState, date, selected, chose, availability) { add.effectiveMethod() }
-    if (title) Text(lang.food["food.add.title"], style = Gc.type.takeaway, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
+    if (title) Text(lang.food["food.add.title"], style = Gc.type.takeaway, color = Gc.colors.ink, modifier = Modifier.testTag(MealTags.ROOT_TITLE).focusRequester(titleFocus).focusable().semantics { heading() })
+    // D97 3: the notice of a closed list (the last meal was deleted) and the door "Mijn maaltijden  4 ›" stand ABOVE the methods; no door, no meals.
+    MealsRootNotice(add)
+    MealsDoor(add)
     // §8.4 + ADR 0024 §2 (D56 amended): the methods as GcSegmented(Switch) with the 44 pt scan button at the row's end on every pane
     // (below the segments at an accessibility size). A scan from another pane opens Zoeken, where the result and the camera state show.
     GcSegmented(
@@ -149,13 +183,16 @@ private fun RootPanes(add: FoodAddStore, food: FoodStore, hooks: AddHooks, title
         }) else null,
     )
     result?.let { line ->
-        Polite("✓ " + FoodText.resultLine(line.name, line.count, line.estimate, line.slot, lang))
+        Polite(
+            "✓ " + FoodText.resultLine(line.name, line.count, line.estimate, line.slot, lang),
+            if (line.meal) Modifier.testTag(MealTags.RESULT).focusRequester(resultFocus).focusable() else Modifier,
+        )
         // D75: the undo of a one-tap "+" lives as long as this line is the page's result line (no timer).
         val u = undo?.takeIf { it.line === line }
         if (u != null) UndoVerb(u) { add.undoResult() }
     }
     // After the undo of a "+" the pane says what was removed, like the web (the added line went with the undo).
-    if (result == null) deleted?.let { Polite("✓ " + FoodText.w(lang, "food.deleted", "name" to (it.name ?: ""))) }
+    if (MealStack.deletedShown(result, notice)) deleted?.let { Polite("✓ " + FoodText.w(lang, "food.deleted", "name" to (it.name ?: ""))) }
     when (method) {
         AddMethod.PLANNED -> PlannedPane(add, food)
         AddMethod.SEARCH -> SearchPane(add)
@@ -349,6 +386,8 @@ private fun SearchPane(add: FoodAddStore) {
         if (scan == ScanState.DENIED) ResultLine(lang.food["food.scan.noCamera"], action = lang.food["food.scan.allow"], onAction = { add.allowCamera() })
         // ADR 0022 F28.6a: the own products that match the field (read once per open, filtered here as you type) show first, above everything.
         val queryText by add.query.collectAsState()
+        // D97 3: from 2 typed characters her saved meals come first, above "Eigen producten" and everything else, with a hairline under them.
+        MealsSearchGroup(add, queryText)
         val ownState by add.ownProducts.state.collectAsState()
         val ownRows = remember(queryText, ownState) { add.ownRows(queryText) }
         if (ownRows.isNotEmpty()) {
@@ -647,7 +686,7 @@ private fun StepContent(add: FoodAddStore, step: AddStep, inline: Boolean, onDon
             is AddStep.Estimate -> lang.food["food.method.DESCRIBE"]
             AddStep.Root -> ""
         }
-        Verb("‹ $back") { add.back() }
+        Verb("‹ $back", spoken = back) { add.back() }
     }
     when (step) {
         is AddStep.Own -> OwnProductStep(step.form, inline, onDone)
@@ -838,7 +877,8 @@ private fun EstimateStep(form: EstimateConfirmForm, add: FoodAddStore, inline: B
             }
         } else Column {
             val words by form.portions.list.collectAsState()
-            drafts.forEach { d -> EstimateItemRow(d, words, saving, onLeave = { form.leaveOut(d.key) }) }
+            // Keyed by the draft: choosing another product (ADR 0029 P6) puts a new draft in the same place.
+            drafts.forEach { d -> key(d) { EstimateItemRow(d, words, saving, onLeave = { form.leaveOut(d.key) }, onChoose = { form.choose(d.key, it) }) } }
         }
         // F17.1: the dropped items by name, and a link per name (at most 3) to Snel with it filled in and the meal kept.
         // F17.6: when `dropped` is larger than the names, the rest has its own line after the named one.
@@ -869,9 +909,13 @@ private fun EstimateStep(form: EstimateConfirmForm, add: FoodAddStore, inline: B
 private val NoText = MutableStateFlow("")
 
 @Composable
-private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving: Boolean, onLeave: () -> Unit) {
+private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving: Boolean, onLeave: () -> Unit, onChoose: (EstimateItem) -> Unit) {
     val lang = LocalLang.current
     val c = Gc.colors
+    val choosing by d.choosing.collectAsState()
+    val chosen by d.chosen.collectAsState()
+    val unsure = FoodText.estimateUnsure(d.picked, chosen)
+    val productLine = FoodText.estimateProductLine(d.picked, lang, chosen)
     val editing by d.editing.collectAsState()
     val errors by d.errors.collectAsState()
     val general by d.general.collectAsState()
@@ -890,7 +934,7 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
     val shown = Portions.countOf(countText)
     val word = counted?.let { Portions.word(words, portionName, shown ?: 2.0, lang) }.orEmpty()
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = FoodText.estimateItemSpoken(item, lang, words) }) {
+        Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = FoodText.estimateItemSpoken(item, lang, words, productLine) }) {
             // At an accessibility size the kcal goes under the name: beside it the name gets a few letters a line.
             if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth()) {
                 dev.opencoach.mobile.ui.components.BreakText(item.name, style = Gc.type.subheadRegular.hyphenated(), color = c.ink)
@@ -909,6 +953,8 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
             // The amount line belongs to the count here; a size out of range has its own line under the size field (PortionFields).
             if (!sizeBad) errors[FoodField.AMOUNT]?.let { Polite(lang.food[it], style = Gc.type.footnote) }
         }
+        if (productLine != null) EstimateProductRow(d, productLine, unsure, item.name, enabled = !saving)
+        if (choosing) EstimateOptions(d, enabled = !saving, onChoose)
         // ADR 0041 section 8: the item's vitamins and minerals, collapsed, read-only; they follow the kcal ("Aanpassen" scales them with it, a unit change
         // drops them). Open for editing, the block moves below the fields (review A1 S8), above "Weglaten".
         if (!editing) MicrosItemBlock(item.micros, "estimate.${d.key}")
@@ -921,7 +967,7 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
         }
         if (!editing) { if (Gc.a11y.accessibilitySize) Column { verbs() } else Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { verbs() } }
         if (editing) {
-            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(top = if (choosing) 16.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FoodInput(lang.food["food.quick.name"], d.fields.name, { d.fields.name.value = it; d.errors.value -= FoodField.NAME }, FoodField.NAME, errors, enabled = !saving)
                 // ADR 0030: a counted item edits the portion (kind, grams or ml per portion) instead of an amount; the count is on the row.
                 if (counted != null) PortionFields(d, words, errors, enabled = !saving)
@@ -939,6 +985,84 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
             }
         }
         Box(Modifier.fillMaxWidth().padding(top = 8.dp).clip(Gc.shapes.inner).background(c.hair).padding(top = 0.5.dp))
+    }
+}
+
+/** Test tags of the products of an estimated item (ADR 0029 P6), by the item's key. */
+internal object EstimateTags {
+    fun productLine(key: Int) = "estimate.$key.product"
+    fun choose(key: Int) = "estimate.$key.choose"
+    fun option(key: Int, index: Int) = "estimate.$key.option.$index"
+}
+
+/**
+ * ADR 0029 P6: which product the item is, or that there are products to choose from (ink 600 until the person has answered), and the verb that opens
+ * the list, on one row where they fit. The line is spoken with the item above it. After a tap in the list the focus comes back to the verb: the row
+ * that had it is gone.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun EstimateProductRow(d: EstimateDraft, line: String, unsure: Boolean, name: String, enabled: Boolean) {
+    val lang = LocalLang.current
+    val c = Gc.colors
+    val choosing by d.choosing.collectAsState()
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(d, choosing) { if (!choosing && d.takeRefocus()) focus.requestFocus() }
+    androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(20.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        dev.opencoach.mobile.ui.components.BreakText(
+            line, Modifier.clearAndSetSemantics { testTag = EstimateTags.productLine(d.key) },
+            if (unsure) Gc.type.footnote.copy(fontWeight = FontWeight(600)) else Gc.type.footnote, if (unsure) c.ink else c.ink2,
+        )
+        if (d.picked.options.any { it.product != null }) {
+            val word = lang.photo[if (unsure) "estimate.pickProduct" else "estimate.otherProduct"]
+            val state = lang.redesign[if (choosing) "disclosure.expanded" else "disclosure.collapsed"]
+            Verb(
+                word,
+                // canFocus: a button takes no focus while the device is used by touch, and a screen reader is such a device
+                Modifier.focusRequester(focus).focusProperties { canFocus = true }.semantics {
+                    testTag = EstimateTags.choose(d.key)
+                    stateDescription = state
+                    if (choosing) collapse { d.choosing.value = false; true } else expand { d.choosing.value = true; true }
+                },
+                enabled = enabled, spoken = "$word: $name", expanded = choosing,
+            ) { d.choosing.value = !choosing }
+        }
+    }
+}
+
+/**
+ * ADR 0029 P6: the products the item can be and, last, the coach's own estimate: name, brand and kcal per 100; the current one is bold with a check.
+ * Indented, so the rows never read as more items of the meal. The Open Food Facts attribution closes the list (ODbL).
+ */
+@Composable
+private fun EstimateOptions(d: EstimateDraft, enabled: Boolean, onChoose: (EstimateItem) -> Unit) {
+    val lang = LocalLang.current
+    val c = Gc.colors
+    val large = Gc.a11y.accessibilitySize
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
+        Text(lang.photo["estimate.options"], style = Gc.type.footnote.copy(fontWeight = FontWeight(500)), color = c.ink2, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp).semantics { heading() })
+        d.picked.options.forEachIndexed { i, option ->
+            val current = option.product?.code == d.picked.product?.code
+            val name = if (option.product == null) lang.food["estimate.confirmHeading"] else option.name
+            val second = FoodText.estimatePerHundredLine(option, lang)
+            if (i > 0) Box(Modifier.fillMaxWidth().background(c.hair).padding(top = 0.5.dp))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).gcClickable(enabled = enabled) { onChoose(option) }
+                    .clearAndSetSemantics { testTag = EstimateTags.option(d.key, i); contentDescription = FoodText.plain("$name, $second"); role = Role.Button; selected = current }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    // At an accessibility size the check stands above the name: beside it the name gets a few letters a line.
+                    if (current && large) Icon(GcIcons.Check, contentDescription = null, tint = c.ink, modifier = Modifier.size(32.dp))
+                    val style = Gc.type.subheadRegular.hyphenated()
+                    dev.opencoach.mobile.ui.components.BreakText(name, style = if (current) style.copy(fontWeight = FontWeight(600)) else style, color = c.ink)
+                    dev.opencoach.mobile.ui.components.BreakText(second, style = Gc.type.footnote, color = c.ink2)
+                }
+                if (current && !large) Icon(GcIcons.Check, contentDescription = null, tint = c.ink, modifier = Modifier.padding(start = 12.dp).size(18.dp))
+            }
+        }
+        Attribution(null, Modifier.padding(top = 4.dp, bottom = 8.dp))
     }
 }
 

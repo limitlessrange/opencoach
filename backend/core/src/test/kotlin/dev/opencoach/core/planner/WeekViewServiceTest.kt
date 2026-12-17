@@ -27,11 +27,11 @@ class WeekViewServiceTest {
     }
 
     /** Weigh-ins on [dates]; [asked] counts the reads. */
-    private class WeighIns(private val dates: List<java.time.LocalDate>) : dev.opencoach.core.port.WeightQueries {
+    private class WeighIns(private val dates: List<java.time.LocalDate>) : dev.opencoach.core.weight.port.WeightQueries {
         var asked = 0
-        override fun readings(userId: dev.opencoach.core.model.UserId, from: java.time.LocalDate, to: java.time.LocalDate): List<dev.opencoach.core.port.WeightReading> {
+        override fun readings(userId: dev.opencoach.core.model.UserId, from: java.time.LocalDate, to: java.time.LocalDate): List<dev.opencoach.core.weight.port.WeightReading> {
             asked++
-            return dates.filter { it in from..to }.map { dev.opencoach.core.port.WeightReading(instantAt(it, "07:00"), it, 80.0) }
+            return dates.filter { it in from..to }.map { dev.opencoach.core.weight.port.WeightReading(instantAt(it, "07:00"), it, 80.0) }
         }
         override fun latest(userId: dev.opencoach.core.model.UserId, upTo: java.time.LocalDate) = null
         override fun garminGoalGrams(userId: dev.opencoach.core.model.UserId): Double? = null
@@ -195,9 +195,9 @@ class WeekViewServiceTest {
         val w = PlannerWorld(clock = clockAt(day(1), "09:00"), model = FakeLanguageModel { _, _ -> error("no model") })
         val sunday = day(6)
         w.enable(CoachProfile(carbGuide = true, weightGoalKg = 80.0, fixedSessions = listOf(FixedSession(sunday.dayOfWeek, LocalTime.of(8, 0), 210, PlannedKind.CYCLING, Intensity.NORMAL, "Lange rit"))))
-        val weights = object : dev.opencoach.core.port.WeightQueries {
+        val weights = object : dev.opencoach.core.weight.port.WeightQueries {
             override fun readings(userId: dev.opencoach.core.model.UserId, from: java.time.LocalDate, to: java.time.LocalDate) =
-                listOf(dev.opencoach.core.port.WeightReading(instantAt(day(0), "07:00"), day(0), 70.0))
+                listOf(dev.opencoach.core.weight.port.WeightReading(instantAt(day(0), "07:00"), day(0), 70.0))
             override fun latest(userId: dev.opencoach.core.model.UserId, upTo: java.time.LocalDate) = readings(userId, upTo, upTo).firstOrNull()
             override fun garminGoalGrams(userId: dev.opencoach.core.model.UserId): Double? = 100_000.0
         }

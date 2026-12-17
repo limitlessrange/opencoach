@@ -30,10 +30,10 @@ class PhotoWordsParityTest {
     }
 
     @Test
-    fun `the words table of ADR 0029 is found and has its ten rows`() {
+    fun `the words table of ADR 0029 is found and has its fifteen rows`() {
         val rows = adrRows()
-        assertEquals(10, rows.size, "rows read: ${rows.keys}")
-        assertTrue(rows.containsKey("photo.add") && rows.containsKey("estimate.fromProduct"), "the first and the last row must be read")
+        assertEquals(15, rows.size, "rows read: ${rows.keys}")
+        assertTrue(rows.containsKey("photo.add") && rows.containsKey("estimate.options"),"the first and the last row must be read")
     }
 
     @Test

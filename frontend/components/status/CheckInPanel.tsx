@@ -1,34 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useContext, useEffect, useRef, useState } from "react";
-import { PreviewSyncContext } from "@/components/onboarding/WeekStrip";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { peekCheckinQueue, type SaverValue } from "@/lib/checkinSaver";
+import { ENERGY_ID, useCheckinSaver } from "./useCheckinSaver";
 import { useT } from "@/components/i18n/LangProvider";
 import { useNog } from "@/components/nogarmin/useNog";
 import { SeverityMark } from "@/components/v2/Marks";
 import { Chevron } from "@/components/ui/Chevron";
 import { CoachIcon } from "@/components/ui/Icons";
 import { Track } from "@/components/ui/Track";
-import { putCheckin, putFollowUp, type BodyAnswer, type BodyKind, type BodySeverity, type Home, type Status } from "@/lib/api";
+import type { BodyAnswer, BodyKind, BodySeverity, Home, Status } from "@/lib/api";
 import { partPhrase } from "@/lib/bodyParts";
 import { ANSWERS } from "@/lib/followUps";
 import { isCheckin } from "@/lib/checkinVerdict";
+import { fill } from "@/lib/planWords";
 import { callWord, doneSummary, healingWord, kindWord, stripQuestions } from "@/lib/status";
 import { useW } from "@/components/week/useW";
 import { DayRail } from "./Glyphs";
 import { NOTE_REPLY_HREF } from "./CoachNoteCard";
 
-const SHOWN = 2;
-/** D2: the re-read of /api/status (and /api/home) waits until 1.2 s after the last tap, so the verdict changes once. */
-export const REREAD_DELAY_MS = 1200;
+/** The no-break space keeps the dot with the words before it in a failed line (never a line starting with "·"). */
+const NBSP = String.fromCharCode(0xa0);
 
 type Question = { id: string; part: string | null; severity: BodySeverity | null; kind: BodyKind | null };
-type Value = number | BodyAnswer;
-type SaveState = { kind: "saved" } | { kind: "failed"; value: Value };
+type Value = SaverValue;
 
-const Check = () => (
-  <svg className="v4-check" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+/** The tick of "✓ Opgeslagen": its own class, never the card's (`.v4-check` is the card). */
+const Tick = () => (
+  <svg className="v4-tick" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
     <path d="M2 6.5 5 9.5 10 2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
@@ -49,17 +49,22 @@ function AskRow() {
   );
 }
 
-/** The questions open on THIS visit, frozen at mount: answering never removes a row (D5: no height change while answering). */
+const ENERGY: Question = { id: ENERGY_ID, part: null, severity: null, kind: null };
+
+/**
+ * The questions of THIS visit, frozen at mount: answering never removes a row (D5: no height change while answering). The
+ * energy question stays while spots are due, with its stored word selected (§13.5 "Energy known from an earlier visit").
+ */
 function openQuestions(s: Status, home: Home | null): Question[] {
   const spots = stripQuestions(s, home).map((q) => ({ id: q.part, part: q.part, severity: q.severity, kind: q.kind }));
-  return [...(s.verdict.checkin.done ? [] : [{ id: "energy", part: null, severity: null, kind: null }]), ...spots];
+  return !s.verdict.checkin.done || spots.length > 0 ? [ENERGY, ...spots] : [];
 }
 
 /** Wijzig: the energy question and today's answered spots, with what was saved. */
 function editQuestions(s: Status, home: Home | null): { qs: Question[]; picked: Record<string, Value> } {
   const picked: Record<string, Value> = {};
   if (s.verdict.checkin.energy != null) picked.energy = s.verdict.checkin.energy;
-  const qs: Question[] = [{ id: "energy", part: null, severity: null, kind: null }];
+  const qs: Question[] = [ENERGY];
   for (const a of s.verdict.checkin.spotAnswers) {
     const spot = s.recovery.spots.find((x) => x.part === a.part);
     const f = home?.body.followUps.find((x) => x.part === a.part);
@@ -69,89 +74,88 @@ function editQuestions(s: Status, home: Home | null): { qs: Question[]; picked: 
   return { qs, picked };
 }
 
+/** What the server holds as today's answers (§13.5 "A newer served status fills in"): the energy word and every answered spot. */
+function servedAnswers(s: Status): Record<string, Value> {
+  const served: Record<string, Value> = s.verdict.checkin.energy != null ? { energy: s.verdict.checkin.energy } : {};
+  for (const a of s.verdict.checkin.spotAnswers) served[a.part] = a.answer;
+  return served;
+}
+
 /**
- * v4 §5 / D1–D5 "Even checken" (was QuestionStrip): always open while anything is unanswered, one segmented track per
- * question, a tap SAVES through the existing PUTs (energy → /api/checkin/today, spot → /api/body/today/{part}/follow-up).
- * No Antwoorden / Later / Opslaan, no timed undo (change = tap another segment). A failed save reverts the segment and
- * says "Niet opgeslagen · Opnieuw" under that track. When the last question is saved and the debounced re-read landed,
- * the head line becomes "✓ Meegenomen · je advies blijft …" at the same height; the NEXT visit renders collapsed:
- * "Meegenomen: …" + Wijzig. Wide: each spot's subject line carries the day rail (≥ 1000 px, usual + ≥ 2 days).
+ * v5 §13.5 "Hoe voel je je?" (was QuestionStrip, then the compact card): the five words stand open on the first view, nothing
+ * selected, a tap SAVES through the existing PUTs (energy → /api/checkin/today, spot → /api/body/today/{part}/follow-up).
+ * No Primary in any state. The status line under the words has its full height from the first view and tells what the tap
+ * did; sore spots that are due wait behind one link ("Nog 3 plekken ›") and open all at once. A failed save reverts the
+ * segment to the stored answer and says "‘Moe’ is niet opgeslagen · Opnieuw" under that track. When the last question is
+ * saved and the debounced re-read landed, the status line becomes "✓ Meegenomen · je advies blijft …" at the same height;
+ * the NEXT visit renders collapsed: "Meegenomen: …" + Wijzig. Wide: each spot's subject line carries the day rail.
  */
 export function CheckInPanel({
   s,
   home,
   onSaved,
-  firstSync = false,
   canAskCoach = true,
+  readAt,
 }: {
   s: Status;
   home: Home | null;
   onSaved: () => Promise<boolean>;
-  firstSync?: boolean;
-  /** The app's `canAskCoach` (coach on, a model, available; only a known "off" is false): without it "Zelf invullen" is the one Primary and "Vertel het de coach" is absent. */
+  /** The app's `canAskCoach` (coach on, a model, available; only a known "off" is false): without it the card has no "Vertel het de coach" link. */
   canAskCoach?: boolean;
+  /** The moment the read of `s` started (`readStarted`, taken before its request left): the queue lets `s` replace only what is older. */
+  readAt: number;
 }) {
   const { status: t, v2 } = useT();
-  const inPreview = useContext(PreviewSyncContext) !== null; // O5 V1: the flow's picture draws the ask as the outline capsule, never an ink
   const { n } = useNog();
-  const [questions, setQuestions] = useState<Question[]>(() => openQuestions(s, home));
-  const [picked, setPicked] = useState<Record<string, Value>>({});
-  const [saves, setSaves] = useState<Record<string, SaveState>>({});
-  const [all, setAll] = useState(false);
+  // §13.5: the card stays open, with its line, while the day's queue has a save running, waiting or failed, whatever the status says
+  const [busyAtStart] = useState(() => peekCheckinQueue(s.date)?.active() ?? false);
+  const [questions, setQuestions] = useState<Question[]>(() => {
+    const open = openQuestions(s, home);
+    if (!busyAtStart) return open;
+    const have = new Set(open.map((q) => q.id));
+    return [...open, ...editQuestions(s, home).qs.filter((q) => !have.has(q.id))];
+  });
   // ADR 0033 5.2 / D92: a call from the check-in alone has no night to wait for, and the check-in is its first read: the
-  // tracks are open from the start and stay open for the visit (never the compact card under CHECKIN, O3 fix W2).
+  // due spots are open from the start and stay open for the visit.
   const checkin = isCheckin(s);
-  const [expanded, setExpanded] = useState(checkin);
-  // While the headline still asks (INSUFFICIENT_DATA) it already says "Hoe voel je je vandaag?": no count line and no
-  // visible question over the track (the track keeps it as its accessible name), fixed for the visit as the app does.
+  const [opened, setOpened] = useState(checkin || busyAtStart);
+  // While the headline still asks (INSUFFICIENT_DATA) it already says "Hoe voel je je vandaag?": the card is titled
+  // "Even checken" and its status line is empty (but there), fixed for the visit as the app does.
   const [askAtStart] = useState(() => checkin && s.verdict.call.level === null);
-  const router = useRouter();
-  const [complete, setComplete] = useState(false);
+  // a CHECKIN call never says "Meegenomen" (§13.5 CHECKIN row), also not in the visit of the answer itself
+  const [checkinAtStart] = useState(checkin);
   const [initialCall] = useState(() => s.verdict.call.level);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The latest answers, read by quick successive taps (state in the closure could be one tap behind).
-  const latest = useRef<Record<string, Value>>({});
-  const pending = !checkin && s.night.status !== "IN";
+  // §13.5 "Saving, both clients": the order of saves, the selection and "Meegenomen" live in `lib/checkinSaver.ts`; this draws them.
+  // The queue is the day's, outside this card (`checkinQueue`): leaving the card keeps what is under way, and each newer status fills in.
+  const { saver, view } = useCheckinSaver(s.date, servedAnswers(s), readAt, {
+    ids: () => questions.map((q) => q.id),
+    reread: onSaved,
+    canComplete: () => !checkinAtStart,
+  });
+  const { picked, tracks: saves, complete } = view;
+  const focusRetry = useRef<string | null>(null);
+  const focusSpots = useRef(false);
+  const card = useRef<HTMLElement>(null);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  const scheduleReread = (done: boolean) => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      void onSaved().then((ok) => ok && done && setComplete(true));
-    }, REREAD_DELAY_MS);
-  };
-
-  async function save(q: Question, value: Value) {
-    const before = latest.current[q.id];
-    const next = { ...latest.current, [q.id]: value };
-    latest.current = next;
-    setPicked(next);
-    setSaves((x) => {
-      const y = { ...x };
-      delete y[q.id];
-      return y;
-    });
-    try {
-      if (q.part === null) await putCheckin({ energy: value as number });
-      else await putFollowUp(q.part, value as BodyAnswer);
-      setSaves((x) => ({ ...x, [q.id]: { kind: "saved" } }));
-      scheduleReread(questions.every((x) => next[x.id] !== undefined));
-    } catch {
-      const r = { ...latest.current };
-      if (before === undefined) delete r[q.id];
-      else r[q.id] = before;
-      latest.current = r;
-      setPicked(r);
-      setSaves((x) => ({ ...x, [q.id]: { kind: "failed", value } }));
+  // §13.5 focus: "Opnieuw" stays where it is while it sends. Failed again: it keeps the focus. Stored: the focus goes to the selected
+  // word of that track, but only if it was still on "Opnieuw" (the button is gone, so the page has it) and not on another control.
+  useEffect(() => {
+    const id = focusRetry.current;
+    if (id === null) return;
+    const state = saves[id];
+    if (state?.kind === "failed" && state.retrying) return;
+    focusRetry.current = null;
+    if (state?.kind !== "saved") return;
+    const at = document.activeElement;
+    if (at && at !== document.body) return;
+    card.current?.querySelector<HTMLElement>(`[data-q="${id}"] [role="radio"][aria-checked="true"]`)?.focus();
+  }, [saves]);
+  useEffect(() => {
+    if (opened && focusSpots.current) {
+      focusSpots.current = false;
+      card.current?.querySelector<HTMLElement>('[data-q]:not([data-q="energy"]) [role="radio"][tabindex="0"]')?.focus();
     }
-  }
+  }, [opened]);
 
   const journalRow =
     s.phase === "EVENING" ? (
@@ -160,7 +164,7 @@ export function CheckInPanel({
           <b>{t.strip.journal}</b>
           {t.strip.journalSub}
         </span>
-        <b aria-hidden="true">›</b>
+        <Chevron />
       </Link>
     ) : null;
 
@@ -177,10 +181,8 @@ export function CheckInPanel({
     const edit = () => {
       const e = editQuestions(s, home);
       setQuestions(e.qs);
-      latest.current = e.picked;
-      setPicked(e.picked);
-      setComplete(false);
-      setExpanded(true);
+      // Wijzig opens the tracks and nothing more: the status is already served (every mount and every newer read serves it), the queue is left alone
+      setOpened(true);
     };
     return (
       <section className={`v4-check v4-check-done${checkin && hasFacts ? " v4-check-door" : ""}`} aria-label={t.checkin.title} data-collapsed="">
@@ -213,106 +215,108 @@ export function CheckInPanel({
     );
   }
 
-  // ADR 0024 4.3: open, the check-in is ONE compact card; the controls come with "Zelf invullen"
-  if (!expanded) {
-    return (
-      <section className="v4-check v4-check-compact" aria-labelledby="v4-check-h">
-        <div className="v4-check-h">
-          <h2 id="v4-check-h">{t.checkin.title}</h2>
-          <p>{t.checkin.count(questions.length, pending)}</p>
-        </div>
-        <div className="v4-check-ask">
-          {/* D6: while the night is PENDING, "Nu ophalen" in the verdict block is the screen's one ink button; the ask
-              then steps down to the outline capsule (ADR 0028 item 12: no view with two ink primaries). */}
-          {canAskCoach ? (
-            <>
-              <button type="button" className={inPreview || (!checkin && s.night.status === "PENDING" && !firstSync) ? "ui-btn2" : "ui-btn"} onClick={() => router.push("/coach?intent=checkin")}>
-                {t.checkin.askCoach}
-              </button>
-              <button type="button" className="v4-textbtn v4-check-self" onClick={() => setExpanded(true)}>
-                {t.checkin.self}
-              </button>
-            </>
-          ) : (
-            // the app's coach-off card: "Zelf invullen" alone, as the one Primary (an outline while "Nu ophalen" holds the ink)
-            <button type="button" className={inPreview || (!checkin && s.night.status === "PENDING" && !firstSync) ? "ui-btn2 v4-check-self" : "ui-btn v4-check-self"} onClick={() => setExpanded(true)}>
-              {t.checkin.self}
-            </button>
-          )}
-        </div>
-        {journalRow}
-        <AskRow />
-      </section>
+  const provisional = s.verdict.provisional;
+  const spots = opened ? questions.filter((q) => q.part !== null) : [];
+  const dueSpots = questions.filter((q) => q.part !== null).length;
+  const spotsLink = !opened && dueSpots > 0;
+  const word = callWord(t, s.verdict.call.level);
+  const savedLine = (long: boolean) => (long ? (provisional ? t.checkin.savedProvisional : t.checkin.saved) : t.checkin.savedShort);
+  const energyWord = (v: Value) => (typeof v === "number" ? (v2.energyWords[v - 1] ?? "") : "");
+
+  // "Opnieuw" stays in place while it sends (aria-disabled, not disabled: a disabled button drops the focus)
+  const retryButton = (id: string, retrying: boolean) => (
+    <button
+      type="button"
+      className="v4-textbtn"
+      aria-disabled={retrying || undefined}
+      onClick={() => {
+        if (retrying) return;
+        focusRetry.current = id;
+        saver.retry(id);
+      }}
+    >
+      {t.checkin.retry}
+    </button>
+  );
+
+  const energy = saves.energy;
+  const energyValue = picked.energy;
+  let status: ReactNode = null;
+  if (complete) {
+    status = (
+      <span className="v4-taken">
+        <Tick />
+        {t.checkin.taken(word, word !== null && s.verdict.call.level !== initialCall)}
+      </span>
     );
+  } else if (energy?.kind === "failed") {
+    status = (
+      <>
+        {fill(t.checkin.failed, { answer: energyWord(energy.value) })}{NBSP}· {retryButton(ENERGY_ID, energy.retrying)}
+      </>
+    );
+  } else if (energyValue !== undefined && energy?.kind !== "pending") {
+    status = (
+      <span className="v4-saved-in">
+        <Tick />
+        {savedLine(energy?.kind === "saved" && !spotsLink)}
+      </span>
+    );
+  } else if (!askAtStart) {
+    status = provisional ? t.checkin.provisional : t.checkin.counts;
   }
 
-  const visible = all ? questions : questions.slice(0, SHOWN + (questions[0]?.part === null ? 1 : 0));
-  const hidden = questions.length - visible.length;
-  const word = callWord(t, s.verdict.call.level);
-
   return (
-    <section className="v4-check" aria-labelledby="v4-check-h">
-      <div className="v4-check-h">
-        <h2 id="v4-check-h">{t.checkin.title}</h2>
-        <p aria-live="polite">
-          {complete ? (
-            <span className="v4-taken">
-              <Check />
-              {t.checkin.taken(word, word !== null && s.verdict.call.level !== initialCall)}
-            </span>
-          ) : askAtStart ? null : (
-            t.checkin.count(questions.length, pending)
-          )}
-        </p>
+    // no region name of its own: the heading and the track's name already say it, so it is not read three times (§13.5 "Spoken")
+    <section className="v4-check v5-feel" ref={card}>
+      <div className="v5-feel-h">
+        <h2 id="v4-check-h">{askAtStart ? t.checkin.title : t.checkin.energyQ}</h2>
+        {canAskCoach && !checkin && (
+          <Link className="v5-feel-coach" href="/coach?intent=checkin">
+            {t.checkin.askCoach}
+            <Chevron />
+          </Link>
+        )}
       </div>
-      {visible.map((q) => {
+      <div data-q="energy">
+        <Track
+          label={t.checkin.energyQ}
+          size={56}
+          options={v2.energyWords.map((w, i) => ({ value: i + 1, label: w }))}
+          value={typeof energyValue === "number" ? energyValue : null}
+          onSelect={(v) => saver.tap(ENERGY_ID, v)}
+        />
+      </div>
+      <div className="v5-feel-foot" data-linked={spotsLink || undefined}>
+        <p className="v5-feel-st" aria-live="polite">
+          {status}
+        </p>
+        {spotsLink && (
+          <button
+            type="button"
+            className="v5-feel-spots"
+            onClick={() => {
+              focusSpots.current = true;
+              setOpened(true);
+            }}
+          >
+            {dueSpots === 1 ? t.checkin.moreSpot : fill(t.checkin.moreSpots, { n: dueSpots })}
+            <Chevron />
+          </button>
+        )}
+      </div>
+      {spots.map((q) => {
+        const part = q.part as string;
         const state = saves[q.id];
         const value = picked[q.id] ?? null;
-        const feedback = (
-          <p className="v4-saved" aria-live="polite">
-            {state?.kind === "saved" && (
-              <>
-                <Check />
-                {t.checkin.saved}
-              </>
-            )}
-            {state?.kind === "failed" && (
-              <>
-                {t.checkin.notSaved} ·{" "}
-                <button type="button" className="v4-textbtn" onClick={() => void save(q, state.value)}>
-                  {t.checkin.retry}
-                </button>
-              </>
-            )}
-          </p>
-        );
-        if (q.part === null) {
-          return (
-            <div key={q.id} className="v4-q" data-q="energy">
-              {!askAtStart && (
-                <p className="v4-q-h" id="v4-q-energy">
-                  {t.checkin.energyQ}
-                </p>
-              )}
-              <Track
-                label={t.checkin.energyQ}
-                size={56}
-                options={v2.energyWords.map((w, i) => ({ value: i + 1, label: w }))}
-                value={typeof value === "number" ? value : null}
-                onSelect={(v) => void save(q, v)}
-              />
-              {feedback}
-            </div>
-          );
-        }
-        const spot = s.recovery.spots.find((x) => x.part === q.part);
-        const name = t.cap(partPhrase(q.part));
+        const spot = s.recovery.spots.find((x) => x.part === part);
+        const name = t.cap(partPhrase(part));
         const answer = typeof value === "string" ? value : null;
         return (
-          <div key={q.id} className="v4-q v4-q-row" data-q={q.part}>
+          <div key={q.id} className="v4-q v4-q-row" data-q={part}>
             <p className="v4-q-h">
               <SeverityMark severity={spot?.severity ?? q.severity} />
-              <Link className="v4-q-name" href={`/body/${q.part}`}>
+              <Link className="v4-q-name" href={`/body/${part}`}>
                 {name} <span aria-hidden="true">›</span>
               </Link>
               <span className="v4-q-d">
@@ -328,27 +332,34 @@ export function CheckInPanel({
                   days={spot.days}
                   usual={spot.usual}
                   answered={answer === null ? null : answer === "GONE" ? "GONE" : "OTHER"}
-                  label={t.checkin.rail(partPhrase(q.part), spot.day, spot.usual.low, spot.usual.high)}
+                  label={t.checkin.rail(partPhrase(part), spot.day, spot.usual.low, spot.usual.high)}
                   usualWord={t.spot.usualGone}
                   dayWord={t.checkin.railDay(spot.day)}
                 />
               </span>
             )}
             <Track
-              label={t.checkin.spotTrack(partPhrase(q.part))}
+              label={t.checkin.spotTrack(partPhrase(part))}
               options={ANSWERS.map((a) => ({ value: a, label: t.strip.answers[a] }))}
               value={answer}
-              onSelect={(v) => void save(q, v)}
+              onSelect={(v) => saver.tap(q.id, v)}
             />
-            {feedback}
+            <p className="v4-saved" aria-live="polite">
+              {state?.kind === "saved" && (
+                <>
+                  <Tick />
+                  {savedLine(true)}
+                </>
+              )}
+              {state?.kind === "failed" && (
+                <>
+                  {fill(t.checkin.failed, { answer: t.strip.answers[state.value as BodyAnswer] })}{NBSP}· {retryButton(q.id, state.retrying)}
+                </>
+              )}
+            </p>
           </div>
         );
       })}
-      {hidden > 0 && (
-        <button type="button" className="v3-linkbtn v3-moreplaces" onClick={() => setAll(true)}>
-          {t.strip.morePlaces(hidden)}
-        </button>
-      )}
       {journalRow}
       <AskRow />
     </section>

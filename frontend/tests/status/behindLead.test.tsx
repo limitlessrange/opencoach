@@ -75,8 +75,9 @@ describe("B23 S8c: the BEHIND lead under a call that allows training", () => {
 
   it("all three off without a far-off metric names all three", () => {
     const s = behind([], "NORMAL", ["HRV", "RESTING_HR", "BODY_BATTERY_AT_WAKE"]);
-    expect(sentence1(nl, s)).toBe("HRV, rusthartslag en Body Battery liggen vandaag alle drie buiten je normaal.");
-    expect(sentence1(en, s)).toBe("HRV, resting heart rate and Body Battery are all outside your normal today.");
+    // ADR 0014 S32: "normaal" is the 28-day range; off can also mean only worse than the last 7 days, so the words say "minder goed"
+    expect(sentence1(nl, s)).toBe("HRV, rusthartslag en Body Battery zijn vandaag alle drie minder goed.");
+    expect(sentence1(en, s)).toBe("HRV, resting heart rate and Body Battery are all worse today.");
   });
 
   it("a served BEHIND with neither a far-off metric nor all three keeps its own sentence", () => {
@@ -164,14 +165,14 @@ describe("B23 S9a: the because line is one link to the first mover's page", () =
 
   it("the link's spoken label is the line and the page it opens", () => {
     setActiveLang("nl");
-    expect(becauseSpoken(nl, f.behindNormal)).toBe("Vooral door HRV onder je normaal. Opent Herstel.");
+    expect(becauseSpoken(nl, f.behindNormal)).toBe("Vooral door lagere HRV. Opent Herstel.");
     expect(becauseSpoken(nl, because(reason("SLEEP_DURATION")))).toBe("Vooral door korte slaap. Opent Slaap en stress.");
     expect(becauseSpoken(nl, because({ code: "LOAD_HIGH", effect: "LIMITS", cap: "EASY" }))).toBe("Vooral door veel belasting deze week. Opent Presteren.");
     const knee = because({ code: "COMPLAINT", effect: "LIMITS", cap: "EASY", part: "knee-left", severity: "MILD", kind: "SORE" });
     expect(n(becauseSpoken(nl, knee))).toMatch(/Opent Linker.*knie\.$/);
     expect(becauseSpoken(nl, f.feelLower)).toBe(plain(becauseLine(nl, f.feelLower)));
     setActiveLang("en");
-    expect(becauseSpoken(en, f.behindNormal)).toBe("Mostly because of HRV below your normal. Opens Recovery.");
+    expect(becauseSpoken(en, f.behindNormal)).toBe("Mostly because of lower HRV. Opens Recovery.");
   });
 
   it("Vandaag draws the line as one link with a hidden chevron, 44 px target class", async () => {
@@ -181,7 +182,9 @@ describe("B23 S9a: the because line is one link to the first mover's page", () =
       vi.fn((path: string) => Promise.resolve(path === "/api/status" ? json(f.behindNormal) : path === "/api/home" ? json(f.homeFor(f.behindNormal)) : json({ code: "NOT_MOCKED" }, 404))),
     );
     const { container } = render(<TodayView />);
-    const link = await screen.findByRole("link", { name: "Vooral door HRV onder je normaal. Opent Herstel." });
+    // the headline names the far-off HRV, so the hero has no line (S31.2) and the why card keeps "Vooral door ..." (S31.5)
+    const link = await screen.findByRole("link", { name: "Vooral door lagere HRV. Opent Herstel." });
+    expect(container.querySelector(".v5-reason")).toBeNull();
     expect(link).toHaveAttribute("href", "/herstel#herstel-hrv");
     expect(link).toHaveClass("v3-because-link");
     expect(link.querySelector(".v3-because-go")).toHaveAttribute("aria-hidden", "true");

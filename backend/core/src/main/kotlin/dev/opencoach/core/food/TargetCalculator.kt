@@ -1,7 +1,7 @@
 package dev.opencoach.core.food
 
 import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.WeightDirection
+import dev.opencoach.core.weight.WeightDirection
 import kotlin.math.ceil
 import kotlin.math.roundToLong
 

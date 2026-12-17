@@ -43,18 +43,21 @@ describe("Vandaag: the Gepland row (D40)", () => {
     await ready();
     await waitFor(() => expect(planned(container)).toBeDefined());
     const row = planned(container) as HTMLElement;
-    expect(plain(row.textContent)).toBe("19:30 Basketbal Zwaar · 45 min");
+    // ADR 0014 S29: the morning fixture's call is EASY, so a hard session says it is heavier than the advice (the last words of the row)
+    expect(plain(row.textContent)).toBe("19:30 Basketbal Zwaar · 45 min Zwaarder dan je advies");
     expect(within(row).getByRole("link")).toHaveAttribute("href", "/week");
     // V5-2 order without a goal: the plan, then the tiles (Eten), then (below Even checken) the why card's Past / Liever niet
     expect(Array.from(container.querySelectorAll("dt, .v5-plan-sec h2")).map((d) => d.textContent)).toEqual(["Gepland", "Eten", "Past", "Liever niet"]);
   });
 
-  it("two workouts show '{start} {kind}' each, with the inline status", async () => {
+  it("two workouts are one row each ('{start} {title}' over the intensity line, with the inline status), each its own link", async () => {
     serve(today({ "GET /api/week": json(weekResponse({ acceptedToday: [workout({ id: 1, start: "07:00", kind: "STRENGTH", status: "DONE" }), workout({ id: 2, start: "19:30", kind: "BASKETBALL" })] })) }));
     const { container } = render(<TodayView />);
     await ready();
     await waitFor(() => expect(planned(container)).toBeDefined());
-    expect(planned(container)?.textContent).toBe("07:00 Kracht · ✓ gedaan, 19:30 Basketbal");
+    const rows = within(planned(container) as HTMLElement).getAllByRole("link");
+    // NORMAL sessions beside an EASY call: the one still to do is heavier than the advice, the done one carries no sign
+    expect(rows.map((r) => plain(r.textContent))).toEqual(["07:00 Kracht bovenlichaam Gewoon · 45 min · ✓ gedaan", "19:30 Kracht bovenlichaam Gewoon · 45 min Zwaarder dan je advies"]);
   });
 
   it("an accepted plan without a workout today says 'Geen training'", async () => {
@@ -131,7 +134,7 @@ describe("Vandaag: proposals and the draft door", () => {
       expect(c.length).toBe(2);
       return c;
     });
-    const panel = screen.getByRole("region", { name: "Even checken" });
+    const panel = screen.getByRole("heading", { name: "Hoe voel je je?" });
     expect(panel.compareDocumentPosition(cards[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(cards[0] as HTMLElement).getByText("Vandaag 19:30 Basketbal · Rustig · 30 min")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Nog 1 voorstel in je week/ })).toHaveAttribute("href", "/week");
@@ -172,7 +175,6 @@ describe("Vandaag: proposals and the draft door", () => {
     const weekReads = () => fetch.calls().filter((c) => c === "GET /api/week").length;
     await waitFor(() => expect(weekReads()).toBe(1));
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.click(screen.getByRole("button", { name: "Zelf invullen" }));
     await user.click(screen.getByRole("radio", { name: "Oké" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1300); // the check-in's own re-read
@@ -197,7 +199,7 @@ describe("Presteren, Verloop and the weight row (D46)", () => {
   it("Presteren has the weight card before the doors: number, trend and goal sentence, foot with the 90-day window", async () => {
     serve({ "GET /api/status": json(f.morning), "GET /api/weight": json(weight()) });
     const { container } = render(<DomainView domain="PERFORMING" />);
-    await waitFor(() => expect(plain(document.querySelector(".wk-weight-sent")?.textContent)).toBe("Je gewicht daalt: 0,4 kg per week. Nog 4,5 kg tot 80,0 kg."));
+    await waitFor(() => expect(plain(document.querySelector(".wk-weight-sent")?.textContent)).toBe("Je gewicht daalt: 0,4 kg per week. Nog 4,2 kg tot 80,0 kg."));
     const card = container.querySelector(".wk-weight-card") as HTMLElement;
     expect(card.querySelector(".wk-weight-num")?.textContent).toBe("84,2 kg");
     expect(plain(card.querySelector(".wk-weight-foot")?.textContent)).toBe("gewogen 28 nov · laatste 90 dagen");

@@ -62,18 +62,44 @@ class BecauseLinkUiTest {
     private fun androidx.compose.ui.test.ComposeUiTest.becauseNodes() =
         onAllNodesWithTag(TodayTags.BECAUSE, useUnmergedTree = true).fetchSemanticsNodes()
 
+    private fun androidx.compose.ui.test.ComposeUiTest.heroNodes() =
+        onAllNodesWithTag(TodayTags.HERO_REASON, useUnmergedTree = true).fetchSemanticsNodes()
+
+    // ADR 0014 S31 (ruling U3, list B, words U4): the headline of this day (HRV far off, NORMAL) already names its only cause, so there is
+    // no hero line and the why card keeps its own "Vooral door" line, the S9a link, now in the mover words "lagere HRV".
     @Test
     fun `the because line is one link with its spoken label and a 44 pt target and a tap opens Herstel at HRV`() =
         run(BehindNormal.json()) { pushed ->
             waitUntil(timeoutMillis = 10_000) { becauseNodes().isNotEmpty() }
             val node = becauseNodes().single()
-            assertEquals(listOf("Vooral door HRV onder je normaal. Opent Herstel."), node.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertEquals(listOf("Vooral door lagere HRV. Opent Herstel."), node.config.getOrNull(SemanticsProperties.ContentDescription))
             assertEquals(Role.Button, node.config.getOrNull(SemanticsProperties.Role))
             assertTrue(node.size.height >= 44, "a 44 pt target (was ${node.size.height})")
             assertNull(node.config.getOrNull(SemanticsProperties.HideFromAccessibility), "no longer hidden from accessibility")
+            assertTrue(heroNodes().isEmpty(), "one place for the reason: the headline names it, so the hero has no second line")
             onAllNodesWithTag(TodayTags.BECAUSE, useUnmergedTree = true)[0].performClick()
             assertEquals("today" to "herstel:hrv", pushed.last())
         }
+
+    // The hero line of a careful day is the same kind of link: a 44 pt target, spoken with the page it opens, a tap opens Herstel at HRV,
+    // and the why card then has no "Vooral door" (one place for the reason).
+    @Test
+    fun `the hero reason is one link and a tap opens Herstel at HRV`() {
+        val careful = BehindNormal.json(
+            dev.opencoach.mobile.api.CallLevel.EASY,
+            because = listOf(CallReason(CallReasonCode.SIGN_WORSE, metric = dev.opencoach.mobile.api.EffectMetric.HRV), CallReason(CallReasonCode.SIGN_WORSE, metric = dev.opencoach.mobile.api.EffectMetric.RESTING_HR)),
+        )
+        run(careful) { pushed ->
+            waitUntil(timeoutMillis = 10_000) { heroNodes().isNotEmpty() }
+            val node = heroNodes().single()
+            assertEquals(listOf("Door lagere HRV en hogere rusthartslag. Opent Herstel."), node.config.getOrNull(SemanticsProperties.ContentDescription))
+            assertEquals(Role.Button, node.config.getOrNull(SemanticsProperties.Role))
+            assertTrue(node.size.height >= 44, "a 44 pt target (was ${node.size.height})")
+            assertTrue(becauseNodes().isEmpty(), "no Vooral door in the why card while the hero keeps the line")
+            onAllNodesWithTag(TodayTags.HERO_REASON, useUnmergedTree = true)[0].performClick()
+            assertEquals("today" to "herstel:hrv", pushed.last())
+        }
+    }
 
     @Test
     fun `an energy mover leaves the because line plain text`() =

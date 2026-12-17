@@ -9,7 +9,6 @@ import { triggerSync, type Home, type Status } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import {
   becauseHref,
-  becauseLine,
   becauseSpoken,
   fitRows,
   plain,
@@ -23,6 +22,7 @@ import {
 } from "@/lib/status";
 import { useNog } from "@/components/nogarmin/useNog";
 import { checkinVerdict, isCheckin } from "@/lib/checkinVerdict";
+import { cardBecause, heroReason } from "@/lib/todayLine";
 import { dayState } from "@/lib/dayColour";
 import { Chevron } from "@/components/ui/Chevron";
 import { WeightMini } from "@/components/week/WeightRow";
@@ -202,14 +202,17 @@ function useFirstOpen(date: string, silent: boolean): boolean {
 }
 
 /** What both the hero and the why card read: the same call, computed once per component from the same inputs. */
-function useCall(s: Status, home: Home | null, hasPlan: boolean, firstSync: boolean) {
+function useCall(s: Status, home: Home | null, hasPlan: boolean, firstSync: boolean, heavier: boolean) {
   const { status: t, onboarding } = useT();
   const { n } = useNog();
   // ADR 0033 section 4: during the first sync the headline is `today.first` / `today.firstDeck`, not the pending words
   const first = firstSync ? { s1: onboarding.words["today.first"], s2: onboarding.words["today.firstDeck"] } : null;
   // ADR 0033 section 5.2 / D92: a call decided from the check-in alone has its own sentences and no Garmin parts
-  const cv = isCheckin(s) ? checkinVerdict(t, n, s, home, hasPlan) : null;
-  return { t, first, cv };
+  const cv = isCheckin(s) ? checkinVerdict(t, n, s, home, hasPlan, heavier) : null;
+  // ADR 0014 S31: the one reason line of the hero; neither the first-sync headline nor a CHECKIN call has one (S31.1). Where it
+  // stands the why card has no "Vooral door" (one place per page, S31.5).
+  const hero = first || cv ? null : heroReason(t, s);
+  return { t, first, cv, hero };
 }
 
 /**
@@ -217,9 +220,9 @@ function useCall(s: Status, home: Home | null, hasPlan: boolean, firstSync: bool
  * rows, then a hairline and Past / Liever niet (or Al bekend / Slaap / Morgen). One job per card; a pending call with nothing
  * to say draws no card.
  */
-export function WhyCard({ s, home, hasPlan = true, firstSync = false }: { s: Status; home: Home | null; hasPlan?: boolean; firstSync?: boolean }) {
-  const { t, first, cv } = useCall(s, home, hasPlan, firstSync);
-  const because = first ? [] : cv ? cv.because : becauseLine(t, s);
+export function WhyCard({ s, home, hasPlan = true, heavier = false, firstSync = false }: { s: Status; home: Home | null; hasPlan?: boolean; heavier?: boolean; firstSync?: boolean }) {
+  const { t, first, cv, hero } = useCall(s, home, hasPlan, firstSync, heavier);
+  const because = first ? [] : cv ? cv.because : cardBecause(t, s, hero).rich;
   // E36 (O3 fix B4): under CHECKIN only the notes that need no Garmin data stay: on REST the rest note, at any phase
   const note = cv ? (s.verdict.call.level === "REST" ? <p className="v3-note">{t.notes.rest}</p> : null) : noteOf(t, s);
   const learning = !cv && (s.learning.active || s.verdict.lead.domain === "LEARNING");
@@ -227,7 +230,7 @@ export function WhyCard({ s, home, hasPlan = true, firstSync = false }: { s: Sta
   if (because.length === 0 && !cv?.honest && !note && !learning && fits.length === 0) return null;
   return (
     <div className="v5-card v5-why">
-      <BecauseLine s={s} home={home} hasPlan={hasPlan} firstSync={firstSync} />
+      <BecauseLine s={s} home={home} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} />
       {cv?.honest && <p className="v3-honest">{cv.honest}</p>}
       {note}
       {learning && <LearningRows s={s} />}
@@ -236,9 +239,25 @@ export function WhyCard({ s, home, hasPlan = true, firstSync = false }: { s: Sta
   );
 }
 
-export function VerdictHeader({ s, home, onSynced, hasPlan = true, firstSync = false }: { s: Status; home: Home | null; onSynced: () => Promise<boolean>; hasPlan?: boolean; firstSync?: boolean }) {
+export function VerdictHeader({
+  s,
+  home,
+  onSynced,
+  hasPlan = true,
+  heavier = false,
+  firstSync = false,
+}: {
+  s: Status;
+  home: Home | null;
+  onSynced: () => Promise<boolean>;
+  /** S30: today has a planned session and none of the items is heavier than the call. */
+  hasPlan?: boolean;
+  /** S30: an item that is not SKIPPED is heavier than the call. */
+  heavier?: boolean;
+  firstSync?: boolean;
+}) {
   const enter = useFirstOpen(s.date, useContext(PreviewSyncContext) !== null);
-  const { t, first, cv } = useCall(s, home, hasPlan, firstSync);
+  const { t, first, cv, hero } = useCall(s, home, hasPlan, firstSync, heavier);
   const st = cv ?? stair(t, s);
   const s1 = first ? first.s1 : cv ? cv.s1 : sentence1(t, s, home);
   const s2 = first ? first.s2 : cv ? cv.s2 : sentence2(t, s, hasPlan);
@@ -269,15 +288,31 @@ export function VerdictHeader({ s, home, onSynced, hasPlan = true, firstSync = f
         {s1 && <span className="v4-s1">{s1} </span>}
         <span className="v3-act">{s2}</span>
       </h1>
+      {hero &&
+        (hero.href ? (
+          // S31.4: the whole line is ONE link (the spoken label = the line + "Opent {page}."); " ›" is the visible door
+          <Link className="v5-reason" href={hero.href} aria-label={hero.spoken}>
+            <span>
+              <RichText rich={hero.rich} />
+              <span aria-hidden="true">{t.reason.go}</span>
+            </span>
+          </Link>
+        ) : (
+          <p className="v5-reason">
+            <span>
+              <RichText rich={hero.rich} />
+            </span>
+          </p>
+        ))}
       {pending && !firstSync && <FetchNow onSynced={onSynced} />}
     </section>
   );
 }
 
 /** The "Vooral door …" line: the first line of the why card. */
-function BecauseLine({ s, home, hasPlan, firstSync }: { s: Status; home: Home | null; hasPlan: boolean; firstSync: boolean }) {
-  const { t, first, cv } = useCall(s, home, hasPlan, firstSync);
-  const because = first ? [] : cv ? cv.because : becauseLine(t, s);
+function BecauseLine({ s, home, hasPlan, heavier, firstSync }: { s: Status; home: Home | null; hasPlan: boolean; heavier: boolean; firstSync: boolean }) {
+  const { t, first, cv, hero } = useCall(s, home, hasPlan, firstSync, heavier);
+  const because = first ? [] : cv ? cv.because : cardBecause(t, s, hero).rich;
   const href = because.length > 0 ? (cv ? cv.becauseHref : becauseHref(s)) : null;
   return (
     <>

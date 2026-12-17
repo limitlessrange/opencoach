@@ -2,6 +2,7 @@ package dev.opencoach.app.web
 
 import dev.opencoach.app.food.FoodAddTransactions
 import dev.opencoach.app.food.FoodCopyTransactions
+import dev.opencoach.app.food.SavedMealTransactions
 import dev.opencoach.core.food.EntryCommand
 import dev.opencoach.core.food.FoodEstimateService
 import dev.opencoach.core.food.FoodMacroEstimate
@@ -24,6 +25,7 @@ import dev.opencoach.core.food.OwnProductService
 import dev.opencoach.core.food.Per100
 import dev.opencoach.core.food.Portion
 import dev.opencoach.core.food.PortionSize
+import dev.opencoach.core.food.SavedMealItemEdit
 import dev.opencoach.core.food.TargetService
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
@@ -114,6 +116,7 @@ class FoodController(
     private val adds: FoodAddTransactions,
     private val ownProducts: OwnProductService,
     private val macroEstimates: FoodMacroEstimate,
+    private val savedMeals: SavedMealTransactions,
 ) {
 
     /** ADR 0030 section 5: the fixed list of portions in both languages. Global, no user data. */
@@ -140,7 +143,7 @@ class FoodController(
     @GetMapping("/target/history")
     fun targetHistory(@RequestParam(defaultValue = "8") weeks: String, http: HttpServletRequest): TargetHistoryResponse {
         val count = weeks.toIntOrNull()?.takeIf { it in 1..MAX_HISTORY_WEEKS } ?: throw InvalidParameterException("weeks must be 1 to $MAX_HISTORY_WEEKS")
-        return TargetHistoryResponse(targets.history(http.userId(), count).map { it.toResponse() })
+        return targets.historyWithWeeks(http.userId(), count).toResponse()
     }
 
     @PostMapping("/entries")
@@ -213,6 +216,42 @@ class FoodController(
         val from = dayOf(body.from.orEmpty())
         val slot = FoodSlot.entries.firstOrNull { it.name == body.slot } ?: throw InvalidParameterException("slot is not one of the meals")
         val created = copies.copy(http.userId(), target, from, slot)
+        return ResponseEntity.status(HttpStatus.CREATED).body(FoodCopyResponse(created.map { it.toResponse() }))
+    }
+
+    // ------------------------------------------------------------------------------------------------- saved meals (ADR 0022 F36.5)
+
+    @GetMapping("/meals")
+    fun mealList(http: HttpServletRequest): SavedMealsResponse = SavedMealsResponse(savedMeals.list(http.userId()).map { it.toResponse() })
+
+    /** Checks in order: name, ids, MEAL_STALE, name taken (unless `replace`), limit. 201 with the meal. */
+    @PostMapping("/meals")
+    fun mealSave(@RequestBody body: SavedMealBody, http: HttpServletRequest): ResponseEntity<SavedMealResponse> {
+        val ids = body.entryIds?.takeIf { list -> list.none { it == null } }?.filterNotNull()
+        val meal = savedMeals.save(http.userId(), body.name, ids, body.replace == true)
+        return ResponseEntity.status(HttpStatus.CREATED).body(meal.toResponse())
+    }
+
+    @PutMapping("/meals/{id}")
+    fun mealUpdate(@PathVariable id: Long, @RequestBody body: SavedMealPutBody, http: HttpServletRequest): SavedMealResponse {
+        val edits = body.items?.map { SavedMealItemEdit(it?.id, it?.amount, it?.count) } // an absent id is core's INVALID_PARAMETER, after the name and the 404
+        return savedMeals.update(http.userId(), id, body.name, edits).toResponse()
+    }
+
+    @DeleteMapping("/meals/{id}")
+    fun mealDelete(@PathVariable id: Long, http: HttpServletRequest): ResponseEntity<Void> {
+        savedMeals.delete(http.userId(), id)
+        return ResponseEntity.noContent().build()
+    }
+
+    /** Logs a saved meal on a day in a number of portions, in ONE transaction; 201 with the created entries (undo deletes their ids). Checks in order: date, body, meal, S1. */
+    @PostMapping("/days/{date}/meals")
+    fun mealLog(@PathVariable date: String, @RequestBody body: SavedMealLogBody, http: HttpServletRequest): ResponseEntity<FoodCopyResponse> {
+        val day = dayOf(date)
+        val slot = FoodSlot.entries.firstOrNull { it.name == body.slot } ?: throw InvalidParameterException("slot is not one of the meals")
+        val portions = body.portions ?: throw InvalidParameterException("portions is required")
+        val mealId = body.mealId ?: throw InvalidParameterException("mealId is required")
+        val created = savedMeals.log(http.userId(), day, slot, mealId, portions)
         return ResponseEntity.status(HttpStatus.CREATED).body(FoodCopyResponse(created.map { it.toResponse() }))
     }
 

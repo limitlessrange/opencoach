@@ -5,6 +5,7 @@ import dev.opencoach.core.bodycoach.DirectTransactions
 import dev.opencoach.core.energy.DisplayService
 import dev.opencoach.core.energy.EnergySettingsService
 import dev.opencoach.core.energy.EnergyWipeService
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.planner.FakeProfiles
 import java.time.Clock

@@ -6,6 +6,7 @@ import dev.opencoach.core.owner.*
 import dev.opencoach.core.dashboard.FakeDashboardInputs
 import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.dashboard.wakeOf
+import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.HeartRateSample
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -336,6 +337,24 @@ class WorkoutResponseServiceTest {
         assertThat(next.getValue(1)).extracting("date", "status").containsExactly(d(11), MorningStatus.OK)
         assertThat(next.getValue(2)).extracting("date", "status").containsExactly(d(20), MorningStatus.OK)
         assertThat(next.getValue(3)).isEqualTo(NextMorning(d(21), MorningStatus.NOT_YET, null, null))
+    }
+
+    @Test
+    fun `ten compared sessions read the dashboard inputs once, and each morning equals the dashboard of its date`() {
+        for (i in 1..10) queries.activities += workout(i.toLong(), "2026-11-${"%02d".format(8 + i)}T18:00:00Z")
+        for (day in 1..20) {
+            sleep(day, "2026-11-${"%02d".format(day)}T06:30:00Z", score = 50 + day)
+            inputs.samples += BodyBatterySample(at("2026-11-${"%02d".format(day)}T06:30:00Z"), 40 + day)
+        }
+
+        val sessions = detail(10).comparison.sessions
+
+        assertThat(inputs.sampleQueries).hasSize(1)
+        assertThat(sessions).hasSize(10)
+        for (session in sessions) {
+            val readiness = DashboardService(inputs).dashboard(session.nextMorning.date).readiness
+            assertThat(session.nextMorning).isEqualTo(NextMorning(session.nextMorning.date, MorningStatus.OK, readiness.score, readiness.band))
+        }
     }
 
     @Test

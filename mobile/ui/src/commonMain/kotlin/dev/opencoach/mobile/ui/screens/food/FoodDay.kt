@@ -47,6 +47,7 @@ import dev.opencoach.mobile.i18n.food
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.state.AddedLine
+import dev.opencoach.mobile.state.onDay
 import dev.opencoach.mobile.state.CoachStore
 import dev.opencoach.mobile.state.FoodAddStore
 import dev.opencoach.mobile.state.FoodStore
@@ -112,6 +113,11 @@ fun FoodDayScreen(food: FoodStore, add: FoodAddStore, nav: FoodNav, startDate: S
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= WIDE
         LaunchedEffect(date, wide) { if (wide) add.ensureOpen(date) }
+        // D97: from 940 pt the pages and the save form are drawn in place; the SwiftUI shell reads this and opens nothing native then.
+        androidx.compose.runtime.DisposableEffect(wide) {
+            add.meals.setDocked(wide)
+            onDispose { add.meals.setDocked(false) }
+        }
         CairnPullBox(refreshing = (state as? LoadState.Data)?.refreshing == true, onRefresh = food::pull, fetchingLabel = lang.v4.fetching) {
             when (val s = state) {
                 is LoadState.Loading -> Page(maxWidth = 1240.dp) { Header(food, date); DaySkeleton() }
@@ -134,6 +140,7 @@ fun FoodDayScreen(food: FoodStore, add: FoodAddStore, nav: FoodNav, startDate: S
 private fun WideDay(food: FoodStore, add: FoodAddStore, nav: FoodNav, day: FoodDay, coach: CoachStore?) {
     val date by food.date.collectAsState()
     val editor by food.editor.collectAsState()
+    val saveForm by food.meals.saveForm.collectAsState()
     Row(Modifier.fillMaxSize().padding(horizontal = Gc.spacing.gutter), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
         Column(Modifier.weight(7f).verticalScroll(rememberScrollState()).padding(top = Gc.spacing.s12, bottom = Gc.spacing.s24 + dev.opencoach.mobile.ui.LocalBottomClearance.current)) {
             Header(food, date, bare = EmptyPages.foodEmpty(day))
@@ -142,7 +149,7 @@ private fun WideDay(food: FoodStore, add: FoodAddStore, nav: FoodNav, day: FoodD
         Column(Modifier.weight(4f).verticalScroll(rememberScrollState()).padding(top = Gc.spacing.s24, bottom = Gc.spacing.s24)) {
             Column(Modifier.fillMaxWidth().clip(Gc.shapes.panel).background(Gc.colors.surface).padding(Gc.spacing.panel)) {
                 // While an inline editor is open its Opslaan is the page's one ink button; the panel's commit drops to outline (food.md 6).
-                androidx.compose.runtime.CompositionLocalProvider(LocalCommitOutline provides (editor != null)) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalCommitOutline provides (editor != null || saveForm != null)) {
                     AddPanel(add, food, nav.hooks, AddMode.DOCKED, title = true)
                 }
             }
@@ -269,7 +276,11 @@ private fun DayContent(
         }
         if (!wide && !empty) addRow(false)
         Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            groups.forEach { g -> SlotSection(food, g, added, deleted, editing, onEdit, onQuick, coach, copyRows.firstOrNull { it.slot == g.slot }) }
+            val inPlace = saveFormInPlace(wide)
+            // The lines of an add or delete belong to the day their entries are on: Eten on another day draws neither (review M1; nothing is cleared).
+            val addedHere = added.onDay(day.date)
+            val deletedHere = deleted.onDay(day.date)
+            groups.forEach { g -> SlotSection(food, g, addedHere, deletedHere, editing, onEdit, onQuick, coach, copyRows.firstOrNull { it.slot == g.slot }, inPlace) }
         }
         if (notCounted.isNotEmpty() || hidden.isNotEmpty()) Column(Modifier.padding(top = 20.dp)) {
             if (notCounted.isNotEmpty()) GarminGroup(food, notCounted, counted = true)
@@ -356,6 +367,7 @@ private fun SlotSection(
     onQuick: (dev.opencoach.mobile.api.PlannedMealItem) -> Unit,
     coach: CoachStore? = null,
     copy: dev.opencoach.mobile.text.CopyRow? = null,
+    saveInPlace: Boolean = true,
 ) {
     val lang = LocalLang.current
     val copying by food.copying.collectAsState()
@@ -400,6 +412,8 @@ private fun SlotSection(
             )
         }
         if (deleted != null && deleted.slot == g.slot) ResultLine(FoodText.w(lang, "food.deleted", "name" to (deleted.name ?: "")), Modifier.padding(bottom = 4.dp))
+        // D97 2: after the save form closed, `food.meals.saved` stands where `food.added` stands (and takes focus).
+        SlotSaveNotice(food, g.slot)
         // F31.3: an unlogged planned or fixed-meal row is the FIRST row of its slot, above the logged entries.
         g.planned.forEach { m ->
             val skip = PlannedSkipActions(
@@ -429,8 +443,9 @@ private fun SlotSection(
                 }
             }
         }
-        // F15.7b: under a slot with entries, "Maak dit je vaste <slot>" (only when the entries can be one valid meal), then its result line.
-        if (coach != null) FixedMealAction(coach, g, food)
+        // F15.7b + D97 2: under a slot with entries, "Maak dit je vaste <slot>" (only when the entries can be one valid meal) and "Bewaar maaltijd" on one
+        // row that wraps; the fixed meal's result line under it. With the save form open the form takes the row's place (wide and the Compose chrome).
+        SlotVerbs(food, coach, g, saveInPlace)
     }
 }
 
@@ -554,22 +569,29 @@ private fun GarminGroup(food: FoodStore, items: List<FoodEntry>, counted: Boolea
 /** Test tag of the "Maak dit je vaste ..." action of a slot (`fixedMeal.make.<SLOT>`). */
 fun fixedMealMakeTag(slot: dev.opencoach.mobile.api.MealSlot) = "fixedMeal.make.$slot"
 
-/** F15.7b: the action under a slot with entries; the profile PUT keeps everything else; the day is read again after it (the fixed meal is planned from then on). */
+/**
+ * F15.7b: the verb under a slot with entries (it sits first on the verb row, D97 2; [SlotVerbs]); the profile PUT keeps everything else; the day is read
+ * again after it (the fixed meal is planned from then on).
+ */
 @Composable
-private fun FixedMealAction(coach: CoachStore, g: SlotGroup, food: FoodStore) {
+internal fun FixedMealVerb(coach: CoachStore, g: SlotGroup, food: FoodStore) {
     val lang = LocalLang.current
     val busy by coach.fixedBusy.collectAsState()
-    val result by coach.fixedMade.collectAsState()
     val makeable = dev.opencoach.mobile.text.FixedMealText.makeable(g.entries, g.planned) ?: return
-    val mine = result?.takeIf { it.slot == g.slot }
-    Column(Modifier.fillMaxWidth()) {
-        GcButton(
-            dev.opencoach.mobile.text.FixedMealText.makeLabel(g.slot, lang), { coach.makeFixedMeal(g.slot, makeable, lang) { food.reloadAll() } },
-            Modifier.testTag(fixedMealMakeTag(g.slot)), kind = ActionKind.Plain, busy = busy,
-        )
-        if (mine != null) ResultLine(
-            if (mine.ok) dev.opencoach.mobile.text.FixedMealText.made(g.slot, lang) else lang.plan["action.notSaved"],
-            Modifier.padding(bottom = 4.dp), rule = false,
-        )
-    }
+    GcButton(
+        dev.opencoach.mobile.text.FixedMealText.makeLabel(g.slot, lang), { coach.makeFixedMeal(g.slot, makeable, lang) { food.reloadAll() } },
+        Modifier.testTag(fixedMealMakeTag(g.slot)), kind = ActionKind.Plain, busy = busy,
+    )
+}
+
+/** The result line of the fixed-meal verb, under the verb row. */
+@Composable
+internal fun FixedMealMade(coach: CoachStore, g: SlotGroup) {
+    val lang = LocalLang.current
+    val result by coach.fixedMade.collectAsState()
+    val mine = result?.takeIf { it.slot == g.slot } ?: return
+    ResultLine(
+        if (mine.ok) dev.opencoach.mobile.text.FixedMealText.made(g.slot, lang) else lang.plan["action.notSaved"],
+        Modifier.padding(bottom = 4.dp), rule = false,
+    )
 }

@@ -34,6 +34,9 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /** Sunday 2026-11-29 10:00 UTC. */
 private val NOW: Instant = Instant.parse("2026-11-29T10:00:00Z")
@@ -68,14 +71,33 @@ class CheckinByCoachEndToEndTest {
         @Bean
         @Primary
         fun switchableModels() = SwitchableModels()
+
+        @Bean
+        @Primary
+        fun watchedCoachWork() = CoachWork(coach)
+    }
+
+    /** The coach's one thread, which tells when work is queued. */
+    class WatchedExecutor : ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, LinkedBlockingQueue(), { Thread(it, "watched-coach").apply { isDaemon = true } }) {
+        @Volatile var onExecute: () -> Unit = {}
+
+        override fun execute(command: Runnable) {
+            onExecute()
+            super.execute(command)
+        }
     }
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var postgres: TestDatabase
     @Autowired lateinit var models: SwitchableModels
 
+    private companion object {
+        val coach = WatchedExecutor()
+    }
+
     @BeforeEach
     fun clean() {
+        coach.onExecute = {}
         listOf("coach_action", "coach_message", "body_log", "morning_checkin", "coach_profile").forEach { postgres.owner.update("DELETE FROM $it") }
         postgres.owner.update("DELETE FROM app_user WHERE id <> ?", postgres.ownerId())
         models.model = FakeLanguageModel(ModelStatus.NOT_CONFIGURED) { _, _ -> error("no model") }
@@ -235,6 +257,19 @@ class CheckinByCoachEndToEndTest {
         assertThat(after.read<List<Map<String, Any?>>>("$.verdict.checkin.spotAnswers")).containsExactly(mapOf("part" to "lower-back", "answer" to "BETTER"))
         val home = JsonPath.parse(call("GET", "/api/home").contentAsString)
         assertThat(home.read<Int>("$.checkin.energy")).isEqualTo(2)
+    }
+
+    @Test
+    fun `the advice is judged again only once the tapped check-in is committed`() {
+        scripted(ToolCall("a", "fill_checkin", """{"energy":2,"spots":[]}"""))
+        val card = card(say("moe"))
+        val seen = mutableListOf<Int>()
+        coach.onExecute = { seen += energyRows() } // through another connection: it counts committed rows only
+
+        val tapped = accept(card["id"]!!)
+
+        assertThat(tapped.status).describedAs(tapped.contentAsString).isEqualTo(200)
+        assertThat(seen).describedAs("check-ins the coach's thread could read when its work was queued").containsExactly(1)
     }
 
     @Test

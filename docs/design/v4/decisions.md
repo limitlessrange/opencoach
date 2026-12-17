@@ -29,6 +29,8 @@ URL, key) keep an explicit Opslaan (I rule 3).
 another; a control that disappears after 5 s is a timing trap under WCAG 2.2.1 and changes under the finger). **Decision:
 (b) no timed undo.** Change = tap another segment. Re-tapping the selected segment does nothing (no invisible deselect).
 Failure: the segment reverts, inline "Niet opgeslagen · Opnieuw" (text button, ink 600) under that track, error haptic.
+*(2026-12-16, Vandaag's check-in card: the line names the lost answer, "‘Moe’ is niet opgeslagen · Opnieuw"; the segment still
+reverts. ADR 0024 §4.3, v5 system.md §13.5. The spot page keeps "Niet opgeslagen · Opnieuw".)*
 
 **D4. Antwoorden / Opslaan / Later.** **Removed** (all four agree after the debate). No button on Today opens the check-in;
 it is open while anything is unanswered.
@@ -39,11 +41,14 @@ re-read, the panel stays the same height; its head line becomes "✓ Meegenomen 
 region, success haptic once). The next time Today appears (new launch, or returning from another tab), it renders
 collapsed: "Meegenomen: je voelt je oké, kuit zelfde." + **Wijzig** (T, right). The call word, if it changed, crossfades
 150 ms; no underline, no flash (V e3 and P agree that blinking is out; I's need "see the consequence" is met by the head line).
+*(2026-12-16: "its head line" is now the status line under the five words; v5 system.md §13.5.)*
 
 **D6. One primary per screen.** **Adopted** (I rule 1, V a2), sharpened: at most **one ink-filled button** per screen.
 Selected track segments are ink-filled *state*, not buttons, and do not count. Today at rest has **no ink button**: its
 primary is the check-in panel by position and form. PENDING: **Nu ophalen** (ink capsule, in the verdict block) is the
 one primary; tracks stay outline. Spot page: its track. Body sheet / Dagboek editor: Opslaan (top-trailing). Settings: none.
+*(2026-12-16: true again for Vandaag at rest. Between 2026-11-30 and this date the compact check-in card had the Primary "Vertel het
+de coach"; ADR 0024 §4.3 as amended.)*
 
 **D7. Spots as their own rows; iPad row 3 "Even checken" with day rail.** (a) spots stay inside Herstel (V's mock, D's
 mock); (b) own 44 pt rows, and on ≥ 900 they leave Herstel and join the check-in (I; conceded by V, D, P).
@@ -55,6 +60,8 @@ order as row 3); row 3 left (ledger columns 1–2) is the **Even checken** panel
 `usual != null` and `days.length ≥ 2`, and only at ≥ 1000 pt), and the 4-segment track below. A chip never sits next to
 a ›: the name is on line 1, the track on line 2. Row 3 right (column 3): Bij jou gezien, then the door list. Title
 "Even checken" on every platform, with the count line "3 vragen · telt mee in je advies" (replaces "N vragen voor je").
+*(2026-12-16: the title is the question, "Hoe voel je je?", and the count line is gone; due spots say "Nog 3 plekken ›".
+"Even checken" stays where the headline itself asks, v5 system.md §13.5.)*
 
 **D8. Gereedheid ›.** (a) right edge of the page on iPad (I); (b) right end of the eyebrow line, inside the hero's left
 column (V: the shortcut explains the call; across 600 pt the relation breaks). **Decision: (b).** Phone: eyebrow right.
@@ -135,6 +142,13 @@ stacked cairn stays **still** beside "Ophalen…" (`ink3`); then "Net bijgewerkt
 ↻ button / ⌘R / Nu ophalen: the ↻ glyph is replaced by a 15 pt 8-spoke spinner, no cairn. Reduce Motion: the full static
 cairn appears at the threshold. Web: no pull (the browser owns it), button only. v3 §6 is amended for exactly this
 (stones drawn in proportion to pull distance); everything else about the mark stands.
+**Amended 2026-12-16 (a failed refresh keeps the age; both clients).** After a failed fetch the readout says both, the failure
+first: "Ophalen lukte niet · Bijgewerkt 07:12 ↻" (EN "Fetching didn't work · Updated 07:12"); with an older sync "Ophalen
+lukte niet · Laatste sync gisteren 21:40"; never fetched: only "Ophalen lukte niet". It stays until the next tap or until a
+newer sync time arrives. Failed = the request failed or the server answered `DISABLED`. The button's label and the polite
+live region say the same text. It holds wherever the readout stands (Vandaag, Verloop) and for every way to start it (↻, pull, ⌘R,
+the app's "Nu ophalen"). It wraps at narrow widths and large text; ↻ stays at its end. No colour, no icon. The web's "Nu ophalen" in the
+hero says its own failure beside the button and the readout keeps its age, so both are on screen there too (lead, 2026-12-16).
 
 **D17. Motion budget.** One entrance per **new verdict day**: s1 then s2 rise 6 pt + fade 320 ms `cubic-bezier(.2,.7,.2,1)`
 (s2 +60 ms), minis draw 250 ms after; in the accessibility tree from frame 0; off under Reduce Motion and in screenshot
@@ -363,7 +377,7 @@ non-interactive. Spoken: the row reads "…, weekoordeel: fitter". Wide/iPad: th
   ({signals})". Signals as the inline phrases of D31, joined "a en b". No metric mark for these lines (they are
   multi-signal); `metric: "load"` where a line needs one (v2 rows), as LOAD_HIGH.
 - **Because line** (under the verdict, S9; WEEK_CAREFUL can be a mover): mover = ▮ + **"je laatste weken"** (early:
-  "je laatste dagen"), no signal list: "Vooral door ● HRV onder je normaal en ▮ je laatste weken." A list in brackets
+  "je laatste dagen"), no signal list: "Vooral door ● lagere HRV en ▮ je laatste weken." (words of 2026-12-16, ADR 0014 S32) A list in brackets
   inside the because line would add a line above the fold; the Presteren week row right below names the sentence and
   the page names the signals. WEEK_FITTER is SUPPORTS and never a mover.
 - **Kracht HOLD with `reason: WEEK_CAREFUL`:** change line "Blijf op {kg} kg: pas deze week op jezelf" in the place
@@ -1654,3 +1668,32 @@ Amended 2026-12-06 by the web design review (ADR 0022 F33): the link keeps focus
 `disabled`), focus goes to the first filled field after a fill and to the error line when an error removes the link
 (F33.1); "Maak dit je vaste …" is hidden while its slot shows an unlogged fixed meal (F33.4); the day's macro line on the
 web wraps between its parts again (F33.3).
+
+**D97. "Mijn maaltijden" is a door above the add methods, not a fifth method; a meal is saved from the day with a second
+verb on the existing verb row, and one "+" logs a whole portion (ADR 0022 F36; GitHub issue 10; `saved-meals.md`).**
+Where the saved meals stand: (a) a fifth segment (four labels already fill the track, D91; five rows at AX5); (b) a group
+on top of Zoeken (the flow opens on Beschrijven or Gepland, D95, so nothing on the first screen says the meals exist);
+(c) **a door row "Mijn maaltijden 4 ›" at the top of the flow, above the methods, only when there is at least one meal.**
+**Decision: (c)**, plus matches in Zoeken as you type. Why: two taps to the list, on screen whatever method is open, and
+still on the first screen at AX5. Saving: "Bewaar maaltijd" shares ONE wrapping row with "Maak dit je vaste …", so a full
+day does not grow where both fit; the form leaves items out with checkboxes and asks "Vervangen?" in place. The "+" logs
+one portion to the meal in the picker and returns to the root with `food.added` + undo (D75 keeps its list open for loose
+items; a saved meal is the whole meal). The log step puts portions, meal and the one Primary before the items, so 30 items
+never push the button away. No new colour, token or icon.
+
+**D98. On Gewicht "Gegeten en verbrand" takes the place of the 8-week chart: one week of day rows with two bars and the
+difference in words; Dagdoel keeps the chart (ADR 0022 F37; GitHub issue 11; `burned-eaten.md`; amends food.md §9 and D62 for
+Gewicht only).** The place: (a) a new section beside the chart (two charts with "gegeten" on one page, and the reader has to find
+out how they differ); (b) the day's burned value as a fifth series in the chart (56 days on 224 px, no day can be read or
+tapped); (c) **the new part in the chart's place when there is something burned and something eaten, else the chart as it is.**
+**Decision: (c)**; what Gewicht loses is on Dagdoel, one tap below. The form: a bar from a zero line per day (says only the
+difference, and "left is less" needs a lookup); two dots on a line (no zero, needs an axis); **two bars from zero with their
+numbers, and "420 minder" at the end of the row.** Why: the words answer, the bars show it, and because every row is text and
+one button, speech, keyboard and AX5 need no second version. "−420" was rejected: a sign must be decoded. One ISO week with
+‹ › (all 8 under each other are 56 rows), opened on the week of yesterday; the week's mean is the lead. Days open in place and
+independently (one panel below the list is far from the tapped day), so nothing moves under the finger. An open bar is a number that
+is not the whole day. Below 100 it says "ongeveer gelijk", as the 7-day line does. Eaten is `food` (v5 §5), burned `ink3`, the
+difference always ink: no judgement (D63), also when it is very large.
+*Design review 2026-12-17 (R1 to R10 in the file):* the date and word columns get one width for all weeks, because a word column that
+follows the week on screen made the same bar mean 10 % more in another week; from 480 wide that column is 144, so a word never wraps where there is room; the lead
+keeps its own line on both clients; at AX5 the space between two parts is larger than inside one.

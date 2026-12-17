@@ -1,6 +1,6 @@
 package dev.opencoach.core.notify
 
-import dev.opencoach.core.planner.WeightDirection
+import dev.opencoach.core.weight.WeightDirection
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant

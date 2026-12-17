@@ -1,6 +1,6 @@
 # Privacy: OpenCoach
 
-*Laatst bijgewerkt: 15 december 2026 · English below*
+*Laatst bijgewerkt: 16 december 2026 · English below*
 
 ## Nederlands
 
@@ -23,7 +23,8 @@ gegevens. Draai je hem zelf, dan ben jij dat.
   De sleutel staat alleen op je server.
 - **Camera en foto's.** De camera scant barcodes en maakt een foto van je eten. Een foto van eten gaat via je server
   naar het taalmodel dat op die server is ingesteld, alleen om te schatten wat erop staat, en wordt niet bewaard: niet
-  op de telefoon en niet op de server. Een barcode wordt door je server opgezocht bij Open Food Facts.
+  op de telefoon en niet op de server. Een barcode, of het merk en de naam van een product, zoekt je server op bij Open
+  Food Facts.
 - **Agenda.** Als je dat toestaat, leest de app wanneer je bezet bent. Alleen begin- en eindtijden gaan naar je
   server; titels en details blijven op je telefoon.
 - **De coach.** Vragen aan de coach en de gegevens die hij nodig heeft, gaan van je server naar het taalmodel dat de
@@ -76,7 +77,7 @@ that is you.
   stored only on your server.
 - **Camera and photos.** The camera scans barcodes and takes a photo of your food. A food photo goes through your
   server to the language model configured on that server, only to estimate what is on it, and is not kept: not on the
-  phone and not on the server. Your server looks a barcode up at Open Food Facts.
+  phone and not on the server. Your server looks up a barcode, or the brand and name of a product, at Open Food Facts.
 - **Calendar.** If you allow it, the app reads when you are busy. Only start and end times go to your server; titles
   and details stay on your phone.
 - **The coach.** Questions to the coach and the data it needs go from your server to the language model the server's

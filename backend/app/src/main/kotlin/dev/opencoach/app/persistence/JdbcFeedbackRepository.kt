@@ -1,8 +1,8 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.feedback.FeedbackScreenshot
+import dev.opencoach.core.feedback.port.FeedbackRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FeedbackRepository
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository

@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -151,6 +153,8 @@ fun GcSegmented(
     columns: Int? = null,
     /** The [question] looks like a Weergave section heading (ink, the strong small weight), not the 560 ink2 subhead of a form question. */
     headingLook: Boolean = false,
+    /** The chosen segment's own focus target (not the group's: a request on a group goes to its first child). Null = none. */
+    selectedFocus: FocusRequester? = null,
 ) {
     val c = Gc.colors
     val ax = Gc.a11y.accessibilitySize
@@ -168,9 +172,12 @@ fun GcSegmented(
     // The ✓ of a chosen answer takes room beside a long word (Material's 18 pt icon and its gap).
     val longestChars = options.maxOfOrNull { o -> o.split(' ').maxOfOrNull { it.length } ?: 0 } ?: 0
     // A7 (D-A S7): from six characters on ("Gewoon", "Rustig") the word and the ✓ need the room together.
-    val check = if (style == SegmentStyle.Answer && longestChars >= 6) 26f else 0f
+    // The compact answer control (the check-in card's five words in ONE row) draws its own 12 pt tick in the label: 12 + 3 gap, reserved in
+    // every segment, so a word never touches its ring when it is chosen and the other segments do not change width.
+    val inLabel = style == SegmentStyle.Answer && compact
+    val check = if (inLabel) 15f else if (style == SegmentStyle.Answer && longestChars >= 6) 26f else 0f
     // + 2: the segment's 1 pt borders, so a label that measures just under its segment never breaks.
-    val needs = widths.map { it + 2 * sidePad.value + 2f + check }
+    val allNeeds = widths.map { it + 2 * sidePad.value + 2f + check }
     // An explicit grid ([columns]) holds when each cell fits the longest WORD (a label may wrap between words, never inside one).
     val wordNeed = remember(options, baseStyle, density) {
         val bold = baseStyle.copy(fontWeight = FontWeight(640))
@@ -184,6 +191,9 @@ fun GcSegmented(
             // The track's own padding and ring (D72) take TrackInset on each side of the row.
             val room = maxWidth.value - 2 * TrackInset.value
             // One row while the labels fit it, else the next row (SegmentLayout, V5-2 §15.2); at an accessibility size one option a row.
+            // The in-label tick is reserved in every segment while that fits; on a narrow phone with long words (English at 375) only the chosen
+            // segment keeps its room, so the five words stay one row (BL-206 A-M1).
+            val needs = if (inLabel && allNeeds.sum() > room) allNeeds.mapIndexed { i, n -> if (i == selected) n else n - check } else allNeeds
             val fitted = SegmentLayout.rows(needs, room, 0f)
             // An explicit grid ([columns], e.g. the nine workout kinds, two a row): equal columns, rows in contract order, a lone last option
             // spanning its row, no hairs; only while every cell holds its longest label (else the labels' own rows below). Never at an
@@ -218,21 +228,29 @@ fun GcSegmented(
                             shape = KnobShape,
                             // Each segment gets its label's width plus an equal share of the spare room (this weight is outside Material's own
                             // weight(1f), so it wins); the cell is at least [height] (44) tall, the hit area.
-                            modifier = Modifier.weight(rowWeights[k]).defaultMinSize(minHeight = height),
+                            modifier = Modifier.weight(rowWeights[k]).defaultMinSize(minHeight = height)
+                                .then(if (on && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier),
                             enabled = enabled,
                             colors = colors,
                             contentPadding = PaddingValues(horizontal = sidePad, vertical = 4.dp),
                             border = SegmentedButtonDefaults.borderStroke(if (on) colors.activeBorderColor else colors.inactiveBorderColor, if (on) SELECTED_RING else 1.dp),
                             // A ✓ on the chosen answer (selection is never colour alone); the switch style carries no icon.
                             // Fixed at Material's 18 dp: the segment reserves exactly that much room for it (a scaled glyph would overlap the label).
-                            icon = { if (style == SegmentStyle.Answer && on) Icon(GcIcons.Check, contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) },
+                            icon = { if (!inLabel && style == SegmentStyle.Answer && on) Icon(GcIcons.Check, contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) },
                             label = {
-                                BreakText(
-                                    options[i],
-                                    style = baseStyle.copy(fontWeight = FontWeight(if (on) 640 else 440)),
-                                    textAlign = TextAlign.Center,
-                                    modifier = spoken?.getOrNull(i)?.let { s -> Modifier.semantics { contentDescription = s } } ?: Modifier,
-                                )
+                                val word: @Composable () -> Unit = {
+                                    BreakText(
+                                        options[i],
+                                        style = baseStyle.copy(fontWeight = FontWeight(if (on) 640 else 440)),
+                                        textAlign = TextAlign.Center,
+                                        modifier = spoken?.getOrNull(i)?.let { s -> Modifier.semantics { contentDescription = s } } ?: Modifier,
+                                    )
+                                }
+                                // The tick (12 x 12) stands directly before its word, 3 pt apart (v5 section 13.5), inside the label so the pair is centred.
+                                if (inLabel) Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (on) Icon(GcIcons.Check, contentDescription = null, modifier = Modifier.size(12.dp))
+                                    word()
+                                } else word()
                             },
                         )
                     }

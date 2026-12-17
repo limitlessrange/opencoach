@@ -197,7 +197,7 @@ class FoodEstimateEndToEndTest {
         assertThat(json.read<Int>("$.dropped")).isEqualTo(1)
         assertThat(json.read<List<String>>("$.droppedNames")).containsExactly("Mysterieuze reep")
         assertThat(json.read<List<String>>("$.items[*].name")).containsExactly("Volkorenbrood", "Kaas")
-        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "alcoholG", "product", "portion", "count", "micros", "nova") // ADR 0042: nova is null for an item whose group nobody knows; ADR 0041: micros is null for an item with none known; ADR 0022 F27: alcoholG is null for an item without alcohol; ADR 0029: product is null unless it came from Open Food Facts; ADR 0030: portion and count are null for an item in plain grams
+        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "alcoholG", "product", "portion", "count", "micros", "nova", "options") // ADR 0029 P6: options; ADR 0042: nova is null for an item whose group nobody knows; ADR 0041: micros is null for an item with none known; ADR 0022 F27: alcoholG is null for an item without alcohol; ADR 0029: product is null unless it came from Open Food Facts; ADR 0030: portion and count are null for an item in plain grams
         assertThat(json.read<String>("$.items[1].unit")).isEqualTo("g")
         assertThat(json.read<Number>("$.items[1].kcal").toDouble()).isEqualTo(160.0)
         assertThat(json.read<Number>("$.items[1].proteinG").toDouble()).isEqualTo(10.0)

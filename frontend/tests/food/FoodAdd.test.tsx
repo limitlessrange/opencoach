@@ -604,7 +604,7 @@ describe("Add: Beschrijven and the estimate (food.md 4.8, 5)", () => {
     const fetch = serve(base(estimateRoute(json(estimate()))));
     panel();
     await describeIt();
-    await waitFor(() => expect(screen.getByText("Je beschrijving gaat naar Google Gemini om te schatten. Er gaat verder niets mee.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Je beschrijving gaat naar Google Gemini om te schatten. Noem je een merk, dan zoeken we dat product op bij Open Food Facts. Er gaat verder niets mee.")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "Schat in" }));
     expect(await screen.findByRole("heading", { name: "Schatting van de coach" })).toBeInTheDocument();
     const call = fetch.mock.calls.find((c) => String(c[0]) === "/api/food/estimate");
@@ -616,7 +616,7 @@ describe("Add: Beschrijven and the estimate (food.md 4.8, 5)", () => {
     serve(base({ "GET /api/coach/connection": conn("openai-compatible", null) }));
     panel();
     await userEvent.click(method("Beschrijven"));
-    await waitFor(() => expect(screen.getByText("Je beschrijving gaat naar je taalmodel om te schatten. Er gaat verder niets mee.")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Je beschrijving gaat naar je taalmodel om te schatten. Noem je een merk, dan zoeken we dat product op bij Open Food Facts. Er gaat verder niets mee.")).toBeInTheDocument());
   });
 
   it("under 3 characters: estimate.tooShort and no call; the counter starts at 450 of 500", async () => {

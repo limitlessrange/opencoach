@@ -2,6 +2,8 @@ package dev.opencoach.mobile.ui.screens.food
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -346,10 +348,12 @@ internal fun medicalKey(day: FoodDay): String? = day.target?.let { FoodText.medi
 
 /** "De laatste 8 weken" (food.md 9): the intake/target chart and the weight small multiple; also on the Gewicht page (R16). */
 @Composable
-internal fun HistoryPart(history: List<TargetHistoryDay>?, failed: Boolean, today: String, wide: Boolean) {
+internal fun HistoryPart(history: List<TargetHistoryDay>?, failed: Boolean, today: String, wide: Boolean, headingFocus: androidx.compose.ui.focus.FocusRequester? = null) {
     val lang = LocalLang.current
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-        Text(lang.food["target.history"], style = Gc.type.takeaway, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
+        // Gewicht passes a requester: focus that was inside "Gegeten en verbrand" goes to this heading when the chart takes over (D98 R5). Dagdoel passes none.
+        val focus = if (headingFocus == null) Modifier else Modifier.focusRequester(headingFocus).focusable()
+        Text(lang.food["target.history"], style = Gc.type.takeaway, color = Gc.colors.ink, modifier = focus.semantics { heading() })
         when {
             failed -> Polite(lang.food["target.historyError"], Modifier.padding(top = 8.dp))
             history == null -> Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Band(null, 132.dp); Band(null, 72.dp) }

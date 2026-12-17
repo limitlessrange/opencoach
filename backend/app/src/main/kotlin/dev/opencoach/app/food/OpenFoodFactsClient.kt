@@ -96,11 +96,12 @@ class OpenFoodFactsClient(
         val servingLabel = text(node.path("serving_size"))?.let(::clean)?.take(MAX_LABEL)?.takeIf { it.isNotEmpty() }
         val nutriments = node.path("nutriments")
         val raw = RawJson(mapper.writeValueAsString(node))
+        val brands = brands(node.path("brands"))
         return FoodProduct(
             code = code,
             name = listOf("product_name_nl", "product_name_en", "product_name").firstNotNullOfOrNull { text(node.path(it)) }
                 ?.let(::clean)?.takeIf { it.isNotEmpty() } ?: code,
-            brand = brand(node.path("brands"))?.let(::clean)?.take(MAX_BRAND)?.takeIf { it.isNotEmpty() },
+            brand = brands.firstOrNull(),
             per100 = Per100(
                 kcal = number(nutriments.path("energy-kcal_100g")),
                 proteinG = number(nutriments.path("proteins_100g")),
@@ -114,6 +115,7 @@ class OpenFoodFactsClient(
             unit = if (servingLabel != null && VOLUME.containsMatchIn(servingLabel)) FoodUnit.MILLILITRE else FoodUnit.GRAM,
             raw = raw,
             novaGroup = novaGroup(node.path("nova_group")), // ADR 0042: the same mapping the cached-row read uses
+            otherBrands = brands.drop(1),
         )
     }
 
@@ -139,12 +141,12 @@ class OpenFoodFactsClient(
 
     private fun text(node: JsonNode): String? = node.takeIf { it.isString }?.asString()?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** `brands` is a comma separated string (v3) or a list (search-a-licious): the first brand. */
-    private fun brand(node: JsonNode): String? = when {
-        node.isString -> node.asString().split(',').firstOrNull()?.trim()
-        node.isArray -> node.firstOrNull()?.takeIf { it.isString }?.asString()?.trim()
-        else -> null
-    }?.takeIf { it.isNotEmpty() }
+    /** `brands` is a comma separated string (v3) or a list of tags (search-a-licious, see [OffBrand]): the readable ones, the first is THE brand. */
+    private fun brands(node: JsonNode): List<String> = when {
+        node.isString -> node.asString().split(',')
+        node.isArray -> node.mapNotNull { tag -> tag.takeIf { it.isString }?.asString() }
+        else -> emptyList()
+    }.take(MAX_BRANDS).mapNotNull { text -> OffBrand.readable(text)?.let(::clean)?.take(MAX_BRAND)?.takeIf { it.isNotEmpty() } }
 
     /** A number, or OFF's numeric string; a negative or non-finite one is unknown. */
     private fun number(node: JsonNode): Double? = when {
@@ -169,6 +171,7 @@ class OpenFoodFactsClient(
         private const val NOT_FOUND_ID = "product_not_found"
         private const val MAX_LABEL = 80
         private const val MAX_BRAND = 80
+        private const val MAX_BRANDS = 5
         private val BARCODE = Regex("[0-9]{6,14}")
         private val VOLUME = Regex("""\d\s*(ml|cl|dl|l)\b""", RegexOption.IGNORE_CASE)
     }

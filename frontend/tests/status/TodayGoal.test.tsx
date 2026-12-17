@@ -286,8 +286,9 @@ describe("the disclosure Training, herstel en slaap (D78 section 2)", () => {
     expect(screen.queryByRole("link", { name: /^Wat werkt/ })).toBeNull();
     expect(screen.getByRole("link", { name: /^Gereedheid 66/ })).toBeInTheDocument();
     expect(container.querySelectorAll(".v4-spots-out .v3-spot")).toHaveLength(2);
-    // also visible while closed: the because-line, Past / Liever niet, and the door list with Kracht (outside the body)
-    expect(container.querySelector(".v3-because")).not.toBeNull();
+    // also visible while closed: the reason (ADR 0014 S31: one line in the hero, so no "Vooral door" in the why card), Past / Liever niet, and the door list with Kracht (outside the body)
+    expect(container.querySelector(".v5-reason")).toHaveTextContent("Ook door lagere HRV ›");
+    expect(container.querySelector(".v3-because")).toBeNull();
     expect(container.querySelector(".v5-why-fits")).toHaveTextContent(/Past/);
     expect(container.querySelector(".v5-why-fits")).toHaveTextContent(/Liever niet/);
     expect(await screen.findByRole("link", { name: /Kracht/ })).toHaveAttribute("href", "/workouts/strength");

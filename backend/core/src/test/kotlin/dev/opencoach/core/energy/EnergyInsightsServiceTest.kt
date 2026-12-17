@@ -7,13 +7,13 @@ import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.insights.Strength
 import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.FakeEnergySettingsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.onboarding.GarminMode
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock

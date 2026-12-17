@@ -357,14 +357,64 @@ class RecipeForm(
     }
 }
 
-/** One estimated item as an editable draft (food.md 5): read mode until "Aanpassen" opens its fields in place. */
-class EstimateDraft(val key: Int, item: EstimateItem, private val lang: Lang) {
+/**
+ * One estimated item as an editable draft (food.md 5): read mode until "Aanpassen" opens its fields in place. [picked] is the estimate it stands
+ * for as the server sent it, with the options to choose from (ADR 0029 P6); [item] differs from it only when a changed amount was carried over.
+ */
+class EstimateDraft(val key: Int, item: EstimateItem, private val lang: Lang, val picked: EstimateItem = item) {
     val fields = NutritionFields.of(item.name, item.amount, item.unit, item.kcal, item.proteinG, item.carbsG, item.fatG, lang, item.alcoholG)
     val editing = MutableStateFlow(false)
     val errors = MutableStateFlow<Map<FoodField, String>>(emptyMap())
     val general = MutableStateFlow<String?>(null)
     /** ADR 0029: the Open Food Facts product the item came from (read mode says so); null for the model's own estimate. */
     val product = item.product
+
+    /** ADR 0029 P6: the list of products to choose from is open. */
+    val choosing = MutableStateFlow(false)
+
+    /** ADR 0029 P6: the person answered which product it is (any tap in the list), so a doubt is settled. */
+    val chosen = MutableStateFlow(false)
+
+    /** A tap in the list closed it: the screen moves the focus to the item's verb once ([takeRefocus]). */
+    private var refocus = false
+
+    /** [chosen] is set, the list is closed and the focus has a place to go. */
+    fun answered(): EstimateDraft {
+        chosen.value = true
+        choosing.value = false
+        refocus = true
+        return this
+    }
+
+    /** True once after each [answered]. */
+    fun takeRefocus(): Boolean = refocus.also { refocus = false }
+
+    /**
+     * ADR 0029 P6: the draft as another product, or as the coach's own estimate, for the amount the person set: a changed count, portion or amount
+     * (in the same unit) stays and the nutrition scales with it. A typed name, kcal or macro was about the other product and is replaced.
+     */
+    fun withOption(option: EstimateItem): EstimateDraft {
+        val next = option.copy(options = picked.options)
+        val mine = counted
+        val typed = fields.amountValue()?.takeIf { it.isFinite() && it > 0 }
+        val carries = mine == null && option.portion == null && typed != null && option.amount > 0 && fields.unit.value == option.unit && fields.amount.value != FoodText.field(picked.amount, lang)
+        val draft = if (carries) EstimateDraft(key, next.times(typed / option.amount, typed), lang, next) else EstimateDraft(key, next, lang)
+        val theirs = draft.counted
+        if (mine != null && theirs != null && mine.unit.value == theirs.unit.value) {
+            if (sizeTouched) {
+                draft.setPortionName(mine.name.value)
+                draft.setSize(mine.size.value)
+            }
+            if (mine.count.value != theirs.count.value) draft.setCount(mine.count.value)
+        }
+        draft.editing.value = editing.value
+        return draft.answered()
+    }
+
+    private fun EstimateItem.times(by: Double, amount: Double): EstimateItem = copy(
+        amount = amount, kcal = kcal?.times(by), proteinG = proteinG?.times(by), carbsG = carbsG?.times(by), fatG = fatG?.times(by), alcoholG = alcoholG?.times(by),
+        micros = micros?.mapValues { it.value * by },
+    )
 
     /**
      * ADR 0030: the item counts a natural portion. [count] and [size] are what the person sees and types; the amount of [fields] is always
@@ -567,6 +617,16 @@ class EstimateConfirmForm(
         count.value = _drafts.value.size
     }
 
+    /** ADR 0029 P6: the item becomes [option]; a tap on the current one only settles the doubt and closes the list, so typed values stay. Nothing while the items are being saved. */
+    fun choose(key: Int, option: EstimateItem) {
+        if (saving.value) return
+        _drafts.value = _drafts.value.map { d ->
+            if (d.key != key) d
+            else if (d.picked.product?.code == option.product?.code) d.answered()
+            else d.withOption(option)
+        }
+    }
+
     override fun unitNow(): FoodUnit = FoodUnit.G
     override fun check(): Map<FoodField, String> = emptyMap()
     override suspend fun send(slot: MealSlot) = Unit
@@ -677,8 +737,13 @@ class EditForm(
         entry.source == FoodSource.PLANNED || entry.source == FoodSource.MEALIE -> Kind.RECIPE
         else -> Kind.FREE
     }
+    /** The amount shows with at most 2 decimals (33,75 g stays 33,75; F36 D97 ruling), like a count and servings. */
     val fields = NutritionFields.of(entry.name, entry.amount, entry.unit, entry.kcal, entry.proteinG, entry.carbsG, entry.fatG, env.lang(), entry.alcoholG)
-    val servings = MutableStateFlow(FoodText.field(entry.amount, env.lang()))
+        .also { it.amount.value = Portions.field(entry.amount, env.lang()) }
+    /** Servings show with at most 2 decimals like a count; an untouched text sends the stored number (0,75 stays 0,75, never 0,8; F36 D97). */
+    val servings = MutableStateFlow(Portions.field(entry.amount, env.lang()))
+    private val openingServings = servings.value
+    private fun servingsNow(): Double? = if (servings.value == openingServings) entry.amount else FoodText.parseDecimal(servings.value)
     private val opening = fields.snapshot() + entry.slot.name
     private val openAmountText = fields.amount.value
     private val openKcalText = fields.kcal.value
@@ -702,6 +767,8 @@ class EditForm(
     /** The count of a COUNT entry, as typed. */
     val count = MutableStateFlow(Portions.field(entryCount ?: 1.0, env.lang()))
     private val openingCount = count.value
+    /** The count the entry would have: an untouched text is the stored count (0,125 shows as 0,13 and is still sent as 0,125). */
+    private fun countNow(): Double? = if (count.value == openingCount) entryCount else Portions.countOf(count.value)
     /** Nutrition of ONE portion, from what the entry holds; a count change multiplies it (the server does the same from its unrounded copy). */
     private val per: Portions.Per = Portions.perOf(entry.kcal, entry.proteinG, entry.carbsG, entry.fatG, entryCount ?: 1.0, entry.alcoholG)
     private var perOverride: Portions.Per? = null
@@ -709,14 +776,15 @@ class EditForm(
 
     /** ESTIMATE only: the person typed kcal or a macro; that is the new nutrition per portion at the current count and is sent with the count. */
     fun typedNutrition() {
-        val c = Portions.countOf(count.value) ?: return
+        val c = countNow() ?: return
         nutritionTyped = true
         perOverride = Portions.perOf(fields.kcalValue()?.takeIf { it.isFinite() }, fields.proteinValue()?.takeIf { it.isFinite() }, fields.carbsValue()?.takeIf { it.isFinite() }, fields.fatValue()?.takeIf { it.isFinite() }, c, fields.alcoholValue()?.takeIf { it.isFinite() })
     }
 
     fun setCount(text: String) {
         count.value = text
-        val c = Portions.countOf(text) ?: return
+        // The text the editor opened with stands for the STORED count (0,13 is 0,125): what the lines show is what [countNow] sends (review N4).
+        val c = (if (text == openingCount) entryCount else Portions.countOf(text)) ?: return
         val n = (perOverride ?: per).times(c)
         fields.amount.value = Portions.field(c * (entryPortionSize ?: 1.0), env.lang())
         fields.kcal.value = FoodText.field(n.kcal, env.lang())
@@ -831,7 +899,7 @@ class EditForm(
 
     /** Marks the form dirty when something differs from its opening value; the screens call it after each edit. */
     fun touched() {
-        dirtyFlow.value = (fields.snapshot() + slot.value?.name.orEmpty()) != opening || (kind == Kind.RECIPE && servings.value != FoodText.field(entry.amount, env.lang())) ||
+        dirtyFlow.value = (fields.snapshot() + slot.value?.name.orEmpty()) != opening || (kind == Kind.RECIPE && servings.value != openingServings) ||
             (kind == Kind.COUNT && count.value != openingCount) || (novaShown && Nova.patch(entry.nova, novaChoice.value) != null)
     }
 
@@ -842,7 +910,7 @@ class EditForm(
     }
 
     /** The amount a COUNT entry would have: count x grams of one portion; null while the count is not a number above 0. */
-    private fun countedAmount(): Double? = Portions.countOf(count.value)?.let { it * (entryPortionSize ?: 1.0) }
+    private fun countedAmount(): Double? = countNow()?.let { it * (entryPortionSize ?: 1.0) }
 
 
     /** The unit track of an Open Food Facts entry converts the amount through the serving size (food.md 4.5). */
@@ -853,16 +921,16 @@ class EditForm(
     }
 
     override fun check(): Map<FoodField, String> = when (kind) {
-        Kind.RECIPE -> FoodText.validationLines(FoodText.validate("", FoodText.parseDecimal(servings.value), FoodUnit.SERVING, 0.0, null, null, null), FoodUnit.SERVING).filterKeys { it == FoodField.AMOUNT }
+        Kind.RECIPE -> FoodText.validationLines(FoodText.validate("", servingsNow(), FoodUnit.SERVING, 0.0, null, null, null), FoodUnit.SERVING).filterKeys { it == FoodField.AMOUNT }
         Kind.OFF -> {
             val n = offNutrition()
-            FoodText.validationLines(FoodText.validate(entry.name.orEmpty(), fields.amountValue(), fields.unit.value, n?.kcal, n?.protein, n?.carbs, n?.fat, n?.alcohol) - FoodField.MACROS - FoodField.ALCOHOL, fields.unit.value)
+            FoodText.validationLines(FoodText.validate(entry.name.orEmpty(), amountNow(), fields.unit.value, n?.kcal, n?.protein, n?.carbs, n?.fat, n?.alcohol) - FoodField.MACROS - FoodField.ALCOHOL, fields.unit.value)
         }
-        Kind.FREE -> fields.check(amountFixed = if (quick) 1.0 else null)
+        Kind.FREE -> fields.check(amountFixed = if (quick) 1.0 else amountNow())
         Kind.COUNT -> {
             val unit = unitNow()
             val amountBad = FoodText.validate("", countedAmount(), unit, 0.0, null, null, null).filter { it == FoodField.AMOUNT }.toSet() +
-                (if (Portions.countOk(Portions.countOf(count.value))) emptySet() else setOf(FoodField.AMOUNT))
+                (if (Portions.countOk(countNow())) emptySet() else setOf(FoodField.AMOUNT))
             val own = when {
                 entry.source != FoodSource.ESTIMATE -> emptyMap()
                 nutritionTyped -> FoodText.validationLines(FoodText.validate(fields.name.value.trim(), countedAmount() ?: 1.0, unit, fields.kcalValue(), fields.proteinValue(), fields.carbsValue(), fields.fatValue(), fields.alcoholValue()) - FoodField.AMOUNT, unit)
@@ -872,8 +940,12 @@ class EditForm(
         }
     }
 
+    /** The amount the entry would have: an untouched text (and unit) is the stored number, so 33,75 is never sent as 33,8. */
+    private fun amountNow(): Double? =
+        if (fields.amount.value == openAmountText && fields.unit.value == openUnitValue) entry.amount else fields.amountValue()
+
     private fun offNutrition(): FoodText.Nutrition? {
-        val amount = fields.amountValue()?.takeIf { it.isFinite() && it > 0 } ?: return null
+        val amount = amountNow()?.takeIf { it.isFinite() && it > 0 } ?: return null
         val per = entry.per100 ?: return null
         return FoodText.productNutrition(per, amount, fields.unit.value, entry.servingG)
     }
@@ -885,13 +957,13 @@ class EditForm(
         fun r1(v: Double?) = v?.let { (it * 10).roundToInt() / 10.0 }
         val input = when (kind) {
             Kind.RECIPE -> {
-                val s = FoodText.parseDecimal(servings.value)
+                val s = servingsNow()
                 FoodEntryInput(date = entry.date, slot = slot, source = entry.source, name = entry.name, amount = s, unit = FoodUnit.SERVING, servings = s, recipeId = entry.recipeId, plannedMealId = entry.plannedMealId)
             }
             Kind.OFF -> {
                 val n = offNutrition()
                 FoodEntryInput(
-                    date = entry.date, slot = slot, source = entry.source, name = entry.name, amount = fields.amountValue(), unit = fields.unit.value,
+                    date = entry.date, slot = slot, source = entry.source, name = entry.name, amount = amountNow(), unit = fields.unit.value,
                     kcal = n?.kcal?.roundToInt()?.toDouble(), proteinG = r1(n?.protein), carbsG = r1(n?.carbs), fatG = r1(n?.fat), alcoholG = r1(n?.alcohol), productCode = entry.productCode,
                     ownProductId = entry.ownProductId.takeIf { entry.source == FoodSource.OWN },
                 )
@@ -903,14 +975,14 @@ class EditForm(
                 val renamed = entry.source == FoodSource.ESTIMATE && fields.name.value.trim() != entry.name.orEmpty().trim()
                 val typed = entry.source == FoodSource.ESTIMATE && nutritionTyped
                 FoodEntryInput(
-                    slot = slot, name = if (renamed || typed) fields.name.value.trim() else null, count = Portions.countOf(count.value),
+                    slot = slot, name = if (renamed || typed) fields.name.value.trim() else null, count = countNow(),
                     kcal = if (typed) fields.kcalValue() else null, proteinG = if (typed) fields.proteinValue() else null,
                     carbsG = if (typed) fields.carbsValue() else null, fatG = if (typed) fields.fatValue() else null,
                     alcoholG = if (typed) fields.alcoholValue() else null,
                 )
             }
             Kind.FREE -> FoodEntryInput(
-                date = entry.date, slot = slot, source = entry.source, name = fields.name.value.trim(), amount = if (quick) 1.0 else fields.amountValue(), unit = if (quick) FoodUnit.SERVING else fields.unit.value,
+                date = entry.date, slot = slot, source = entry.source, name = fields.name.value.trim(), amount = if (quick) 1.0 else amountNow(), unit = if (quick) FoodUnit.SERVING else fields.unit.value,
                 // F12.3 as amended by F27.5: the five nutrition values go together (null = unknown or none); the server then replaces all five.
                 kcal = fields.kcalValue(), proteinG = fields.proteinValue(), carbsG = fields.carbsValue(), fatG = fields.fatValue(), alcoholG = fields.alcoholValue(),
             )

@@ -11,6 +11,7 @@ import { useT } from "@/components/i18n/LangProvider";
 import { plainError } from "@/lib/errors";
 import "./journal.css";
 import "@/components/home/home.css";
+import "@/components/home/page-state.css";
 
 interface Props {
   moments: Moment[];

@@ -75,7 +75,7 @@ class ActivityPollEndToEndTest {
         /** The owner has a Garmin connection here (ADR 0033: T1 is held without one). */
         @Bean
         @Primary
-        fun connectedModes(): dev.opencoach.core.port.GarminModes = dev.opencoach.core.port.GarminModes { dev.opencoach.core.onboarding.GarminMode.CONNECTED }
+        fun connectedModes(): dev.opencoach.core.garmin.GarminModes = dev.opencoach.core.garmin.GarminModes { dev.opencoach.core.garmin.GarminMode.CONNECTED }
 
         /** Only ever moves forward: the Garmin client's request pacer shares this clock. */
         @Bean

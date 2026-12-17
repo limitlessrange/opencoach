@@ -1,11 +1,11 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.GarminModes
-import dev.opencoach.core.port.ManualWeights
-import dev.opencoach.core.port.WeightQueries
 import dev.opencoach.core.weight.ManualWeightService
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.ManualWeights
+import dev.opencoach.core.weight.port.WeightQueries
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock

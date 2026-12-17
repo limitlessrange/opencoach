@@ -8,8 +8,8 @@ import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.dashboard.ReadinessStatus
 import dev.opencoach.core.fitness.WeekCall
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.port.GarminModes
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.workout.WorkoutResponseService
 import java.time.LocalDate
 

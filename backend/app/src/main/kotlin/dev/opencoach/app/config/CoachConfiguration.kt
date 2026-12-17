@@ -20,10 +20,10 @@ import dev.opencoach.app.persistence.JdbcModelUsageRepository
 import dev.opencoach.app.persistence.JdbcServerSettings
 import dev.opencoach.app.scheduling.CoachTriggerHook
 import dev.opencoach.core.builder.BuilderPorts
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
 import dev.opencoach.core.port.FirstSync
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.builder.WorkoutService
 import dev.opencoach.core.port.ActivityFeelRepository
 import dev.opencoach.core.port.FocusRepository
@@ -79,9 +79,9 @@ import dev.opencoach.core.port.JournalRepository
 import dev.opencoach.core.port.MealPlanWriter
 import dev.opencoach.core.port.MealieRecipeQueries
 import dev.opencoach.core.port.WeekPlanRepository
-import dev.opencoach.core.port.WeightQueries
 import dev.opencoach.core.port.WorkoutQueries
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.workout.WorkoutResponseService
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.beans.factory.annotation.Value
@@ -387,5 +387,5 @@ class CoachConfiguration {
         PlanTracker(plans, workouts, journal, clock, sync.zone)
 
     @Bean
-    fun coachTriggers(work: CoachWork, tracker: PlanTracker, adjust: AdjustService): CoachTriggerHook = CoachTriggers(work, tracker, adjust)
+    fun coachTriggers(work: CoachWork, tracker: PlanTracker, adjust: AdjustService): CoachTriggerHook = CoachTriggers(AfterCommitWork(work), tracker, adjust)
 }

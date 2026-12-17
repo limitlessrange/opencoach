@@ -44,6 +44,79 @@ server; releases instead of "main is production"; a demo server and a push relay
   `dev.opencoach.*`, `OpenCoachApi`, `OpenCoachApplication`, comments, agent files and current docs. Only names moved;
   names tied to data or a running install stay (the list is in CLAUDE.md). Older entries below keep the old paths.
 
+## Less data to leak, first part: closed ports and tighter containers (ADR 0046 §1; BL-243, BL-246, BL-247): built 2026-12-17
+Owner: we handle very personal data, and people who self-host may not handle it well. The server's `compose.yml` now gives a
+careless host more by itself: both ports answer on the machine only (`OPENCOACH_BIND`, `OPENCOACH_BACKEND_BIND` for a proxy in
+Docker or the LAN), backend and frontend are read-only without capabilities, and Postgres is on a network only the backend
+shares. `SECURITY.md` says what is and is not encrypted; `deploy/README.md` has the move for existing installs and disk
+encryption. `ServerComposeTest` holds the defaults. Open: existing installs keep their old file until their host replaces it;
+the owner's server has its own compose file in the homelab repo. The rest of step 1: BL-244, BL-245, BL-248, BL-249.
+
+## A UX team, and its first result on Vandaag (BL-206, BL-209; ADR 0014 S29-S32, v5 §13): built 2026-12-16 (retro 051)
+Owner: an agent with a team, responsible for a better design, on the sources of Nielsen Norman Group and Laws of UX. `ux-lead` audits
+one flow with three evaluators and the designer; the first flow was Vandaag (`docs/design/ux/2026-12-16-vandaag.md`). The owner said
+yes to both questions (the reason directly under the advice; check in with one tap), and all five points were built for web and app:
+- [x] A planned session that does not fit today says so in its own row: "Zwaarder dan je advies", or "Liever niet: je onderrug".
+- [x] The main reason stands under the advice, in the first screen, and opens the numbers behind it.
+- [x] "Normaal" means one thing, your range of 28 days; what differs from last week is called that.
+- [x] The five words of the check-in are open on Vandaag: one tap is enough, no button that opens a chat. A failed save names the
+  answer that was lost. Answers wait in a queue of the day, so nothing is lost by tapping fast or moving on; the newest knowledge wins (v5 §13.5).
+- [x] After a failed refresh both stand there: that it failed, and how old the numbers are.
+- The two clients share one table of 72 cases (`docs/adr/0014-today-line-cases.json`) for the sign and the reason. Backend and contract unchanged.
+- App, found by the check after the fix: on a full day (a session and an open meal, check-in open) the charts in Eten and Gewicht give way first,
+  then the reason, the advice last. On a normal or good day with both, the reason can still be lower down, in the why card.
+- Accepted: on an iPhone SE the five words end 2 to 16 pt under the fold on the fullest day; a full reload of the web page can lose an answer that still waits.
+- [ ] BL-233 first (app: a failed answer about a sore spot can disappear after a change of tab); BL-227 to BL-232, BL-234; large text and the check-in audit (BL-210).
+
+## Gegeten en verbrand: what you ate next to what you burned (ADR 0022 F37, design D98): built 2026-12-17 (retro 053)
+GitHub issue 11. On Gewicht one week of days stands where "De laatste 8 weken" was: eaten above burned, the difference in words ("420 minder"), and
+on top the mean difference per day over the days that count (4 or more). ‹ › goes through 8 weeks; a tap on a day shows how much was burned at rest
+and by moving. Web and app; the old chart stays on Dagdoel, and on Gewicht for who has no Garmin or logs no food.
+- The server decides every difference. A day counts when it is over, the food is complete and Garmin has a value. Yesterday waits until the
+  watch has uploaded today ("wacht op Garmin"), because last evening's number is too low. The target and what it learns did not change.
+- No judgement in colour or words: eating less than you burn is not "good".
+- [ ] From an incomplete day to its Eten page (BL-236); small ends (BL-242).
+
+## Mijn maaltijden: save a logged meal and log it again (ADR 0022 F36, design D97): built 2026-12-16 (retro 050)
+GitHub issue 10: what she eats often had to be entered again every time. Now a meal on the day page can be saved under a
+name ("Bewaar maaltijd", with ticks for what belongs to it), and Toevoegen has "Mijn maaltijden": pick one, choose
+the meal of the day and the portions, done. "+" logs one portion at once; Zoeken finds saved meals too. A saved meal can be
+changed (sizes, name, leaving something out), replaced under the same name, and deleted; what was already logged never
+changes with it. Every user has their own list (max 100 meals). Web and app; the server side is `V60__saved_meals.sql`.
+Side effect, for the better: changing only the meal or the name of an entry no longer rounds its size.
+Owner, same day: not in Mealie by itself. Open:
+- [ ] A button "Zet ook in Mealie" (BL-204); the coach logs a saved meal by name, and sharing one (BL-205).
+
+## Guardrails for the backend, architecture and speed: first part built 2026-12-16 (retro 049)
+Owner: built very fast, missing guardrails and good choices in the backend, above all architecture and speed.
+- [x] Strata connected (project `opencoach`); the owner accepted twelve shards (`.tephra/tephra.lock`).
+- [ ] Four of them say the opposite of this project (no Spring in `core`, one folder per feature): Spring Modulith, named
+  interfaces, hexagonal layers per module, the transaction on the use case. The project wins until the owner settles it.
+- [x] Architecture rules and SQL statements per read endpoint fail the build; what broke them already is listed and may
+  only shrink (`module-boundaries.md` "Enforced by tests", `read-endpoint-queries.txt`).
+- [x] BL-213: a push is claimed in a short transaction and sent after the commit; Garmin is asked outside it too (ADR
+  0031 A13).
+- [x] BL-214: `GET /api/workouts/{id}` from 60 to 15 statements on stub data.
+- [x] The core by feature (ADR 0045), pilot `weight`: its ports and `WeightDirection` are its own, it is in no cycle any
+  more. Two new rules: nothing new in `core/port`, and a feature's port that writes is its own.
+- [x] BL-219: a call to Garmin, the language model or another system outside is refused while a database transaction is open.
+  Nothing did it any more after BL-213. Found on the way: a check-in saved by a tap on a coach card started the new judgement of
+  the advice before it was committed, so that could miss it; now it starts after the commit.
+- [x] BL-216, the second feature: `feedback` has its own ports and is in no cycle any more (21 packages left in it, 112
+  dependencies).
+- [ ] BL-216 (the next features, then `planner`), BL-215, BL-217, BL-218, BL-220, BL-221.
+
+## A named brand is looked up in Open Food Facts, and you choose the product (ADR 0029 P5, P6): built 2026-12-16 (retro 048)
+GitHub issue 9: the estimate did not use Open Food Facts. A description never did, and with a photo popular brands were
+refused because one "light" or wrong entry made the results disagree. Now: a brand in the text is looked up (brand and
+name only), the product that is called exactly that decides, a wrong entry is outvoted, and brands no longer show as
+`xx:albert-heijn`. The sentence under Beschrijven and the privacy pages say so.
+Owner, same day, on "pindakaas van de Lidl" and "kipfilet van de Jumbo": show whether it is the right product. The
+confirm step now names the brand and the kcal per 100 g, "Ander product" opens the other products and the coach's own
+estimate, and in doubt it says "Meerdere producten gevonden" with "Kies product" (web and app; the amount you set stays). Open:
+- [ ] A fixed meal's estimate (Instellingen) has no choice of products (BL-201); small ends in BL-202 and BL-203.
+- [ ] A real run with the owner's model: "boterham met Calvé pindakaas" must show "uit Open Food Facts".
+
 ## Checks on the laptop, CI once a night (ADR 0017 D3): built 2026-12-15 (branch t3/ci-lokaal-en-nachtelijk)
 Owner: why so many CI runs, why do they take so long, and is checking on the laptop and going to main once not wiser?
 Measured: 65 runs in one day from 20 pushes; 143 gate jobs since 2026-12-07 without one failure, 28 min each time on the

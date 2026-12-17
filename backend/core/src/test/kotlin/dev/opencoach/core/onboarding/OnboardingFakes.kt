@@ -6,13 +6,14 @@ import dev.opencoach.core.energy.EnergyDefaults
 import dev.opencoach.core.energy.StartScreen
 import dev.opencoach.core.energy.StoredDisplay
 import dev.opencoach.core.energy.StoredEnergySettings
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.DisplayRepository
 import dev.opencoach.core.port.EnergyDataWipe
 import dev.opencoach.core.port.EnergySettingsRepository
 import dev.opencoach.core.port.FunctionEvidence
 import dev.opencoach.core.port.FunctionsRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.OnboardingRepository
 import java.time.Instant
 import java.time.LocalDate

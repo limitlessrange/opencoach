@@ -1,8 +1,8 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.planner.OccurrenceService
 import dev.opencoach.core.planner.WeekPlannerService
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.ManualWorkouts
 import dev.opencoach.core.port.TransactionRunner
 import dev.opencoach.core.port.WeekPlanRepository

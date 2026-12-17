@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import dev.opencoach.mobile.text.LoadChartScale
 import dev.opencoach.mobile.text.SleepRows
+import dev.opencoach.mobile.text.TodayLine
 import dev.opencoach.mobile.ui.theme.tabular
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -193,6 +194,8 @@ internal fun DomainPageV4(
                                 append(formatNumber(m.value, lang)); if (unit != null) append(" $unit")
                                 append(" $when_")
                                 if (low != null && high != null) append(", ${t.placeWord(below, formatNumber(low, lang), formatNumber(high, lang)).replace(" · ", " (")})")
+                                // S32: a value IN_RANGE but worse than the last 7 days says so.
+                                TodayLine.lastSevenDaysClause(m, lang)?.let { append(it) }
                                 append(".")
                             }
                             val key = when (m.metric) {

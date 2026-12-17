@@ -1,8 +1,8 @@
 package dev.opencoach.app.coach
 
 import dev.opencoach.app.auth.Role
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.ActiveFunctions
-import dev.opencoach.core.onboarding.GarminMode
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

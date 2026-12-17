@@ -86,7 +86,7 @@ class StatusTextTest {
         assertEquals("66", v.readinessValue)
         assertEquals("Je lijf is nog bezig met zaterdag.", v.sentence1)
         assertEquals("Beweeg vandaag licht.", v.sentence2)
-        assertEquals("Vooral door HRV onder je normaal en zwaar basketbal zaterdag.", v.because?.plain())
+        assertEquals("Vooral door lagere HRV en zwaar basketbal zaterdag.", v.because?.plain())
         assertEquals(listOf(Mark.HRV, Mark.LOAD), v.because?.mapNotNull { it.mark })
         assertEquals(listOf("Past" to "Yoga, een wandeling", "Liever niet" to "Basketbal, zolang je rechter bovenste kuit stijf is"), v.fits.map { it.label to it.text.plain() })
         assertNull(v.note)
@@ -97,7 +97,7 @@ class StatusTextTest {
         val en = StatusText.today(morning, Lang.EN).verdict
         assertEquals("Your body is still recovering from Saturday.", en.sentence1)
         assertEquals("Move lightly today.", en.sentence2)
-        assertEquals("Mostly because of HRV below your normal and hard basketball Saturday.", en.because?.plain())
+        assertEquals("Mostly because of lower HRV and hard basketball Saturday.", en.because?.plain())
     }
 
     @Test
@@ -261,8 +261,8 @@ class StatusTextTest {
         assertEquals("Rust telt mee: daar word je sterker van. Geen reeks om vol te houden.", t.verdict.note?.plain())
         assertEquals(listOf("Liever niet" to "Trainen met belasting"), t.verdict.fits.map { it.label to it.text.plain() })
         assertEquals("Achter", t.answers[1].word)
-        assertEquals("HRV 41${NB}ms, rusthartslag 58 en Body Battery 34: alle drie anders dan je normaal.", t.answers[1].line.plain())
-        assertEquals("Vooral door HRV onder je normaal en rusthartslag boven je normaal.", t.verdict.because?.plain())
+        assertEquals("HRV 41${NB}ms, rusthartslag 58 en Body Battery 34: vandaag alle drie minder goed.", t.answers[1].line.plain())
+        assertEquals("Vooral door lagere HRV en hogere rusthartslag.", t.verdict.because?.plain())
     }
 
     @Test
@@ -395,7 +395,7 @@ class StatusTextTest {
     @Test
     fun `the receipt names the base level and what capped it without band words`() {
         val r = CijfersText.receipt(morning, Lang.NL)
-        assertEquals("66 geeft Gewone dag. Twee signalen buiten je normaal maken het Rustige dag.", r?.cap)
+        assertEquals("66 geeft Gewone dag. Twee signalen maken het Rustige dag.", r?.cap)
         assertEquals(1, r?.thresholdIndex)
         assertEquals("82 gives Good to go.", CijfersText.receipt(status(Fixtures.statusGood), Lang.EN)?.cap)
         assertNull(CijfersText.receipt(status(Fixtures.statusWait), Lang.NL))
@@ -467,8 +467,8 @@ class StatusTextTest {
     fun `all three off without a far-off metric names all three`() {
         val all = setOf(RecoveryMetric.HRV, RecoveryMetric.RESTING_HR, RecoveryMetric.BODY_BATTERY_AT_WAKE)
         val s = behind(far = emptySet(), off = all)
-        assertEquals("HRV, rusthartslag en Body Battery liggen vandaag alle drie buiten je normaal.", StatusText.sentence1(s, Lang.NL))
-        assertEquals("HRV, resting heart rate and Body Battery are all outside your normal today.", StatusText.sentence1(s, Lang.EN))
+        assertEquals("HRV, rusthartslag en Body Battery zijn vandaag alle drie minder goed.", StatusText.sentence1(s, Lang.NL))
+        assertEquals("HRV, resting heart rate and Body Battery are all worse today.", StatusText.sentence1(s, Lang.EN))
         // A served BEHIND with neither (impossible by S4) keeps the plain lead.
         assertEquals("Je herstel loopt achter.", StatusText.sentence1(behind(far = emptySet(), off = emptySet()), Lang.NL))
     }
@@ -553,15 +553,15 @@ class StatusTextTest {
 
     @Test
     fun `the link's spoken label is the line and the page it opens`() {
-        assertEquals("Vooral door HRV onder je normaal. Opent Herstel.", StatusText.becauseSpoken(behind(), Lang.NL))
-        assertEquals("Mostly because of HRV below your normal. Opens Recovery.", StatusText.becauseSpoken(behind(), Lang.EN))
+        assertEquals("Vooral door lagere HRV. Opent Herstel.", StatusText.becauseSpoken(behind(), Lang.NL))
+        assertEquals("Mostly because of lower HRV. Opens Recovery.", StatusText.becauseSpoken(behind(), Lang.EN))
         val sleep = behind(because = listOf(CallReason(CallReasonCode.SIGN_WORSE, metric = EffectMetric.SLEEP_DURATION)))
         assertEquals("Vooral door korte slaap. Opent Slaap en stress.", StatusText.becauseSpoken(sleep, Lang.NL))
         val load = behind(because = listOf(CallReason(CallReasonCode.LOAD_HIGH)))
         assertTrue(StatusText.becauseSpoken(load, Lang.NL).orEmpty().endsWith(" Opent Presteren."))
         val spot = behind(because = listOf(CallReason(CallReasonCode.COMPLAINT, part = "knee-left", kind = BodyKind.SORE)))
         assertTrue(StatusText.becauseSpoken(spot, Lang.NL).orEmpty().endsWith(" Opent Linkerknie."), StatusText.becauseSpoken(spot, Lang.NL))
-        assertEquals("Vooral door HRV onder je normaal. Opent Herstel.", StatusText.today(behind(), Lang.NL).verdict.becauseSpoken)
+        assertEquals("Vooral door lagere HRV. Opent Herstel.", StatusText.today(behind(), Lang.NL).verdict.becauseSpoken)
         assertNull(StatusText.becauseSpoken(behind(because = emptyList()), Lang.NL))
     }
 }

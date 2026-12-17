@@ -25,7 +25,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -102,12 +105,24 @@ import dev.opencoach.mobile.ui.screens.plan.todayProposal
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.StrengthStore
 import dev.opencoach.mobile.state.TodayStore
+import dev.opencoach.mobile.state.CheckinAnswer
+import dev.opencoach.mobile.state.TrackState
+import dev.opencoach.mobile.text.CheckinCard
+import dev.opencoach.mobile.text.CheckinLine
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.disabled
 import dev.opencoach.mobile.text.AnswerModel
 import dev.opencoach.mobile.text.Domain
 import dev.opencoach.mobile.text.HealCell
 import dev.opencoach.mobile.text.HealingLineModel
 import dev.opencoach.mobile.text.Mark
 import dev.opencoach.mobile.text.PlanText
+import dev.opencoach.mobile.text.ReasonLine
+import dev.opencoach.mobile.text.TodayFit
+import dev.opencoach.mobile.text.TodayLine
 import dev.opencoach.mobile.text.FitRow
 import dev.opencoach.mobile.text.StatusText
 import dev.opencoach.mobile.text.StrengthText
@@ -335,10 +350,13 @@ private fun TodayRoot(
     // A12: a device that last saw CONNECTED draws the verdict at once (as before O3); a changed mode is redrawn when it answers.
     val modeFirstRead = functionsState is LoadState.Loading && !device.lastSawConnected
     LaunchedEffect(functionsState) { if (functionsState is LoadState.Data) device.lastSawConnected = mode == GarminMode.CONNECTED }
-    // ADR 0025 A19: "Train zoals gepland." only when today has a planned session (an acceptedToday item that is not skipped).
+    // ADR 0025 A19 + ADR 0014 S30: "Train zoals gepland." only when today has a planned session (an acceptedToday item that is not skipped)
+    // and none of today's items is heavier than the advice; beside a heavier one the no-plan sentences stand.
     val planWeek = (plan?.thisWeek?.state?.collectAsState()?.value as? LoadState.Data)?.value
-    val planned = active.week && planWeek?.let { PlanText.hasPlannedSession(it.acceptedToday) } == true
-    val baseModel = remember(status, lang, planned, noGarmin) { StatusText.today(status, lang, planned, { jargon.show(it, status.date) }, noGarmin) }
+    val todayItems = if (active.week) planWeek?.acceptedToday.orEmpty() else emptyList()
+    val planned = TodayLine.planFitsAdvice(status, todayItems)
+    val heavier = TodayLine.heavierThanCall(status, todayItems)
+    val baseModel = remember(status, lang, planned, heavier, noGarmin) { StatusText.today(status, lang, planned, { jargon.show(it, status.date) }, noGarmin, heavier) }
     // ADR 0033 section 4 + E61: during the first sync Vandaag reads the sync status once per load and, while it is active, every five seconds
     // (a failed read backs off); the strip, the headline `today.first` and the coach's waiting line follow it.
     val firstStatus = firstSync?.status?.collectAsState()?.value
@@ -351,6 +369,10 @@ private fun TodayRoot(
         onDispose { firstSync?.setVisible(VANDAAG_VIEWER, false) }
     }
     val syncing by store.syncing.collectAsState()
+    // D16 (amended 2026-12-16): a failed fetch is said in the age readout, "Ophalen lukte niet · Bijgewerkt 07:12"; pull, the button and
+    // "Nu ophalen" all go through the one flag in the store.
+    val fetchFailure by store.fetchFailure.collectAsState()
+    val readout = StatusText.readout(status, lang, fetchFailure)
     val visit by store.visit.collectAsState()
     LaunchedEffect(functions, visit) { functions?.view?.reloadIfStale() }
     // ADR 0021 D40: the week (and the weight) is read on appear and on pull; a check-in re-reads it at +3 s and +15 s.
@@ -375,7 +397,7 @@ private fun TodayRoot(
             val s1 = lang.onboarding["today.first"]
             val s2 = lang.onboarding["today.firstDeck"]
             // The pending night words, "Nu ophalen" and the Garmin Connect hint give way too (V1): there is nothing to fetch while the first sync runs.
-            baseModel.copy(verdict = baseModel.verdict.copy(sentence1 = s1, sentence2 = s2, because = null, becauseTarget = null, becauseSpoken = null, spoken = "$s1 $s2", pending = null))
+            baseModel.copy(verdict = baseModel.verdict.copy(sentence1 = s1, sentence2 = s2, because = null, becauseTarget = null, becauseSpoken = null, heroReason = null, spoken = "$s1 $s2", pending = null))
         }
     }
     val stripInput = StripInput(mode, backfill, firstStatus?.running == true, firstStatus?.lastRun, StripWhere.TODAY)
@@ -406,12 +428,15 @@ private fun TodayRoot(
     // D5: the check-in collapses when it was complete before this visit started; "Wijzig" opens it again.
     val doneAtStart = remember(visit, status.date) { model.strip.done }
     val checkExpanded = remember(visit, status.date) { mutableStateOf(false) }
-    // ADR 0024 §4.3: while the check-in holds the slot it is a compact card until "Zelf invullen" expands it in place (it stays expanded
-    // for the visit, so a finished check-in shows its "✓ Meegenomen" line and collapses on the next visit as before; "Wijzig" opens it at once).
-    val selfFill = remember(visit, status.date) { mutableStateOf(false) }
-    val checkinOpen = !doneAtStart || checkExpanded.value
-    // Without a Garmin the energy track is the first read: no compact card with "Vertel het de coach" in front of it (D92).
-    val checkinCompact = checkinOpen && !checkExpanded.value && !selfFill.value && !model.strip.done && !checkinFirst
+    // v5 §13.5: while the check-in holds the slot the five words stand open (one tap checks in); the card stays open for the visit, so a
+    // finished check-in shows its "✓ Meegenomen" line and collapses on the next visit as before; "Wijzig" opens it at once.
+    // v5 §13.5: also while the day's queue holds a save that runs, waits or failed (the visit before left it so), whatever the status says;
+    // once held it stays open for this visit (the card keeps its height), and the next visit collapses it as before.
+    val queueView by remember(status) { store.checkinQueue(status) }.view.collectAsState()
+    val holdsNow = queueView.holds
+    val heldInVisit = remember(visit, status.date) { mutableStateOf(holdsNow) }
+    LaunchedEffect(holdsNow) { if (holdsNow) heldInVisit.value = true }
+    val checkinOpen = CheckinCard.open(doneAtStart, checkExpanded.value, holdsNow || heldInVisit.value)
     // R13: proposal → Sunday draft → Aan de slag, once the check-in has collapsed.
     // D6 (ADR 0024 §4.1): while the verdict shows its pending "Nu ophalen", the card's action is Secondary.
     val quiet = blocked == null && model.verdict.pending != null
@@ -458,23 +483,25 @@ private fun TodayRoot(
     ) {
         var container by remember { mutableStateOf<LayoutCoordinates?>(null) }
         BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { container = it }) {
-            // R12: below this the deck sentence is moved under the prompt slot, so the four answers stay above the tab bar.
+            // R12: below this the screen starts at [TodayFit.SHORT_START], so the four answers stay above the tab bar.
             val short = maxHeight - bottom < DECK_FOLD
-            // ADR 0024 §4.1 (step-C1 review): while the check-in holds the slot its energy track must end 8 pt above the tab bar.
-            // Measured, not guessed: when the track ends lower, drop the deck sentence (fit 1), then the readout charts and the wide
-            // gaps (fit 2), then compact (fit 3: the readouts keep their values but not their lines, and the spacing above the track
-            // tightens; measured on the iPhone SE, whose floating tab bar starts at 584 of 667). Only up within a visit and a window
-            // height (content that loads late only grows), and only at the top of the page (a scrolled page says nothing).
-            // Each step changes the layout, so the track is measured again after it (a short screen starts at step 2).
-            var fit by remember(visit, maxHeight) { mutableStateOf(if (short) 2 else 0) }
+            // ADR 0024 §4.1 (step-C1 review) and v5 §13.4 (amendment 2026-12-16): while the check-in holds the slot its energy track must end
+            // 8 pt above the tab bar. Measured, not guessed: when the track ends lower, take the next step of [TodayFit] (the three trims; the
+            // readout charts and the wide gaps; the reason line leaves the hero; the deck sentence goes under the check-in; compact: the
+            // readouts keep their values but not their lines, and the spacing above the track tightens; measured on the iPhone SE, whose
+            // floating tab bar starts at 584 of 667). Only up within a visit and a window height (content that loads late only grows), and
+            // only at the top of the page (a scrolled page says nothing). Each step changes the layout, so the track is measured again after it.
+            // Part 2 (the check-in card, v5 §13.5): the measured target becomes the row of five words, TodayTags.ENERGY, on every state.
+            // Never a step at an accessibility text size, not even the start of a short screen (§13.4: there the line wraps and stays).
+            var fit by remember(visit, maxHeight, ax) { mutableStateOf(TodayFit.start(short, ax)) }
             val level = fit
-            val compact = level >= 3
+            val compact = TodayFit.compact(level)
             // The tab bar's top is `bottom - 16` above the viewport's foot (the clearance is the bar + 16); the track ends 8 pt above it.
             val limitPx = with(density) { (maxHeight - bottom + 8.dp).toPx() }
             val onTrack: (LayoutCoordinates) -> Unit = { track ->
                 val box = container
-                // Not at an accessibility size: there the answers may scroll (only their order is pinned) and nothing is dropped.
-                if (!ax && box != null && box.isAttached && track.isAttached && scroll.value == 0 && fit < 3) {
+                // Not at an accessibility size: there the answers may scroll (only their order is pinned) and nothing is dropped; the line wraps and stays.
+                if (!ax && box != null && box.isAttached && track.isAttached && scroll.value == 0 && fit < TodayFit.LAST) {
                     val end = box.localPositionOf(track, Offset.Zero).y + track.size.height
                     if (end > limitPx) fit += 1
                 }
@@ -486,6 +513,10 @@ private fun TodayRoot(
                     val tier = TodayLayout.tier(maxWidth.value)
                     val wide = tier == TodayTier.WIDE
                     val wideType = tier != TodayTier.PHONE
+                    // ADR 0014 S31.5: the reason stands in one place: the hero while it keeps its line, else the why card. Two columns (§14)
+                    // keep it in the hero always, also when the window is low: their fold is not measured.
+                    val heroKept = TodayFit.heroKeepsReason(model.verdict, level, wide)
+                    val cardReason = TodayLine.cardReason(model.verdict, heroKept)
                     // D92: on a phone-sized column the because line and `nog.honest` stay with the verdict when the check-in sits right
                     // under it (checkinFirst); the why card then holds Past / Liever niet only.
                     val whyInHero = checkinFirst && !wide
@@ -495,24 +526,24 @@ private fun TodayRoot(
                         else Column {
                             // D6 (o3-fixes-2 A5): above a verdict the banner's "Instellen" is Secondary; the screen keeps one Primary.
                             if (banner != null) BlockedKeyCard(banner, reason, onOpen, Modifier.padding(bottom = 16.dp), actionKind = ActionKind.Secondary)
-                            VerdictHeader(model.verdict, store, onReadiness = { open(TodaySub.Numbers) }, onBecause = { open(TodaySub.parse(it)) }, deck = wideType || level < 1, wideType = wideType, compact = compact)
-                            if (whyInHero) VerdictDetails(model.verdict, { open(TodaySub.parse(it)) }, because = true)
+                            VerdictHeader(
+                                model.verdict, store, onReadiness = { open(TodaySub.Numbers) }, onBecause = { open(TodaySub.parse(it)) },
+                                deck = wideType || TodayFit.deckInHero(level), wideType = wideType, compact = compact,
+                                reason = if (heroKept) model.verdict.heroReason else null,
+                            )
+                            if (whyInHero) VerdictDetails(model.verdict, { open(TodaySub.parse(it)) }, reason = cardReason)
                         }
                     }
-                    val planBlock: @Composable (Modifier) -> Unit = { m -> if (blocked == null && active.week) PlanBlock(plan, if (active.food) food else null, foodAdd, eaten, onOpen, m) }
+                    val planBlock: @Composable (Modifier) -> Unit = { m -> if (blocked == null && active.week) PlanBlock(plan, if (active.food) food else null, foodAdd, eaten, onOpen, m, status = status, tight = TodayFit.trimmed(level)) }
                     // ADR 0024 §4.2 + V5-2 §13.1: the coach's door is the LAST ROW of the Even checken card (every state of it).
                     val askRow: @Composable () -> Unit = { CoachLine(onOpen) }
                     val slot: @Composable (Modifier) -> Unit = { m ->
                         Column(m.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            if (checkinCompact) {
-                                CheckInCompact(
-                                    status, model, canAskCoach, onAsk = { onOpen(COACH_CHECKIN) }, onSelf = { selfFill.value = true },
-                                    modifier = Modifier.testTag(TodayTags.PROMPT), onPrimary = if (wide) null else onTrack, ask = askRow,
-                                )
-                            } else if (checkinOpen) {
+                            if (checkinOpen) {
                                 CheckInPanel(
                                     model, status, store, rail = wide, open = open, onOpen = onOpen, collapsed = false, onExpand = {},
                                     modifier = Modifier.testTag(TodayTags.PROMPT), onTrack = if (wide) null else onTrack, compact = compact, ask = askRow,
+                                    canAskCoach = canAskCoach, onAskCoach = { onOpen(COACH_CHECKIN) },
                                 )
                                 if (checkinFirst) next?.invoke()
                             } else if (checkinFirst) {
@@ -535,7 +566,7 @@ private fun TodayRoot(
                     Column {
                         // Redesign R2: under the SwiftUI shell the toolbar has Instellingen; the circle is only the Compose chrome's (phone).
                         // Design pass S10: no settings circle, also not in the Compose chrome (the snapshot host; Instellingen is the toolbar's).
-                        TopLine(model.verdict, syncing, store::fetchNow, compact, plain = noGarmin || firstHeadline)
+                        TopLine(model.verdict, syncing, store::fetchNow, compact, plain = noGarmin || firstHeadline, trim = TodayFit.trimmed(level), readout = readout)
                         // ADR 0033 section 4: the first sync's strip under the top line, only while it runs (or "Alles binnen" in the session that saw it end).
                         if (showStrip && strip != null && firstSync != null) {
                             val retrying by firstSync.retrying.collectAsState()
@@ -548,8 +579,8 @@ private fun TodayRoot(
                             )
                         }
                         // On a short screen the gaps tighten and the readouts' charts go too (after the deck), so the answers fit.
-                        val gap = if (compact) 4.dp else if (level >= 2) 8.dp else 12.dp
-                        val readouts: @Composable (Modifier) -> Unit = { m -> Readouts(food, plan, onOpen, m, charts = level < 2, lines = !compact, direction = shownDirection, active = active) }
+                        val gap = TodayFit.gap(level).dp
+                        val readouts: @Composable (Modifier) -> Unit = { m -> Readouts(food, plan, onOpen, m, charts = TodayFit.charts(level), lines = !compact, direction = shownDirection, active = active) }
                         // ADR 0027 §6: the coach's note, only while READY (a failed or empty read draws nothing); its eyebrow carries the time it was
                         // written (V5-2 §15.6). The first sync: the coach reads himself in, a plain line (not the note card, D94).
                         val noteBlock: @Composable (Modifier) -> Unit = { m ->
@@ -588,12 +619,12 @@ private fun TodayRoot(
                                 TodayBlock.CHECKIN -> {
                                     slot(m)
                                     // R12: on a short screen the deck sentence is the first to drop below the fold; it is not lost.
-                                    if (!wideType && level >= 1 && blocked == null && model.verdict.sentence1 != null) {
+                                    if (!wideType && !TodayFit.deckInHero(level) && blocked == null && model.verdict.sentence1 != null) {
                                         Text(model.verdict.sentence2, style = Gc.type.verdictAct, color = Gc.colors.ink, modifier = Modifier.padding(top = 24.dp).semantics { hideFromAccessibility() })
                                     }
                                 }
                                 TodayBlock.NOTE -> noteBlock(m)
-                                TodayBlock.WHY -> if (blocked == null) WhyCard(whyModel, whyFits, { open(TodaySub.parse(it)) }, because = !whyInHero, modifier = m)
+                                TodayBlock.WHY -> if (blocked == null) WhyCard(whyModel, whyFits, { open(TodaySub.parse(it)) }, reason = if (whyInHero) null else cardReason, modifier = m)
                                 TodayBlock.BODY -> OpenSpots(model.healing, open, { onOpen(SPOT_ADD) }, m)
                                 TodayBlock.DOORS -> doorsBlock(m)
                             }
@@ -614,7 +645,12 @@ private fun TodayRoot(
                             // The phone and the capped column (§13.1): the order is `TodayLayout.column`; a block that draws nothing leaves no gap.
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                                 Column(Modifier.then(if (tier == TodayTier.COLUMN) Modifier.widthIn(max = TodayLayout.COLUMN_MAX.dp) else Modifier).fillMaxWidth()) {
-                                    TodayLayout.column(goalOrder, checkinFirst).forEachIndexed { i, b -> block(b, if (i == 0) Modifier else Modifier.padding(top = gap)) }
+                                    val order = TodayLayout.column(goalOrder, checkinFirst)
+                                    order.forEachIndexed { i, b ->
+                                        // Step 1 of the fold: the hero to the block under it is 4 (v5 §13.4); not in compact (gap 4 already).
+                                        val top = if (i == 1 && order[0] == TodayBlock.HERO && TodayFit.trimmed(level)) minOf(gap, TodayFit.heroGap(level).dp) else gap
+                                        block(b, if (i == 0) Modifier else Modifier.padding(top = top))
+                                    }
                                 }
                             }
                         }
@@ -627,8 +663,10 @@ private fun TodayRoot(
 
 /** "Zondag 22 november · Bijgewerkt 07:12 ↻" (D16). */
 @Composable
-private fun TopLine(v: VerdictModel, syncing: Boolean, onFetch: () -> Unit, compact: Boolean = false, plain: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(bottom = if (compact) 0.dp else 6.dp).testTag(TodayTags.DATE), verticalAlignment = Alignment.CenterVertically) {
+private fun TopLine(v: VerdictModel, syncing: Boolean, onFetch: () -> Unit, compact: Boolean = false, plain: Boolean = false, trim: Boolean = false, readout: String? = null) {
+    // The fold's first step (v5 §13.4) takes the air under the eyebrow row; the 44 pt target is not touched (a child placed outside its
+    // parent's bounds loses its hits in Compose, so the row does not shrink to 36: 6 pt of the 8 come from the padding).
+    Row(Modifier.fillMaxWidth().padding(bottom = if (compact || trim) 0.dp else 6.dp).testTag(TodayTags.DATE), verticalAlignment = Alignment.CenterVertically) {
         // ADR 0033 D92: "{date} · Zonder Garmin", no "Bijgewerkt ↻" button: there is nothing to fetch.
         if (plain) {
             Text(
@@ -639,7 +677,7 @@ private fun TopLine(v: VerdictModel, syncing: Boolean, onFetch: () -> Unit, comp
                 style = Gc.type.subhead, color = Gc.colors.ink2,
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp).semantics { contentDescription = v.topBold + v.topRest },
             )
-        } else Box(Modifier.weight(1f)) { UpdatedButton(v.topRest, syncing, onFetch, lead = v.topBold) }
+        } else Box(Modifier.weight(1f)) { UpdatedButton(readout?.let { " · $it" } ?: v.topRest, syncing, onFetch, lead = v.topBold, failed = readout != null && readout != v.topRest.removePrefix(" · ")) }
     }
 }
 
@@ -650,7 +688,7 @@ private fun TopLine(v: VerdictModel, syncing: Boolean, onFetch: () -> Unit, comp
 @Composable
 private fun VerdictHeader(
     v: VerdictModel, store: TodayStore, onReadiness: () -> Unit, onBecause: (String) -> Unit,
-    deck: Boolean = true, wideType: Boolean = true, compact: Boolean = false,
+    deck: Boolean = true, wideType: Boolean = true, compact: Boolean = false, reason: ReasonLine? = null,
 ) {
     val c = Gc.colors
     // v5 §4: the readiness call (the stair step, StatusText.stepOf) colours the hero; no call = the same panel (padding, radius) in `surface`,
@@ -659,7 +697,7 @@ private fun VerdictHeader(
     val ink = tone?.ink ?: c.ink
     val ink2 = tone?.ink2 ?: c.ink2
     Column {
-    Column(Modifier.testTag(TodayTags.HERO).dayHero(tone?.fill ?: c.surface, wide = wideType, tight = compact)) {
+    Column(Modifier.testTag(TodayTags.HERO).dayHero(tone?.fill ?: c.surface, wide = wideType, tight = compact, lineLast = reason != null)) {
         // At an accessibility size "Gereedheid 66 ›" drops under the stair word (side by side it broke inside the word).
         val stairRow: @Composable (@Composable () -> Unit) -> Unit = { body ->
             if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth()) { body() }
@@ -732,7 +770,36 @@ private fun VerdictHeader(
         // V5-2 §13.1: the hero is the verdict alone; "Vooral door", Past / Liever niet and the notes live in the why card (WhyCard).
         // A Column, never a Box: body() emits the headline and the pending block, and a Box drew them on top of each other.
         Column(Modifier.testTag(TodayTags.HERO_VERDICT)) { body() }
+        // ADR 0014 S31 (v5 §4): the reason for the advice, one link of at least 44 pt, 15 pt ink2 with the named movers in ink 600,
+        // wrapping, never truncated; it takes its height from the hero's own bottom padding (`lineLast`).
+        if (reason != null) HeroReason(reason, ink, ink2, onBecause)
     }
+    }
+}
+
+/** The hero's reason line (S31): plain text with its target, or a link with the " ›" drawn and the page named in the spoken label. */
+@Composable
+private fun HeroReason(reason: ReasonLine, ink: Color, ink2: Color, onBecause: (String) -> Unit) {
+    val target = reason.target
+    val plain = remember(reason) { reason.rich.joinToString("") { it.text } }
+    val click = if (target != null) Modifier.gcClickable { onBecause(target) } else Modifier
+    Box(
+        Modifier.fillMaxWidth().testTag(TodayTags.HERO_REASON).heightIn(min = 44.dp).then(click)
+            .semantics(mergeDescendants = true) { contentDescription = reason.spoken ?: plain },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            buildAnnotatedString {
+                reason.rich.forEach { p ->
+                    if (p.bold) withStyle(SpanStyle(fontWeight = FontWeight(600), color = ink)) { append(p.text) } else append(p.text)
+                }
+                if (target != null) append("${Char(0xA0)}›")
+            },
+            style = Gc.type.subheadRegular, color = ink2,
+            // A-M2: 11 above and below the words (as the web's .v5-reason): a one-line reason keeps its 44, a wrapped one never stands on the
+            // hero's bottom padding or against the headline above.
+            modifier = Modifier.padding(vertical = 11.dp).clearAndSetSemantics { },
+        )
     }
 }
 
@@ -741,12 +808,12 @@ private fun VerdictHeader(
  * rows and the rest note, then Past / Liever niet, in one `surface` card with the same grammar as the others. Absent without content.
  */
 @Composable
-private fun WhyCard(v: VerdictModel, fits: List<FitRow>, onBecause: (String) -> Unit, because: Boolean, modifier: Modifier = Modifier) {
-    val has = (because && v.because != null) || v.honest != null || v.known != null || v.learningRows.isNotEmpty() || v.note != null || fits.isNotEmpty()
-    if (!has) return
+private fun WhyCard(v: VerdictModel, fits: List<FitRow>, onBecause: (String) -> Unit, reason: ReasonLine?, modifier: Modifier = Modifier) {
+    val above = reason != null || v.honest != null || v.known != null || v.learningRows.isNotEmpty() || v.note != null
+    if (!above && fits.isEmpty()) return
     Panel(modifier.testTag(TodayTags.WHY)) {
-        VerdictDetails(v, onBecause, because = because, first = true)
-        if (fits.isNotEmpty()) FitsList(fits, Modifier.padding(top = if (v.because != null || v.honest != null || v.known != null || v.learningRows.isNotEmpty() || v.note != null) 14.dp else 0.dp))
+        VerdictDetails(v, onBecause, reason = reason, first = true)
+        if (fits.isNotEmpty()) FitsList(fits, Modifier.padding(top = if (above) 14.dp else 0.dp))
     }
 }
 
@@ -756,10 +823,10 @@ private fun WhyCard(v: VerdictModel, fits: List<FitRow>, onBecause: (String) -> 
  * FEEL_LOWER's line) it is plain text as before. Compose has no link role: the app's links (the doors) are Role.Button.
  */
 @Composable
-private fun BecauseLine(v: VerdictModel, onBecause: (String) -> Unit, modifier: Modifier = Modifier) {
-    val pieces = v.because ?: return
-    val target = v.becauseTarget
-    val spoken = v.becauseSpoken
+private fun BecauseLine(reason: ReasonLine, onBecause: (String) -> Unit, modifier: Modifier = Modifier) {
+    val pieces = reason.rich
+    val target = reason.target
+    val spoken = reason.spoken
     if (target == null || spoken == null) {
         RichText(pieces, Gc.type.body, modifier = modifier.semantics { hideFromAccessibility() })
         return
@@ -778,11 +845,11 @@ private fun BecauseLine(v: VerdictModel, onBecause: (String) -> Unit, modifier: 
  * (R12: the four answers come first; the explanation leads into the answers ledger it summarises); wide, they stay in the verdict.
  */
 @Composable
-private fun VerdictDetails(v: VerdictModel, onBecause: (String) -> Unit, because: Boolean, first: Boolean = false) {
+private fun VerdictDetails(v: VerdictModel, onBecause: (String) -> Unit, reason: ReasonLine?, first: Boolean = false) {
     val c = Gc.colors
     val t = LocalLang.current.v3
     Column {
-        if (because) BecauseLine(v, onBecause, Modifier.padding(top = if (first) 0.dp else 10.dp))
+        if (reason != null) BecauseLine(reason, onBecause, Modifier.padding(top = if (first) 0.dp else 10.dp))
         // ADR 0033 E6, D92: a foot line, ink2, no rule, no link, never boxed; the verdict's spoken label already ends in it. o3-fixes-2 A6 (as
         // the web): directly under the because line, before the rest note.
         v.honest?.let { Text(it, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 10.dp).testTag(TodayTags.HONEST).semantics { hideFromAccessibility() }) }
@@ -1075,13 +1142,14 @@ private fun AnswerLabel(a: AnswerModel) {
 
 // ---- Even checken (D1–D7): always open, one track per question, tap = saved ----
 
-/** One question of this visit: energy, or a spot follow-up. Fixed at the start of the visit so the panel never shrinks. */
-private data class Question(val key: String, val spot: Spot?)
+/** The focus goes to the chosen word of a track (its requester is on that segment only); a track that has none chosen has nothing to focus. */
+private fun FocusRequester.focusSelected() {
+    try { requestFocus() } catch (_: IllegalStateException) { /* no chosen word on screen: nowhere to go */ }
+}
 
 /**
- * Even checken, the prompt slot's second form (R13, D1–D7). [collapsed]: the answered check-in as one line ("Meegenomen …") with
- * "Wijzig" ([onExpand]); else the open panel, one track per question, tap = saved. Both forms end in "Dagboek ›" (pushes `journal`)
- * so the diary is one tap away whether the panel is open or not (§4.2 step 3). A new spot has ONE entry (D81 §3): the last spot row.
+ * The check-in card (v5 section 13.5). [collapsed]: the answered check-in as one line ("Meegenomen …") with "Wijzig" ([onExpand]) and
+ * "Dagboek ›"; else the open card ([CheckInOpen]): the five words open, one tap = saved. Both end in "Vraag je coach ›" ([ask]).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1101,38 +1169,18 @@ private fun CheckInPanel(
     compact: Boolean = false,
     /** V5-2 §13.1 row 4: the card's last row "Vraag je coach", under a hairline, in every state of the card. */
     ask: (@Composable () -> Unit)? = null,
+    /** False when the coach is off or has no model, and on a CHECKIN call: the title row has no "Vertel het de coach ›". */
+    canAskCoach: Boolean = false,
+    onAskCoach: () -> Unit = {},
 ) {
     val lang = LocalLang.current
-    val t = lang.v3
     val v4 = lang.v4
-    val c = Gc.colors
     val m = model.strip
     val visit by store.visit.collectAsState()
-    val saved by store.saved.collectAsState()
-    val failed by store.failed.collectAsState()
-    val order = listOf(BodyAnswer.BETTER, BodyAnswer.SAME, BodyAnswer.WORSE, BodyAnswer.GONE)
     // D5: complete before this visit started = collapsed, unless opened again with Wijzig (then every question is asked again);
     // the questions stay fixed for the visit.
     val doneAtStart = remember(visit, status.date) { m.done }
     val expanded = doneAtStart && !collapsed
-    val questions = remember(visit, status.date, expanded) {
-        val spots = status.recovery.spots.filter { it.kind != BodyKind.UNKNOWN && (expanded || !it.answeredToday) }
-        (if (expanded || !status.verdict.checkin.done) listOf(Question(TodayStore.ENERGY, null)) else emptyList()) + spots.map { Question(it.part, it) }
-    }
-    // Local choices win until the re-read answers; a failed save reverts to the stored answer (D3).
-    val energyChoice = remember(visit) { mutableStateOf<Int?>(null) }
-    val spotChoice = remember(visit) { mutableStateMapOf<String, Int>() }
-    LaunchedEffect(failed) {
-        if (failed.isNotEmpty()) Haptics.error()
-        if (TodayStore.ENERGY in failed) energyChoice.value = null
-        failed.forEach { spotChoice.remove(it) }
-    }
-    val completeNow = !doneAtStart && m.done
-    LaunchedEffect(completeNow) { if (completeNow) Haptics.success() }
-    val pending = !StatusText.isCheckin(status) && status.night.status == NightStatus.PENDING
-    // D92: the headline just asked "Hoe voel je je vandaag?", so for this visit the panel neither counts ("1 vraag · telt mee in je advies")
-    // nor writes "Hoe voel je je?" above the track (the radiogroup keeps it as its accessible name). Fixed for the visit, like D5.
-    val askAtStart = remember(visit, status.date) { StatusText.isCheckin(status) && StatusText.level(status) == null }
 
     Panel(modifier, padding = false) {
         val editDoor = StatusText.checkinEditDoor(status, lang)
@@ -1142,55 +1190,120 @@ private fun CheckInPanel(
                 GcButton(editDoor, onExpand, chevron = true)
             }
         } else if (collapsed) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // A-S6: 8 pt under the line, so the last words never stand on the divider below.
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 m.saved?.let { RichText(it, Gc.type.subheadRegular, modifier = Modifier.weight(1f)) }
                 GcButton(v4.change, onExpand, Modifier.padding(start = 4.dp), flush = false)
             }
         } else {
-            val head = when {
-                completeNow -> "✓ ${StatusText.takenNow(status, model.verdict.stair.word, lang)}"
-                askAtStart -> ""
-                pending -> v4.checkCountPending(questions.size)
-                else -> v4.checkCount(questions.size)
+            val t = lang.v3
+            val c = Gc.colors
+            // The questions of THIS visit, the answers the server already has, and the check-in's state at its start (all fixed for the visit).
+            val questions = remember(visit, status.date, expanded) { CheckinCard.questions(status, expanded) }
+            val checkinAtStart = remember(visit, status.date) { StatusText.isCheckin(status) }
+            val levelAtStart = remember(visit, status.date) { StatusText.level(status) }
+            // D92: the headline just asked "Hoe voel je je vandaag?", so the card is titled "Even checken" and its status line stays empty.
+            val askAtStart = checkinAtStart && levelAtStart == null
+            // The queue belongs to the day and the account, not to this card (v5 §13.5): the store holds it, this card only draws it. Leaving
+            // the card (another tab, a spot page) changes nothing in it; a newer status fills in the tracks without an own tap, save or failure.
+            val saver = remember(status) { store.checkinQueue(status) }
+            remember(saver, visit, expanded) { saver.attach("$visit:$expanded", { questions.map { it.key } }, { CheckinCard.mayComplete(checkinAtStart) }) }
+            val view by saver.view.collectAsState()
+            val provisional = CheckinCard.provisional(status)
+            // "The due spots stand open from the start" on a CHECKIN call and under "Wijzig"; else they open with the link (all of them).
+            var opened by remember(visit, status.date, expanded) { mutableStateOf(checkinAtStart || expanded) }
+            var focusSpots by remember(visit, status.date, expanded) { mutableStateOf(false) }
+            val firstSpot = remember { FocusRequester() }
+            val track = remember { FocusRequester() }
+            val spotsN = CheckinCard.spotsLink(questions, opened)
+            val shown = if (opened) questions.filter { it.spot != null } else emptyList()
+            LaunchedEffect(focusSpots) { if (focusSpots) firstSpot.requestFocus() }
+            val completeNow = view.complete
+            LaunchedEffect(completeNow) { if (completeNow) Haptics.success() }
+            // One error haptic per failed save: a second track that fails plays it too ("Opnieuw" failing again as well); a card that comes
+            // back with a failure already showing plays nothing.
+            val failedNow = CheckinCard.failedTracks(view)
+            var failedSeen by remember { mutableStateOf(failedNow) }
+            LaunchedEffect(failedNow) {
+                if (CheckinCard.newFailure(failedSeen, failedNow)) Haptics.error()
+                failedSeen = failedNow
             }
-            if (Gc.a11y.accessibilitySize) {
-                // The count drops under the title at an accessibility size (beside it, the title broke per letter).
-                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-                    Text(v4.checkTitle, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.semantics { heading() })
-                    Text(head, style = Gc.type.footnote, color = if (completeNow) c.ink else c.ink2, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            // "Opnieuw" stored: the focus goes to the SELECTED WORD of that track, but only when it was still on "Opnieuw" at that moment
+            // (v5 section 13.5 "Spoken"). The focus is read in composition, the pass in which the track turns Saved: the button leaves the tree
+            // only when that pass is applied, so the answer is not yet lost. [onRetryFocus] follows the button's own focus all the time.
+            val onRetryFocus = remember { mutableMapOf<String, Boolean>() }
+            val trackRequesters = remember { mutableMapOf<String, FocusRequester>() }
+            view.tracks.forEach { (key, s) ->
+                val onRetryNow = onRetryFocus[key] == true
+                LaunchedEffect(s) {
+                    if (CheckinCard.focusTrackAfterRetry(onRetryNow, s)) (if (key == TodayStore.ENERGY) track else trackRequesters[key])?.focusSelected()
                 }
-            } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (compact) 4.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(v4.checkTitle, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
-                Text(head, style = Gc.type.footnote, color = if (completeNow) c.ink else c.ink2, modifier = Modifier.padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                questions.forEachIndexed { qi, q ->
-                    if (qi > 0) Hairline(Modifier.padding(vertical = 14.dp)) else Box(Modifier.height(if (compact) 0.dp else 12.dp))
+            val taken = StatusText.takenNow(status, model.verdict.stair.word, lang, CheckinCard.callChanged(levelAtStart, StatusText.level(status), model.verdict.stair.word))
+            val ax = Gc.a11y.accessibilitySize
+            val askLink: @Composable () -> Unit = {
+                if (canAskCoach && !checkinAtStart) GcButton(lang.redesign["checkin.askCoach"], onAskCoach, Modifier.testTag(TodayTags.CHECK_ASK), chevron = true, flush = ax)
+            }
+            val title = if (askAtStart) v4.checkTitle else t.howDoYouFeel
+            if (ax) {
+                // At an accessibility size the link drops under the title (beside it, the title broke per letter).
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+                    Text(title, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.semantics { heading() })
+                    askLink()
+                }
+            } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = if (compact) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
+                askLink()
+            }
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+                Box(Modifier.height(if (compact) 0.dp else 8.dp))
+                if (questions.any { it.spot == null }) {
+                    val energy = (view.picked[TodayStore.ENERGY] as? CheckinAnswer.Energy)?.level
+                    // R19: the Answer segmented control, ✓ on the chosen word, 56 pt. The title above names it; a screen reader says it once.
+                    GcSegmented(
+                        lang.dict.v2.energyWords,
+                        energy?.let { it - 1 },
+                        { i -> saver.tap(TodayStore.ENERGY, CheckinAnswer.Energy(i + 1)) },
+                        Modifier.testTag(TodayTags.ENERGY).onGloballyPositioned { onTrack?.invoke(it) }.focusGroup(),
+                        a11yLabel = t.howDoYouFeel,
+                        style = SegmentStyle.Answer,
+                        height = if (compact) 44.dp else 56.dp,
+                        // A-M1: five words in ONE row at the default size (the tick is drawn in the label and its room is always reserved).
+                        compact = !ax,
+                        selectedFocus = track,
+                    )
+                    val line = CheckinCard.energyLine(view, provisional, askAtStart, spotsN != null, CheckinCard.callChanged(levelAtStart, StatusText.level(status), model.verdict.stair.word))
+                    val words = checkinLineText(line, lang, taken)
+                    val retry = { saver.retry(TodayStore.ENERGY) }
+                    val more: (@Composable () -> Unit)? = spotsN?.let { n ->
+                        {
+                            // A-S5: the arrow stands under the arrow of "Vertel het de coach ›" above it (the button's own 8 pt of padding moves out);
+                            // at an accessibility size the link is flush with the line above and nothing moves.
+                            GcButton(
+                                checkinSpotsLinkText(n, lang), { opened = true; focusSpots = true },
+                                Modifier.testTag(TodayTags.CHECK_SPOTS).then(if (ax) Modifier else Modifier.offset(x = 8.dp)), chevron = true, flush = ax,
+                            )
+                        }
+                    }
+                    CheckinStatusRow(words, retrying = (line as? CheckinLine.Failed)?.retrying == true, onRetry = retry, onRetryFocus = { onRetryFocus[TodayStore.ENERGY] = it }, more = more, tag = TodayTags.CHECK_STATUS, done = line is CheckinLine.Taken)
+                }
+                shown.forEachIndexed { qi, q ->
+                    if (qi > 0) Hairline(Modifier.padding(vertical = 14.dp)) else Box(Modifier.height(8.dp))
                     val spot = q.spot
-                    if (spot == null) {
-                        val selected = energyChoice.value ?: status.verdict.checkin.energy
-                        // R19: the Answer segmented control (the question drawn above it, ✓ on the chosen one, 56 pt).
-                        GcSegmented(
-                            lang.dict.v2.energyWords,
-                            selected?.let { it - 1 },
-                            { i -> energyChoice.value = i + 1; store.answerEnergy(i + 1) },
-                            Modifier.testTag(TodayTags.ENERGY).onGloballyPositioned { onTrack?.invoke(it) },
-                            question = if (askAtStart) null else t.howDoYouFeel,
-                            a11yLabel = if (askAtStart) t.howDoYouFeel else null,
-                            style = SegmentStyle.Answer,
-                            height = if (compact) 44.dp else 56.dp,
-                        )
-                        SaveLine(q.key in saved, q.key in failed, pending) { store.retry(TodayStore.ENERGY) }
-                    } else {
+                    if (spot != null) {
                         val l = remember(spot, lang) { StatusText.healLine(spot, lang) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 // A flow: the state ("stijf · dag 4 · Op schema") goes to the next line when it does not fit beside the
                                 // name, instead of wrapping in a sliver (at an accessibility size it broke per letter).
-                                FlowRow(itemVerticalAlignment = Alignment.CenterVertically) {
-                                    MarkGlyph(l.mark, Modifier.size(14.dp))
+                                // A-S1: the mark stands beside the whole block (level with the name's first line), so a state that wraps starts
+                                // at the name's left edge, not under the mark.
+                                Row {
+                                MarkGlyph(l.mark, Modifier.padding(top = 15.dp).size(14.dp))
+                                FlowRow(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                     // The name is the only link in the row (D7); a track never shares a line with a ›.
-                                    Box(Modifier.padding(start = 8.dp).heightIn(min = 44.dp).gcClickable { open(TodaySub.Spot(spot.part)) }, contentAlignment = Alignment.CenterStart) {
+                                    val nameFocus = if (qi == 0) firstSpot else remember { FocusRequester() }
+                                    Box(Modifier.heightIn(min = 44.dp).testTag(TodayTags.CHECK_SPOT_NAME + spot.part).focusRequester(nameFocus).gcClickable { open(TodaySub.Spot(spot.part)) }, contentAlignment = Alignment.CenterStart) {
                                         Text(
                                             buildAnnotatedString {
                                                 withStyle(SpanStyle(fontWeight = FontWeight(600), color = c.ink)) { append(l.name) }
@@ -1201,118 +1314,122 @@ private fun CheckInPanel(
                                     }
                                     Text(
                                         buildAnnotatedString {
-                                            append("  ${l.kind} · ${l.day}")
+                                            append("${l.kind} · ${l.day}")
                                             l.word?.let { w -> append(" · "); withStyle(SpanStyle(fontWeight = FontWeight(600), color = c.ink)) { append(w.replace(' ', '\u00A0')) } }
                                         },
                                         style = Gc.type.subheadRegular,
                                         color = c.ink2,
                                     )
                                 }
+                                }
                                 Text(v4.comparedWithYesterday, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(start = 22.dp))
                             }
                             // Day rail (D7): wide only, with a usual range and ≥ 2 days.
                             if (rail && spot.usual != null && l.cells.size >= 2) DayRail(l.cells, v4.usuallyGone, Modifier.padding(start = 12.dp))
                         }
-                        val stored = status.verdict.checkin.spotAnswers.firstOrNull { it.part == spot.part }?.answer?.let { order.indexOf(it) }?.takeIf { it >= 0 }
-                        val selected = spotChoice[spot.part] ?: stored
+                        val selected = (view.picked[spot.part] as? CheckinAnswer.Spot)?.let { SPOT_ORDER.indexOf(it.answer) }?.takeIf { it >= 0 }
+                        val spotTrack = trackRequesters.getOrPut(spot.part) { FocusRequester() }
                         GcSegmented(
                             t.answerWords,
                             selected,
-                            { i -> spotChoice[spot.part] = i; store.answerSpot(spot.part, order[i]) },
-                            modifier = Modifier.padding(top = 8.dp),
+                            { i -> saver.tap(spot.part, CheckinAnswer.Spot(SPOT_ORDER[i])) },
+                            modifier = Modifier.padding(top = 8.dp).testTag(TodayTags.CHECK_SPOT + spot.part).focusGroup(),
                             a11yLabel = "${l.name}: ${v4.comparedWithYesterday}",
                             style = SegmentStyle.Answer,
+                            compact = !ax,
+                            selectedFocus = spotTrack,
                         )
-                        SaveLine(q.key in saved, q.key in failed, pending) { store.retry(spot.part) }
+                        val spotWords = checkinLineText(CheckinCard.spotLine(view, spot.part, provisional), lang, taken)
+                        val failedHere = view.tracks[spot.part] as? TrackState.Failed
+                        CheckinStatusRow(
+                            spotWords, retrying = failedHere?.retrying == true,
+                            onRetry = { saver.retry(spot.part) },
+                            onRetryFocus = { onRetryFocus[spot.part] = it }, more = null, tag = TodayTags.CHECK_SPOT_LINE + spot.part, done = false,
+                        )
                     }
                 }
             }
         }
         // E43: the CHECKIN card is that one door only (Dagboek stays among Vandaag's doors).
+        // A-N3: the dividers of this card are inset by 16, as §13.2 draws them (they ran to the card's edges).
+        val inset = Modifier.padding(horizontal = 16.dp)
         if (collapsed && editDoor != null) {
-            ask?.let { Hairline(); it() }
+            ask?.let { Hairline(inset); it() }
             return@Panel
         }
         m.moment?.let { moment ->
-            Hairline()
+            Hairline(inset)
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).gcClickable { onOpen("journal") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 RichText(moment, Gc.type.subheadRegular, modifier = Modifier.weight(1f))
-                Chevron()
+                // A-N2: the same thin grey chevron as the row below it ("Vraag je coach ›"), not the heavy typed "›".
+                Icon(GcIcons.ChevronRight, contentDescription = null, tint = Gc.colors.ink3, modifier = Modifier.size(18.dp))
             }
         }
-        // §4.2 step 3: the diary links, open and collapsed; they push in Vandaag's stack (no tab jump, P9).
-        // Flush verbs (design pass S6): the first label lines up with the panel's text at 16 pt; wrapped (AX) the second one does too.
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+        // §4.2 step 3: the collapsed card keeps "Dagboek ›" (pushes in Vandaag's stack, P9); the open card has the journal row above, as the web.
+        // A-S6: "Iets dat je dag kleurde? ›" opens the same page, so with that row there is no second "Dagboek ›" under it.
+        if (collapsed && m.moment == null) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
             GcButton(lang.dict.common.nav.journal, { onOpen("journal") }, chevron = true)
         }
-        ask?.let { Hairline(); it() }
+        ask?.let { Hairline(inset); it() }
     }
 }
 
 /**
- * ADR 0024 §4.3: the check-in while it holds the prompt slot, compact: "Even checken" with its count line, a Primary "Vertel het de
- * coach" ([onAsk]: the Coach tab, where the coach asks the questions) and a quiet "Zelf invullen" ([onSelf]: the answer controls
- * expand in place). No answer controls are drawn here. [onPrimary] reports where the Primary was laid out (the fold fit: its foot
- * must end above the tab bar).
+ * The line under a track (v5 section 13.5): [words], and after a failed save "· Opnieuw" ([CheckinLineText.retry]); [more] (the spots link)
+ * at its right end. It stands at its full 44 pt height from the first view, also when it says nothing, so answering moves nothing. The text
+ * is a polite live region ([tag] is its node; "[tag].row" the row). "Opnieuw" stays in place and is not usable while it sends [retrying].
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CheckInCompact(
-    status: Status,
-    model: TodayModel,
-    /** False when the coach is off or has no model: the Primary is not drawn and "Zelf invullen" stands alone. */
-    canAskCoach: Boolean,
-    onAsk: () -> Unit,
-    onSelf: () -> Unit,
-    modifier: Modifier = Modifier,
-    onPrimary: ((LayoutCoordinates) -> Unit)? = null,
-    ask: (@Composable () -> Unit)? = null,
+private fun CheckinStatusRow(
+    words: CheckinLineText,
+    retrying: Boolean,
+    onRetry: () -> Unit,
+    onRetryFocus: (Boolean) -> Unit,
+    more: (@Composable () -> Unit)?,
+    tag: String,
+    done: Boolean,
 ) {
-    val lang = LocalLang.current
-    val v4 = lang.v4
     val c = Gc.colors
-    // The questions of this visit (as CheckInPanel counts them): energy when it is open, and each open spot.
-    val count = (if (status.verdict.checkin.done) 0 else 1) + status.recovery.spots.count { it.kind != BodyKind.UNKNOWN && !it.answeredToday }
-    val head = if (status.night.status == NightStatus.PENDING) v4.checkCountPending(count) else v4.checkCount(count)
-    Panel(modifier, padding = false) {
-        if (Gc.a11y.accessibilitySize) {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-                Text(v4.checkTitle, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.semantics { heading() })
-                Text(head, style = Gc.type.footnote, color = c.ink2)
+    val ax = Gc.a11y.accessibilitySize
+    val retryLabel = LocalLang.current.v4.retry
+    // The app draws "Opnieuw" as a button of its own beside the failed text, so no " · " there; at an accessibility size the two stand in one
+    // column and the dot joins them (v5 section 13.5). The tick is drawn (12 x 12, `ink`, 6 before the words), never typed: the text node holds the words only.
+    val text: @Composable (Modifier) -> Unit = { m ->
+        Row(m, verticalAlignment = Alignment.Top) {
+            if (words.tick) {
+                Icon(GcIcons.Check, contentDescription = null, tint = c.ink, modifier = Modifier.padding(top = 3.dp).size(12.dp).testTag("$tag.tick"))
+                Spacer(Modifier.width(6.dp))
             }
-        } else Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(v4.checkTitle, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.weight(1f).semantics { heading() })
-            Text(head, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(start = 8.dp))
+            Text(
+                words.text + if (words.retry && ax) " · " else "",
+                style = Gc.type.footnote, color = if (done) c.ink else c.ink2,
+                modifier = Modifier.weight(1f, fill = false).testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
-        if (canAskCoach) GcButtonRow(
-            primary = { m ->
-                GcButton(
-                    lang.redesign["checkin.askCoach"], onAsk,
-                    m.testTag(TodayTags.CHECK_ASK).onGloballyPositioned { onPrimary?.invoke(it) }, kind = ActionKind.Primary,
-                )
-            },
-            secondary = { m -> GcButton(lang.redesign["checkin.self"], onSelf, m.testTag(TodayTags.CHECK_SELF)) },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
-        ) else Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) {
-            GcButton(lang.redesign["checkin.self"], onSelf, Modifier.testTag(TodayTags.CHECK_SELF), kind = ActionKind.Primary)
-        }
-        ask?.let { Hairline(); it() }
     }
-}
-
-/** "✓ Opgeslagen · telt mee in je advies" or "Niet opgeslagen · Opnieuw" under a track (D3); a polite live region. */
-@Composable
-private fun SaveLine(saved: Boolean, failed: Boolean, pending: Boolean, onRetry: () -> Unit) {
-    val c = Gc.colors
-    val v4 = LocalLang.current.v4
-    when {
-        // R19: the inline result with its one follow-up (a polite live region; "Opnieuw" is a 44 pt plain button).
-        failed -> ResultLine(v4.notSaved, action = v4.retry, onAction = onRetry, rule = false)
-        saved -> Text(
-            "✓ ${if (pending) v4.savedPendingLine else v4.savedLine}",
-            style = Gc.type.footnote,
-            color = c.ink2,
-            modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    val button: @Composable () -> Unit = {
+        if (words.retry) GcButton(
+            retryLabel, { if (!retrying) onRetry() },
+            Modifier.testTag("$tag.retry").alpha(if (retrying) 0.6f else 1f).onFocusChanged { onRetryFocus(it.hasFocus) }.then(if (retrying) Modifier.semantics { disabled() } else Modifier),
+            flush = ax,
         )
+    }
+    val left: @Composable (Modifier) -> Unit = { m ->
+        // One line at the default size (the 44 pt button is inside the row's height); at an accessibility size the words wrap and "Opnieuw" follows.
+        if (ax) FlowRow(m, itemVerticalAlignment = Alignment.CenterVertically) { text(Modifier); button() }
+        else Row(m, verticalAlignment = Alignment.CenterVertically) { text(Modifier.weight(1f, fill = false)); button() }
+    }
+    if (ax) {
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp).testTag("$tag.row"), verticalArrangement = Arrangement.Center) {
+            left(Modifier)
+            more?.invoke()
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("$tag.row"), verticalAlignment = Alignment.CenterVertically) {
+            left(Modifier.weight(1f))
+            more?.invoke()
+        }
     }
 }
 

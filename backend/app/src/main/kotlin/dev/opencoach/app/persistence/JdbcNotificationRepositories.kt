@@ -198,6 +198,14 @@ class JdbcNotificationLedger(private val jdbc: NamedParameterJdbcTemplate) : Not
         )
     }
 
+    override fun release(userId: UserId, rows: List<SentPush>) {
+        if (rows.isEmpty()) return
+        jdbc.batchUpdate(
+            "DELETE FROM notification_sent WHERE user_id = :userId AND type = :type AND subject = :subject",
+            rows.map { MapSqlParameterSource("userId", userId.value).addValue("type", it.type.name).addValue("subject", it.subject) }.toTypedArray(),
+        )
+    }
+
     companion object {
         /** Advisory-lock namespace of the notification evaluation (ADR 0031 section 2). */
         const val LOCK_BASE = 29_000_000_000L

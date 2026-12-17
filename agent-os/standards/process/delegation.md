@@ -12,6 +12,7 @@ Contract:        signatures / schema / endpoints that are FIXED; what the agent 
                  re-tap ruled mid-flight), UI wording,
                  what "once"/"per day" counts and in which zone);
                  a guarantee the code must keep (guardrail, limit, isolation) as in test-levels.md "Safety invariants";
+                 a component that saves: its table (ui-states.md) at a committed SHA, else the brief is not sent;
                  also in ADR rulings (text pasted from a sign-off or review included) and resume messages: a ruling or claim that rests on a fact (what the spec or the
                  CURRENT CODE says or draws: a pool size, a guard, a row's existing hairline; what a tool can do; live
                  state such as a DB's schema version or a running process) cites the file:line or spec line read or
@@ -33,13 +34,13 @@ Verify with:     an implementer in its own module gets "your agent file's Verifi
                  agent file's modules (designer, test-writer) gets the agent file's targeted commands of EVERY
                  module it may write, COPIED (only `--tests`
                  and file arguments change; module paths, `--rerun`, fast gates stay), in the file form
-                 `(set -x; <cmd>) > <scratch>/<log> 2>&1; echo exit=$?` (the log starts with the exact command;
+                 `(set -x; <cmd>) > <scratch>/<log> 2>&1; rc=$?; echo exit=$rc; exit $rc` (the log starts with the exact command;
                  never `| tee`; retro 028; retro 027: `:ui:` for `:mobile-ui`,
                  a `*SnapshotTest` under `jvmTest`); which heavy job, if any, the agent may run (e.g.
                  one xcodebuild); who walks the flow (retro 017: a designer allowed in mobile/ got only
                  `:shared:jvmTest`; iOS compile broke; retro 025). A design review names the PNG folder per
                  item and the run log they come from (`find <dir> -newer <log>`), and for a screen with a store the
-                 ADR's state table (test-levels.md "Safety invariants"; retro 044: both re-check should-fixes were
+                 ADR's state table (ui-states.md; retro 044: both re-check should-fixes were
                  state paths), never a clock cut-off (retro
                  032: a "15:30" cut-off after the check itself; `days/` named for `v3-cijfers/`)
 Out of scope:    paths/modules not to touch; decisions reserved for the lead. A changed word: the brief names every
@@ -132,9 +133,9 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   brief says to read (gitignore can drop one silently).
 - Preflight, by the lead in every setup (each check in its own call): `tools/ci-wait.sh --runners` before the first
   brief of a deliverable (exit 3: tell the owner now, or nothing is published tonight; retro 038: gone since
-  <= Dec 11, found late) and the last nightly run ("CI" under Rules); `df -h /` before every build brief (< 15 GiB: delete the K/N
-  leftovers, verification.md "Mobile", and what the owner allowed in the up-front question; still short: ask the owner
-  BEFORE the brief; retro 038: the app builder wrote its code, then stopped at 6.7 GiB); before EVERY brief whose
+  <= Dec 11, found late) and the last nightly run ("CI" under Rules); `tools/verify.sh --machine` before every build brief AND every resumed round (< 15 GiB: delete the K/N
+  leftovers, verification.md "Mobile", then `docker builder prune` (CLAUDE.md "Machine resources") and what the owner allowed in the up-front question; still short: ask the owner
+  BEFORE the brief; retros 038, 050: code written at 11 GiB, nothing compiled for 55 min); before EVERY brief whose
   classes include Testcontainers, `docker
   info >/dev/null 2>&1; echo $?` (Docker Desktop can stop mid-session, retro 037) (non-zero: start Docker Desktop, `open -a
   Docker`, and re-check; never brief "app tests" into a down daemon); and `npm ci` in `<worktree>/frontend` when a
@@ -170,6 +171,12 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   clients before the next brief (retro 032: web steps 1-3 before app 1-2b; two parity rounds before main); a
   both-clients design ruling names the values (colour token, weight, gap), never "as <another element>" (retro 042:
   "styled as the Soort title" is ink 600 on the web, ink2 560 in the app).
+- Usability is `ux-lead`'s (owner, 2026-12-16), per flow and not per change: an audit when the owner asks, when real use
+  brings two complaints about one flow, or before a level redesigns it; a half-page UX brief before a new screen; a
+  check after the fix. It runs `ux-evaluator` three times, one at a time (ux-lead + 1 = the two-agent cap), and
+  `ui-ux-designer` for the solution. The lead gives it app PNGs, decides on its backlog rows, briefs the builders from
+  its plan (max 5, each with an acceptance line and one picture of it at the real screen height; an item that changes
+  what is saved is its own batch, retro 051) and takes its owner questions to the owner. `ux-lead` never briefs a builder.
 - architect integrates: real frontend against real backend on the merged `main` (own ports/containers), final review,
   retro.
 - main (team-lead): user decisions, the hand-back stall guard, the browser check on the user's real stack. Main sends
@@ -219,7 +226,7 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   `W17–W18 in <ADR>@<sha>`) plus only the lead's changes; never re-paste a hand-back. Main runs one session per
   deliverable and leaves code reading during shaping to `Explore` (file:line answers) (retro 020: 318k, ~25k of it
   main reading ADRs and Kotlin itself).
-- Only the designer and reviewer Read PNGs. Leads, architect and main use the hand-back's overflow result and paths;
+- Only the designer, the reviewer, `ux-lead`, `ux-evaluator` and a builder (its own changed states) Read PNGs. Leads, architect and main use the hand-back's overflow result and paths;
   at most 1 PNG, only on a dispute.
 - The batch architect is resumed at most 3 times; a later round goes to a fresh architect briefed by ADR SHA + finding
   paths, and a one-fact fix (a count, a rename) is the lead's own ADR edit (retro 024: 8 resumes, 553k, 27% of $eq).
@@ -333,9 +340,13 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   write a receipt by hand: a check that cannot run is the owner's decision. `--plan` shows what is needed.
 - CI (ADR 0017 D3): a push starts only the light checks (`secrets`, and `site` for the website). The heavy gates run once a night on main
   (`backend.yml`, `frontend.yml`, from 00:17), and only green publishes `:latest`, before the server's update at 04:00.
-  Do not wait for CI after a push to main: report "on main, published tonight if the nightly run is green". First call of
-  every deliverable: `gh run list --event schedule --limit 1 --workflow backend.yml`, the same for `frontend.yml`: green
-  and from last night? Red = fix that first, an older date = the schedule did not fire: nothing is being published. Live the same day (the owner asks): `gh workflow run backend.yml --ref main` (and `frontend.yml`).
+  Do not wait for CI after a push to main: report "on main, published after the next green nightly run", never a time. First call of
+  every deliverable: `gh run list --branch main --limit 3 --workflow backend.yml`, the same for `frontend.yml`, manual runs
+  included. The newest finished one red = fix that first, after a look whether another session does. Green in under a minute =
+  `changed` skipped the gates: nothing tested or published, never report it as green (retros 050, 052). A change waits and
+  nothing was published before 04:00 Amsterdam time = the servers updated without it: tell the owner, and offer the manual
+  run. Live the same day (the owner asks): `gh workflow run backend.yml --ref main` (and `frontend.yml`); who starts it waits
+  for it and handles a red one (retro 052: red for 8 h).
   A change that only Linux or the runner can prove (workflows, Dockerfiles, test heap, `buildSrc`) runs on its branch
   before main, `gh workflow run <wf>.yml --ref <branch>`, with a reviewer, never by trial and error on main (retro 023).
   Wait for such a run with `tools/ci-wait.sh <branch> <sha> backend frontend` only (name what you started; `run_in_background`, `timeout: 7200000`), never a
@@ -345,6 +356,10 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
 - Server config (`backend.env`, `up -d` on the owner's server) is the owner's: give the exact commands, don't attempt them
   (retro 024: the auto-mode classifier denied the U8 flag change). Another agent's session (the homelab agent) acts
   only on the owner's words in its own thread: send it the request and give the owner the one line to approve there;
-  never relay "the owner approved" (retro 038: refused twice, correctly).
-- Must fix: fixed, then re-reviewed or re-verified by the lead. Should fix: fixed or deferred as a
+  never relay "the owner approved" (retro 038: refused twice, correctly). A command in which the owner chooses (`strata
+  lookup`) goes with your advice per item, every time you ask (retro 049).
+- Must fix: fixed, then re-reviewed. The lead's own tests are enough only for a fix of ≤ 10 lines that adds no rule or
+  condition; anything else gets a re-check of that diff only, before main (retro 048: a fix commit brought a new must,
+  and the two after it went to main unreviewed with another one). A lead that builds itself also runs the greps of "Out of scope" above
+  before its targeted run (retro 048: `options`, NaturalPortionsEndToEndTest). Should fix: fixed or deferred as a
   `BL-n` row in `docs/backlog.md` (source: the hand-back path or ADR line).

@@ -1,0 +1,88 @@
+/* "Gegeten en verbrand" on Gewicht (design D98, docs/design/v4/burned-eaten.md). Existing tokens only; the only hue is `food`.
+   Burned is ink3, never `load` (same value as `food`). A difference is ink whatever its sign: no green, red or accent. */
+.be { max-width: 40rem; }
+
+/* section 2: ‹ week label › (buttons 44 × 44, hidden ends keep their width) */
+.be-pager { display: grid; grid-template-columns: var(--tap-min) minmax(0, 15rem) var(--tap-min); justify-content: center; align-items: center; }
+.be-nav { display: flex; align-items: center; justify-content: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.be-nav-gap { cursor: default; }
+.be-nav:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; border-radius: 6px; }
+.be-label { margin: 0; text-align: center; font-size: var(--fs-sub); line-height: 1.4; font-weight: 600; color: var(--ink); }
+
+.be-mean { margin: var(--sp-2) 0 0; }
+.be-lead { display: block; font-size: var(--fs-title3); line-height: 1.18; font-weight: 640; color: var(--ink); font-variant-numeric: tabular-nums; }
+.be-tail { display: block; font-size: var(--fs-sub); line-height: 1.4; font-weight: 400; color: var(--ink2); }
+.be-few { font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+
+.be-key { display: flex; flex-wrap: wrap; gap: 4px var(--sp-4); margin: var(--sp-3) 0 0; font-size: var(--fs-cap); line-height: 1.2; color: var(--ink2); }
+.be-sw { display: inline-block; width: 14px; height: 8px; margin-right: 4px; border-radius: 2px; vertical-align: middle; }
+.be-sw-eaten { background: var(--food); }
+.be-sw-burned { background: var(--ink3); }
+
+/* the rows share four columns (subgrid), so bars start and words end on one line. The date and word columns have ONE width in
+   all weeks (design R1): else the bars' column changes with ‹ › and the same length is another number. */
+.be-days { --be-date: calc(var(--fs-sub) * 3); --be-word: calc(var(--fs-sub) * 6.4); display: grid; grid-template-columns: var(--be-date) minmax(0, 1fr) var(--be-word) 18px; column-gap: var(--sp-3); list-style: none; margin: var(--sp-3) 0 0; padding: 0; border-bottom: 1px solid var(--hair); }
+:lang(en) .be-days { --be-date: calc(var(--fs-sub) * 3.6); }
+/* from 30rem of own width every word stands on one line */
+.be-wide .be-days { --be-word: calc(var(--fs-sub) * 9.6); }
+.be-day { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; border-top: 1px solid var(--hair); }
+.be-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; box-sizing: border-box; width: 100%; min-height: max(48px, var(--tap-min)); margin: 0; padding: 6px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+button.be-row { cursor: pointer; transition: background var(--motion); }
+button.be-row:hover, button.be-row:active { background: var(--surface); }
+button.be-row:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.be-date { font-size: var(--fs-sub); line-height: 1.4; font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.be-bars { display: grid; gap: 2px; min-width: 0; }
+.be-line { display: flex; align-items: center; min-height: 1rem; min-width: 0; }
+/* --len = the bar's share of the scale (0 to 1); 44 of the line is kept free for the number */
+.be-bar { flex: none; box-sizing: border-box; width: calc((100% - 44px) * var(--len, 0)); height: 9px; border-radius: 2px; }
+.be-bar-eaten { background: var(--food); }
+.be-bar-burned { background: var(--ink3); }
+/* an open bar = the number is not the whole day */
+.be-bar-eaten.be-open-bar { background: none; border: 1.5px solid var(--food); }
+.be-bar-burned.be-open-bar { background: none; border: 1.5px solid var(--ink3); }
+/* 1x screens: the 1.5px edge rounds to 1px and fades */
+@media (max-resolution: 1.4dppx) {
+  .be-bar-eaten.be-open-bar, .be-bar-burned.be-open-bar { border-width: 2px; }
+}
+.be-num { flex: none; margin-left: 6px; font-size: var(--fs-cap); line-height: 1.2; font-weight: 560; color: var(--ink); font-variant-numeric: tabular-nums; }
+.be-num-null { margin-left: 0; }
+.be-word { text-align: right; font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.be-word-strong { font-size: var(--fs-sub); font-weight: 640; color: var(--ink); }
+.be-chev { display: flex; align-items: center; justify-content: center; width: 18px; color: var(--ink3); }
+@media (prefers-reduced-motion: no-preference) {
+  .be-chev svg { transition: transform 200ms var(--ease); }
+}
+.be-chev-open svg { transform: rotate(180deg); }
+
+/* an open day: directly under its row, from the bars' left edge */
+.be-open { grid-column: 2 / -1; padding: 0 0 var(--sp-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .be-open { animation: be-in 200ms var(--ease); }
+}
+@keyframes be-in { from { opacity: 0; } to { opacity: 1; } }
+.be-first { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink); }
+.be-noparts { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+.be-first + .be-noparts { margin-top: var(--sp-1); }
+.be-part { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin: var(--sp-1) 0 0; font-size: var(--fs-sub); line-height: 1.4; }
+.be-part span { font-weight: 400; color: var(--ink2); }
+.be-part b { font-weight: 640; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+
+.be-foot { margin: var(--sp-3) 0 0; font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink3); }
+
+/* section 5: stacked rows (date + word, then eaten + burned; no bars, no key; nothing is cut) */
+.be-stacked .be-days { grid-template-columns: auto minmax(0, 1fr) 18px; }
+.be-stacked .be-label-name, .be-stacked .be-label-range { display: block; }
+.be-stacked .be-word { text-align: left; }
+.be-stacked .be-chev { align-self: start; padding-top: 3px; }
+.be-stacked .be-parts { grid-column: 1 / 3; display: flex; flex-wrap: wrap; column-gap: var(--sp-3); font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.be-stacked .be-open { grid-column: 1 / -1; padding-top: var(--sp-2); }
+.be-stacked .be-part { flex-direction: column; justify-content: flex-start; gap: 0; margin-top: var(--sp-3); }
+.be-stacked .be-first + .be-noparts { margin-top: var(--sp-3); }
+.be-stacked .be-part b { text-align: left; }
+
+/* loading, nothing known yet: no heading (it could be either), a lead block, a week block (7 rows) */
+.be-skel { max-width: 40rem; }
+/* 24 above the heading in all, else it reads as a fourth goal row (12 comes from the page) */
+.gw-hist:has(.be), .be-skel { margin-top: var(--sp-3); }
+.be-skel-lead { height: 23px; width: 45%; margin-bottom: var(--sp-3); }
+.be-skel-week { height: 336px; }

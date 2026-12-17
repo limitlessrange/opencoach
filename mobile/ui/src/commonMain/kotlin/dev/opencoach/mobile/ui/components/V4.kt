@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,9 +44,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -132,14 +135,15 @@ fun Spinner(modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.C
 
 /** "Bijgewerkt 07:12 ↻" (D16): the one freshness readout, and a 44 pt button; while fetching ↻ becomes the spinner. */
 @Composable
-fun UpdatedButton(label: String, fetching: Boolean, onFetch: () -> Unit, modifier: Modifier = Modifier, lead: String? = null) {
+fun UpdatedButton(label: String, fetching: Boolean, onFetch: () -> Unit, modifier: Modifier = Modifier, lead: String? = null, failed: Boolean = false) {
     val c = Gc.colors
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Row(
         modifier.heightIn(min = 44.dp).clip(Gc.shapes.control).background(if (pressed) c.surface else c.bg)
             .pressable(source, enabled = !fetching, onClick = onFetch)
-            .semantics(mergeDescendants = true) { contentDescription = label },
+            // A failed fetch is said aloud once, when it appears (a polite live region); the label carries both the failure and the age.
+            .semantics(mergeDescendants = true) { contentDescription = label; if (failed) liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The date (if any) and the readout wrap as one line of text; ↻ stays at its end (D16).
@@ -150,13 +154,15 @@ fun UpdatedButton(label: String, fetching: Boolean, onFetch: () -> Unit, modifie
                     append(lead)
                     pop()
                 }
-                append(label)
+                // A line never starts with the dot: it stays with the word before it (the spoken label above keeps the plain text).
+                append(dev.opencoach.mobile.text.StatusText.dotWithPrevious(label))
             },
             style = Gc.type.subheadRegular,
             color = c.ink2,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Box(Modifier.padding(start = 6.dp).size(16.dp), contentAlignment = Alignment.Center) {
+        // A-S7: at least 16, so the sign grows with the text (a fixed 16 cut it in half at large text and lost it at the largest).
+        Box(Modifier.padding(start = 6.dp).defaultMinSize(16.dp, 16.dp), contentAlignment = Alignment.Center) {
             if (fetching) Spinner() else Text("↻", style = Gc.type.subheadRegular, color = c.ink3)
         }
     }

@@ -19,7 +19,8 @@ You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build
 - Fixtures: the ADR's contract fixtures, copied verbatim; never real data.
 - Every new screen or state gets a JVM snapshot in the same commit (`Snapshots.render(auth = …)`, as `LoginSnapshotTest`);
   a flow, sheet or overlay shot passes `onScreenTag = <its root tag>`, else a render of the wrong tab passes (retro 028
-  S7); look at one PNG per state before hand-back and list the paths (retro 019). A snapshot proves only that the state
+  S7); look at the AX5 shot of every changed state, in screen-high parts, and list what you did not open: the design review
+  opens those first (retro 050: both design musts were there). A snapshot proves only that the state
   renders (a size check): every decision a screen makes (filter, cap, show/hide) is a pure function in `shared` with a
   content test and a revert check. A design line "X stays in place" is a UI test on X's `boundsInRoot.top` across every
   state at the default size and at AX5 (`a11yOverride = PlatformA11y.Ax5`, as `Snapshots`) (retro 028: M1 took two
@@ -39,14 +40,13 @@ You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build
   hand-back. A revert that does not compile, or a test task that did not run, is no evidence (retro 020: a vacuous
   VO2-tail test; a stale "0 failed"). Focus targets, availability (unknown/off) and late answers (item removed,
   editor closed or unmounted) are behaviour: each gets its revert line (retro 027: the app asserted focus going nowhere).
-- Revert right after each fix from a `<scratch>/` copy taken before the mutation, check `cmp -s <file> <scratch>/<copy>` before the next mutation (never stage or `git checkout`: shared index, retro 039; works for untracked new files) (retro 029: a failed revert
-  edit stacked two mutations), and append `item | mutation | failing test as observed (N failed)` to `<worktree>/revert.log` right after that run (retro 030: rows written before the run recorded intent); a check
-  not in that file did not happen (retro 025). A mocked answer that follows another must be one the server can give
+- Revert right after each fix: copy the file to `<scratch>/` before the mutation, undo it with Edit and check `cmp -s <file> <scratch>/<copy>` before the next one (never `cp` over a repo file, never stage or `git checkout`; retros 029, 039, 050), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; a check
+  not in that file did not happen (retros 025, 030, 050). A mocked answer that follows another must be one the server can give
   after it, from the ADR fixture of that state (after a 409 GARMIN_CONNECTED the re-read is CONNECTED) (retro 025).
 
 ## Verification
 First the fast gates: `cd mobile && (set -x; ./gradlew :shared:jvmTest --tests '*ParityTest' --tests '*LintTest' --rerun
---console=plain) > <scratch>/gates.log 2>&1; echo exit=$?` (NBSP lint and word parity in about a minute instead of after
+--console=plain) > <scratch>/gates.log 2>&1; rc=$?; echo exit=$rc; exit $rc` (NBSP lint and word parity in about a minute instead of after
 a 9-minute build, retro 023). Then the changed classes per task (`:shared:jvmTest --rerun --tests X :mobile-ui:jvmTest
 --rerun --tests Y --max-workers=2`); `iosMain` changed: `:shared:compileKotlinIosSimulatorArm64`; `ui/components/` or `ui/theme/` changed: the final run
 includes all of `:mobile-ui:jvmTest --rerun` (callers' tests rarely name the control; retro 032: GcSegmented broke
@@ -55,7 +55,8 @@ NoGarminFix2UiTest). The full build
 ONE final run naming every test class changed since the ADR SHA in your brief (an earlier task's in this tree too: `git diff --name-only <sha> -- mobile/shared/src mobile/ui/src | grep Test`) plus the gates, and, as the very last command (after every revert restore), the `:mobile-ui:snapshots` run; the hand-back quotes `find mobile/ui/build/snapshots/<dir> -name '*.png' ! -newer <newest edited source>` (empty = fresh) (retro 040: A1a's PNGs predated FoodDay.kt; retro 041: PNGs 13:36, FoodAdd.kt 13:39), `--rerun` after EACH task (a trailing `--rerun` binds only
 to the last task; retro 034: `:shared:jvmTest` stayed UP-TO-DATE): `./gradlew :shared:jvmTest --rerun --tests
 '*ParityTest' --tests '*LintTest' --tests '<X>' :mobile-ui:jvmTest --rerun --tests '<Y>' --max-workers=2
---console=plain`; nothing is edited after it (each run replaces the task's XMLs; retros 026, 028).
+--console=plain`; nothing is edited after it. Copy the XMLs to `<scratch>/xml-<area>-<round>/` at once and name that
+folder: the next run, another builder's too, deletes them (retros 026, 028, 050).
 Report each command's real result and counts from
 `mobile/*/build/test-results/**/*.xml`. Swift changed (`iosApp/**`): `swiftc -parse` is not a compile and ShellLogic
 compiles only ShellModel.swift; if the brief allows it run ONE `xcodebuild build -scheme OpenCoach` (simulator) and

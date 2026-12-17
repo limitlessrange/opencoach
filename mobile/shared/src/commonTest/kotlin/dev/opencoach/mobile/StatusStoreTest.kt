@@ -2,6 +2,7 @@ package dev.opencoach.mobile
 
 import dev.opencoach.mobile.api.BodyAnswer
 import dev.opencoach.mobile.api.OpenCoachApi
+import dev.opencoach.mobile.state.FetchFailure
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.TodayStore
 import io.ktor.client.HttpClient
@@ -20,30 +21,47 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** Vandaag's store in design v3: status + home in parallel, re-read both after a write, "Nu ophalen" waits for the sync. */
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class StatusStoreTest {
-    private fun TestScope.api(paths: MutableList<String>, runningPolls: Int = 0, failCheckin: Boolean = false): OpenCoachApi {
+    private fun TestScope.api(
+        paths: MutableList<String>, runningPolls: Int = 0, failCheckin: Boolean = false,
+        syncResult: () -> String = { "STARTED" }, failSync: () -> Boolean = { false },
+        /** How long each check-in PUT takes (a slow line); [open] counts the PUTs under way for one path at a time. */
+        putMs: Long = 0, open: MutableMap<String, IntArray> = mutableMapOf(),
+        /** A spot's follow-up PUT answers 500 while this says so. */
+        failFollowUp: () -> Boolean = { false },
+        /** The body the status read answers with. */
+        statusBody: () -> String = { Fixtures.status },
+    ): OpenCoachApi {
         var polls = 0
         return OpenCoachApi("http://stub", HttpClient(MockEngine(MockEngineConfig().apply {
             dispatcher = StandardTestDispatcher(testScheduler)
             addHandler { req ->
                 val path = req.url.encodedPath
                 paths += "${req.method.value} $path"
+                if (req.method.value == "PUT" && putMs > 0) {
+                    // [now, most at once]
+                    val c = open.getOrPut(path) { IntArray(2) }
+                    c[0]++; c[1] = maxOf(c[1], c[0])
+                    kotlinx.coroutines.delay(putMs)
+                    c[0]--
+                }
                 val body = when {
-                    path == "/api/status" -> Fixtures.status
+                    path == "/api/status" -> statusBody()
                     path == "/api/home" -> Fixtures.home
                     path == "/api/dashboard" -> Fixtures.dashboard
                     path.startsWith("/api/healing/") -> Fixtures.healing
-                    path == "/api/sync" -> """{"result":"STARTED"}"""
+                    path == "/api/sync" -> """{"result":"${syncResult()}"}"""
                     path == "/api/sync/status" -> """{"enabled":true,"running":${polls++ < runningPolls}}"""
                     path.startsWith("/api/checkin") -> """{"date":"2026-11-22","energy":4,"updatedAt":"2026-11-22T06:00:00Z"}"""
                     path.startsWith("/api/body") -> Fixtures.bodyPut
                     else -> "{}"
                 }
-                if (failCheckin && path.startsWith("/api/checkin")) {
+                if ((failCheckin && path.startsWith("/api/checkin")) || (failSync() && path == "/api/sync") || (failFollowUp() && path.endsWith("/follow-up"))) {
                     respond("""{"code":"BOOM"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
                 } else {
                     respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -90,6 +108,56 @@ class StatusStoreTest {
         )
     }
 
+    // D16 (amended 2026-12-16): a failed refresh is a flag in the store, read by Vandaag and Verloop.
+
+    @Test
+    fun `a fetch whose request fails sets the failed flag with the age on show and re-reads nothing`() = runTest {
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, failSync = { true })) {}
+        store.reload()
+        advanceUntilIdle()
+        paths.clear()
+        store.fetchNow()
+        advanceUntilIdle()
+        val shown = (store.status.state.value as LoadState.Data).value.lastSyncedAt
+        assertEquals(FetchFailure(shown), store.fetchFailure.value)
+        assertFalse(store.syncing.value)
+        assertEquals(listOf("POST /api/sync"), paths)
+    }
+
+    @Test
+    fun `a sync the server answers DISABLED counts as failed and is not polled`() = runTest {
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, syncResult = { "DISABLED" })) {}
+        store.fetchNow()
+        advanceUntilIdle()
+        assertTrue(store.fetchFailure.value != null)
+        assertEquals(listOf("POST /api/sync"), paths)
+    }
+
+    @Test
+    fun `the next start clears the failed flag and a fetch that works leaves it clear`() = runTest {
+        var failing = true
+        val store = TodayStore(this, api(mutableListOf(), failSync = { failing })) {}
+        store.fetchNow()
+        advanceUntilIdle()
+        assertTrue(store.fetchFailure.value != null)
+        failing = false
+        store.fetchNow()
+        assertNull(store.fetchFailure.value, "starting clears it")
+        advanceUntilIdle()
+        assertNull(store.fetchFailure.value, "and it worked")
+    }
+
+    @Test
+    fun `the failure shows only while the status carries the sync time it failed on`() {
+        val failure = FetchFailure("2026-11-22T06:12:00Z")
+        assertTrue(failure.shows("2026-11-22T06:12:00Z"))
+        assertFalse(failure.shows("2026-11-22T07:40:00Z"), "a newer sync time: data arrived after all")
+        assertTrue(FetchFailure(null).shows(null), "never synced")
+        assertFalse(FetchFailure(null).shows("2026-11-22T07:40:00Z"))
+    }
+
     @Test
     fun `a healing page loads once per part`() = runTest {
         val paths = mutableListOf<String>()
@@ -124,6 +192,189 @@ class StatusStoreTest {
         advanceUntilIdle()
         assertEquals(setOf(TodayStore.ENERGY), store.failed.value)
         assertEquals(listOf("PUT /api/checkin/today"), paths)
+    }
+
+    // ---- The check-in queue lives in the store, per day (v5 section 13.5) ----
+
+    private val part = "gastrocnemius-right"
+    private fun served(energy: Int? = null, date: String = "2026-11-22"): dev.opencoach.mobile.api.Status {
+        val json = Fixtures.status.replaceFirst("\"date\": \"2026-11-22\"", "\"date\": \"$date\"").replace("\"energy\": null", "\"energy\": ${energy ?: "null"}")
+        return dev.opencoach.mobile.api.ApiJson.decodeFromString(json)
+    }
+
+    @Test
+    fun `the spot page and the card never have two requests for one part under way at once`() = runTest {
+        val open = mutableMapOf<String, IntArray>()
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, putMs = 5000, open = open)) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val card = store.checkinQueue(served())
+        card.attach("visit 1", { listOf(TodayStore.ENERGY, part) }, { true })
+        card.tap(part, dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.SAME))
+        advanceTimeBy(1000)
+        store.answerSpot(part, BodyAnswer.BETTER) // the spot page, while the card's request runs
+        advanceTimeBy(1000)
+        assertEquals(1, paths.count { it == "PUT /api/body/today/$part/follow-up" }, "the second tap waits")
+        advanceUntilIdle()
+        assertEquals(2, paths.count { it == "PUT /api/body/today/$part/follow-up" })
+        assertEquals(1, open.getValue("/api/body/today/$part/follow-up")[1], "never two at once")
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.BETTER), card.view.value.picked[part], "the last tap decides")
+    }
+
+    @Test
+    fun `an answer given on the spot page is selected on the card after going back and Meegenomen can still come`() = runTest {
+        val store = TodayStore(this, api(mutableListOf())) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val ids = listOf(TodayStore.ENERGY, part)
+        store.checkinQueue(served()).attach("visit 1", { ids }, { true }) // the card, then the spot page
+        store.answerSpot(part, BodyAnswer.BETTER)
+        advanceUntilIdle()
+        val back = store.checkinQueue(served()) // the card again: the page was popped, not a new visit
+        back.attach("visit 1", { ids }, { true })
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.BETTER), back.view.value.picked[part])
+        back.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
+        advanceUntilIdle()
+        assertTrue(back.view.value.complete, "the spot counts as stored")
+    }
+
+    @Test
+    fun `a check-in made elsewhere shows as stored when the status is read again`() = runTest {
+        val store = TodayStore(this, api(mutableListOf())) {}
+        store.reload()
+        advanceUntilIdle()
+        assertNull(store.checkinQueue(served()).view.value.picked[TodayStore.ENERGY])
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Energy(4), store.checkinQueue(served(energy = 4)).view.value.picked[TodayStore.ENERGY])
+    }
+
+    @Test
+    fun `a new day ends the old queue so a tap waiting in it is never sent`() = runTest {
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, putMs = 5000)) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val old = store.checkinQueue(served())
+        old.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(2))
+        old.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
+        advanceTimeBy(1000)
+        val today = store.checkinQueue(served(date = "2026-11-23"))
+        assertTrue(today !== old)
+        advanceUntilIdle()
+        assertEquals(1, paths.count { it == "PUT /api/checkin/today" })
+    }
+
+    @Test
+    fun `a log-out with a tap waiting sends nothing more and the tap is not shown as stored`() = runTest {
+        val paths = mutableListOf<String>()
+        var session = true
+        val store = TodayStore(this, api(paths, putMs = 5000), sessionAlive = { session }) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val queue = store.checkinQueue(served())
+        queue.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(2))
+        queue.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
+        advanceTimeBy(1000)
+        session = false // the person logged out: the stores are rebuilt for the next login
+        advanceUntilIdle()
+        assertEquals(1, paths.count { it == "PUT /api/checkin/today" })
+        assertEquals(1, paths.count { it == "GET /api/status" }, "no re-read after the log-out (the one read is the first load)")
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Energy(2), queue.view.value.picked[TodayStore.ENERGY], "Oké was never sent, so it is not the answer shown")
+    }
+
+    @Test
+    fun `ready without a user name still sends Moe and Oke in order and Oke is stored`() = runTest {
+        // A launch on a bad line ends Ready without a name (the session check timed out): `noteAllowed` is false, the session is the same one.
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, putMs = 3000), noteAllowed = { false }, sessionAlive = { true }) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val queue = store.checkinQueue(served())
+        queue.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(2))
+        queue.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
+        advanceUntilIdle()
+        assertEquals(2, paths.count { it == "PUT /api/checkin/today" }, "Moe, then Oké")
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Energy(3), queue.view.value.picked[TodayStore.ENERGY])
+        assertEquals(dev.opencoach.mobile.state.TrackState.Saved, queue.view.value.tracks[TodayStore.ENERGY])
+    }
+
+    @Test
+    fun `a failed spot answered on the body page loses its failure and Meegenomen can come`() = runTest {
+        val paths = mutableListOf<String>()
+        var down = true
+        val store = TodayStore(this, api(paths, failFollowUp = { down })) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val ids = listOf(TodayStore.ENERGY, part)
+        val card = store.checkinQueue(served())
+        card.attach("visit 1", { ids }, { true })
+        card.tap(part, dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.SAME))
+        advanceUntilIdle()
+        assertEquals(setOf(part), store.failed.value, "the card says it failed")
+        down = false
+        // The body page's row (Lichaam › "Vandaag nog te beantwoorden") answers through the same queue.
+        val body = dev.opencoach.mobile.state.BodyStore(this, api(paths), answerVia = store::answerSpot)
+        body.answer(part, BodyAnswer.BETTER)
+        advanceUntilIdle()
+        assertTrue(store.failed.value.isEmpty(), "answered elsewhere: the failure is gone")
+        card.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
+        advanceUntilIdle()
+        assertTrue(card.view.value.complete, "Meegenomen can come")
+    }
+
+    @Test
+    fun `the body page answer waits behind a running request of the same part and never crosses it`() = runTest {
+        val open = mutableMapOf<String, IntArray>()
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, putMs = 5000, open = open)) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        store.checkinQueue(served()).tap(part, dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.SAME))
+        advanceTimeBy(1000)
+        dev.opencoach.mobile.state.BodyStore(this, api(paths), answerVia = store::answerSpot).answer(part, BodyAnswer.BETTER)
+        advanceUntilIdle()
+        assertEquals(1, open.getValue("/api/body/today/$part/follow-up")[1], "never two at once")
+        assertEquals(2, paths.count { it == "PUT /api/body/today/$part/follow-up" })
+    }
+
+    @Test
+    fun `own save Moe then a status read after it with Fris selects Fris and a status read before it changes nothing`() = runTest {
+        val paths = mutableListOf<String>()
+        var energyOnServer = "null"
+        val store = TodayStore(this, api(paths, statusBody = { Fixtures.status.replace("\"energy\": null", "\"energy\": $energyOnServer") })) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val first = (store.status.state.value as LoadState.Data).value
+        val readBefore = store.status.startedAt
+        val queue = store.checkinQueue(first)
+        queue.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(2))
+        advanceUntilIdle() // stored; the re-read follows and the server (the mock) still says nothing
+        // A status read that started before the save, served late with Fris: changes nothing.
+        energyOnServer = "4"
+        val late = dev.opencoach.mobile.api.ApiJson.decodeFromString<dev.opencoach.mobile.api.Status>(Fixtures.status.replace("\"energy\": null", "\"energy\": 4"))
+        queue.serve(dev.opencoach.mobile.text.CheckinCard.stored(late), readBefore)
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Energy(2), queue.view.value.picked[TodayStore.ENERGY])
+        // The next read starts after the save: Fris is what the server holds.
+        store.status.reload()
+        advanceUntilIdle()
+        val newer = (store.status.state.value as LoadState.Data).value
+        assertTrue(store.status.startedAt > readBefore)
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Energy(4), store.checkinQueue(newer).view.value.picked[TodayStore.ENERGY])
+        store.newVisit()
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Energy(4), store.checkinQueue(newer).view.value.picked[TodayStore.ENERGY], "and in a new visit")
+    }
+
+    @Test
+    fun `leaving the card within 1_2 s of a tap still re-reads the verdict once`() = runTest {
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths)) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        paths.clear()
+        store.checkinQueue(served()).tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
+        advanceTimeBy(300) // the card is gone: the store holds the queue
+        advanceUntilIdle()
+        assertEquals(1, paths.count { it == "GET /api/status" })
     }
 
     @Test

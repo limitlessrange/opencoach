@@ -7,12 +7,17 @@ import dev.opencoach.core.food.RefWeight
 import dev.opencoach.core.food.FoodEntry
 import dev.opencoach.core.food.GarminTotals
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.WeightDirection
+import dev.opencoach.core.weight.WeightDirection
 import java.time.Instant
 import java.time.LocalDate
 
 /** Garmin's burned calories of one day (`daily_summary`, ADR 0022 F1/F2); null = Garmin did not report it. */
-data class DayBurn(val totalKcal: Double?, val bmrKcal: Double?)
+data class DayBurn(
+    val totalKcal: Double?,
+    val bmrKcal: Double?,
+    /** ADR 0022 F37.2: the row has a measured heart rate (`min_heart_rate`), so the watch has uploaded that day; only the history's "yesterday waits" reads it. */
+    val heartRateMeasured: Boolean = false,
+)
 
 /** One `food_target_day` row (ADR 0022 sections 2 and 3): what was computed for [date] and shown to the user. */
 data class StoredTarget(

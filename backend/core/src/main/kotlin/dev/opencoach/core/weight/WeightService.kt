@@ -1,10 +1,9 @@
 package dev.opencoach.core.weight
 
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.planner.WeightDirection
-import dev.opencoach.core.port.GarminModes
-import dev.opencoach.core.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightQueries
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId

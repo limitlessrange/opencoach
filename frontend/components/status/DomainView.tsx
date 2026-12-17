@@ -21,6 +21,7 @@ import {
   type DomainWord,
   type Rich,
 } from "@/lib/status";
+import { lastSevenDaysClause } from "@/lib/todayLine";
 import { place, type MetricId } from "@/lib/v2";
 import { PresterenCard, SleepRows, Vo2Card } from "./AllNumbersView";
 import { RangeLine, SleepRange, WeeksChart } from "./DetailCharts";
@@ -157,7 +158,9 @@ function Charts({ d, s, days, focused }: { d: Domain; s: Status; days: number; f
                 </b>{" "}
                 {t.detail.lastNight}
                 {pl ? `, ${pl.word}` : ""}
-                {band ? ` (${formatNumber(band.low)}–${formatNumber(band.high)}).` : "."}
+                {band ? ` (${formatNumber(band.low)}–${formatNumber(band.high)})` : ""}
+                {/* S32: in the 28-day range but worse than the last 7 days: say so, and never call it "onder je normaal" */}
+                {lastSevenDaysClause(t, m)}.
               </p>
               <RangeLine
                 points={hdays.map((x) => ({ date: x.date, value: x[HISTORY_KEY[m.metric]] }))}

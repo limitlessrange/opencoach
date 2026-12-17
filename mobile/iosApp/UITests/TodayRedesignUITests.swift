@@ -4,8 +4,9 @@ import XCTest
 /// synthetic data only: `node tools/fixture-server.mjs --port 18399 --scenario vandaag` (a planned meal for every slot, so the clock
 /// of the run always has one). Walks: Vandaag → Gegeten → Aanpassen (the entry's editor sheet); Vandaag → Gewicht (push) → Tempo
 /// aanpassen (the profile form as a contextual form sheet) → Opslaan keeps "Opgeslagen." (step C2); the check-in's Dagboek link (push).
-/// `testFoldMetrics` prints the bar and tab bar frames the JVM fold test uses and asserts the compact check-in card's Primary ("Vertel het
-/// de coach") sits 8 pt above the tab bar (ADR 0024 §4.3.3). Shots go to $GC_SHOTS when set.
+/// `testFoldMetrics` prints the bar and tab bar frames the JVM fold test uses and asserts the check-in card's five energy words
+/// ("Leeg" .. "Vol", one row, no Primary button since BL-206) end 8 pt above the tab bar (v5 §13.4; the iPhone SE is accepted at
+/// most 20 pt low). Shots go to $GC_SHOTS when set.
 ///
 /// Limit of the stateless fixture server (step-C1 review): every planned meal is `logged: false` but its PLANNED entry already exists,
 /// so Gegeten → Aanpassen would pass even if the POST did nothing. The POST itself is pinned on the JVM (`TodayRedesignTest`, the
@@ -84,13 +85,17 @@ final class TodayRedesignUITests: XCTestCase {
             let e = starting(label)
             if e.exists { print("FOLD \(label): \(e.frame) bottom=\(e.frame.maxY)") }
         }
-        // ADR 0024 §4.3.3 (replaces the §4.1 energy-track rule): while the check-in holds the slot it is the compact card, whose Primary
-        // "Vertel het de coach" ends 8 pt above the tab bar.
-        let ask = hittableButton("Vertel het de coach")
-        // Compose exposes only on-screen nodes, so a missing button means it left the screen: that must fail, never pass.
-        XCTAssertTrue(ask.exists, "the compact check-in's Primary is on screen (the vandaag scenario always has it open)")
-        XCTAssertLessThanOrEqual(ask.frame.maxY, tabs.minY - 8, "the compact card's Primary is above the tab bar")
-        XCTAssertFalse(starting("Leeg").exists, "no energy track in the compact card")
+        // BL-206 (v5 §13.5): the five words stand open, so the energy track ("Leeg" .. "Vol") ends 8 pt above the tab bar.
+        let empty = starting("Leeg")
+        // Compose exposes only on-screen nodes, so a missing word means it left the screen: that must fail, never pass.
+        XCTAssertTrue(empty.exists, "the energy track is on screen (the vandaag scenario always has the check-in open)")
+        if app.frame.height < 700 {
+            // v5 §13.4: on the iPhone SE the words end at 578 and 592 of 576 on the fullest day: accepted (lead, 2026-12-16);
+            // they stay visible (the node exists) and end less than 20 pt under the tab bar's top.
+            XCTAssertLessThanOrEqual(empty.frame.maxY, tabs.minY + 20, "SE: the energy words stay visible, at most 20 pt low")
+        } else {
+            XCTAssertLessThanOrEqual(empty.frame.maxY, tabs.minY - 8, "the energy words are above the tab bar")
+        }
         shot("c2-fold-\(Int(app.frame.height))")
     }
 
@@ -149,11 +154,8 @@ final class TodayRedesignUITests: XCTestCase {
     /// ADR 0024 §4.4 (was R4 + §4.2: a push in Vandaag's stack): the check-in's Dagboek link selects Verloop › Dagboek.
     func testTheCheckInDagboekLinkPushesDagboek() {
         waitForToday()
-        // ADR 0024 §4.3: the link belongs to the expanded check-in; "Zelf invullen" expands it in place (still the Vandaag root).
-        let own = hittableButton("Zelf invullen")
-        XCTAssertTrue(own.waitForExistence(timeout: 10), "the compact check-in's quiet Zelf invullen")
-        own.tap()
-        XCTAssertTrue(starting("Leeg").waitForExistence(timeout: 5), "the energy track after Zelf invullen")
+        // BL-206 (v5 §13.5): the five words stand open on the card; the open card has no Dagboek link of its own, the door lower on Vandaag is it.
+        XCTAssertTrue(starting("Leeg").waitForExistence(timeout: 10), "the energy track stands open")
         scrollTo(button("Dagboek"))
         let link = hittableButton("Dagboek")
         XCTAssertTrue(link.waitForExistence(timeout: 10), "the Dagboek link of the check-in")

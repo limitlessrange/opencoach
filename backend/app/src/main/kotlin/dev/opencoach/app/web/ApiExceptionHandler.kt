@@ -16,6 +16,11 @@ import dev.opencoach.core.feedback.FeedbackError
 import dev.opencoach.core.feedback.FeedbackException
 import dev.opencoach.core.food.BarcodeTakenException
 import dev.opencoach.core.food.CopyStaleException
+import dev.opencoach.core.food.InvalidSavedMealRequestException
+import dev.opencoach.core.food.SavedMealLimitException
+import dev.opencoach.core.food.SavedMealNameTakenException
+import dev.opencoach.core.food.SavedMealNotFoundException
+import dev.opencoach.core.food.SavedMealStaleException
 import dev.opencoach.core.food.OwnProductLimitException
 import dev.opencoach.core.food.OwnProductNotFoundException
 import dev.opencoach.core.food.EstimateError
@@ -90,7 +95,7 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
     }
 
     /** ADR 0033 sections 5 and 9: a key is stored, so the answer (and manual entry) is closed. Fixed text. */
-    @ExceptionHandler(dev.opencoach.core.onboarding.GarminConnectedException::class)
+    @ExceptionHandler(dev.opencoach.core.garmin.GarminConnectedException::class)
     fun handleGarminConnected(): ProblemDetail = problem(HttpStatus.CONFLICT, "A Garmin is connected", "GARMIN_CONNECTED")
 
     /** ADR 0034 sections 1.1, 2.1, 9: no current consent stored. Fixed text. */
@@ -274,6 +279,22 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
 
     @ExceptionHandler(OwnProductNotFoundException::class)
     fun handleOwnProductNotFound(): ProblemDetail = problem(HttpStatus.NOT_FOUND, "No such product", "OWN_PRODUCT_NOT_FOUND")
+
+    /** ADR 0022 F36.5: fixed texts, never the name of a meal or an id. */
+    @ExceptionHandler(SavedMealStaleException::class)
+    fun handleSavedMealStale(): ProblemDetail = problem(HttpStatus.CONFLICT, "An entry cannot be saved as it is", "MEAL_STALE")
+
+    @ExceptionHandler(SavedMealNameTakenException::class)
+    fun handleSavedMealNameTaken(): ProblemDetail = problem(HttpStatus.CONFLICT, "A saved meal already has this name", "SAVED_MEAL_NAME_TAKEN")
+
+    @ExceptionHandler(SavedMealLimitException::class)
+    fun handleSavedMealLimit(): ProblemDetail = problem(HttpStatus.CONFLICT, "The limit of saved meals is reached", "SAVED_MEAL_LIMIT")
+
+    @ExceptionHandler(SavedMealNotFoundException::class)
+    fun handleSavedMealNotFound(): ProblemDetail = problem(HttpStatus.NOT_FOUND, "No such saved meal", "SAVED_MEAL_NOT_FOUND")
+
+    @ExceptionHandler(InvalidSavedMealRequestException::class)
+    fun handleInvalidSavedMealRequest(e: InvalidSavedMealRequestException): ProblemDetail = problem(HttpStatus.BAD_REQUEST, e.message.orEmpty(), "INVALID_PARAMETER")
 
     @ExceptionHandler(FoodEntryNotFoundException::class)
     fun handleFoodEntryNotFound(): ProblemDetail = problem(HttpStatus.NOT_FOUND, "No such entry", "ENTRY_NOT_FOUND")

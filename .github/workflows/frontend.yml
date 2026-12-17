@@ -112,6 +112,9 @@ jobs:
         run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-frontend" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
+        with:
+          # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
+          driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io

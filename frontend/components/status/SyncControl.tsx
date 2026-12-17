@@ -31,17 +31,25 @@ const Spinner = () => (
 export function SyncControl({ lastSyncedAt, date, onSynced }: { lastSyncedAt: string | null; date: string; onSynced: () => Promise<boolean> }) {
   const { status: t } = useT();
   const [phase, setPhase] = useState<"idle" | "busy" | "done" | "failed">("idle");
+  // D16 (amended 2026-12-16): a failure keeps the age of the data beside it. It is cleared by the next start and by a newer sync time.
+  const [failedAt, setFailedAt] = useState<string | null>(null);
   const time = localTime(lastSyncedAt);
   const syncDay = lastSyncedAt ? localToday(new Date(lastSyncedAt)) : null;
   const when = time === null ? t.sync.never : syncDay === date ? t.sync.updated(time) : t.sync.lastSync(t.top.yesterdayAt(time));
+  const failed = phase === "failed" && failedAt === lastSyncedAt;
+  const failedText = time === null ? t.sync.failed : `${t.sync.failed} · ${when}`;
 
   async function run() {
     if (phase === "busy") return;
     setPhase("busy");
+    const fail = () => {
+      setFailedAt(lastSyncedAt);
+      setPhase("failed");
+    };
     try {
       const r = await triggerSync();
       if (r.result === "DISABLED") {
-        setPhase("failed");
+        fail();
         return;
       }
       for (let i = 0; i < 3; i++) {
@@ -50,19 +58,20 @@ export function SyncControl({ lastSyncedAt, date, onSynced }: { lastSyncedAt: st
       }
       setPhase("done");
     } catch {
-      setPhase("failed");
+      fail();
     }
   }
 
-  const shown = phase === "busy" ? t.sync.busy : phase === "done" ? t.sync.done : phase === "failed" ? t.sync.failed : when;
+  const shown = phase === "busy" ? t.sync.busy : phase === "done" ? t.sync.done : failed ? failedText : when;
+  const live = phase === "failed" && !failed ? "" : phase === "idle" ? "" : shown;
   return (
     <>
-      <button type="button" className="v4-sync" onClick={() => void run()} aria-label={t.sync.a11y(when)} aria-busy={phase === "busy" || undefined} data-phase={phase}>
+      <button type="button" className="v4-sync" onClick={() => void run()} aria-label={t.sync.a11y(failed ? failedText : when)} aria-busy={phase === "busy" || undefined} data-phase={failed ? "failed" : phase === "failed" ? "idle" : phase}>
         <span>{shown}</span>
         {phase === "busy" ? <Spinner /> : <Refresh />}
       </button>
       <span className="ui-sr" aria-live="polite">
-        {phase === "idle" ? "" : shown}
+        {live}
       </span>
     </>
   );

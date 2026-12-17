@@ -160,11 +160,11 @@ describe("verdict templates (§9.2) per served lead", () => {
   it("because: at most two movers with their marks, READINESS never named", () => {
     setActiveLang("nl");
     const rich = becauseLine(nl, f.morning);
-    expect(plain(rich)).toBe("Vooral door HRV onder je normaal en zwaar basketbal zaterdag.");
+    expect(plain(rich)).toBe("Vooral door lagere HRV en zwaar basketbal zaterdag.");
     expect(rich).toContainEqual({ mark: "hrv" });
     expect(rich).toContainEqual({ mark: "load" });
     setActiveLang("en");
-    expect(plain(becauseLine(en, f.morning))).toBe("Mostly because of HRV below your normal and hard basketball Saturday.");
+    expect(plain(becauseLine(en, f.morning))).toBe("Mostly because of lower HRV and hard basketball Saturday.");
     expect(becauseLine(en, f.goodDay)).toEqual([]);
   });
 
@@ -278,7 +278,7 @@ describe("answer words and lines (§9.3)", () => {
 
   it("BEHIND with all three off names all three", () => {
     setActiveLang("nl");
-    expect(n(plain(recoveryLine(nl, f.restDay, false)))).toBe("HRV 41 ms, rusthartslag 58 en Body Battery 34: alle drie anders dan je normaal.");
+    expect(n(plain(recoveryLine(nl, f.restDay, false)))).toBe("HRV 41 ms, rusthartslag 58 en Body Battery 34: vandaag alle drie minder goed.");
   });
 });
 

@@ -2,9 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Segmented } from "@/components/ui/Segmented";
-import type { FoodEstimate, FoodPlannedMeal, FoodProduct, FoodSlot } from "@/lib/api";
+import type { FoodEntry, FoodEstimate, FoodPlannedMeal, FoodProduct, FoodSlot, SavedMeal } from "@/lib/api";
 import { defaultAmount, lowerFirst, slotByClock } from "@/lib/food";
+import { portionsText } from "@/lib/savedMeals";
 import { ProductStep, RecipeStep } from "./AmountStep";
+import { MealEdit } from "./MealEdit";
+import { doorOf, MealDoor, MealList, type DoorKind, type MealListNotice } from "./MealList";
+import { MealStep } from "./MealStep";
+import { knownMeals, mealsSupported, type SavedMealsStore } from "./useSavedMeals";
 import type { PhotoBody } from "@/lib/photo";
 import { DescribePane, useDescribeAvailable, useDescribeState } from "./DescribePane";
 import { clearInput, draftFor, hasKeptInput, updateDraft, type AddMethod } from "./addDraft";
@@ -24,7 +29,12 @@ type Step =
   | { kind: "pick"; pick: Extract<SearchPick, { kind: "product" | "recipe" }> }
   /** F28.6c, d: the own-product form; `from` = the amount step it was opened from (Annuleren goes back there), null = from Zoeken. */
   | { kind: "own"; mode: OwnMode; from: Extract<SearchPick, { kind: "product" }> | null }
-  | { kind: "estimate"; result: FoodEstimate; items: ConfirmItem[] | null; handled: string[] };
+  | { kind: "estimate"; result: FoodEstimate; items: ConfirmItem[] | null; handled: string[] }
+  /** D97 3: "Mijn maaltijden" (LIST). `meals` is the list as the page opened (null = follow the store, for "niet geladen"). */
+  | { kind: "meals"; meals: SavedMeal[] | null; notice: MealListNotice | null; n: number }
+  /** D97 4 (MEAL) and 5 (CHANGE): `from` is where it was opened (back goes there), `list` the snapshot of the list page. */
+  | { kind: "meal"; meal: SavedMeal; from: "list" | "search"; list: SavedMeal[] | null; changed: string | null }
+  | { kind: "mealEdit"; meal: SavedMeal; from: "list" | "search"; list: SavedMeal[] | null };
 
 /** The estimate without the dropped names the person already went to fill in by hand (each leaves the line once). */
 function withoutHandled(result: FoodEstimate, handled: string[]): FoodEstimate {
@@ -56,7 +66,13 @@ export function AddPanel({
   quick = null,
   photoRequest = null,
   pageUndo = null,
+  savedMeals = null,
+  mealSavedN = 0,
 }: {
+  /** D97 3: bumped by the day page after a save of a meal; the door freeze ends (a save is her own act, not a late answer). */
+  mealSavedN?: number;
+  /** D97: the saved-meals store of the page; absent = no door, no list, no group in Zoeken (an older server behaves the same). */
+  savedMeals?: SavedMealsStore | null;
   date: string;
   isToday: boolean;
   /** The day's unlogged planned meals. */
@@ -91,6 +107,11 @@ export function AddPanel({
   const [photo, setPhotoRaw] = useState<PhotoBody | null>(saved.photo);
   const [chosenSlot, setChosenSlot] = useState<FoodSlot | null>(saved.slot);
   const [step, setStep] = useState<Step | null>(saved.estimate ? { kind: "estimate", ...saved.estimate } : null);
+  // an estimate answers long after the click that asked for it: it reads the step of the moment it lands, not of the click
+  const stepNow = useRef(step);
+  useEffect(() => {
+    stepNow.current = step;
+  });
   const [seenPhoto, setSeenPhoto] = useState(photoRequest?.n ?? 0);
   const [pickPending, setPickPending] = useState(photoRequest !== null);
   // the Snel detour from a kept estimate ("{name} zelf invullen"): a add or Annuleren there returns to the estimate
@@ -172,8 +193,10 @@ export function AddPanel({
   const [resultN, setResultN] = useState(0);
   // F20: the ids the last "+" created; the undo lives as long as the result line (no timer, D3) and goes with the next line
   const [undo, setUndo] = useState<{ ids: number[]; name: string } | null>(null);
-  const say = (text: string, withUndo: { ids: number[]; name: string } | null = null, focus = true) => {
+  const [resultErr, setResultErr] = useState(false);
+  const say = (text: string, withUndo: { ids: number[]; name: string } | null = null, focus = true, failure = false) => {
     setResult(text);
+    setResultErr(failure);
     setUndo(withUndo);
     if (focus) setResultN((n) => n + 1); // the same sentence twice (the same item added twice) still moves the focus
   };
@@ -191,9 +214,33 @@ export function AddPanel({
   // F31.2(a): unknown availability counts as available. (b): the first interaction freezes what the person sees.
   const fallback: Method = describeState === "unavailable" ? "SEARCH" : "DESCRIBE";
   const method: Method = chosen === "PLANNED" && !hasPlanned ? fallback : (chosen ?? (hasPlanned ? "PLANNED" : fallback));
+  // D97 3: the door never jumps in. A later answer of the list adds or removes it only before the first interaction; after that it waits for the next return to the root.
+  const liveDoor: DoorKind = savedMeals ? doorOf(savedMeals) : null;
+  // only the PRESENCE of the door is frozen: a door that shows always shows the live count
+  const [frozenDoor, setFrozenDoor] = useState<{ present: boolean } | null>(null);
+  const door: DoorKind = aside ? null : (frozenDoor && !frozenDoor.present ? null : liveDoor); // F17.6: hidden while a kept estimate waits behind Snel
   const interacted = () => {
     if (chosen === null) setChosenRaw(method); // not the draft: only an explicit pick is remembered
+    if (frozenDoor === null) setFrozenDoor({ present: liveDoor !== null });
   };
+  // every return to the root (a step closes) and every save on the day page (her own act) takes the freeze away
+  const [hadStep, setHadStep] = useState(step !== null);
+  if ((step !== null) !== hadStep) {
+    setHadStep(step !== null);
+    if (step === null) setFrozenDoor(null);
+  }
+  const [seenMealSaved, setSeenMealSaved] = useState(mealSavedN);
+  // the freeze also ends when the list that the save asked for lands (a click in the panel before that must not freeze "no door" again)
+  const [awaitingList, setAwaitingList] = useState<SavedMealsStore["state"] | null>(null);
+  if (mealSavedN !== seenMealSaved) {
+    setSeenMealSaved(mealSavedN);
+    setFrozenDoor(null);
+    setAwaitingList(savedMeals?.state ?? null);
+  }
+  if (awaitingList !== null && savedMeals && savedMeals.state !== awaitingList) {
+    setAwaitingList(null);
+    setFrozenDoor(null);
+  }
   const slotWord = (slot: FoodSlot) => lowerFirst(w(`meal.${slot}`));
 
   const ctx: AddContext = {
@@ -257,9 +304,101 @@ export function AddPanel({
   };
   const stepActive = step !== null;
 
+  // ---- D97: Mijn maaltijden (the door, LIST, MEAL, CHANGE) ----
+  const [mealPortions, setMealPortions] = useState<{ id: number; text: string } | null>(null);
+  const [focusBack, setFocusBack] = useState<{ n: number; id: string } | null>(null);
+  // back returns to what opened the page: the door, the row, the Zoeken row, the verb (no step drops the focus to the top)
+  useEffect(() => {
+    if (!focusBack) return;
+    // "fa-panel-h": the heading of the add flow (the docked panel's title, or the add page's own title)
+    const el = document.getElementById(focusBack.id) ?? (focusBack.id === "fa-panel-h" ? document.querySelector<HTMLElement>("h1") : null);
+    if (el && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+    el?.focus();
+  }, [focusBack]);
+  const backTo = (id: string) => setFocusBack((p) => ({ n: (p?.n ?? 0) + 1, id }));
+  /** The root of the add flow again: a door that changed meanwhile shows now. */
+  const toRootWith = (waiting: boolean): boolean => {
+    const e = waiting ? draftFor(date).estimate : null;
+    setLateShown(false);
+    setStep(e ? { kind: "estimate", ...e } : null);
+    setFrozenDoor(null);
+    return e !== null;
+  };
+  // an estimate that landed while a meal page was open waits in the draft and shows now. Handlers and answers read the ref AT THE MOMENT
+  // of the return (an answer asked for before the estimate landed must see it); the render-time close reads the state mirror of it
+  const lateEstimate = useRef(false);
+  const [lateShown, setLateShown] = useState(false);
+  useEffect(() => {
+    if (!lateShown) lateEstimate.current = false; // the estimate was shown (by a handler or by the render-time close): nothing waits any more
+  }, [lateShown]);
+  const waitingNow = (): boolean => {
+    const w = lateEstimate.current;
+    lateEstimate.current = false;
+    return w;
+  };
+  const toRoot = (): boolean => toRootWith(waitingNow());
+  /** Back at the root: the focus goes to `id`, or to the heading of the estimate that was waiting (the door is not there then). */
+  const leaveWith = (id: string, waiting: boolean) => backTo(toRootWith(waiting) ? "fa-est-h" : id);
+  const leaveTo = (id: string) => leaveWith(id, waitingNow());
+  /** A new opening of the list page (a new key, so the focus goes to its line or title). */
+  const listOpenings = useRef(0);
+  const listStep = (meals: SavedMeal[] | null, notice: MealListNotice | null): Step => ({ kind: "meals", meals, notice, n: ++listOpenings.current });
+  const [listQ, setListQ] = useState("");
+  const openList = () => {
+    if (!savedMeals) return;
+    setListQ("");
+    setStep(listStep(knownMeals(savedMeals.state), null));
+  };
+  /** The meal as the store has it now (a save beside the panel, another device); the step's own copy when the store lost it. */
+  const liveMeal = (m: SavedMeal): SavedMeal => (savedMeals ? knownMeals(savedMeals.state)?.find((x) => x.id === m.id) : undefined) ?? m;
+  /** A list that was read and no longer holds the meal (another device deleted it): the open page treats it as a 404. */
+  const mealLost = (id: number): boolean => {
+    const known = savedMeals ? knownMeals(savedMeals.state) : null;
+    return known !== null && !known.some((m) => m.id === id);
+  };
+  // a list that turns out empty (a retry, or the last meal deleted elsewhere) leaves the list page for the root, focus on its heading
+  if (step?.kind === "meals" && savedMeals && knownMeals(savedMeals.state)?.length === 0) {
+    // a line that the list page was showing (a meal that was gone, a delete) is not lost with the page, and then the focus goes to it
+    if (step.notice) {
+      toRootWith(lateShown);
+      say(step.notice.text, null, true, step.notice.kind === "gone");
+    } else leaveWith("fa-panel-h", lateShown);
+  }
+  const closeList = () => leaveTo("fa-door-meals");
+  const rootLine = (text: string, withUndo: { ids: number[]; name: string } | null = null, failure = false) => {
+    toRoot();
+    say(text, withUndo, true, failure);
+  };
+  const mealLogged = (meal: SavedMeal, slot: FoodSlot, entries: FoodEntry[]) => {
+    setMealPortions(null);
+    setChosenSlot(null); // F17.6: a successful add clears the chosen meal of the day; the next add starts from the default again
+    updateDraft(date, { slot: null });
+    // the kept text, photo and method stay as they are (as with a recent "+"); the answer stands at the root, in view
+    rootLine(f("food.added", { name: meal.name.trim() || f("food.entry.unnamed"), slot: slotWord(slot) }), { ids: entries.map((e) => e.id), name: meal.name });
+    onChanged();
+    void savedMeals?.reload();
+  };
+  /** 404 SAVED_MEAL_NOT_FOUND: the list is read again and says so at its top; no meals left, the same line at the root. */
+  const leaveForList = (id: number, kind: "gone" | "deleted", text: string, reload: boolean) => {
+    // acts at once: the meal leaves the store here, the page closes, and the list GET behind it moves nobody
+    const rest = (savedMeals ? (knownMeals(savedMeals.state) ?? []) : []).filter((m) => m.id !== id);
+    savedMeals?.drop(id);
+    if (reload) void savedMeals?.reload();
+    if (rest.length > 0) setStep(listStep(rest, { kind, text }));
+    else rootLine(text, null, kind === "gone"); // a failure: no check mark, an alert
+  };
+  const mealGone = (id: number) => leaveForList(id, "gone", f("error.SAVED_MEAL_NOT_FOUND"), true);
+  /** The DELETE already read the list again (onStored): no second read here. */
+  const mealDeleted = (id: number, name: string) => leaveForList(id, "deleted", f("food.deleted", { name }), false);
+
   return (
     <div className={`fa-panel${docked ? " fa-docked" : ""}`} onInputCapture={interacted} onClickCapture={interacted}>
-      {docked && <h2 className="fa-paneltitle">{f("food.add.title")}</h2>}
+      {docked && (
+        <h2 className="fa-paneltitle" id="fa-panel-h" tabIndex={-1}>
+          {f("food.add.title")}
+        </h2>
+      )}
+      {!stepActive && door && <MealDoor door={door} onOpen={openList} />}
       {!stepActive && (
         <Segmented
           legend={f("food.add.title")}
@@ -276,10 +415,10 @@ export function AddPanel({
           options={options}
         />
       )}
-      <p className="fa-result" role="status" tabIndex={-1} ref={resultRef}>
+      <p className="fa-result" role={resultErr && result ? "alert" : "status"} tabIndex={-1} ref={resultRef}>
         {result && (
           <>
-            <span aria-hidden="true">✓ </span>
+            {!resultErr && <span aria-hidden="true">✓ </span>}
             {result}
           </>
         )}
@@ -292,7 +431,71 @@ export function AddPanel({
           onUndone={() => {
             say(f("food.deleted", { name: undo.name }), null, false);
             onChanged();
+            void savedMeals?.reload(); // an undo of a saved meal changes what was used last
           }}
+        />
+      )}
+
+      {step?.kind === "meals" && savedMeals && (
+        <MealList
+          key={step.n} // every opening is new, also a second "gone" line in a row: the focus goes to its line
+          ctx={ctx}
+          store={savedMeals}
+          meals={step.meals}
+          notice={step.notice}
+          q={listQ}
+          onQ={setListQ}
+          onBack={closeList}
+          onOpen={(meal, list) => {
+            setMealPortions(null); // an abandoned count does not come back; only the trip to the change page keeps it
+            setStep({ kind: "meal", meal, from: "list", list, changed: null });
+          }}
+          onLogged={mealLogged}
+          onGone={mealGone}
+        />
+      )}
+      {step?.kind === "meal" && (
+        <MealStep
+          key={step.meal.id}
+          ctx={ctx}
+          meal={liveMeal(step.meal)}
+          backLabel={step.from === "list" ? f("food.meals.title") : f("food.method.SEARCH")}
+          changedLine={step.changed}
+          initialPortions={mealPortions?.id === step.meal.id ? mealPortions.text : portionsText(1)}
+          onPortions={(text) => setMealPortions({ id: step.meal.id, text })}
+          onBack={() => {
+            if (step.from === "list") {
+              setStep(listStep(step.list, null));
+              backTo(`fa-mealrow-${step.meal.id}`);
+            } else leaveTo(`fa-zmeal-${step.meal.id}`);
+          }}
+          onLogged={mealLogged}
+          onGone={() => mealGone(step.meal.id)}
+          onStored={() => void savedMeals?.reload()}
+          lost={mealLost(step.meal.id)}
+          onChange={() => setStep({ kind: "mealEdit", meal: step.meal, from: step.from, list: step.list })}
+        />
+      )}
+      {step?.kind === "mealEdit" && (
+        <MealEdit
+          key={step.meal.id}
+          meal={liveMeal(step.meal)}
+          backLabel={step.meal.name}
+          onBack={() => {
+            setStep({ kind: "meal", meal: step.meal, from: step.from, list: step.list, changed: null });
+            backTo("fa-meal-change");
+          }}
+          onSaved={(saved) => {
+            // the list was already read again by onStored
+            setStep({ kind: "meal", meal: saved, from: step.from, list: step.list && step.list.map((m) => (m.id === saved.id ? saved : m)), changed: f("food.meals.changed", { name: saved.name }) });
+          }}
+          onStored={(saved) => {
+            if (saved) savedMeals?.changed(saved); // the PUT answer first, so nothing shows the old meal while the list is read again
+            void savedMeals?.reload();
+          }}
+          lost={mealLost(step.meal.id)}
+          onDeleted={(name) => mealDeleted(step.meal.id, name)}
+          onGone={() => mealGone(step.meal.id)}
         />
       )}
 
@@ -354,6 +557,11 @@ export function AddPanel({
           <SearchPane
             ctx={ctx}
             ownRev={ownRev}
+            savedMeals={savedMeals && mealsSupported(savedMeals.state) ? knownMeals(savedMeals.state) : null}
+            onPickMeal={(meal) => {
+              setMealPortions(null);
+              setStep({ kind: "meal", meal, from: "search", list: null, changed: null });
+            }}
             onPick={onPick}
             onEstimate={canDescribe ? toDescribe : undefined}
             onPlusAdded={(entry, slot) => {
@@ -379,7 +587,13 @@ export function AddPanel({
               // ADR 0029: the photo leaves memory once its request is answered; a reopen or a second "Schat in" never has it
               setPhotoRaw(null);
               updateDraft(date, { photo: null, estimate: { result: r, items: null, handled: [] } });
-              setStep({ kind: "estimate", result: r, items: null, handled: [] });
+              // a meal page (list, meal, change) is open: the estimate waits in the draft and shows at the next return to the root
+              const open = stepNow.current?.kind;
+              if (open === "meals" || open === "meal" || open === "mealEdit") {
+                lateEstimate.current = true;
+                setLateShown(true);
+              }
+              else setStep({ kind: "estimate", result: r, items: null, handled: [] });
             }}
             onQuick={() => toQuick({})}
           />

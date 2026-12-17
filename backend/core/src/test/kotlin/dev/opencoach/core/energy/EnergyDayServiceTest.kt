@@ -4,11 +4,11 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.FakeDashboardInputs
 import dev.opencoach.core.dashboard.emptyDay
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.FakeEnergySettingsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.EnergyQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

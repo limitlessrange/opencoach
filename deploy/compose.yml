@@ -10,6 +10,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend.env}
     volumes:
       - postgres-data:/var/lib/postgresql
+    networks: [db]   # only the backend shares it; no way out to the internet
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U garmincoach -d garmincoach"]
       interval: 5s
@@ -22,8 +23,17 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # ADR 0046 §1.1: this machine only. Docker's published ports bypass ufw, so the address here is the only lock.
     ports:
-      - "30234:8080"
+      - "${OPENCOACH_BACKEND_BIND:-127.0.0.1}:30234:8080"
+    networks: [default, db]
+    # ADR 0046 §1.3: the container can write only to its key volume and to /tmp, which is memory.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     # Every OPENCOACH_* line in backend.env reaches the backend as is (first login, coach model, feedback, database login
     # role, food contact, Mealie, secrets key: see server.env.example). Older GARMINCOACH_* lines still work (one WARN
     # line at start; ADR 0039 phase 2). The other lines (POSTGRES_PASSWORD, PUBLIC_HOST, EXTRA_HOST) also reach the
@@ -55,10 +65,21 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    # This machine only; a proxy in Docker or on another machine needs OPENCOACH_BIND (README "Reverse proxy").
     ports:
-      - "30233:3000"
+      - "${OPENCOACH_BIND:-127.0.0.1}:30233:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     environment:
       BACKEND_URL: http://backend:8080
+
+networks:
+  db:
+    internal: true
 
 volumes:
   postgres-data:

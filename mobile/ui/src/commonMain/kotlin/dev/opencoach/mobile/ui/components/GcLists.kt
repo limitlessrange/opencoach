@@ -52,7 +52,7 @@ internal val LocalListDivider = compositionLocalOf { false }
 
 /**
  * A section of [GcListItem]s with an optional [header] (a [GcSectionHeader], with an [aside] value or an [aside] link when [onAside]
- * is set) and a [footer] note. Material's `Surface` carries the grouped container at zero elevation (no shadow, no tint).
+ * is set) and a [footer] note. [tight] drops the header's 8 pt top padding (the fold's first step on Vandaag). Material's `Surface` carries the grouped container at zero elevation (no shadow, no tint).
  */
 @Composable
 fun GcListSection(
@@ -62,6 +62,7 @@ fun GcListSection(
     aside: String? = null,
     onAside: (() -> Unit)? = null,
     footer: String? = null,
+    tight: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // Design pass S1: at an accessibility size a grouped section draws flat (no inset box), so a row's text gets the column's full
@@ -69,7 +70,7 @@ fun GcListSection(
     // (Skia, the text engine on iOS and the JVM, does not hyphenate: `Hyphens.Auto` has no effect there).
     val shown = if (Gc.a11y.accessibilitySize) ListStyle.Plain else style
     Column(modifier.fillMaxWidth()) {
-        if (header != null) GcSectionHeader(header, aside = aside, onAside = onAside)
+        if (header != null) GcSectionHeader(header, aside = aside, onAside = onAside, tight = tight)
         val rows: @Composable () -> Unit = {
             CompositionLocalProvider(
                 LocalListInset provides if (shown == ListStyle.Grouped) Gc.spacing.s16 else 0.dp,
@@ -200,7 +201,7 @@ fun GcListItem(
  * before it, and an [aside]: a quiet value joined after the title ("Eten · 3 gerechten"), or, with [onAside], a link "aside ›" (44 pt).
  */
 @Composable
-fun GcSectionHeader(title: String, modifier: Modifier = Modifier, mark: Mark? = null, aside: String? = null, onAside: (() -> Unit)? = null) {
+fun GcSectionHeader(title: String, modifier: Modifier = Modifier, mark: Mark? = null, aside: String? = null, onAside: (() -> Unit)? = null, tight: Boolean = false) {
     val c = Gc.colors
     val text = if (aside != null && onAside == null) "$title · $aside" else title
     val label = if (mark != null) " $text" else text
@@ -214,7 +215,7 @@ fun GcSectionHeader(title: String, modifier: Modifier = Modifier, mark: Mark? = 
         return
     }
     Row(
-        modifier.fillMaxWidth().padding(top = Gc.spacing.s8, bottom = if (link) 0.dp else Gc.spacing.s8),
+        modifier.fillMaxWidth().padding(top = if (tight) 0.dp else Gc.spacing.s8, bottom = if (link) 0.dp else Gc.spacing.s8),
         verticalAlignment = if (link) Alignment.CenterVertically else Alignment.Top,
     ) {
         if (mark != null) MarkGlyph(mark, Modifier.padding(top = 5.dp).size(12.dp).padding(end = 2.dp))

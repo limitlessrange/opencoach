@@ -2,9 +2,9 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.data.Offset
 import org.junit.jupiter.api.Test

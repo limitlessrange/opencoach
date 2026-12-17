@@ -37,6 +37,7 @@ import dev.opencoach.mobile.format.formatWeekdayShort
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.hm
 import dev.opencoach.mobile.i18n.noGarmin
+import dev.opencoach.mobile.i18n.syncFailed
 import dev.opencoach.mobile.i18n.v3
 import dev.opencoach.mobile.i18n.v4
 
@@ -64,6 +65,12 @@ data class LearningRow(val mark: Mark, val name: String, val progress: Float, va
 
 data class PendingModel(val lead: String, val time: String?, val fetch: String, val fetching: String, val hint: String)
 
+/**
+ * One reason line (ADR 0014 S31): the pieces (without the trailing " ›"), the `TodaySub` key the whole line opens (null = plain text) and its
+ * spoken label (the plain line, then "Opent {page}."; null with [target]).
+ */
+data class ReasonLine(val rich: Rich, val target: String?, val spoken: String?)
+
 data class VerdictModel(
     val topBold: String,
     val topRest: String,
@@ -88,6 +95,11 @@ data class VerdictModel(
     val spoken: String,
     /** ADR 0033 section 5.2 (`nog.honest`): the foot line under the because line of a CHECKIN-basis verdict; null otherwise. */
     val honest: String? = null,
+    /**
+     * ADR 0014 S31: the one reason line under sentence 2 of the hero, or null (no line: [TodayLine.heroReason]). [because] stays the why
+     * card's own line; [TodayLine.cardReason] says which of the two is drawn where (one place per page).
+     */
+    val heroReason: ReasonLine? = null,
 )
 
 sealed interface TrendModel {
@@ -191,7 +203,7 @@ object StatusText {
     fun checkinEditDoor(status: Status, lang: Lang): String? = if (isCheckin(status)) lang.noGarmin["nog.checkin.edit"] else null
 
     /** The head line of the open panel right after the last answer: on a CHECKIN call without "je advies blijft …" (E43: the verdict says it). */
-    fun takenNow(status: Status, levelWord: String?, lang: Lang): String = lang.v4.takenNow(if (isCheckin(status)) null else levelWord)
+    fun takenNow(status: Status, levelWord: String?, lang: Lang, changed: Boolean = false): String = lang.v4.takenNow(if (isCheckin(status)) null else levelWord, changed)
 
     /** The disagreement that may be spoken: none under a CHECKIN call (E26). */
     private fun disagreement(status: Status): Disagreement? = if (isCheckin(status)) null else status.verdict.disagreement
@@ -200,20 +212,23 @@ object StatusText {
      * The headline of a CHECKIN call (ADR 0033 section 5.2's table), or null when the existing level sentences stand. No level (nothing
      * to go on): `nog.ask`. NORMAL without a reason and with an energy: `nog.ok` (3) or `nog.good` (4-5) and `nog.good.s2`.
      */
-    fun checkinHeadline(status: Status, lang: Lang): Pair<String, String>? {
+    fun checkinHeadline(status: Status, lang: Lang, heavier: Boolean = false): Pair<String, String>? {
         if (!isCheckin(status)) return null
         val ng = lang.noGarmin
         val level = level(status) ?: return ng["nog.ask.s1"] to ng["nog.ask.s2"]
         if (level != CallLevel.NORMAL || status.verdict.call.reasons.isNotEmpty()) return null
         val energy = status.verdict.checkin.energy ?: return null
+        // ADR 0014 S30: "Doe wat je van plan was." gives way to the no-plan sentence beside a session heavier than the call.
+        val s2 = if (heavier) lang.v3.actNormalNoPlan else ng["nog.good.s2"]
         return when {
-            energy >= 4 -> ng["nog.good.s1"] to ng["nog.good.s2"]
-            energy == 3 -> ng["nog.ok.s1"] to ng["nog.good.s2"]
+            energy >= 4 -> ng["nog.good.s1"] to s2
+            energy == 3 -> ng["nog.ok.s1"] to s2
             else -> null
         }
     }
 
-    private fun stepOf(level: CallLevel?): Int = when (level) {
+    /** REST 1, EASY 2, NORMAL 3, GO 4; 0 = no level (ADR 0014 S29). */
+    internal fun stepOf(level: CallLevel?): Int = when (level) {
         CallLevel.REST -> 1
         CallLevel.EASY -> 2
         CallLevel.NORMAL -> 3
@@ -238,7 +253,7 @@ object StatusText {
     }
 
     /** "Zondag 22 november" + " · bijgewerkt 07:12" (or "laatste sync gisteren 23:05"). */
-    fun topLine(status: Status, lang: Lang): Pair<String, String> {
+    fun topLine(status: Status, lang: Lang, failed: Boolean = false): Pair<String, String> {
         val t = lang.v3
         val heading = cap(formatDayHeading(status.date, lang))
         val parts = dateTimeParts(status.lastSyncedAt)
@@ -248,8 +263,25 @@ object StatusText {
             CalendarDate.parse(parts.first)?.plusDays(1)?.toString() == status.date -> t.lastSync(t.yesterday, parts.second)
             else -> t.lastSync(formatWeekdayShort(parts.first, lang), parts.second)
         }
-        return heading to " · $rest"
+        // D16 (amended 2026-12-16): after a failed fetch the readout says both, the failure first: "Ophalen lukte niet · Bijgewerkt 07:12";
+        // never fetched: only "Ophalen lukte niet". It starts a sentence, so "laatste sync gisteren 21:40" gets its capital (the web's words).
+        val readout = when {
+            !failed -> rest
+            parts == null -> t.syncFailed
+            else -> "${t.syncFailed} · ${rest.replaceFirstChar { it.uppercaseChar() }}"
+        }
+        return heading to " · $readout"
     }
+
+    /**
+     * The readout as it is DRAWN: a line never starts with the dot (design-anti-patterns: a separator stays with the part before it). The
+     * space before "·" is a no-break one, so the line breaks after the dot. The spoken label keeps the plain text.
+     */
+    fun dotWithPrevious(label: String): String = label.replace(" · ", "${Char(0xA0)}· ")
+
+    /** The age of the data, with a failed fetch in front of it when [failed] and [FetchFailure.shows] (the readout's one text, D16). */
+    fun readout(status: Status, lang: Lang, failure: dev.opencoach.mobile.state.FetchFailure?): String =
+        topLine(status, lang, failed = failure?.shows(status.lastSyncedAt) == true).second.removePrefix(" · ")
 
     private fun spot(status: Status, part: String?) = status.recovery.spots.firstOrNull { it.part == part }
 
@@ -262,7 +294,7 @@ object StatusText {
     }
 
     /** ADR 0014 S8c.1: a RECOVERY BEHIND lead under a call that allows training (NORMAL or GO, status OK). */
-    private fun behindUnderTraining(status: Status): Boolean {
+    internal fun behindUnderTraining(status: Status): Boolean {
         val lead = status.verdict.lead
         return lead.domain == LeadDomain.RECOVERY && lead.state == RecoveryState.BEHIND.name &&
             (level(status) == CallLevel.NORMAL || level(status) == CallLevel.GO)
@@ -333,10 +365,10 @@ object StatusText {
     }
 
     /** Sentence 2, the verb (§9.2, §3.2). */
-    fun sentence2(status: Status, lang: Lang, planned: Boolean = true): String {
+    fun sentence2(status: Status, lang: Lang, planned: Boolean = true, heavier: Boolean = false): String {
         val t = lang.v3
         val level = level(status)
-        checkinHeadline(status, lang)?.let { return it.second }
+        checkinHeadline(status, lang, heavier)?.let { return it.second }
         if ((!isCheckin(status) && status.night.status == NightStatus.PENDING) || level == null) {
             return hardYesterdayWeekday(status, lang)?.let(t.startEasy) ?: t.doWhatFeelsGood
         }
@@ -346,7 +378,8 @@ object StatusText {
             status.phase == Phase.EVENING && status.sleepStress.bedtimeAround != null -> t.bedtime(status.sleepStress.bedtimeAround)
             status.phase == Phase.AFTER_SESSION && easy && sessions.isNotEmpty() ->
                 if (sessions.all { it.intensity == Intensity.LIGHT }) t.afterSessionLight else t.afterSessionDone
-            // ADR 0025 A19: "as planned" only when today has a planned session.
+            // ADR 0025 A19 + ADR 0014 S30: "as planned" only when today has a planned session and none is heavier than the call
+            // (the caller's [planned], [TodayLine.planFitsAdvice]).
             // ADR 0014 S8c.3: under a BEHIND lead the advice carries the caution (replaces GO, NORMAL and normalNoPlan only).
             behindUnderTraining(status) -> if (planned) t.actBehindPlanned else t.actBehindNoPlan
             level == CallLevel.NORMAL && !planned -> t.actNormalNoPlan
@@ -414,6 +447,11 @@ object StatusText {
     fun becauseTarget(status: Status): String? {
         if (disagreement(status) == Disagreement.FEEL_LOWER) return null
         val r = firstMover(status) ?: return null
+        return moverTarget(r)
+    }
+
+    /** ADR 0014 S9a: the page one reason opens (the `TodaySub` key), or null (ENERGY_LOW, an unknown code). */
+    internal fun moverTarget(r: CallReason): String? {
         return when (r.code) {
             CallReasonCode.SIGN_WORSE -> when (r.metric) {
                 EffectMetric.HRV -> "herstel:hrv"
@@ -432,14 +470,18 @@ object StatusText {
     fun becauseSpoken(status: Status, lang: Lang): String? {
         val target = becauseTarget(status) ?: return null
         val line = because(status, lang)?.plain() ?: return null
+        return "$line ${lang.v3.becauseOpens(pageOf(target, lang))}"
+    }
+
+    /** The title of the page a `TodaySub` key opens, as it is spoken ("Herstel"). */
+    internal fun pageOf(target: String, lang: Lang): String {
         val t = lang.v3
-        val page = when {
+        return when {
             target.startsWith("herstel") -> t.domainRecovery
             target == "slaap" -> t.domainSleepSpoken
             target == "presteren" -> t.domainPerforming
             else -> BodyParts.label(target.removePrefix("heal:"), lang)
         }
-        return "$line ${t.becauseOpens(page)}"
     }
 
     private fun eveningBecause(status: Status, lang: Lang): Rich? {
@@ -530,7 +572,7 @@ object StatusText {
         }
     }
 
-    fun verdict(status: Status, lang: Lang, answers: List<AnswerModel>, planned: Boolean = true, noGarmin: Boolean = false): VerdictModel {
+    fun verdict(status: Status, lang: Lang, answers: List<AnswerModel>, planned: Boolean = true, noGarmin: Boolean = false, heavier: Boolean = false): VerdictModel {
         val t = lang.v3
         val checkin = isCheckin(status)
         val (topBold, topRestGarmin) = topLine(status, lang)
@@ -539,7 +581,7 @@ object StatusText {
         val pendingNight = !checkin && status.night.status == NightStatus.PENDING
         val score = status.verdict.readiness?.score?.takeIf { !pendingNight && !checkin }
         val s1 = sentence1(status, lang)
-        val s2 = sentence2(status, lang, planned)
+        val s2 = sentence2(status, lang, planned, heavier)
         val learningRows = if (checkin) emptyList() else learningRows(status, lang)
         val because = when {
             pendingNight -> null
@@ -583,6 +625,8 @@ object StatusText {
             learningRows = if (level(status) == null || status.learning.active) learningRows else emptyList(),
             spoken = spoken,
             honest = honest,
+            // S31: no Garmin = no Garmin reasons; the first-sync headline is the screen's own (it clears this too).
+            heroReason = if (noGarmin) null else TodayLine.heroReason(status, lang),
         )
     }
 
@@ -893,13 +937,13 @@ object StatusText {
     }
 
     /** The whole Vandaag. [jargon] answers whether a term still carries its meaning inline (§9.3 device counter). */
-    fun today(status: Status, lang: Lang, planned: Boolean = true, jargon: (Jargon) -> Boolean = { true }, noGarmin: Boolean = false): TodayModel {
+    fun today(status: Status, lang: Lang, planned: Boolean = true, jargon: (Jargon) -> Boolean = { true }, noGarmin: Boolean = false, heavier: Boolean = false): TodayModel {
         val t = lang.v3
         val learning = status.learning.active
         val j: (Jargon) -> Boolean = { learning || jargon(it) }
         // ADR 0033 D92 and E37: without a Garmin, and under every CHECKIN call (PENDING too), there are no Garmin answers to build.
         val answers = if (noGarmin || isCheckin(status)) emptyList() else listOf(performing(status, lang, vo2Tail = false, jargon = j), recovery(status, lang, j), sleep(status, lang, j))
-        val verdict = verdict(status, lang, answers, planned, noGarmin)
+        val verdict = verdict(status, lang, answers, planned, noGarmin, heavier)
         val readiness = if (verdict.readinessKnown) "${t.readiness} ${verdict.readinessValue}" else if (!isCheckin(status) && status.night.status == NightStatus.PENDING) "${t.readiness} ${t.readinessFollows}" else null
         return TodayModel(
             verdict, answers, healing(status, lang), strip(status, lang), t.door, t.doorPreview(readiness),

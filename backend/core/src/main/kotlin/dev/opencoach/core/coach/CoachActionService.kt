@@ -220,6 +220,7 @@ class CoachActionService(
         ) { food.holdsEntries(userId, today, it) }
         val updated = base.copy(fixedMeals = meals).validated()
         if (stored == null) profiles.save(userId, updated, now) else profiles.patch(userId, updated, setOf("fixedMeals"), now)
+        p.fillDate?.let { food.fillMicros(userId, it, p.slot, p.items) } // ADR 0041 V18: what the card said it also does
     }
 
     /**

@@ -63,15 +63,18 @@ interface PushDeviceRepository {
 interface NotificationLedger {
     /**
      * Takes the user's notification lock (advisory-lock namespace 29e9) for the rest of the CALLER'S transaction, so the
-     * evaluation at the end of a sync run and the 5-minute tick never send twice. Only meaningful inside a transaction.
+     * evaluation at the end of a sync run and the 5-minute tick never claim the same push. Only meaningful inside a transaction.
      */
     fun lock(userId: UserId)
 
     /** Every row of the user (a few a day; small). */
     fun all(userId: UserId): List<SentPush>
 
-    /** Inserts [rows]; a row that exists already stays as it is. */
+    /** Claims a push before it is sent (ADR 0031 A13): inserts [rows]; a row that exists already stays as it is. */
     fun record(userId: UserId, rows: List<SentPush>)
+
+    /** Gives a claim back because no device accepted the push (A13): deletes the rows with the type and subject of [rows]. */
+    fun release(userId: UserId, rows: List<SentPush>)
 }
 
 /** V36 `activity_feel` (rulings L5): one per (user, activity), idempotent upsert. */

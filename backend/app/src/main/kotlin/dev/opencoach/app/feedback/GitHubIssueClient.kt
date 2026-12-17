@@ -2,8 +2,8 @@ package dev.opencoach.app.feedback
 
 import dev.opencoach.app.integrations.OutboundException
 import dev.opencoach.app.integrations.OutboundHttp
-import dev.opencoach.core.port.IssueResult
-import dev.opencoach.core.port.IssueTracker
+import dev.opencoach.core.feedback.port.IssueResult
+import dev.opencoach.core.feedback.port.IssueTracker
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
 import java.net.URI

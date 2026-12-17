@@ -136,7 +136,11 @@ class BodyDataPrivacyEndToEndTest {
         // The model gets no body field at all; a log line may name a refused field (BODY_INVALID's `field`), never a value.
         val fields = listOf("heightCm", "birthYear", "height_cm", "birth_year", "body_profile", "\"sex\"", "\"activity\"")
         val requests = models.requests.withIndex().flatMap { (i, r) -> listOf("request #$i (${r.first}) as JSON" to r.second, "request #$i (${r.first}) as text" to models.plain[i]) }
-        for ((what, text) in requests + listOf("the log" to output.substring(start))) {
+        // The time and process id that start a log line are no data: a line written at 20:40:03.187 once failed this test (2026-12-15).
+        val prefix = Regex("""(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\S*\s+[A-Z]+ \d+ ---""")
+        val log = output.substring(start)
+        assertThat(prefix.containsMatchIn(log)).describedAs("the log lines start as expected").isTrue()
+        for ((what, text) in requests + listOf("the log" to prefix.replace(log, ""))) {
             val words = if (what == "the log") values else values + fields
             for (word in words) assertThat(text).describedAs("$what must not contain '$word'").doesNotContain(word)
             for (number in numbers) assertThat(number.find(text)?.value).describedAs("$what must not contain ${number.pattern}").isNull()

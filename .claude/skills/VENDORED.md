@@ -3,6 +3,7 @@
 Installed 2026-12-07 at the owner's request, on the condition that they could be validated as safe. Research:
 `docs/design/research/colour-and-finish-2026-12.md` §4. Only plain text (Markdown) is copied, from a pinned commit.
 Nothing here downloads, installs or runs code. Update only by repeating the vetting below and changing the commit here.
+`ux-principles` is our own (not vendored): own words with links, because its sources may not be copied.
 
 | Skill | Source | Commit | Licence | Copied | Left out, and why |
 |---|---|---|---|---|---|

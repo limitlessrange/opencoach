@@ -1,4 +1,4 @@
-package dev.opencoach.core.planner
+package dev.opencoach.core.weight
 
 /**
  * ADR 0022 F23 (design D77 section 1): what the person wants the weight to do. The pace is a magnitude in kg per week, never signed;

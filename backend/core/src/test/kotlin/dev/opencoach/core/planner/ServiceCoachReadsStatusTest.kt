@@ -14,12 +14,12 @@ import dev.opencoach.core.food.FakeProductSource
 import dev.opencoach.core.food.FoodProductService
 import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.food.TargetService
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.insights.InsightsService
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.notify.FakeWeighIns
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.TargetQueries
 import dev.opencoach.core.status.FakeStatusQueries
 import dev.opencoach.core.status.StatusService

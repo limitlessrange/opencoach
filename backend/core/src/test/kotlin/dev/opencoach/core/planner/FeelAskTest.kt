@@ -4,9 +4,9 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.manual.FakeManualWorkouts
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
 import dev.opencoach.core.workout.ManualWorkoutDraft
 import dev.opencoach.core.workout.workout
 import org.assertj.core.api.Assertions.assertThat

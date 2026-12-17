@@ -13,6 +13,7 @@ import { JournalPrompts } from "@/components/journal/JournalPrompts";
 import { Segmented } from "@/components/ui/Segmented";
 import { SeverityMark } from "@/components/v2/Marks";
 import "./home.css";
+import "./page-state.css";
 
 /** Rows the phone shows before "Show all N" (system.md 4.6). */
 export const HOME_ROWS = 3;

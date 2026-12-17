@@ -7,6 +7,7 @@ import type { FoodKey } from "@/lib/foodWords";
 import {
   amountText,
   alcoholN,
+  countField,
   entryMacroNote,
   gramsN,
   kcalOrDash,
@@ -69,7 +70,7 @@ export function EntryRow({ entry, onOpen, focusOnMount = false }: { entry: FoodE
   }, [focusOnMount]);
   const name = entryName(f, entry);
   // ADR 0030: "4 plakjes" for an entry that counts a portion
-  const amount = entry.portion && entry.count ? portions.countText(entry.portion.name, entry.count, numField(entry.count)) : amountOf(f, w, entry);
+  const amount = entry.portion && entry.count ? portions.countText(entry.portion.name, entry.count, countField(entry.count)) : amountOf(f, w, entry);
   const kcal = kcalOrDash(f, entry.kcal);
   const line = entryLine(f, entry);
   const chip = useNovaChip(entry.source === "GARMIN" ? null : entry.nova); // ADR 0042: never on a Garmin row; an unknown source draws none
@@ -169,10 +170,14 @@ export function EntryEditor({
   const pSize = entry.portion ? portionSize(entry.portion) : null;
   const portioned = pSize !== null && !!entry.count && entry.count > 0 && (entry.source === "ESTIMATE" || entry.source === "OFF" || entry.source === "OWN");
   const portions = usePortions();
-  const [countText, setCountText] = useState(numField(entry.count ?? 1));
+  // M2: the texts open with at most 2 decimals; an untouched text stands for the STORED value (moving an entry never changes its size)
+  const openedCount = countField(entry.count ?? 1);
+  const openedAmount = countField(entry.amount);
+  const [countText, setCountText] = useState(openedCount);
   const [per, setPer] = useState<Per>(() => perOf(formOf({ ...entry, kcal: entry.kcal }), entry.count && entry.count > 0 ? entry.count : 1));
   const [touched, setTouched] = useState(false); // the person typed a name or nutrition of their own
-  const count = countOf(countText);
+  const countUntouched = countText === openedCount;
+  const count = countUntouched ? (entry.count ?? 1) : countOf(countText);
   const stepTo = (text: string) => {
     setCountText(text);
     const n = countOf(text);
@@ -189,8 +194,8 @@ export function EntryEditor({
   // ADR 0042 section 8: the NOVA option chosen here (1..4, null = Onbekend); it opens as the stored group and is a PATCH key only when it differs
   const [novaChoice, setNovaChoice] = useState<number | null>(() => novaSelected(entry.nova));
   const novaShown = novaEditable(entry.source);
-  const [servings, setServings] = useState(numField(entry.amount));
-  const [amountTextValue, setAmountText] = useState(numField(entry.amount));
+  const [servings, setServings] = useState(openedAmount);
+  const [amountTextValue, setAmountText] = useState(openedAmount);
   const [unit, setUnit] = useState<FoodUnit>(entry.unit);
   const [product, setProduct] = useState<Product | null>(needsProduct ? { state: "loading" } : null);
   const [errors, setErrors] = useState<Errors>({});
@@ -291,7 +296,8 @@ export function EntryEditor({
   // the product's own unit (g or ml) and serving weight: from the entry (unit g|ml) or from the loaded product (unit serving)
   const productUnit: "g" | "ml" | null = product?.state === "ready" ? product.unit : entry.unit === "serving" ? null : entry.unit;
   const servingG = product?.state === "ready" ? product.servingG : entry.servingG;
-  const amount = parseDecimal(amountTextValue);
+  const amountUntouched = amountTextValue === openedAmount && unit === entry.unit;
+  const amount = amountUntouched ? entry.amount : parseDecimal(amountTextValue);
   const amountOk = amount !== null && !Number.isNaN(amount);
   const nutrition = offRecompute && amountOk && productUnit ? productNutrition(entry.per100 as NonNullable<FoodEntry["per100"]>, amount, unit, servingG) : null;
   const unitOptions: { value: string; label: string }[] = productUnit
@@ -299,7 +305,8 @@ export function EntryEditor({
     : [];
 
   // F19.2: the recipe's numbers scaled linearly by the stepper (entry value x new servings / saved servings); the server stays authoritative
-  const typedServings = parseDecimal(servings);
+  const servingsUntouched = servings === openedAmount;
+  const typedServings = servingsUntouched ? entry.amount : parseDecimal(servings);
   const toServings = typedServings === null || Number.isNaN(typedServings) ? entry.amount : typedServings;
   const scaleBy = (v: number | null) => (v === null ? null : entry.amount > 0 ? (v * toServings) / entry.amount : v);
   const recipePreview = recipe ? previewText(f, { kcal: scaleBy(entry.kcal), protein: scaleBy(entry.proteinG), carbs: scaleBy(entry.carbsG), fat: scaleBy(entry.fatG), alcohol: scaleBy(entry.alcoholG ?? null) }) : "";
@@ -315,7 +322,7 @@ export function EntryEditor({
     let checkUnit: FoodUnit = unit;
     setGeneral(null);
     if (portioned && pSize) {
-      if (countBad(count, pSize.size)) return setErrors(validationLines({ amount: true }, f, pSize.unit));
+      if (!countUntouched && countBad(count, pSize.size)) return setErrors(validationLines({ amount: true }, f, pSize.unit));
       checkUnit = pSize.unit;
       const renamed = form.name.trim() !== entry.name.trim();
       if (entry.source === "ESTIMATE" && (touched || renamed)) {
@@ -328,8 +335,8 @@ export function EntryEditor({
         patch = { count: count as number, slot }; // the server scales the nutrition to the new count and reuses the grams per portion
       }
     } else if (recipe) {
-      const n = parseDecimal(servings);
-      if (n === null || Number.isNaN(n) || n < 0.5 || n > 20) return setErrors({ amount: f("error.INVALID_NUTRITION.amountServing") });
+      const n = servingsUntouched ? entry.amount : parseDecimal(servings);
+      if (n === null || Number.isNaN(n) || (!servingsUntouched && (n < 0.5 || n > 20))) return setErrors({ amount: f("error.INVALID_NUTRITION.amountServing") });
       patch = { servings: n, slot };
       checkUnit = "serving";
     } else if (offRecompute) {
@@ -342,7 +349,10 @@ export function EntryEditor({
       }
     } else {
       // QUICK / ESTIMATE: kcal and all three macros go together, an emptied macro is unknown (F12.3); QUICK has no amount (F1.4)
-      const v = quick ? { ...inputOf(form), amount: 1, unit: "serving" as const } : inputOf(form);
+      // an untouched amount is the stored one: its text opens rounded to 1 decimal (0,25 -> 0,3; 0,04 -> 0), moving an entry never changes its size
+      const sizeUntouched = form.amount === opened.amount && form.unit === opened.unit;
+      const typed = inputOf(form);
+      const v = quick ? { ...typed, amount: 1, unit: "serving" as const } : sizeUntouched ? { ...typed, amount: entry.amount } : typed;
       const bad = validateNutrition(v);
       if (Object.keys(bad).length > 0) return setErrors(validationLines(bad, f, v.unit));
       patch = { name: v.name, ...(quick ? {} : { amount: v.amount as number, unit: v.unit }), kcal: v.kcal, proteinG: v.protein, carbsG: v.carbs, fatG: v.fat, alcoholG: v.alcohol ?? null, slot };
@@ -386,9 +396,9 @@ export function EntryEditor({
     form.amount === opened.amount &&
     form.kcal === opened.kcal &&
     form.unit === opened.unit &&
-    amountTextValue === numField(entry.amount) &&
+    amountTextValue === openedAmount &&
     unit === entry.unit &&
-    servings === numField(entry.amount);
+    servings === openedAmount;
   const name = entryName(f, entry);
   return (
     <li className="fd-entry fd-editing">
@@ -411,6 +421,7 @@ export function EntryEditor({
                 value={countText}
                 count={count}
                 max={maxCount(pSize.size)}
+                untouched={countUntouched}
                 valueText={portions.countText(entry.portion.name, count ?? 2, countText)}
                 word={portions.word(entry.portion.name, count ?? 2)}
                 onText={stepTo}

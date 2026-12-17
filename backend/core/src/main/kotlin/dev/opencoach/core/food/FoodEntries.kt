@@ -77,20 +77,32 @@ data class FoodEntry(
     val nova: Nova? = null,
 ) {
     /** What ONE portion weighs or holds (amount / count), or null for an entry without a portion. */
-    val portion: PortionSize? get() {
-        val count = portionCount?.takeIf { it > 0.0 } ?: return null
-        val name = portionName ?: return null
-        return PortionSize.of(name, (amount / count * ROUND).roundToLong() / ROUND, unit)
-    }
+    val portion: PortionSize? get() = portionOf(portionName, portionCount, amount, unit)
 
     fun asIntake() = IntakeEntry(source, kcal, proteinG, carbsG, fatG, hidden, invalid, alcoholG, micros, nova?.group)
 
     /** Everything but GARMIN is the user's own and editable. */
     val editable: Boolean get() = source != FoodSource.GARMIN
+}
 
-    private companion object {
-        const val ROUND = 100.0
-    }
+private const val PORTION_ROUND = 100.0
+
+/** What ONE portion weighs or holds (amount / count, two decimals): the one rule of an entry and of a saved meal's item (ADR 0022 F36.5). */
+internal fun portionOf(portionName: String?, portionCount: Double?, amount: Double, unit: FoodUnit): PortionSize? {
+    val count = portionCount?.takeIf { it > 0.0 } ?: return null
+    val name = portionName ?: return null
+    return PortionSize.of(name, (amount / count * PORTION_ROUND).roundToLong() / PORTION_ROUND, unit)
+}
+
+/**
+ * S1 on an entry about to be stored (ADR 0022 section 2), the one function of [FoodService] and of a saved meal's log (F36.3). A
+ * [NutritionOrigin.CONVERTED] verdict that only fails the energy balance stores kcal without its macros.
+ * @throws InvalidNutritionException
+ */
+internal fun checkedForStorage(e: NewFoodEntry, origin: NutritionOrigin): NewFoodEntry {
+    val verdict = NutritionValidator.check(NutritionCandidate(e.name, e.amount, e.unit, e.kcal, e.proteinG, e.carbsG, e.fatG, e.alcoholG), origin)
+    verdict.violation?.let { throw InvalidNutritionException(it.field) }
+    return if (verdict.macrosUnknown) e.copy(proteinG = null, carbsG = null, fatG = null, alcoholG = null) else e
 }
 
 /** What the repository inserts or replaces for a user's own (non-GARMIN) entry. Nutrition is final here: S1 has passed. */

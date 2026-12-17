@@ -180,7 +180,7 @@ const allLight = (s: Status) => s.performing.todaySessions.every((x) => x.intens
 const easyLevel = (s: Status) => s.verdict.call.level === "EASY" || s.verdict.call.level === "REST";
 
 /** ADR 0014 S8c.1: a BEHIND recovery lead under a call that allows training (OK, NORMAL or GO). EASY and REST keep their own sentence. */
-function behindUnderTraining(s: Status): boolean {
+export function behindUnderTraining(s: Status): boolean {
   const { lead, call } = s.verdict;
   return lead.domain === "RECOVERY" && lead.state === "BEHIND" && call.status === "OK" && (call.level === "NORMAL" || call.level === "GO");
 }
@@ -276,10 +276,6 @@ export function sentence2(t: S, s: Status, hasPlan = true): string {
   return t.act[level];
 }
 
-/** A19: today has a planned session when an accepted item is not skipped. Unknown (week not loaded) counts as none. */
-export const hasPlannedToday = (week: { acceptedToday: { status: string }[] } | null): boolean =>
-  week !== null && week.acceptedToday.some((i) => i.status !== "SKIPPED");
-
 /** One "because" mover from a verbatim ADR 0009 reason; null for a reason the because line does not name. */
 export function mover(t: S, r: CallReason, today: string): Rich | null {
   switch (r.code) {
@@ -350,10 +346,10 @@ function becauseIsState(s: Status): boolean {
   return s.phase === "AFTER_SESSION" && s.performing.todaySessions.length > 0;
 }
 
-type BecauseTarget = { href: string; page: (t: S) => string } | null;
+export type BecauseTarget = { href: string; page: (t: S) => string } | null;
 
 /** The page of ONE mover; `undefined` = the reason is no mover (the line skips it), `null` = a mover without a page (ENERGY_LOW). */
-function moverTarget(r: CallReason): BecauseTarget | undefined {
+export function moverTarget(r: CallReason): BecauseTarget | undefined {
   const recovery = (anchor: string): BecauseTarget => ({ href: `/herstel#herstel-${anchor}`, page: (t) => t.domainSpoken.RECOVERY });
   const presteren: BecauseTarget = { href: "/presteren", page: (t) => t.domainSpoken.PERFORMING };
   switch (r.code) {
@@ -474,8 +470,24 @@ export interface FitRow {
    * lib/food.ts: scale 0..max(target, eaten)); Gewicht = the weight sparkline over the data the tile already read.
    */
   chart?: { kind: "meter"; fill: number; tick: number } | { kind: "weight"; weight: Weight };
-  /** V5-2 (the app's Gepland row): ONE planned workout as sport badge + "start title" over stair, intensity word and the rest of the line. */
-  workout?: { kind: PlannedKind; start: string; title: string; step: number; word: string; rest: string };
+  /**
+   * V5-2 (the app's Gepland row), ADR 0014 S29: ONE row per planned session of today, each its own link: sport badge + "start title"
+   * over stair, intensity word and the rest of the line, then (Vandaag only) the sign.
+   */
+  workouts?: PlanSession[];
+}
+
+/** One planned session of today as a row of the Gepland card. */
+export interface PlanSession {
+  kind: PlannedKind;
+  start: string;
+  title: string;
+  step: number;
+  word: string;
+  rest: string;
+  href: string;
+  /** S29: the sign, the last part of the row's one spoken label. `mark`: the stair filled to today's step, a severity mark, or none. */
+  sign?: { text: string; mark: { stair: number } | { sev: BodySeverity } | null };
 }
 
 /** Past / Liever niet (§9.2 Fits); evening: Slaap / Morgen; pending: Al bekend. */

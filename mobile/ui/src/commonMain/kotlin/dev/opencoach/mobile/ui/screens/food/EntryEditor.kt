@@ -280,16 +280,19 @@ private fun Stepper(label: String, value: String, enabled: Boolean, onMinus: () 
     val c = Gc.colors
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(Gc.shapes.control).background(c.surface2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f).clearAndSetSemantics { })
-        StepButton("−", "$label −", enabled, onMinus)
+        StepButton(dev.opencoach.mobile.ui.icons.GcIcons.Minus, "$label −", enabled, onMinus)
         Text(value, style = Gc.type.num, color = c.ink, modifier = Modifier.width(56.dp).semantics { contentDescription = "$label: $value" }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        StepButton("+", "$label +", enabled, onPlus)
+        StepButton(dev.opencoach.mobile.ui.icons.GcIcons.Plus, "$label +", enabled, onPlus)
     }
 }
 
 @Composable
-internal fun StepButton(glyph: String, spoken: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, spoken: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(Gc.shapes.capsule).border(1.dp, Gc.colors.edge, Gc.shapes.capsule).gcClickable(enabled = enabled, onClick = onClick).semantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
-    ) { Text(glyph, style = Gc.type.takeaway, color = Gc.colors.ink) }
+    ) {
+        // A drawn glyph, centred in the circle at any text size (the text "−" / "+" sat low at AX5 with the font's own line box); as the list's "+".
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.size(22.dp))
+    }
 }

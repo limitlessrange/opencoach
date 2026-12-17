@@ -328,7 +328,7 @@ internal class HubTools(
             ),
             ToolSpec(
                 DELETE_FOOD,
-                "Prepare a card that removes ONE food log entry of the last 31 days (id from get_food_day). Only after the person said to remove it; one entry per call, never several at once. " +
+                "Prepare a card that removes ONE food log entry of the last 31 days (id from get_food_day). Only when the person clearly asks to remove or delete that entry; changing, adjusting or adding something to it is never a reason to remove it. One entry per call, never several at once. " +
                     "It is shown as a card the person taps; nothing is removed by this call.",
                 schema(mapOf("entryId" to mapOf("type" to "integer")), listOf("entryId")),
             ),

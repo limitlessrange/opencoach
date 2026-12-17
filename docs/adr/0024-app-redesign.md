@@ -93,7 +93,8 @@ confirm, D63 no valence, R32 every setting in the app, secrets rules, no Garmin 
 - **Check-in above the fold (step-C1 review):** the check-in's energy track (not only its header) must sit above the
   tab bar on iPhone 17 and SE when the check-in holds the prompt slot (§4.2, S9 "no scroll"). The short-screen rule
   applies whenever the track would not fit: drop the deck sentence first, then the readout charts. `TodayFoldTest`
-  asserts the track's bottom ≤ tab bar top − 8.
+  asserts the track's bottom ≤ tab bar top − 8. *(2026-12-16: §4.3 brought this rule back; the full order, with the
+  reason line before the deck sentence, is `docs/design/v5/system.md` §13.4.)*
 - **Accepted deviations (step C2):** (a) iPad: the trio is ONE toolbar item holding three labelled buttons
   (`+` · Coach · Instellingen; since §4.2 `+` · Instellingen) because iPadOS 26 folds separate items into "•••"; inside it `+` is a Button with the
   food methods as a context menu. (b) SE: a measured third short-screen step (readout lines dropped, tighter spacing,
@@ -136,20 +137,30 @@ Vandaag, needs a server change and its own ADR).
 ### 4.3 The check-in through the coach (user 2026-11-30: the "how do you feel" check-in is very large on the dashboard; with the coach it can be a question whose answer the coach fills in)
 Supersedes the "check-in above the fold" ruling of §4.1 and its `TodayFoldTest` energy-track assertion; applies to the
 web's Vandaag too (both clients).
-1. While the check-in holds the prompt slot, Vandaag shows it **compact**: one card with `v4.checkTitle` ("Even
-   checken"), the existing count line (`checkCount`/`checkCountPending`), a Primary `checkin.askCoach` and a quiet
-   `checkin.self`. No answer controls are shown until the person picks `checkin.self`, which expands the existing
-   check-in in place (same controls, same saving, collapses again when done).
+**Amended 2026-12-16 (owner's yes to "check in with one tap", `docs/design/ux/2026-12-16-vandaag.md` question 2): items 1, 3 and
+4 are replaced by the text below.** The compact card (no controls, a Primary "Vertel het de coach", "Zelf invullen") is gone. What the
+owner objected to on 2026-11-30 was the size; the open card is 25 px taller than the compact one (36 with sore spots, web mock).
+1. While the check-in holds the prompt slot the five energy words **stand open**, nothing pre-selected, a tap saves (v4 D2). Sore
+   spots that are due stay behind one link in the card until it is tapped. The card has **no Primary in any state**.
+   `checkin.askCoach` is a quiet link at the right end of the title row, drawn only when the coach can be asked. All states and
+   their words: `docs/design/v5/system.md` §13.5.
 2. `checkin.askCoach` switches to the Coach tab (web: /coach) and asks the server to open a check-in turn (ADR 0025
    ruling A10); the coach asks the questions in words and prepares a CHECKIN card the person taps.
-3. Fold: the compact card's buttons sit above the tab bar on iPhone 17 and SE (`TodayFoldTest` asserts the card's
-   Primary instead of the energy track).
-4. Words (both clients; verbatim + parity):
+3. Fold: the five words end ≥ 8 pt above the tab bar (`TodayFoldTest` asserts the energy track, as §4.1 once did). What
+   gives way first: `docs/design/v5/system.md` §13.4.
+4. Words (both clients; verbatim + parity; `{n}` and `{answer}` are filled in by the client):
 
 | Key | NL | EN |
 |---|---|---|
 | checkin.askCoach | Vertel het de coach | Tell the coach |
-| checkin.self | Zelf invullen | Fill it in yourself |
+| checkin.counts | Telt mee in je advies | Counts towards your advice |
+| checkin.provisional | Geeft een voorlopig advies | Gives a provisional advice |
+| checkin.saved | Opgeslagen · telt mee in je advies | Saved · counts towards your advice |
+| checkin.savedProvisional | Opgeslagen · je advies is voorlopig | Saved · your advice is provisional |
+| checkin.savedShort | Opgeslagen | Saved |
+| checkin.moreSpot | Nog 1 plek | 1 more spot |
+| checkin.moreSpots | Nog {n} plekken | {n} more spots |
+| checkin.failed | ‘{answer}’ is niet opgeslagen | ‘{answer}’ was not saved |
 
 ### 4.4 Dagboek in Verloop (user 2026-11-30: Dagboek "terug", then "Wat zou jij doen?" — lead's call)
 1. Verloop's segmented control becomes **Overzicht · Trainingen · Dagboek** (`verloop.overview`, `nav.workouts`,
@@ -170,8 +181,9 @@ coach note stay on top for everyone; the order switches only at scroll 0 and the
 saw. (2) The three answers, "Bij jou gezien" and "Alle cijfers en de methode" (web also "Wat werkt") sit behind one
 disclosure row at the end of Vandaag, closed by default for everyone, the person's choice remembered on the device;
 the verdict, its because-line and "Gereedheid ›" stay visible. (3) In goal order the Gewicht readout's first line is the
-goal line (`today.goal.toGo` / `today.goal.reached`, from the 7-day average weight, else the latest; a goal on the far
-side of the chosen direction counts as reached); no pace comparison, no projection, no colour; HOLD shows none.
+goal line (`today.goal.toGo` / `today.goal.reached`, from the latest weigh-in, the number the tile shows (owner
+2026-12-12; was the 7-day average); a goal on the far side of the chosen direction counts as reached); no pace
+comparison, no projection, no colour; HOLD shows none.
 (4) The fold keeps the same four items above it in both orders (`TodayFoldTest` measures it); spoken order follows the
 visual order. (5) The web adopts the app's order and the disclosure. No REST change. Words (both clients, verbatim +
 a parity test):
@@ -201,6 +213,8 @@ a parity test):
 - **Point (5) still holds.** No REST change.
 
 ### 4.6 The caution on a check-in morning (architect, 2026-12-04; owner decision 2026-12-05; backlog batch 8, open from batch 5; design D90)
+*(2026-12-16: still in force. The check-in's Primary below is now the row of five words (§4.3), and the fold steps have new numbers,
+`docs/design/v5/system.md` §13.4; the deck sentence still moves under "Even checken" when the words would not fit.)*
 **Owner decision (2026-12-05): R12 stays as it is; no app change.** On a check-in morning the caution keeps its place
 under "Even checken". Measured in batch 8 (`TodayFoldTest`, scenario `behind-normal` with the check-in open; mobile
 hand-back `.claude/handbacks/mobile-implementer-a6e69c35b82b16be2.md`): with the caution kept in the headline the

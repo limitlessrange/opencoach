@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -67,17 +68,39 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Composable
 internal fun CountStepper(label: String, count: StateFlow<String>, word: String, enabled: Boolean, onText: (String) -> Unit, onStep: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val text by count.collectAsState()
+    CountStepper(label, text, word, enabled, onText, onStep, modifier)
+}
+
+/**
+ * The stepper on a text the caller holds. [invalid] (null = the shared count rule) draws the field in its error state; [error] is the line under the
+ * stepper, INSIDE its one accessible node and part of its spoken value (an error on a stepper is spoken with that stepper); [focusKey] above 0 moves
+ * focus into the field whenever it changes (a Toevoegen that found the text bad).
+ */
+@Composable
+internal fun CountStepper(
+    label: String, text: String, word: String, enabled: Boolean, onText: (String) -> Unit, onStep: (Int) -> Unit, modifier: Modifier = Modifier,
+    invalid: Boolean? = null, error: String? = null, focusKey: Int = 0,
+) {
     val c = Gc.colors
     val words = LocalLang.current.redesign
-    val text by count.collectAsState()
-    val invalid = !Portions.countOk(Portions.countOf(text))
+    val bad = invalid ?: !Portions.countOk(Portions.countOf(text))
     val decrease = words.w("stepper.decrease", "label" to label)
     val increase = words.w("stepper.increase", "label" to label)
+    val field = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(focusKey) { if (focusKey > 0) runCatching { field.requestFocus() } }
+    // The field is as wide as its text needs: measured, plus the box's 12 dp padding each side and 8 dp of slack. `IntrinsicSize.Min` left no slack, and
+    // with the real font at an accessibility size "1,5" was wider than the field and scrolled out of sight (an empty box between - and +).
+    val numStyle = Gc.type.num.copy(color = c.ink, textAlign = TextAlign.Center)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val textWidth = with(density) { measurer.measure(text.ifEmpty { "0" }, numStyle, maxLines = 1, softWrap = false).size.width.toDp() }
+    val fieldWidth = maxOf(72.dp, textWidth + 32.dp)
     // PO2: one accessible control. Its value is spoken as "4 plakjes"; increase and decrease are its actions, the buttons and the field are not stops of their own.
-    Box(
+    Column(
         modifier.semantics(mergeDescendants = true) {
             contentDescription = label
-            stateDescription = "$text $word"
+            stateDescription = "$text $word" + (error?.let { ". $it" } ?: "")
             customActions = listOf(
                 CustomAccessibilityAction(decrease) { if (enabled) onStep(-1); true },
                 CustomAccessibilityAction(increase) { if (enabled) onStep(1); true },
@@ -86,29 +109,30 @@ internal fun CountStepper(label: String, count: StateFlow<String>, word: String,
     ) {
         AmountRow {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                StepButton("−", decrease, enabled) { onStep(-1) }
+                StepButton(dev.opencoach.mobile.ui.icons.GcIcons.Minus, decrease, enabled) { onStep(-1) }
                 BasicTextField(
                     value = text,
                     onValueChange = onText,
                     enabled = enabled,
                     singleLine = true,
-                    textStyle = Gc.type.num.copy(color = c.ink, textAlign = TextAlign.Center),
+                    textStyle = numStyle,
                     cursorBrush = SolidColor(c.ink),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done).withGcIme(),
-                    // At least 72 pt, then as wide as the text ("12,5", "100" at AX5): a fixed width clipped it.
-                    modifier = Modifier.widthIn(min = 72.dp).width(IntrinsicSize.Min),
+                    modifier = Modifier.width(fieldWidth).focusRequester(field),
                     decorationBox = { inner ->
                         Box(
-                            Modifier.widthIn(min = 72.dp).heightIn(min = 44.dp).clip(Gc.shapes.control).background(c.surface2)
-                                .border(if (invalid) 2.dp else 1.dp, if (invalid) c.ink else c.edge, Gc.shapes.control).padding(horizontal = 12.dp),
+                            Modifier.width(fieldWidth).heightIn(min = 44.dp).clip(Gc.shapes.control).background(c.surface2)
+                                .border(if (bad) 2.dp else 1.dp, if (bad) c.ink else c.edge, Gc.shapes.control).padding(horizontal = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) { inner() }
                     },
                 )
-                StepButton("+", increase, enabled) { onStep(1) }
+                StepButton(dev.opencoach.mobile.ui.icons.GcIcons.Plus, increase, enabled) { onStep(1) }
             }
-            Text(word, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.padding(vertical = 10.dp))
+            // Centred on the row's line (FlowRow): without it the word sat about 4 dp high beside the 44 dp field (D97 S3).
+            Text(word, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.align(Alignment.CenterVertically).padding(vertical = 10.dp))
         }
+        if (error != null) Text(error, style = Gc.type.footnote, color = c.ink, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
     }
 }
 

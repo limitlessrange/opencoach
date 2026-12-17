@@ -318,7 +318,7 @@ fun GcSearchField(
             OutlinedTextFieldDefaults.DecorationBox(
                 value = text, innerTextField = inner, enabled = true, singleLine = true, visualTransformation = VisualTransformation.None,
                 interactionSource = interaction,
-                placeholder = { Text(placeholder, style = Gc.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { }) },
+                placeholder = { Text(placeholder, style = Gc.type.body, maxLines = if (Gc.a11y.accessibilitySize) 4 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { }) },
                 leadingIcon = if (glyph) { { Icon(GcIcons.Search, contentDescription = null, modifier = Modifier.size(gcIconSize(20.dp))) } } else null,
                 trailingIcon = if (loading || trailing != null) {
                     {

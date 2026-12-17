@@ -7,7 +7,6 @@ import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.notify.PlannedPush
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
-import org.springframework.transaction.support.TransactionTemplate
 
 /** ADR 0031 section 2: the push evaluation at the end of a completed sync run of a user. Never throws. */
 fun interface NotificationHook {
@@ -19,19 +18,18 @@ fun interface NotificationHook {
 }
 
 /**
- * One push evaluation of one user (ADR 0031 section 2, rulings L1): in that user's [UserScope] and ONE transaction, which
- * the service starts by taking the user's advisory lock (namespace 29e9, `JdbcNotificationLedger`), so the end of a sync run
- * and the 5-minute tick never send twice. The lock is held while the push services answer (at most the send timeout per
- * device); a second evaluation of the same user waits and then finds the ledger row. A failure is logged and swallowed.
+ * One push evaluation of one user (ADR 0031 section 2, A13) in that user's [UserScope]. The service opens its own short
+ * transaction to claim the push (under the user's advisory lock, namespace 29e9, `JdbcNotificationLedger`), so the end of a
+ * sync run and the 5-minute tick never send twice, and sends after the commit. A failure is logged and swallowed.
  */
-class NotificationRunner(private val service: NotificationService, private val transactions: TransactionTemplate) : NotificationHook {
+class NotificationRunner(private val service: NotificationService) : NotificationHook {
 
     override fun afterSync(userId: UserId) {
         evaluate(userId)
     }
 
     fun evaluate(userId: UserId): PlannedPush? = try {
-        UserScope.run(userId.value) { transactions.execute { service.evaluate(userId) } }
+        UserScope.run(userId.value) { service.evaluate(userId) }
     } catch (e: RuntimeException) {
         log.warn("Push evaluation of user {} failed: {}", userId, e.javaClass.simpleName)
         null

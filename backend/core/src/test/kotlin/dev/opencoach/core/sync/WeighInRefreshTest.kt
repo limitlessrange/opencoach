@@ -2,6 +2,7 @@ package dev.opencoach.core.sync
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.body.FakeBodyLogRepository
+import dev.opencoach.core.bodycoach.DirectTransactions
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.RawJson
 import dev.opencoach.core.model.UserId
@@ -18,10 +19,10 @@ import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.notify.TestClock
 import dev.opencoach.core.planner.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.port.GarminSourceException
 import dev.opencoach.core.port.WeighInRefresh
 import dev.opencoach.core.port.WeighInRefresher
+import dev.opencoach.core.weight.WeightDirection
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -89,7 +90,7 @@ class WeighInRefreshTest {
         val devices = FakePushDevices()
         val notifications = NotificationService(
             FakeNotificationSettings(), devices, FakeLedger(), FakeFeels(), FakeNotificationReads(), weighIns, profiles, FakeBodyLogRepository(),
-            FakeTargetLearning(), FakePushSender(), WeighInRefresher { service.refreshWeightToday(it) }, clock, zone,
+            FakeTargetLearning(), FakePushSender(), WeighInRefresher { service.refreshWeightToday(it) }, DirectTransactions, clock, zone,
         )
         for ((i, user) in listOf(a, b).withIndex()) {
             profiles.rows[user] = CoachProfile(weightDirection = WeightDirection.LOSE, weightPaceKgPerWeek = 0.5, weighDays = setOf(DayOfWeek.WEDNESDAY))

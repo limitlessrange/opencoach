@@ -1,0 +1,59 @@
+{
+  "$extends": "vandaag-night-pending/GET_status.json",
+  "$merge": {
+    "now": "2026-12-01T13:00:00Z",
+    "night": { "status": "MISSING", "expectedAround": "07:30", "expectedBasis": 9 },
+    "recovery": {
+      "state": null,
+      "availability": { "status": "NO_DATA", "have": null, "need": null, "unit": null },
+      "keyMetric": null,
+      "metrics": [
+        {
+          "metric": "HRV", "value": null, "unit": "ms",
+          "range": { "key": "HRV", "status": "IN_RANGE", "low": 52, "high": 71, "source": "SD28", "nightsNeeded": null },
+          "sign": "NO_DATA", "off": false, "farOff": false,
+          "last7": [
+            { "date": "2026-11-25", "value": 58 }, { "date": "2026-11-26", "value": 61 }, { "date": "2026-11-27", "value": 57 }, { "date": "2026-11-28", "value": 60 },
+            { "date": "2026-11-29", "value": 59 }, { "date": "2026-11-30", "value": 55 }, { "date": "2026-12-01", "value": null }
+          ]
+        },
+        {
+          "metric": "RESTING_HR", "value": null, "unit": "bpm",
+          "range": { "key": "RESTING_HR", "status": "IN_RANGE", "low": 49, "high": 54, "source": "SD28", "nightsNeeded": null },
+          "sign": "NO_DATA", "off": false, "farOff": false,
+          "last7": [
+            { "date": "2026-11-25", "value": 51 }, { "date": "2026-11-26", "value": 51 }, { "date": "2026-11-27", "value": 50 }, { "date": "2026-11-28", "value": 52 },
+            { "date": "2026-11-29", "value": 51 }, { "date": "2026-11-30", "value": 52 }, { "date": "2026-12-01", "value": null }
+          ]
+        },
+        {
+          "metric": "BODY_BATTERY_AT_WAKE", "value": null, "unit": "level",
+          "range": { "key": "BODY_BATTERY", "status": "IN_RANGE", "low": 58, "high": 84, "source": "SD28", "nightsNeeded": null },
+          "sign": "NO_DATA", "off": false, "farOff": false,
+          "last7": [
+            { "date": "2026-11-25", "value": 71 }, { "date": "2026-11-26", "value": 72 }, { "date": "2026-11-27", "value": 70 }, { "date": "2026-11-28", "value": 66 },
+            { "date": "2026-11-29", "value": 74 }, { "date": "2026-11-30", "value": 69 }, { "date": "2026-12-01", "value": null }
+          ]
+        }
+      ],
+      "spots": []
+    },
+    "sleepStress": {
+      "state": null,
+      "availability": { "status": "NO_DATA", "have": null, "need": null, "unit": null },
+      "night": null,
+      "last7": [
+        { "date": "2026-11-25", "sleepMinutes": 455, "needMinutes": 460 }, { "date": "2026-11-26", "sleepMinutes": 430, "needMinutes": 455 },
+        { "date": "2026-11-27", "sleepMinutes": 470, "needMinutes": 465 }, { "date": "2026-11-28", "sleepMinutes": 445, "needMinutes": 460 },
+        { "date": "2026-11-29", "sleepMinutes": 410, "needMinutes": 465 }, { "date": "2026-11-30", "sleepMinutes": 440, "needMinutes": 470 },
+        { "date": "2026-12-01", "sleepMinutes": null, "needMinutes": null }
+      ],
+      "debt7dMinutes": null,
+      "needTonightMinutes": null,
+      "usualWake": "07:05",
+      "bedtimeAround": null,
+      "stress": null,
+      "bodyBattery": null
+    }
+  }
+}

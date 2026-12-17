@@ -356,7 +356,7 @@ val NlV3 = V3Dict(
         RecoveryMetric.RESTING_HR to "Je rusthartslag ligt vandaag flink boven je normaal.",
         RecoveryMetric.BODY_BATTERY_AT_WAKE to "Je Body Battery ligt vandaag flink onder je normaal.",
     ),
-    recoveryBehindAll = "HRV, rusthartslag en Body Battery liggen vandaag alle drie buiten je normaal.",
+    recoveryBehindAll = "HRV, rusthartslag en Body Battery zijn vandaag alle drie minder goed.",
     recovered = "Je lijf is hersteld.",
     sleepLead = mapOf(
         SleepStressState.SHORT to "Je sliep kort.", SleepStressState.RESTLESS to "Je sliep onrustig.",
@@ -387,10 +387,10 @@ val NlV3 = V3Dict(
     becauseOpens = { "Opent $it." },
     and = " en ",
     knownLabel = "Al bekend",
-    moverHrv = "HRV onder je normaal",
-    moverRhr = "rusthartslag boven je normaal",
-    moverBb = "Body Battery onder je normaal",
-    moverSleepScore = "slaapscore onder je normaal",
+    moverHrv = "lagere HRV",
+    moverRhr = "hogere rusthartslag",
+    moverBb = "lagere Body Battery",
+    moverSleepScore = "lagere slaapscore",
     moverShortNight = "korte slaap",
     moverLoad = "veel belasting deze week",
     moverEnergy = "weinig energie",
@@ -446,7 +446,7 @@ val NlV3 = V3Dict(
     inRange = ": binnen je normaal.",
     belowRange = ": onder je normaal.",
     aboveRange = ": boven je normaal.",
-    allThreeOutside = ": alle drie anders dan je normaal.",
+    allThreeOutside = ": vandaag alle drie minder goed.",
     nightPendingRecovery = "HRV en rusthartslag van je laatste slaap staan nog op je horloge.",
     nightPendingSleep = "Je laatste slaap staat nog op je horloge.",
     noNightLine = "Herstel en slaap slaan we vandaag over; de rest weet je al.",
@@ -513,7 +513,7 @@ val NlV3 = V3Dict(
     outOf100 = "van 100",
     thresholds = listOf("onder 50 · Rustige dag", "50–74 · Gewone dag", "75+ · Goed om te gaan"),
     capSentence = { score, base, n, final ->
-        "$score geeft $base." + if (final != null) " ${if (n == 1) "Eén signaal" else if (n == 2) "Twee signalen" else "$n signalen"} buiten je normaal ${if (n == 1) "maakt" else "maken"} het $final." else ""
+        "$score geeft $base." + if (final != null) " ${if (n == 1) "Eén signaal" else if (n == 2) "Twee signalen" else "$n signalen"} ${if (n == 1) "maakt" else "maken"} het $final." else ""
     },
     capWeek = { score, base, final -> "$score geeft $base. Je weekoordeel maakt het $final." },
     againstNormal = "tegen je normaal, 28 dagen",
@@ -552,7 +552,7 @@ val NlV3 = V3Dict(
     methodTitle = "Methode",
     method = listOf(
         "Jouw normaal" to " = je gemiddelde over 28 dagen ± de spreiding. Herstel vanaf 14 dagen, je normale week vanaf 28 dagen. Slaap vanaf de eerste dag (Garmin's slaapbehoefte).",
-        "Herstel" to ": Hersteld = HRV, rusthartslag en Body Battery binnen of beter dan normaal; Nog bezig = één of twee erbuiten; Achter = alle drie, of één heel ver.",
+        "Herstel" to ": Hersteld = HRV, rusthartslag en Body Battery in orde; Nog bezig = één of twee niet; Achter = alle drie niet, of één heel ver buiten je normaal. In orde = niet aan de slechte kant van je normaal en niet duidelijk slechter dan je laatste 7 dagen.",
         "Presteren" to ": je 7 dagen tegen je normale week (middelste helft van je laatste 8 weken). Meer is niet beter: 'veel meer dan normaal' staat altijd naast je advies.",
         "Lichaam" to " = wat jij logt. 'Meestal' is jouw eigen mediaan, pas vanaf 3 eerdere keren.",
     ),
@@ -680,7 +680,7 @@ val EnV3 = V3Dict(
         RecoveryMetric.RESTING_HR to "Your resting heart rate is well above your normal today.",
         RecoveryMetric.BODY_BATTERY_AT_WAKE to "Your Body Battery is well below your normal today.",
     ),
-    recoveryBehindAll = "HRV, resting heart rate and Body Battery are all outside your normal today.",
+    recoveryBehindAll = "HRV, resting heart rate and Body Battery are all worse today.",
     recovered = "Your body has recovered.",
     sleepLead = mapOf(
         SleepStressState.SHORT to "Your sleep was short.", SleepStressState.RESTLESS to "You slept restlessly.",
@@ -711,10 +711,10 @@ val EnV3 = V3Dict(
     becauseOpens = { "Opens $it." },
     and = " and ",
     knownLabel = "Already known",
-    moverHrv = "HRV below your normal",
-    moverRhr = "resting heart rate above your normal",
-    moverBb = "Body Battery below your normal",
-    moverSleepScore = "sleep score below your normal",
+    moverHrv = "lower HRV",
+    moverRhr = "higher resting heart rate",
+    moverBb = "lower Body Battery",
+    moverSleepScore = "a lower sleep score",
     moverShortNight = "a short sleep",
     moverLoad = "a lot of load this week",
     moverEnergy = "low energy",
@@ -770,7 +770,7 @@ val EnV3 = V3Dict(
     inRange = ": within your normal.",
     belowRange = ": below your normal.",
     aboveRange = ": above your normal.",
-    allThreeOutside = ": all three off your normal.",
+    allThreeOutside = ": all three worse today.",
     nightPendingRecovery = "The HRV and resting heart rate of your last sleep are still on your watch.",
     nightPendingSleep = "Your last sleep is still on your watch.",
     noNightLine = "We skip recovery and sleep today; the rest you know.",
@@ -837,7 +837,7 @@ val EnV3 = V3Dict(
     outOf100 = "of 100",
     thresholds = listOf("below 50 · Easy day", "50–74 · Normal day", "75+ · Good to go"),
     capSentence = { score, base, n, final ->
-        "$score gives $base." + if (final != null) " ${if (n == 1) "One signal" else if (n == 2) "Two signals" else "$n signals"} outside your normal ${if (n == 1) "makes" else "make"} it $final." else ""
+        "$score gives $base." + if (final != null) " ${if (n == 1) "One signal" else if (n == 2) "Two signals" else "$n signals"} ${if (n == 1) "makes" else "make"} it $final." else ""
     },
     capWeek = { score, base, final -> "$score gives $base. Your weekly verdict makes it $final." },
     againstNormal = "against your normal, 28 days",
@@ -876,7 +876,7 @@ val EnV3 = V3Dict(
     methodTitle = "Method",
     method = listOf(
         "Your normal" to " = your average over 28 days ± the spread. Recovery from 14 days, your usual week from 28 days. Sleep from the first day (Garmin's sleep need).",
-        "Recovery" to ": Recovered = HRV, resting heart rate and Body Battery within or better than normal; Still recovering = one or two outside; Behind = all three, or one far out.",
+        "Recovery" to ": Recovered = HRV, resting heart rate and Body Battery in order; Still recovering = one or two not; Behind = all three not, or one far outside your normal. In order = not on the wrong side of your normal and not clearly worse than your last 7 days.",
         "Performance" to ": your 7 days against your usual week (middle half of your last 8 weeks). More is not better: 'much more than usual' always sits next to your advice.",
         "Body" to " = what you log. 'Usually' is your own median, only from 3 earlier times.",
     ),

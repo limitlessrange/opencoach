@@ -2,12 +2,6 @@ package dev.opencoach.core.onboarding
 
 import java.time.Instant
 
-/**
- * ADR 0033 section 1: how the person's Garmin stands. Derived per request, never stored as such: CONNECTED = a key is stored
- * (INVALID and EXPIRED included), NONE = no key and the answer "Nee", PENDING = no key and the answer "Ja" or none.
- */
-enum class GarminMode { CONNECTED, NONE, PENDING }
-
 /** The answer to "Heb je een Garmin?" (`user_onboarding.garmin_answer`, ADR 0033 section 8). Null = not answered. */
 enum class GarminAnswer { YES, NO }
 

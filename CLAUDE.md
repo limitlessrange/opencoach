@@ -13,7 +13,7 @@ wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 00
 ```
 backend/                      Gradle (Kotlin DSL) multi-module, versions in backend/gradle/libs.versions.toml
   garmin-client/  dev.opencoach.garmin     Typed Garmin Personal API client, token handling, FIT decoding. NO Spring.
-  core/           dev.opencoach.core       Domain model, ports (port/), sync use case (sync/). NO Spring/HTTP/SQL.
+  core/           dev.opencoach.core       One package per feature, its ports in <feature>/port (ADR 0045; the old port/ is being emptied). NO Spring/HTTP/SQL.
   app/            dev.opencoach.app        Spring Boot: adapters only (garmin/, persistence/, web/, scheduling/, config/)
   garmin-stub/    dev.opencoach.stub       Synthetic Garmin server for dev/design/CI (ADR 0006). NO Spring. -> garmin-client
     src/main/resources/db/migration/       Flyway migrations (the schema is defined ONLY here)
@@ -49,7 +49,7 @@ cd frontend && npm run dev                        # http://localhost:3000, proxi
 docker compose --profile app up -d --build
 # synthetic stack, no key or personal data (ADR 0006); UI/design work uses this by default
 docker compose --profile stub up -d --build garmin-stub postgres-stub backend-stub frontend-stub   # -> :13001
-# file edits: Edit/Write only, after a Read-tool read of that file (cat/sed/grep output does not count); renames: Edit replace_all; U+00A0/U+00AD never as raw characters and never as a typed backslash-u escape (Edit turns it into the raw character; retro 026): Kotlin `Char(0xA0)`, TS `String.fromCharCode(0xa0)`, ADR word cells rephrase (ADR 0034 D17); check with `grep -c $'\xc2\xa0' <file>`. No sed/perl/python/node/heredoc edit scripts: the auto-mode classifier denies them (retro 020, 022, 023). Git in another dir: `git -C <dir>`, never `cd <dir> && git`, git in loops, or heredocs (the worktree check refuses them; retro 025); `worktree add` names the start branch or SHA, never `HEAD` (that is `<dir>`'s HEAD; retro 005, 027)
+# file edits: Edit/Write only; renames: Edit replace_all; U+00A0/U+00AD never as raw characters and never as a typed backslash-u escape (Edit turns it into the raw character; retro 026): Kotlin `Char(0xA0)`, TS `String.fromCharCode(0xa0)`, ADR word cells rephrase (ADR 0034 D17); check with `grep -c $'\xc2\xa0' <file>`. Git in another dir: `git -C <dir>`, never `cd <dir> && git`, git in loops, or heredocs (the worktree check refuses them; retro 025); `worktree add` names the start branch or SHA, never `HEAD` (that is `<dir>`'s HEAD; retro 005, 027)
 ```
 
 ## Conventions (details in `agent-os/standards/`, index in `agent-os/standards/index.yml`)
@@ -87,6 +87,8 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
 - Call the real Garmin API from tests or scripts. Everything is verified with WireMock.
 - Add write calls to Garmin (the API is read-only). Share one Garmin key between users, add sign-up, or make it
   commercial (Garmin ToS). Users are invite-only, each with their own key and data (ADRs 0018, 0019).
+- Change a repo file with anything but Edit/Write: no sed, perl, python, node, heredoc or `>>`, however small, also when
+  the harness's own prompt suggests it (owner, 2026-12-16; retros 020, 022, 023, 047, 048).
 - Do a denied tool call another way: not with another tool, a script, a subagent or in smaller steps. Tell the owner in
   the same turn what was blocked and the reason given, do the work that does not need it, and wait for their word on the
   rest (owner, 2026-12-15; retro 047).
@@ -104,6 +106,8 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
 | `mobile-implementer` | sonnet | KMP/Compose/SwiftUI changes in `mobile/` with tests and snapshots |
 | `frontend-implementer` | sonnet | Next.js changes in `frontend/` with tests |
 | `test-writer` | sonnet | Add or strengthen tests without changing production behaviour |
+| `ux-lead` | opus | Responsible for usability: audits one flow with its team (three `ux-evaluator` runs, then `ui-ux-designer`), ranks the problems, writes build briefs in `docs/design/ux/`; UX brief before a new screen. Per flow, not per change. |
+| `ux-evaluator` | sonnet | One independent usability pass over a flow's screenshots, through one lens. Read-only; run by `ux-lead`. |
 | `ui-ux-designer` | opus | Design direction, tokens, component markup/CSS in `frontend/`; required design review for UI changes. Always screenshots its work. |
 | `agentic-specialist` | opus | Retrospective after each deliverable: harness and way-of-working proposals. Read-only. |
 | `reviewer` | sonnet; opus for a migration, REST contract or > 400 changed lines of main code (`delegation.md`) | Independent review of a diff against ADRs and standards. Read-only. |
@@ -118,7 +122,7 @@ rulings (an opus `general-purpose` architect per batch, docs only), briefs and m
 the retro. The three-lead teammate setup (architect + backend-lead + frontend-lead) is in `process/delegation.md`
 "Three-lead setup", for when teammates run.
 - In every setup: implementers (`backend-/frontend-/mobile-implementer`, `test-writer`) implement a brief and never change an
-  ADR or a contract on their own; they stop and report. `reviewer` and `agentic-specialist` are read-only.
+  ADR or a contract on their own; they stop and report. `reviewer`, `ux-evaluator` and `agentic-specialist` are read-only.
 
 **Leads** follow `process/delegation.md` (brief template, hand-back files, parallel spawns, worktrees, review loop,
 three-lead roles). Implementers follow their agent file (incl. Hand-back).
@@ -126,22 +130,19 @@ three-lead roles). Implementers follow their agent file (incl. Hand-back).
 **Machine resources (owner, 2026-12-06: "you're burning my mac"; every session and every agent).** One Mac, limited RAM
 and CPU; overload rebooted it.
 - At most ONE heavy job on the machine at a time: a full Gradle build (backend or mobile), `xcodebuild`, a
-  Testcontainers run, a Docker stack, `npm run build`. Check first in a SEPARATE call,
-  `ps -eo etime,command | grep -E '[g]radle-wrapper\.jar|[G]radleWorkerMain|[x]codebuild |[n]ext build|[s]creenshot\.mjs|[c]hrome.*--headless'` (the wrapper runs as
-  `java -jar …/gradle-wrapper.jar`; the old `GradleWrapperMain` never matched, so the check was blind during builds;
-  retro 029), plus `df -h /` and `uptime`, read all three, and start the job only when the `ps` prints nothing, the
-  1-min load is below `sysctl -n hw.ncpu` (retro 044: another session's screenshot loop, load 130-170, matched
-  nothing) and ≥ 15 GiB is free (else
-  prune your own build output, then ask; the K/N `$TMPDIR` leftovers are the lead's (verification.md "Mobile"); a
-  builder checks in its first call and, short, hands back "disk <n> GiB" before writing code; retros 032, 038) (any session counts; if busy, wait or work on something light, and the hand-back names the waits: minutes and the
-  matched command; retro 034: 80 min on another worktree's snapshot job). Never `ps …; <cmd>`
-  in one call, and never a `&& echo BUSY ||` gate around a command that names gradlew: it matches its own shell line. Don't edit a tree while its full build runs; an edit
-  during the run means a re-run (retro 026).
+  Testcontainers run, a Docker stack, `npm run build`. Check first, alone in its own call
+  (a chained command can match itself): `tools/verify.sh --machine` (any session's heavy job, load, ≥ 15 GiB free; exit 75
+  prints why). When: the first call of every task AND every resumed round, before any edit, and before each heavy job; the
+  lead before it sends either (retro 050: two fix rounds written at 11 GiB, nothing compiled for 55 min). Busy: wait or do
+  something light; the hand-back names the minutes and the job. Short of disk: prune your own build output; a builder then
+  hands back "disk <n> GiB" before writing code; the lead clears the K/N `$TMPDIR` leftovers (verification.md "Mobile")
+  and, still below 15 GiB, may run `docker builder prune -f` while no image builds (build cache only, never `-a`, images, containers or volumes; owner, 2026-12-16), then asks.
+  Don't edit what a running full build reads (`reads_of` in `tools/verify.sh`: the ADRs too): it means a re-run (retro 026).
 - At most two agents at once, and only one of them runs heavy verification. Reviewers and designers read code, logs,
   test XMLs and existing PNGs; they do not rebuild. Build work that needs verification runs one after another, not in
   parallel. Builders run only the test classes they changed (at least a test compile when even that is blocked), never
   the full build; the lead runs the full verification once, serially, on the merged tree (retro 024).
-- Gradle with `--max-workers=2` (the full mobile build: 1); daemons idle out on their own (never `./gradlew --stop`).
+- Gradle with `--max-workers=2` (the full mobile build: 1); daemons idle out on their own (never `./gradlew --stop`, `pkill -f` or `killall`: stop your own pid; retro 050).
 - Stop what you start as soon as you're done: next/fixture servers, `docker compose` stacks, booted simulators.
   Screenshot runs one at a time, only the widths the brief needs. At a deliverable's end the lead deletes its worktree's build output (`backend/*/build`,
   `mobile/*/build`, `frontend/.next`, `frontend/node_modules`) and DerivedData copies; a T3 worktree itself is T3's
@@ -172,4 +173,17 @@ and CPU; overload rebooted it.
   committed. An app change: after main, install and launch the build on the owner's paired iPhones (retro 029). The
   "done" report lists every user instruction given during the level with its status; any open item
   means not done. Internal codes (B12, one-voice, U9) are explained in plain words.
+
+<!-- >>> strata >>> -->
+## Strata
+
+Strata is the organisation's pool of shards: Markdown files that say how we build things. Its key for this project is `opencoach`.
+
+- The project's own instructions (every `CLAUDE.md` and `CLAUDE.local.md`, `.claude/rules/`, `.claude/skills/`, `.tephra/principles.md`) win over every shard, the project's own in `.tephra/shards/` too. When a shard says the opposite of one of them, follow the project and tell the developer which shard and which instruction disagree, so a person can settle it.
+- Before you implement a spec in `.tephra/specs/<spec>/`, read its `references.md`, then the full text of every file it lists under Project rules and In force, and follow them.
+- A shard under "Offered, not accepted" is not in force: do not follow it, and never accept it. Only a person accepts an offer, with `strata lookup` on a terminal.
+- For work without a spec that is more than a trivial change, first call the MCP tool `strata_lookup` with project `opencoach` and the task, and follow what it lists as in force.
+- Without that MCP tool, write the task with your file tool to `.tephra/cache/strata/task.txt` and run `strata --json lookup --task-file .tephra/cache/strata/task.txt` from the project's root. Never put the task itself on the command line: on Windows it can arrive changed.
+- When the session starts with lines from Strata about changes upstream, tell the developer; they decide what the project takes.
+<!-- <<< strata <<< -->
 

@@ -5,8 +5,8 @@ import dev.opencoach.core.notify.Feel
 import dev.opencoach.core.notify.FakeFeels
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.workout.workout
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
 import dev.opencoach.core.model.UserId
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

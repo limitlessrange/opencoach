@@ -35,7 +35,7 @@ class StatusConfiguration {
         clock: Clock,
         sync: SyncProperties,
         status: StatusProperties,
-        modes: dev.opencoach.core.port.GarminModes,
+        modes: dev.opencoach.core.garmin.GarminModes,
         manual: dev.opencoach.core.port.ManualWorkouts,
     ): StatusService {
         status.phaseOverride?.let {

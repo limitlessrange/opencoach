@@ -11,11 +11,11 @@ import dev.opencoach.app.integrations.UrlPolicy
 import dev.opencoach.app.persistence.JdbcCoachProfileRepository
 import dev.opencoach.app.persistence.JdbcServerSettings
 import dev.opencoach.core.coach.port.ModelStatus
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.port.GarminModes
 import java.time.Clock
 
 /** `GET /api/admin/setup` (ADR 0021 R15.3, R16.3): the household Mealie address and who sets it. */

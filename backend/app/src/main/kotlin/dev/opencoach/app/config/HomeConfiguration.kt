@@ -25,6 +25,6 @@ class HomeConfiguration {
         weeks: WeekVerdictService,
         clock: Clock,
         sync: SyncProperties,
-        modes: dev.opencoach.core.port.GarminModes,
+        modes: dev.opencoach.core.garmin.GarminModes,
     ) = HomeService(body, dashboards, workouts, checkins, journal, weeks, clock, sync.zone, modes)
 }

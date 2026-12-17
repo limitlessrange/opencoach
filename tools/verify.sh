@@ -5,14 +5,16 @@
 #
 #   tools/verify.sh [--wait]            run what HEAD still needs (--wait: wait up to 100 min for a free machine)
 #   tools/verify.sh --plan              only say what is needed
+#   tools/verify.sh --machine           no runs: is the machine free for a heavy job? (CLAUDE.md "Machine resources")
 #   tools/verify.sh --check <sha> <base>   no runs: exit 3 when a receipt is missing (what the hook calls)
 #
 # Commit and merge origin/main first: only committed files count, and the merged tree is what goes to main.
 # A check is needed when a file it depends on differs from origin/main. Its receipt is keyed by the content of those
 # files, not by the commit, and is shared by every worktree: the same code is never tested twice on this machine.
+# Changed this script? tools/verify-test.sh runs its cases in half a minute.
 #
-# Exit: 0 all receipts present, 1 a check failed, 2 cannot run here (dirty tree, behind main, missing tool),
-#       3 receipts missing (--check), 75 the machine is busy (another heavy job, load, disk).
+# Exit: 0 all receipts present, 1 a check failed, 2 cannot run here (dirty tree, behind main, also after the wait, missing tool),
+#       3 receipts missing (--check), 75 the machine is busy (another heavy job or verify.sh, load, disk).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,12 +35,12 @@ die() { echo "verify: $1" >&2; exit "${2:-2}"; }
 files_of() {
   case "$1" in
     public)   echo '.' ;;
-    backend)  echo '^(backend/|docs/adr/([^/]+-fixtures/|[^/]+\.json$)|tools/stub/|deploy/demo/compose\.yml$)' ;;
+    backend)  echo '^(backend/|docs/adr/([^/]+-fixtures/|[^/]+\.json$)|tools/stub/|deploy/(demo/)?compose\.yml$)' ;;
     frontend) echo '^(frontend/|docs/adr/|docs/design/v4/[^/]+\.md$|docs/design/brand/|mobile/shared/src/commonMain/.*/i18n/|tools/fixtures/)' ;;
     mobile)   echo '^mobile/' ;;
     # The tests in core and the app that compare code with files outside their module (word tables, fixtures, the web's
     # texts) or with Swift. Both sides count: a merge can change only the other one, after the full build's receipt.
-    words)    echo '^(docs/adr/[^/]+\.md$|docs/design/v4/[^/]+\.md$|frontend/lib/i18n/|tools/fixtures/|backend/core/|mobile/)' ;;
+    words)    echo '^(docs/adr/[^/]+\.(md|json)$|docs/design/v4/[^/]+\.md$|frontend/lib/i18n/|tools/fixtures/|backend/core/|mobile/)' ;;
   esac
 }
 # Never part of a check: documentation inside a module, and for the app's build Swift (its own note in `plan`).
@@ -49,6 +51,14 @@ ignored() {
     *)      echo '^(backend|frontend|mobile)/([^/]+/)*[^/]+\.md$' ;;
   esac
 }
+# What a check reads while it runs: its files, and for the Gradle builds also the word tables, cases and fixtures outside
+# their module. A change in those alone needs only `words`, but made during the run it spoils the run.
+reads_of() {
+  case "$1" in
+    words|backend|mobile) echo "$(files_of "$1")|^(docs/adr/|docs/design/v4/[^/]+\.md\$|tools/fixtures/|frontend/lib/i18n/)" ;;
+    *) files_of "$1" ;;
+  esac
+}
 
 hash_of() { # <sha> <area>
   # The regexes go through the environment: awk -v would eat their backslashes. quotePath: é must not become "\303\251".
@@ -56,6 +66,10 @@ hash_of() { # <sha> <area>
 }
 needed() { [ "$(hash_of "$1" "$3")" != "$(hash_of "$2" "$3")" ]; }          # <sha> <base> <area>
 receipt() { echo "$RECEIPTS/$2-$(hash_of "$1" "$2")"; }                     # <sha> <area>
+changed_in() { # <sha> <area>: what the check reads and is no longer as in <sha>, committed since or not; fails on a git error
+  { git -c core.quotePath=false diff --no-renames --name-only "$1" && git -c core.quotePath=false ls-files --others --exclude-standard; } |
+    INC="$(reads_of "$2")" EXC="$(ignored "$2")" awk '$0 ~ ENVIRON["INC"] && $0 !~ ENVIRON["EXC"]'
+}
 
 # --- the checks -------------------------------------------------------------------------------------------------------
 # Each runs in a subshell with -e; stdout and stderr go to the log.
@@ -69,7 +83,13 @@ run_backend() {
   docker info >/dev/null 2>&1 || { echo "Docker is down: the app tests cannot run"; return 1; }
   cd backend && ./gradlew build test --rerun --max-workers=2 --console=plain
 }
-run_mobile() { cd mobile && ./gradlew build --rerun-tasks --max-workers=1 --console=plain -Dorg.gradle.jvmargs=-Xmx6g; }
+run_mobile() {
+  # Kotlin/Native refuses these characters in a test name, after 14 minutes of building (retro 047); jvmTest may use them.
+  local found=0
+  grep -rnE 'fun `[^`]*[],();[]' mobile/shared/src/commonTest mobile/shared/src/iosTest mobile/ui/src/commonTest || found=$?
+  if [ "$found" -ne 1 ]; then echo "a test name Kotlin/Native rejects, or a test folder that moved"; return 1; fi
+  cd mobile && ./gradlew build --rerun-tasks --max-workers=1 --console=plain -Dorg.gradle.jvmargs=-Xmx6g
+}
 
 # Gradle exits 0 when a test task did not run: a test task taken from a cache or skipped is no evidence.
 not_run() { grep -E '^> Task .*:(test|scenarioTest|jvmTest|iosSimulatorArm64Test) (UP-TO-DATE|FROM-CACHE|SKIPPED|NO-SOURCE)' "$1"; }
@@ -125,8 +145,20 @@ case "${1:-}" in
   --wait) wait=yes ;;
   --plan) mode=plan ;;
   --check) mode=check ;;
-  *) die "usage: tools/verify.sh [--wait | --plan | --check <sha> <base>]" ;;
+  --machine) mode=machine ;;
+  *) die "usage: tools/verify.sh [--wait | --plan | --machine | --check <sha> <base>]" ;;
 esac
+
+if [ "$mode" = machine ]; then
+  df -h "$ROOT" | tail -1; uptime
+  # Between two checks a running gate has no heavy job for a moment: its lock counts too.
+  pid=$(cat "$LOCK/pid" 2>/dev/null)
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && die "the machine is busy: another verify.sh is running (pid $pid)" 75
+  reason=$(busy) && die "the machine is busy: $reason" 75
+  [ "$(uname)" != Darwin ] || grep -q "'AC Power'" <<<"$(pmset -g batt)" || echo "verify: on battery: a closed lid stops every run, start nothing long"
+  echo "verify: the machine is free"
+  exit 0
+fi
 
 if [ "$mode" = check ]; then
   [ $# -eq 3 ] || die "usage: tools/verify.sh --check <sha> <base>"
@@ -155,7 +187,16 @@ git merge-base --is-ancestor "$base" "$head" || die "HEAD is behind origin/main:
 case "$todo" in *frontend*) [ "$(git rev-parse --absolute-git-dir)" != "$COMMON" ] || die "not in the main checkout: its next dev and node_modules are the owner's. Use a worktree" ;; esac
 [ "$(uname)" != Darwin ] || grep -q "'AC Power'" <<<"$(pmset -g batt)" || die "on battery: the Mac can sleep during the run (verification.md)" 75
 
-case "$todo" in public) ;; *) wait_for_machine "$wait" ;; esac   # the secrets check alone is light
+if [ "$todo" != public ]; then   # the secrets check alone is light
+  wait_for_machine "$wait"
+  # Main can move during the wait (retros 046, 052). Then the merge changes what is tested here, and this run would be for
+  # nothing; a change in other files leaves these receipts valid. The same change on both sides stops it too: one merge more.
+  git fetch -q origin main || echo "  note: git fetch failed after the wait, main may have moved"
+  main_now=$(git rev-parse origin/main)
+  for a in $todo; do
+    if [ "$a" != public ] && needed "$main_now" "$base" "$a"; then die "main moved while waiting and changed files of $a: merge it and run again"; fi
+  done
+fi
 mkdir -p "$RECEIPTS" "$LOGS"
 if [ "$(uname)" = Darwin ]; then caffeinate -dims -w $$ & fi   # no sleep until this script ends
 for a in $todo; do
@@ -167,13 +208,15 @@ for a in $todo; do
   code=$?
   if [ $code -ne 0 ]; then echo "$a: FAILED (exit $code)"; tail -25 "$log"; exit 1; fi
   if not_run "$log"; then echo "$a: FAILED, the test tasks above did not run"; exit 1; fi
-  if [ "$(git rev-parse HEAD)" != "$head" ] || [ -n "$(git status --porcelain)" ]; then
-    echo "$a: FAILED, the tree changed during the run"; git status --short | head; exit 1
+  # Only what this check reads: another document written meanwhile costs no run (retros 049-051). A git error counts as
+  # changed.
+  if ! changed=$(changed_in "$head" "$a") || [ -n "$changed" ]; then
+    echo "$a: FAILED, files it reads changed during the run:"; head <<<"${changed:-(git could not tell)}"; exit 1
   fi
   took=$(($(date +%s) - start))
-  { echo "$(date '+%Y-%m-%d %H:%M'), $((took / 60)) min $((took % 60)) s, at $(git rev-parse --short HEAD)"; echo "$log"; } > "$(receipt "$head" "$a")"
+  { echo "$(date '+%Y-%m-%d %H:%M'), $((took / 60)) min $((took % 60)) s, at $(git rev-parse --short "$head")"; echo "$log"; } > "$(receipt "$head" "$a")"
   echo "$(date +%H:%M) $a: ok, $((took / 60)) min $((took % 60)) s"
 done
 find "$LOGS" -name '*.log' -mtime +14 -delete
 find "$RECEIPTS" -type f -mtime +60 -delete
-echo "verify: all green for $(git rev-parse --short HEAD)"
+echo "verify: all green for $(git rev-parse --short "$head")"

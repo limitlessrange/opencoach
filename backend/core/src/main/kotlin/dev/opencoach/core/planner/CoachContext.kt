@@ -5,10 +5,10 @@ import dev.opencoach.core.notify.Feel
 import dev.opencoach.core.call.TodayCall
 import dev.opencoach.core.food.FuelAdvice
 import dev.opencoach.core.food.NutritionFacts
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.FunctionName
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.MealieRecipe
 import dev.opencoach.core.weight.Composition
 import java.time.DayOfWeek

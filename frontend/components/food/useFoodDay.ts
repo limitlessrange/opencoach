@@ -38,22 +38,26 @@ export function useFoodDay(date: string | null) {
   }, [key, date]);
 
   const rereadWith = useCallback(
-    async (get: (date?: string) => Promise<FoodDay>) => {
+    /** Resolves with the day that landed; null when the read failed or a newer one took over. */
+    async (get: (date?: string) => Promise<FoodDay>): Promise<FoodDay | null> => {
       const read = ++reads.current;
       try {
         const day = await get(date ?? undefined);
-        if (read === reads.current) {
-          setSettled({ key, day });
-          setFailedKey(null);
-        }
+        if (read !== reads.current) return null;
+        setSettled({ key, day });
+        setFailedKey(null);
+        return day;
       } catch {
         // keep what is shown, say so
         if (read === reads.current) setFailedKey(key);
+        return null;
       }
     },
     [date, key],
   );
-  const reread = useCallback(() => rereadWith(getFoodDay), [rereadWith]);
+  const reread = useCallback(async () => void (await rereadWith(getFoodDay)), [rereadWith]);
+  /** Like `reread`, and resolves with the day that landed (null when the read failed or a newer one took over). */
+  const rereadDay = useCallback(() => rereadWith(getFoodDay), [rereadWith]);
 
   // ADR 0025: a coach action that logged food says `food` changed
   useEffect(() => onRefresh("food", () => void rereadWith((d) => refreshRead(`food:${d ?? "today"}`, () => getFoodDay(d)))), [rereadWith]);
@@ -61,5 +65,5 @@ export function useFoodDay(date: string | null) {
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
   const state: FoodState = settled?.key !== key ? { kind: "loading" } : "day" in settled ? { kind: "ready", day: settled.day } : { kind: "error", error: settled.error };
-  return { state, refreshFailed, reread, retry };
+  return { state, refreshFailed, reread, rereadDay, retry };
 }

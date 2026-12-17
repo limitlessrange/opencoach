@@ -4,8 +4,8 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.port.ModelStatus
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.ActiveFunctions
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.DailyNote
 import dev.opencoach.core.port.FirstSync
 import dev.opencoach.core.port.NoteStatus

@@ -153,7 +153,8 @@ automatically by browsers.
   host port `30233` for NPM, and the backend on host port `30234` for direct calls on the own network (2026-11-24,
   the user wanted it this simple; fixed ports, no port or tag variables; the router keeps both closed, NPM over
   HTTPS is the public entry; over plain HTTP nobody can log in, the session cookie is Secure). Dockwatch follows
-  both images.
+  both images. **Since 2026-12-17 (ADR 0046 §1.1):** both ports answer on the server itself only, unless `OPENCOACH_BIND` or
+  `OPENCOACH_BACKEND_BIND` names an address.
 
 ## Not doing (here)
 - More than one user, user management, and per-user Garmin data: ADR 0019.

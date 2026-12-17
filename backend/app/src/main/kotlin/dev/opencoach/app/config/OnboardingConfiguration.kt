@@ -7,6 +7,7 @@ import dev.opencoach.app.connection.UserKeyStore
 import dev.opencoach.core.energy.DisplayService
 import dev.opencoach.core.energy.EnergySettingsService
 import dev.opencoach.core.energy.EnergyWipeService
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
 import dev.opencoach.core.onboarding.FunctionDefaults
 import dev.opencoach.core.onboarding.FunctionsService
@@ -18,7 +19,6 @@ import dev.opencoach.core.port.EnergySettingsRepository
 import dev.opencoach.core.port.FirstSync
 import dev.opencoach.core.port.FunctionEvidence
 import dev.opencoach.core.port.FunctionsRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.OnboardingRepository
 import dev.opencoach.core.port.SleepDays
 import dev.opencoach.core.port.SyncStateRepository

@@ -49,7 +49,7 @@ class FoodSameSnapshotTest {
         val ready: (AppHost) -> Boolean = { h ->
             val food = h.stores.food
             val loaded = food.day.state.value is LoadState.Data
-            if (loaded && fired.add(h)) food.added(AddedLine("Griekse yoghurt 10% en Granola", MealSlot.BREAKFAST), listOf(902L, 903L))
+            if (loaded && fired.add(h)) food.added(AddedLine("Griekse yoghurt 10% en Granola", MealSlot.BREAKFAST, date = null), listOf(902L, 903L))
             loaded && h in fired && food.undo.value != null
         }
         shoot("day-copied", "food", routes("food-same-after"), phoneAndPad, ready)

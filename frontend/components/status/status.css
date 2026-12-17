@@ -74,7 +74,7 @@
 .v3-eyebrow { display: flex; flex-wrap: wrap; row-gap: 0; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); }
 /* every rule below that reads a `--day-*` role starts with `.v3-verdict` (the hero), so none can apply outside it */
 /* the day word: 20 / 760, wdth 88, nowrap, in `sig` (v5 §4); the stair beside it is 52 wide (Glyphs size) */
-.v3-verdict .v3-day { display: inline-flex; align-items: center; gap: 12px; font-size: 1.25rem; line-height: 1.2; font-weight: 760; font-stretch: 88%; white-space: nowrap; color: var(--day-sig); }
+.v3-verdict .v3-day { min-height: var(--tap-min); display: inline-flex; align-items: center; gap: 12px; font-size: 1.25rem; line-height: 1.2; font-weight: 760; font-stretch: 88%; white-space: nowrap; color: var(--day-sig); }
 .v3-verdict .v3-day.v3-wait { color: var(--day-ink2); font-weight: 560; font-size: var(--fs-sub); font-stretch: 100%; }
 .v3-verdict .v3-score { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap-min); margin: -4px -8px; padding: 0 8px; border-radius: 10px; font-size: var(--fs-sub); font-weight: 600; color: var(--day-ink2); }
 .v3-verdict .v3-score b { color: var(--day-ink); font-weight: 640; }
@@ -85,6 +85,15 @@
 .v3-verdict h1 { font-size: var(--fs-verdict); line-height: var(--lh-verdict); letter-spacing: -0.012em; margin-top: 8px; max-width: 20ch; text-wrap: balance; font-weight: 440; color: var(--day-ink); }
 .v4-s1 { display: block; font-weight: 760; font-stretch: 86%; }
 .v3-verdict .v3-act { display: block; font-weight: 440; color: var(--day-ink); letter-spacing: -0.02em; margin-top: 2px; }
+/* ADR 0014 S31 / system.md §4: the reason line, the hero's third line: ONE link (or plain text), 15 as "Gereedheid", `ink2` with the facts in
+   `ink`, day roles only (no metric marks, so no data hue enters the day panel). A target of at least 44 whose extra height is taken from the space
+   around it; it wraps, never truncates. Focus = the day's ink (the hero sets --focus). */
+.v3-verdict .v5-reason { display: flex; align-items: center; min-height: var(--tap-min); padding-block: 11px; margin: 0 0 -14px; font-size: var(--fs-sub); line-height: 1.4; font-weight: 440; color: var(--day-ink2); text-decoration: none; overflow-wrap: anywhere; }
+.v3-verdict .v5-reason b { font-weight: 600; color: var(--day-ink); }
+.v3-verdict .v5-reason > span { text-wrap: balance; }
+.v3-verdict a.v5-reason { border-radius: 10px; }
+.v3-verdict a.v5-reason:hover { text-decoration: underline; text-underline-offset: 3px; }
+.v3-verdict a.v5-reason:focus-visible { outline-offset: 2px; }
 /* V5-2: the because line moved into the why card (`surface`, ink): it never reads a day role */
 .v5-why .v3-because { font-size: var(--fs-text); line-height: var(--lh-body); color: var(--ink2); max-width: 40ch; text-wrap: pretty; }
 .v5-why .v3-because b { color: var(--ink); font-weight: 640; }
@@ -174,6 +183,17 @@
 .v5-plan-sub > svg:first-child { margin-top: 0.2em; } /* the stair stays level with the first line when the subline wraps (320 px) */
 .v5-plan-sub b { font-weight: 600; color: var(--ink); } /* V5-3 §2.4: the word is ink (a lime word beside olive links reads as a link); the load tone stays on the stair */
 .v5-plan-sub .v3-stair-on { fill: var(--load); }
+/* ADR 0014 S29: one row per session (a hairline between them); the sign is a third line, `ink` 600, the same size as the intensity line,
+   led by a mark in `ink` of the same width as the stair above it (21 px = 4 + 12 + 5 for the severity mark). No hue, no tint, no warning icon. */
+.v5-plan .v5-plan-one + .v5-plan-one { border-top: 1px solid var(--hair); }
+.v5-plan-sign { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sub); font-weight: 600; color: var(--ink); min-width: 0; }
+.v5-plan-sign > span { min-width: 0; }
+.v5-plan-sign > :first-child { margin-top: 0.2em; }
+.v5-plan-sign > span:only-child { margin-top: 0; padding-inline-start: 27px; }
+.v5-plan-sign > .sev { flex: none; margin-inline: 4px 5px; }
+.v5-plan-sign .v3-stair-on { fill: var(--ink); }
+.v5-plan-sign .v3-stair-out { fill: none; stroke: var(--ink2); }
+.v5-plan-sign .v3-stair-base { stroke: var(--ink2); }
 .v5-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: none; }
 .v5-tiles .v3-fit[data-domain] { display: grid; grid-column: auto; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 12px 14px 14px; border-radius: var(--r-panel); }
 .v5-tiles .v3-fit[data-domain]:only-child { grid-column: 1 / -1; }
@@ -223,7 +243,7 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v5-ask-ic { width: 20px; height: 20px; flex: none; color: var(--ink2); }
 .v5-ask .ui-chev { width: 18px; height: 18px; flex: none; color: var(--ink3); }
 .v5-ask:hover > span { text-decoration: underline; text-underline-offset: 3px; }
-.v4-check-done .v5-ask { margin: 0; }
+.v4-check-done .v5-ask { margin: 0; padding: 0 16px; } /* the answered card has no padding of its own: the row keeps the 16 side padding */
 .v4-check-done .v3-extra + .v5-ask, .v4-check-done .v3-qs-done + .v5-ask, .v4-check-done .v4-check-edit + .v5-ask { margin-top: 0; }
 .v4-check-askonly .v5-ask { border-top: 0; }
 .v5-more-foot { display: grid; gap: 12px; align-items: start; }
@@ -367,14 +387,49 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 /* ---------------------------------------------------------------- 3. Even checken (box 2 of 2; D1-D5) */
 .v4-check { background: var(--surface); border-radius: var(--r-panel); padding: 16px 16px 6px; }
 .v4-check-done { padding: 0; }
-.v4-check-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.v4-check-h h2 { font-size: var(--fs-title); line-height: 1.35; font-weight: 680; }
-.v4-check-h p { font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
-.v4-taken { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 560; }
-.v4-check svg.v4-check, .v4-taken svg, .v4-saved svg { width: 12px; height: 12px; color: var(--ink); flex: none; }
+.v4-taken, .v4-saved-in { display: inline-flex; align-items: center; gap: 6px; }
+.v4-taken { color: var(--ink); font-weight: 560; }
+/* the tick has a class of its own: `.v4-check` is the card (surface, radius, padding) */
+svg.v4-tick { width: 12px; height: 12px; color: var(--ink); flex: none; }
+/* §13.5: the title row (the question left, "Vertel het de coach ›" right, the look of "Je week ›"), the five words, ONE status line
+   with its full height from the first view (a tap never changes the card's height); 44 when it holds the spots link */
+.v5-feel-h { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.v5-feel-h h2 { font-size: var(--fs-title); line-height: 1.35; font-weight: 680; }
+.v5-feel-coach { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap-min); margin-block: -11px; font-size: var(--fs-sub); font-weight: 640; color: var(--accent-text); }
+.v5-feel-coach .ui-chev, .v5-feel-spots .ui-chev { width: 18px; height: 18px; flex: none; color: var(--ink3); margin-right: -5px; }
+.v5-feel-coach:hover, .v5-feel-spots:hover { text-decoration: underline; text-underline-offset: 3px; }
+.v5-feel .ui-track { margin-top: 10px; }
+/* the line's full height from the first view: the box of "Opnieuw" (its 44 / 56 target minus the -13px it gives back above and below) */
+.v5-feel-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: calc(var(--tap-min) - 26px); margin-top: 7px; }
+.v5-feel-foot[data-linked] { min-height: var(--tap-min); margin-top: 0; }
+.v5-feel-foot[data-linked] + .v5-ask { margin-top: 0; }
+.v5-feel-st > .v4-taken { align-items: flex-start; text-wrap: balance; } /* a wrapped "Meegenomen" line: the tick on the first line, no word alone */
+.v5-feel-st > .v4-taken > svg { margin-top: 3px; }
+.v5-feel-st > .v4-taken, .v5-feel-st > .v4-saved-in { display: flex; } /* block level: an inline-flex box in the line adds ~2 px to the 18 px line, so "Meegenomen" made the card grow */
+.v5-feel-st { min-width: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.v5-feel-spots { display: inline-flex; align-items: center; gap: 2px; flex: none; min-height: var(--tap-min); margin: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: var(--fs-sub); font-weight: 640; color: var(--accent-text); cursor: pointer; }
+.v5-feel-foot + .v4-q { border-top: 1px solid var(--hair); }
+/* the evening journal row sits inside the card padding like its neighbours (dividers inset, §13.2) */
+.v5-feel .v3-extra { margin: 0; padding-inline: 0; }
+.v5-feel .v3-extra + .v5-ask { margin-top: 0; }
+/* the status line keeps its full height when another row follows (spots open, evening): a tap never moves it */
+.v5-feel-foot:has(+ .v4-q) { min-height: var(--tap-min); margin-top: 0; }
+.v5-feel .v5-feel-foot:not([data-linked]) + .v3-extra { margin-top: 8px; }
+/* a selected word and its tick must fit the box at 360 and at large text: the tick stands above the word */
+.v5-feel .ui-track > button { gap: 3px; }
+@media (max-width: 389px) { .v5-feel .ui-track > button svg { position: absolute; top: 3px; left: calc(50% - 5px); width: 10px; height: 10px; } }
+@media (max-width: 389px) { .v5-feel .ui-track { min-height: 56px; } }
+@media (max-width: 389px) { html[data-display="large"] .v5-feel .ui-track > button { font-size: 1.0625rem; } }
+@media (max-width: 479px) { html[data-display="large"] .v5-feel .ui-track > button svg { position: absolute; top: 3px; left: calc(50% - 5px); width: 10px; height: 10px; } }
+/* the failed line beside "Nog 3 plekken": "Opnieuw" aligns with the line above; two lines stay inside the 44 */
+.ui-shell .v5-feel-st .v4-textbtn { margin-inline: -2px; }
+.v5-feel-foot[data-linked] .v5-feel-st { padding-block: 3px; }
+html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-block: 6px; }
 .v4-q { padding: 14px 0 12px; }
 .v4-q + .v4-q { border-top: 1px solid var(--hair); }
 .v4-q-h { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: var(--fs-sub); line-height: 1.4; margin-bottom: 8px; }
+.v5-feel .v4-q-h { padding-inline-start: 20px; }
+.v5-feel .v4-q-h > .sev { margin-inline-start: -20px; }
 .v4-q-name { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap-min); margin: -11px 0; font-weight: 600; color: var(--ink); }
 .v4-q-name span { color: var(--ink3); }
 .v4-q-name:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -384,6 +439,9 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v4-q-rail { display: none; }
 .v4-saved { display: flex; align-items: center; gap: 6px; min-height: 18px; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); margin-top: 7px; }
 .v4-saved:empty { margin-top: 0; min-height: 0; }
+/* §13.5: in the Vandaag card a spot's own line is reserved from the moment its track is open (answering never moves the next track);
+   the line elsewhere (SpotView, DoneToggle, strength) stays as it is */
+.v5-feel .v4-saved, .v5-feel .v4-saved:empty { min-height: calc(var(--tap-min) - 26px); margin-top: 7px; }
 /* .v4-textbtn / .v3-linkbtn / .v3-btn are button roles (Plain, Plain, Primary) drawn in app/ui.css; here only where they sit. */
 .ui-shell .v4-textbtn { margin: -13px 0; padding: 0 2px; }
 /* D81 section 3 (B17): the "Er doet iets pijn" row, last in the spot list: a list row (17/600 ink, sub 13 ink2, › ink3, >= 44) */
@@ -402,13 +460,15 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v3-qs-done b { color: var(--ink); font-weight: 640; }
 .v3-ok { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); display: grid; place-items: center; font-size: 12px; font-weight: 760; margin-top: 1px; }
 .ui-shell .v3-linkbtn { margin-left: auto; padding: 0 4px; white-space: nowrap; margin-top: -12px; margin-bottom: -12px; }
-.v3-moreplaces { display: block; margin: 0 0 8px; }
 .v3-btn { white-space: nowrap; flex: none; }
 .v3-fit-cap { margin-inline-start: var(--sp-2); font-size: var(--fs-cap); line-height: 1.2; color: var(--ink3); } /* the flow preview's fn.example caption (D94) */
 .v3-extra { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); border-top: 1px solid var(--hair); padding: 12px 16px; min-height: max(52px, var(--tap-min)); font-size: var(--fs-sub); margin: 0 -16px; }
 .v4-check-done .v3-extra { margin: 0; }
+.v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev { width: 18px; height: 18px; flex: none; }
 .v3-extra span { color: var(--ink2); } .v3-extra span b { color: var(--ink); font-weight: 640; }
 .v3-extra:first-child { border-top: 0; }
+/* the answered card: its dividers are inset by 16 like the open card's (§13.2) */
+.v4-check-done .v3-extra, .v4-check-done .v5-ask { margin-inline: 16px; padding-inline: 0; }
 /* ADR 0033 E43 (O3 fix 2 C1): the compact card of a CHECKIN call is one door row "Check-in aanpassen ›" (a button: it opens
    the check-in in place); the row grammar of the journal door, reset from the button look */
 .v4-check-edit { width: 100%; border-width: 0; border-radius: var(--r-panel); background: transparent; font: inherit; font-size: var(--fs-sub); color: var(--ink); text-align: left; cursor: pointer; }
@@ -754,12 +814,3 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v3-fit-none { color: var(--ink3); }
 /* D76: the Eten row value breaks between its parts (each carries its own " · "), never inside one */
 .v3-ib { display: inline-block; }
-
-/* ADR 0024 4.3: the open check-in as one compact card (title + count, Primary ask-the-coach, quiet fill-in-yourself) */
-.v4-check-compact { padding-bottom: 16px; }
-/* V5-2 §13.1 / §14: the Primary HUGS its label at every width (auto width, padding 22), never a phone-width bar stretched
-   across a desktop column; "Zelf invullen" sits beside it. */
-.v4-check-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 14px; }
-.v4-check-ask .ui-btn { display: inline-flex; width: auto; flex: none; padding: 0 22px; }
-/* `.ui-shell` so this outranks `.ui-shell .v4-textbtn`'s -13 px inline trim (design review V5-1). */
-.ui-shell .v4-check-self { align-self: center; margin: 0; }

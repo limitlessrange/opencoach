@@ -30,6 +30,7 @@ import { goalLine, isGoalOrder } from "@/lib/todayGoal";
 import { Answers, SpotRows } from "./Answers";
 import { SportIcon, WorkoutsIcon } from "@/components/ui/Icons";
 import { RichText, StairGlyph } from "./Glyphs";
+import { SeverityMark } from "@/components/v2/Marks";
 import { MoreBody, MoreRow, useMore } from "./MoreDisclosure";
 import { useMeasured, useWide } from "./useWide";
 import { useGoalDirection } from "./useGoalDirection";
@@ -41,7 +42,7 @@ import { TopLine } from "./SyncControl";
 import { useToday } from "./useToday";
 import { DraftDoor, plannedRow, TodayProposals } from "@/components/week/TodayPlan";
 import { useWeekToday } from "@/components/week/useWeek";
-import { hasPlannedToday } from "@/lib/status";
+import { heavierThanCall, planFitsAdvice, planSignRow } from "@/lib/todayLine";
 import { isCheckin } from "@/lib/checkinVerdict";
 import { Fits, VerdictHeader, WhyCard } from "./VerdictHeader";
 import "./status.css";
@@ -189,35 +190,40 @@ export function TodayLoading() {
 
 /** The plan card's one row (its term is the section header above the card): the value as one link when it navigates; start times are `num` 640. */
 function PlanRow({ row }: { row: FitRow }) {
-  const wo = row.workout;
-  if (wo) {
-    // V5-2 (the app's row): a 36 x 36 sport badge in the load hue, "19:30 Basketbal" over the stair, the intensity word and "90 min · vaste training", a chevron
-    const body = (
+  if (row.workouts && row.workouts.length > 0) {
+    // V5-2 (the app's row), ADR 0014 S29: ONE row per session, each its own link: a 36 x 36 sport badge in the load hue, "19:30 Basketbal"
+    // over the stair, the intensity word and "90 min · vaste training", then the sign (ink, no hue; its mark is decorative, so the sign is
+    // the last part of the row's one spoken label), a chevron
+    return (
       <>
-        <span className="v5-plan-badge" aria-hidden="true">
-          {wo.kind === "STRENGTH" ? <WorkoutsIcon /> : <SportIcon />}
-        </span>
-        <span className="v5-plan-text">
-          <span className="v5-plan-title">
-            <b className="num v5-plan-time">{wo.start}</b> {wo.title}
-          </span>{" "}
-          <span className="v5-plan-sub">
-            <StairGlyph step={wo.step} label="" size={0.62} decorative />
-            <span>
-              <b>{wo.word}</b>
-              {wo.rest}
+        {row.workouts.map((wo, i) => (
+          <Link key={i} className="v3-fit-link v5-plan-one" href={wo.href}>
+            <span className="v5-plan-badge" aria-hidden="true">
+              {wo.kind === "BASKETBALL" ? <SportIcon /> : <WorkoutsIcon />}
             </span>
-          </span>
-        </span>
+            <span className="v5-plan-text">
+              <span className="v5-plan-title">
+                <b className="num v5-plan-time">{wo.start}</b> {wo.title}
+              </span>{" "}
+              <span className="v5-plan-sub">
+                <StairGlyph step={wo.step} label="" size={0.62} decorative />
+                <span>
+                  <b>{wo.word}</b>
+                  {wo.rest}
+                </span>
+              </span>
+              {wo.sign && " "}
+              {wo.sign && (
+                <span className="v5-plan-sign" data-sign={wo.sign.mark && "stair" in wo.sign.mark ? "harder" : "better-not"}>
+                  {wo.sign.mark && ("stair" in wo.sign.mark ? <StairGlyph step={wo.sign.mark.stair} label="" size={0.62} decorative /> : <SeverityMark severity={wo.sign.mark.sev} />)}
+                  <span>{wo.sign.text}</span>
+                </span>
+              )}
+            </span>
+            <Chevron />
+          </Link>
+        ))}
       </>
-    );
-    return row.href ? (
-      <Link className="v3-fit-link v5-plan-one" href={row.href} aria-label={row.spoken}>
-        {body}
-        <Chevron />
-      </Link>
-    ) : (
-      <div className="v3-fit-link v5-plan-one">{body}</div>
     );
   }
   const parts = row.rich.every((p) => typeof p === "string")
@@ -290,7 +296,7 @@ export function TodayView() {
   if (state.kind === "loading" || legacyDate) return <TodayLoading />;
   if (state.kind === "error") return <PageError title={h.today.title} error={state.error} onRetry={retry} fallback={t.loadError} actions />;
 
-  const { status: s, home, mode } = state;
+  const { status: s, home, mode, readAt } = state;
   const backfill = sync.status?.backfill;
   const firstSync = firstSyncHeadline(backfill, mode) && s.verdict.call.status === "INSUFFICIENT_DATA";
   const coachReading = mode === "CONNECTED" && !!backfill?.active && !!lastFunctionsView()?.coach.on;
@@ -305,8 +311,15 @@ export function TodayView() {
   const example: FitRow | null = inPreview && flags.week ? { term: w("today.planned"), rich: [`${kindWord(w, "WALK")} · ${intensityWord(w, "EASY")}`], caption: onboarding.words["fn.example"] } : null;
   // ADR 0034 section 1.2: with six tabs Week is not in the phone's bar; the Gepland row is its door, so it is always there and always opens Week
   const six = sixTabs(flags);
-  const plannedBase = plannedRow(w, planWeek) ?? example;
-  const planned: FitRow | null = six && !inPreview ? { ...(plannedBase ?? { term: w("today.planned"), rich: [w("today.plannedNone")] }), href: "/week" } : plannedBase;
+  // ADR 0014 S29: each planned session says when it clashes with the advice (Vandaag only; not in the flow's preview)
+  const plannedBase = plannedRow(w, planWeek, inPreview ? undefined : (item) => planSignRow(t, s, item)) ?? example;
+  // ADR 0014 S30: "planned today" for the headline means a planned session and none of the items heavier than the call
+  const heavier = !!planWeek && heavierThanCall(s, planWeek.acceptedToday);
+  const hasPlan = planFitsAdvice(s, planWeek);
+  const planned: FitRow | null =
+    six && !inPreview
+      ? { ...(plannedBase ?? { term: w("today.planned"), rich: [w("today.plannedNone")] }), href: "/week", workouts: plannedBase?.workouts?.map((x) => ({ ...x, href: "/week" })) }
+      : plannedBase;
   // v5 §5: Eten and Gewicht are domain rows (their tint, shape and header word); the others stay plain rows
   const foodRow: FitRow | null = flags.food ? { ...foodFitRow(f, food.state), domain: "food" } : null;
   const goalOrder = isGoalOrder(direction);
@@ -325,10 +338,10 @@ export function TodayView() {
   const checkIn = (
     <div className="v3-la">
       <CheckInPanel
-        key={announced}
+        key={`${s.date}:${announced}`}
+        readAt={readAt}
         s={s}
         home={home}
-        firstSync={firstSync}
         canAskCoach={!plan.week || (plan.week.coach.enabled && plan.week.coach.available)}
         onSaved={() => {
           plan.rereadAfterCheckIn();
@@ -357,7 +370,7 @@ export function TodayView() {
   ) : null;
   // the coach note (ADR 0027 §6 amendment N7); while the first sync runs the app (not the coach) says so, plainly, in its place
   const noteBlock = coachReading ? <p className="v3-reading">{onboarding.words["today.coachReading"]}</p> : note ? <CoachNoteCard text={note.text} writtenAt={note.writtenAt} /> : null;
-  const why = <WhyCard s={s} home={home} hasPlan={hasPlannedToday(planWeek)} firstSync={firstSync} />;
+  const why = <WhyCard s={s} home={home} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} />;
   const body = (
     <div className="v5-card v5-body v4-spots-out">
       <SpotRows spots={s.recovery.spots} />
@@ -388,7 +401,7 @@ export function TodayView() {
       </div>
     </MoreBody>
   );
-  const hero = <VerdictHeader s={s} home={home} onSynced={rereadAll} hasPlan={hasPlannedToday(planWeek)} firstSync={firstSync} />;
+  const hero = <VerdictHeader s={s} home={home} onSynced={rereadAll} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} />;
   return (
     <main className="v3-today v5-today" data-layout={measured ? (wide ? "wide" : "phone") : undefined} data-state="ready" data-phase={s.phase} data-night={s.night.status}>
       <TopLine s={s} onSynced={rereadAll} noGarmin={none ? n("nog.top") : undefined} dateOnly={stripOn || inPreview} />

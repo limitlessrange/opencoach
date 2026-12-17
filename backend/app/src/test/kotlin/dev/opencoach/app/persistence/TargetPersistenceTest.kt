@@ -14,9 +14,9 @@ import dev.opencoach.core.food.RefWeight
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.food.PaceCap
 import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.port.DayBurn
 import dev.opencoach.core.port.StoredTarget
+import dev.opencoach.core.weight.WeightDirection
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -115,6 +115,9 @@ class TargetPersistenceTest @Autowired constructor(
             "INSERT INTO daily_summary (user_id, calendar_date, raw, synced_at, total_kcal, bmr_kcal) VALUES (?, ?, '{}', now(), 2650.5, 1710)", a, day.minusDays(1),
         )
         postgres.owner.update("INSERT INTO daily_summary (user_id, calendar_date, raw, synced_at) VALUES (?, ?, '{}', now())", a, day.minusDays(2))
+        // ADR 0022 F37.2: only a row with a min_heart_rate has the watch's upload of that day; b's row of the same day never leaks in
+        postgres.owner.update("INSERT INTO daily_summary (user_id, calendar_date, raw, synced_at, min_heart_rate) VALUES (?, ?, '{}', now(), 44)", a, day.minusDays(3))
+        postgres.owner.update("INSERT INTO daily_summary (user_id, calendar_date, raw, synced_at, min_heart_rate) VALUES (?, ?, '{}', now(), 44)", b, day.minusDays(1))
 
         UserScope.run(a) {
             val from = day.minusDays(28)
@@ -123,7 +126,11 @@ class TargetPersistenceTest @Autowired constructor(
             assertThat(queries.incompleteDays(UserId(a), from, day)).containsExactly(day)
             assertThat(queries.garminTotalsBetween(UserId(a), from, day)).containsExactlyEntriesOf(mapOf(day to GarminTotals(1800.0, null, null, null)))
             assertThat(queries.burnedBetween(UserId(a), from, day)).containsExactlyInAnyOrderEntriesOf(
-                mapOf(day.minusDays(1) to DayBurn(2650.5, 1710.0), day.minusDays(2) to DayBurn(null, null)),
+                mapOf(
+                    day.minusDays(1) to DayBurn(2650.5, 1710.0, heartRateMeasured = false),
+                    day.minusDays(2) to DayBurn(null, null, heartRateMeasured = false),
+                    day.minusDays(3) to DayBurn(null, null, heartRateMeasured = true),
+                ),
             )
             assertThat(queries.entriesBetween(UserId(a), day.plusDays(1), day.plusDays(5))).isEmpty()
         }

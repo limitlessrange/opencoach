@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { postFoodEntry, type FoodEstimate, type FoodSlot, type FoodUnit, type Nova } from "@/lib/api";
+import { postFoodEntry, type FoodEstimate, type FoodEstimateItem, type FoodSlot, type FoodUnit, type Nova } from "@/lib/api";
 import { chipOf, novaSent } from "@/lib/nova";
 import { cleanMicros, followKcal } from "@/lib/micros";
 import { alcoholN, amountText, gramsN, kcalN, nb, numField, parseDecimal, validateNutrition, validationLines, writeError, type FoodField } from "@/lib/food";
 import { countBad, maxCount, maxSize, portionSize, sizeBad } from "@/lib/portions";
+import { Chevron } from "@/components/ui/Chevron";
 import { StepBar } from "./AmountStep";
 import { CountStepper } from "./CountStepper";
 import { SlotPicker, Spinner } from "./FoodBits";
@@ -13,6 +14,7 @@ import { MicrosItemBlock } from "./Micros";
 import { NovaChip, useNovaWords } from "./Nova";
 import { formOf, hasAlcohol, inputOf, NutritionFields, type NutritionForm } from "./NutritionFields";
 import { PortionFields } from "./PortionFields";
+import { perHundredLine, ProductOptions, sameOption } from "./ProductOptions";
 import { countOf, formWithCount, nutritionEdited, perForSize, perOf, steppedText, type Per } from "./portionForm";
 import { usePortions } from "./usePortions";
 import type { AddContext } from "./addContext";
@@ -35,8 +37,13 @@ export interface ConfirmItem {
   open: boolean;
   errors: Partial<Record<FoodField, string>>;
   general: string | null;
-  /** ADR 0029: the item came from Open Food Facts (a photo of a packaged product). */
-  fromProduct: boolean;
+  /** ADR 0029 P6: the estimate the item stands for now, as the server sent it: an Open Food Facts product, or the coach's own (`product` null). */
+  picked: FoodEstimateItem;
+  /** ADR 0029 P6: what it can be instead ([] = no choice), and whether the list is open. */
+  options: FoodEstimateItem[];
+  choosing: boolean;
+  /** ADR 0029 P6: the person answered which product it is (any tap in the list), so a doubt is settled. */
+  chosen: boolean;
   portion: PortionState | null;
   /** PO2: the size field's own line ("Een portie is meer dan 0 en hoogstens 500 g.") and whether the person edited it. */
   sizeError: string | null;
@@ -73,12 +80,36 @@ function rendered(it: Item, p: PortionState): Item {
   return { ...it, form, portion: p };
 }
 
-function initialItem(it: FoodEstimate["items"][number], i: number): Item {
+const scaled = (v: number | null | undefined, by: number): number | null => (v == null ? null : v * by);
+
+/**
+ * ADR 0029 P6: the item as another product, or as the coach's own estimate, for the amount the person set: a changed count, portion (its kind or
+ * size) or amount (in the same unit) stays and the nutrition scales with it. A typed name, kcal or macro was about the other product and is replaced.
+ */
+export function withOption(it: Item, option: FoodEstimateItem): Item {
+  const keep = { options: it.options, open: it.open, chosen: true };
+  const fresh = initialItem(option, it.id);
+  if (it.portion && fresh.portion && it.portion.unit === fresh.portion.unit) {
+    const ownPortion = it.sizeEdited || it.portion.name !== it.picked.portion?.name;
+    if (it.portion.countText === fresh.portion.countText && !ownPortion) return { ...fresh, ...keep };
+    const sizeText = ownPortion ? it.portion.sizeText : fresh.portion.sizeText;
+    return { ...rendered(fresh, { ...fresh.portion, name: it.portion.name, countText: it.portion.countText, sizeText }), ...keep, sizeEdited: it.sizeEdited };
+  }
+  const amount = inputOf(it.form).amount;
+  const changed = it.form.amount !== numField(it.picked.amount) && it.form.unit === option.unit && amount !== null && amount > 0;
+  if (it.portion || fresh.portion || !changed) return { ...fresh, ...keep };
+  const by = amount / option.amount;
+  const micros = option.micros ? Object.fromEntries(Object.entries(option.micros).map(([id, v]) => [id, v * by])) : null;
+  const sized = { ...option, amount, kcal: option.kcal * by, proteinG: scaled(option.proteinG, by), carbsG: scaled(option.carbsG, by), fatG: scaled(option.fatG, by), alcoholG: scaled(option.alcoholG, by), micros };
+  return { ...initialItem(sized, it.id), ...keep, picked: option }; // as the server sent it, so the next pick still knows the amount was changed
+}
+
+function initialItem(it: FoodEstimateItem, i: number): Item {
   const form = formOf({ name: it.name, amount: it.amount, unit: it.unit, kcal: it.kcal, proteinG: it.proteinG, carbsG: it.carbsG, fatG: it.fatG, alcoholG: it.alcoholG });
   const size = it.portion ? portionSize(it.portion) : null;
   const count = it.count ?? null;
   const portion: PortionState | null = it.portion && size && count !== null && count > 0 ? { name: it.portion.name, unit: size.unit, sizeText: numField(size.size), countText: numField(count), per: perOf(form, count), perSize: size.size } : null;
-  return { id: i, form, open: false, errors: {}, general: null, fromProduct: !!it.product, portion, sizeError: null, sizeEdited: false, alcoholField: hasAlcohol(it), micros: cleanMicros(it.micros), nova: it.nova ?? null, base: { kcal: it.kcal, amount: it.amount, unit: it.unit, kcalText: form.kcal, amountText: form.amount } };
+  return { id: i, form, open: false, errors: {}, general: null, picked: it, options: it.options ?? [], choosing: false, chosen: false, portion, sizeError: null, sizeEdited: false, alcoholField: hasAlcohol(it), micros: cleanMicros(it.micros), nova: it.nova ?? null, base: { kcal: it.kcal, amount: it.amount, unit: it.unit, kcalText: form.kcal, amountText: form.amount } };
 }
 
 /** ADR 0041 section 8: the item's micros as its fields say now: they follow the kcal (an amount edit that leaves the kcal alone leaves them alone). */
@@ -300,7 +331,21 @@ export function EstimateConfirm({
               const protein = v.protein !== null && !Number.isNaN(v.protein) ? f("food.part.protein", { g: gramsN(v.protein) }) : null;
               const alcohol = v.alcohol != null && v.alcohol > 0 ? f("food.part.alcohol", { g: alcoholN(v.alcohol) }) : null; // F27.6: only above 0
               const chip = chipOf(it.nova, N); // ADR 0042 N19: read-only, inline at the end of the note line, part of the spoken line
-              const noteLine = nb([amount, protein, alcohol, it.fromProduct ? t.photo.words["estimate.fromProduct"] : null].filter(Boolean).join(" · "));
+              const P = t.photo.words;
+              const product = it.picked.product ?? null;
+              const noteLine = nb([amount, protein, alcohol, product ? P["estimate.fromProduct"] : null].filter(Boolean).join(" · "));
+              // ADR 0029 P6: which product it is, or that there are products to choose from, or that the person chose the coach's own estimate
+              const found = it.options.filter((o) => o.product).length;
+              const unsure = !product && found > 0 && !it.chosen;
+              const productLine = product
+                ? perHundredLine(f, it.picked)
+                : unsure
+                  ? P[found === 1 ? "estimate.unsure.one" : "estimate.unsure.other"]
+                  : found > 0
+                    ? nb(`${f("estimate.confirmHeading")} · ${perHundredLine(f, it.picked)}`)
+                    : null;
+              const chooseWord = P[unsure ? "estimate.pickProduct" : "estimate.otherProduct"];
+              const chooseId = `fa-it${it.id}-choose`;
               const note = (
                 <>
                   {noteLine}
@@ -311,7 +356,7 @@ export function EstimateConfirm({
               return (
                 <li key={it.id} className="fa-item" data-open={it.open || undefined}>
                   <div className="fa-itemhead">
-                    <span className="ui-sr">{`${name}, ${spokenCount}${amount}, ${kcal}, ${f("food.entry.note.ESTIMATE")}${it.fromProduct ? `, ${t.photo.words["estimate.fromProduct"]}` : ""}${chip ? `, ${chip.spoken}` : ""}`}</span>
+                    <span className="ui-sr">{`${name}, ${spokenCount}${amount}, ${kcal}, ${f("food.entry.note.ESTIMATE")}${product ? `, ${P["estimate.fromProduct"]}` : ""}${productLine ? `, ${productLine.replace(/\s·\s/gu, ", ")}` : ""}${chip ? `, ${chip.spoken}` : ""}`}</span>
                     <p className="fa-itemname" aria-hidden="true">
                       <span>{name}</span>
                       <span className="fa-itemkcal num">{kcal}</span>
@@ -329,6 +374,43 @@ export function EstimateConfirm({
                       </p>
                     )}
                   </div>
+                  {productLine && (
+                    <div className="fa-product">
+                      <p className="fa-itemline fa-productline" data-unsure={unsure || undefined} aria-hidden="true">
+                        {productLine}
+                      </p>
+                      {found > 0 && (
+                        <button
+                          type="button"
+                          id={chooseId}
+                          className="wk-textbtn fa-verb fa-choose"
+                          aria-label={`${chooseWord}: ${name}`}
+                          aria-expanded={it.choosing}
+                          aria-controls={it.choosing ? `${chooseId}-list` : undefined}
+                          aria-disabled={busy || undefined}
+                          onClick={() => !busy && patch(it.id, { choosing: !it.choosing })}
+                        >
+                          {chooseWord}
+                          <span className="fd-chev" aria-hidden="true">
+                            <Chevron />
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {it.choosing && (
+                    <ProductOptions
+                      id={`${chooseId}-list`}
+                      options={it.options}
+                      picked={it.picked}
+                      busy={busy}
+                      onPick={(o) => {
+                        // the current one only settles the doubt and closes the list: what the person typed stays
+                        update(it.id, (cur) => (sameOption(o, cur.picked) ? { ...cur, choosing: false, chosen: true } : withOption(cur, o)));
+                        document.getElementById(chooseId)?.focus(); // the pressed row is gone; its verb now names the new item
+                      }}
+                    />
+                  )}
                   {it.open && (
                     <div className="fa-itemfields">
                       <NutritionFields idp={`fa-it${it.id}`} form={it.form} onChange={(form) => setForm(it.id, form)} errors={it.errors} amount={!p} alcohol={it.alcoholField} />

@@ -1,10 +1,10 @@
 package dev.opencoach.app.coach
 
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.CompletedVia
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.FirstSync
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.OnboardingRepository
 import dev.opencoach.core.port.SyncStateRepository
 import dev.opencoach.core.sync.FirstSyncRule

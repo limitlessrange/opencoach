@@ -645,10 +645,35 @@ object FoodText {
         return listOfNotNull(amount, protein, alcoholPart(i.alcoholG, lang), source).joinToString(" · ")
     }
 
-    fun estimateItemSpoken(i: dev.opencoach.mobile.api.EstimateItem, lang: Lang, portions: List<PortionWords> = Portions.FALLBACK): String {
+    /** "Calvé · 669 kcal per 100 g" (ADR 0029 P6): the brand and the kcal per 100 g or ml of an estimated item; an item in servings says its own kcal. */
+    fun estimatePerHundredLine(i: dev.opencoach.mobile.api.EstimateItem, lang: Lang): String {
+        val kcal = i.kcal
+        val per = if (kcal == null || i.unit == FoodUnit.SERVING || i.amount <= 0) kcalText(kcal, lang)
+        else w(lang, "food.search.per100", "kcal" to n(kcal * 100 / i.amount, lang), "unit" to unitWord(i.unit, lang))
+        return PlanText.fill(lang.food["food.search.resultLine"].replace("{per100}", "{per}"), mapOf("brand" to i.product?.brand?.takeIf { it.isNotBlank() }, "per" to per))
+    }
+
+    /** ADR 0029 P6: there are products to choose from and the person has not answered yet ([chosen]). */
+    fun estimateUnsure(i: dev.opencoach.mobile.api.EstimateItem, chosen: Boolean): Boolean = i.product == null && !chosen && i.options.any { it.product != null }
+
+    /**
+     * The product line of an estimated item (ADR 0029 P6): which product it is, that there are products to choose from, or (when the person chose
+     * it) that it is the coach's own estimate; null = an item without a product or a choice.
+     */
+    fun estimateProductLine(i: dev.opencoach.mobile.api.EstimateItem, lang: Lang, chosen: Boolean = false): String? {
+        val found = i.options.count { it.product != null }
+        return when {
+            i.product != null -> estimatePerHundredLine(i, lang)
+            found == 0 -> null
+            estimateUnsure(i, chosen) -> lang.photo[if (found == 1) "estimate.unsure.one" else "estimate.unsure.other"]
+            else -> "${lang.food["estimate.confirmHeading"]} · ${estimatePerHundredLine(i, lang)}"
+        }
+    }
+
+    fun estimateItemSpoken(i: dev.opencoach.mobile.api.EstimateItem, lang: Lang, portions: List<PortionWords> = Portions.FALLBACK, productLine: String? = null): String {
         // ADR 0030: "kalkoenfilet, 4 plakjes, 40 g, 44 kcal, ..."
         val counted = if (i.portion != null && i.count != null && i.count > 0) "${Portions.countText(portions, i.portion.name, i.count, lang)}, " else ""
-        return plain("${i.name}, $counted${amountText(i.amount, i.unit, lang)}, ${kcalText(i.kcal, lang)}, ${alcoholPart(i.alcoholG, lang)?.let { "$it, " }.orEmpty()}${if (i.product != null) lang.photo["estimate.fromProduct"] else lang.food["food.entry.note.ESTIMATE"]}${Nova.chipOf(i.nova, lang)?.let { ", ${it.spoken}" }.orEmpty()}")
+        return plain("${i.name}, $counted${amountText(i.amount, i.unit, lang)}, ${kcalText(i.kcal, lang)}, ${alcoholPart(i.alcoholG, lang)?.let { "$it, " }.orEmpty()}${if (i.product != null) lang.photo["estimate.fromProduct"] else lang.food["food.entry.note.ESTIMATE"]}${productLine?.let { ", $it" }.orEmpty()}${Nova.chipOf(i.nova, lang)?.let { ", ${it.spoken}" }.orEmpty()}")
     }
 
     /** The coach's text of a USER message that went with a photo, without the `[foto] ` / `[photo] ` marker (ADR 0029 section 4); other text unchanged. */

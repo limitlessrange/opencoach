@@ -1,7 +1,7 @@
 package dev.opencoach.core.sync
 
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.CompletedVia
-import dev.opencoach.core.onboarding.GarminMode
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant

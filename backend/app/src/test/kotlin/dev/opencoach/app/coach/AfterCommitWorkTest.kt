@@ -1,29 +1,15 @@
 package dev.opencoach.app.coach
 
+import dev.opencoach.app.support.transactionsWithoutDatabase
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.BackgroundWork
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.TransactionStatus
-import org.springframework.transaction.support.AbstractPlatformTransactionManager
-import org.springframework.transaction.support.DefaultTransactionStatus
-import org.springframework.transaction.support.TransactionTemplate
 
 /** ADR 0025 A11: the draft's generation is queued only after the tap's transaction committed, never on a rollback. */
 class AfterCommitWorkTest {
-    /** A transaction manager with no resource: only the synchronisation callbacks of Spring run. */
-    private class NoResourceManager : AbstractPlatformTransactionManager() {
-        override fun doGetTransaction(): Any = Any()
-
-        override fun doBegin(transaction: Any, definition: TransactionDefinition) = Unit
-
-        override fun doCommit(status: DefaultTransactionStatus) = Unit
-
-        override fun doRollback(status: DefaultTransactionStatus) = Unit
-    }
-
     private class Recording(private val answer: Boolean = true) : BackgroundWork {
         val queued = mutableListOf<String>()
 
@@ -35,7 +21,7 @@ class AfterCommitWorkTest {
     }
 
     private val user = UserId(1)
-    private val tx = TransactionTemplate(NoResourceManager())
+    private val tx = transactionsWithoutDatabase()
 
     @Test
     fun `inside a transaction the work is queued once, after the commit and not before`() {

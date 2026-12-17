@@ -1,9 +1,9 @@
 package dev.opencoach.core.feedback
 
+import dev.opencoach.core.feedback.port.FeedbackRepository
+import dev.opencoach.core.feedback.port.IssueResult
+import dev.opencoach.core.feedback.port.IssueTracker
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FeedbackRepository
-import dev.opencoach.core.port.IssueResult
-import dev.opencoach.core.port.IssueTracker
 import dev.opencoach.core.port.TransactionRunner
 import org.slf4j.LoggerFactory
 import java.time.Clock

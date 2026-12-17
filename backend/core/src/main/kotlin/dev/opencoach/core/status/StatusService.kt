@@ -52,7 +52,7 @@ class StatusService(
     /** Dev-only (`garmincoach.status.phase-override`); null in production. */
     private val phaseOverride: Phase? = null,
     /** ADR 0033 section 5.2: the call is check-in only without a key; null = CONNECTED. */
-    modes: dev.opencoach.core.port.GarminModes? = null,
+    modes: dev.opencoach.core.garmin.GarminModes? = null,
     /** ADR 0033 section 5.5: the person's own workouts count in the Verloop weeks' `sports` only; null = none are read. */
     private val manual: ManualWorkouts? = null,
 ) {

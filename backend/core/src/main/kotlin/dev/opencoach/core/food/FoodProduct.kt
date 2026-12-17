@@ -29,6 +29,8 @@ data class FoodProduct(
     val raw: RawJson,
     /** ADR 0042: Open Food Facts' own `nova_group` (1..4, cleaned by the adapter); null = OFF has none. */
     val novaGroup: Int? = null,
+    /** ADR 0029 P5: the brands after [brand], as a fresh answer gives them ("Lidl" of a Maribel jar), only to recognise a named brand; never stored. */
+    val otherBrands: List<String> = emptyList(),
 ) {
     init {
         require(unit != FoodUnit.SERVING) { "A product is per 100 g or 100 ml" }

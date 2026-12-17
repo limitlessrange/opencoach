@@ -8,12 +8,12 @@ import dev.opencoach.core.food.FoodSource
 import dev.opencoach.core.food.FoodUnit
 import dev.opencoach.core.food.GarminTotals
 import dev.opencoach.core.food.PaceCap
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.food.RefWeight
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.DayBurn
 import dev.opencoach.core.port.StoredTarget
 import dev.opencoach.core.port.TargetQueries
+import dev.opencoach.core.weight.WeightDirection
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.math.BigDecimal
@@ -72,10 +72,12 @@ class JdbcTargetQueries(private val jdbc: NamedParameterJdbcTemplate) : TargetQu
     ) { rs, _ -> checkNotNull(rs.localDateOrNull("calendar_date")) }.toSet()
 
     override fun burnedBetween(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayBurn> = jdbc.query(
-        "SELECT calendar_date, total_kcal, bmr_kcal FROM daily_summary WHERE user_id = :userId AND calendar_date BETWEEN :from AND :to",
+        "SELECT calendar_date, total_kcal, bmr_kcal, min_heart_rate IS NOT NULL AS heart_rate_measured FROM daily_summary " +
+            "WHERE user_id = :userId AND calendar_date BETWEEN :from AND :to",
         range(userId, from, to),
     ) { rs, _ ->
-        checkNotNull(rs.localDateOrNull("calendar_date")) to DayBurn(rs.getBigDecimal("total_kcal")?.toDouble(), rs.getBigDecimal("bmr_kcal")?.toDouble())
+        checkNotNull(rs.localDateOrNull("calendar_date")) to
+            DayBurn(rs.getBigDecimal("total_kcal")?.toDouble(), rs.getBigDecimal("bmr_kcal")?.toDouble(), rs.getBoolean("heart_rate_measured"))
     }.toMap()
 
     override fun storedBetween(userId: UserId, from: LocalDate, to: LocalDate): List<StoredTarget> = jdbc.query(

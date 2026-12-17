@@ -10,6 +10,7 @@ import dev.opencoach.app.support.TOKEN_PATH
 import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
 import dev.opencoach.app.support.stubToken
+import dev.opencoach.app.support.transactionsWithoutDatabase
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import dev.opencoach.garmin.GarminClientConfig
 import dev.opencoach.garmin.GarminPersonalApiClient
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.api.io.TempDir
+import org.springframework.transaction.IllegalTransactionStateException
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -101,6 +103,16 @@ class GarminConnectionServiceTest {
         assertThat(tokenCalls()).describedAs("the key was checked first").hasSize(1)
         assertThat(keyFile).doesNotExist()
         assertThat(connections.metadata.keySetAt).isNull()
+    }
+
+    @Test
+    fun `a key is not checked while a database transaction is open, and nothing is written`() {
+        garmin.stubToken()
+
+        assertThatThrownBy { transactionsWithoutDatabase().execute { service().save(OWNER, KEY, null) } }.isInstanceOf(IllegalTransactionStateException::class.java)
+
+        assertThat(tokenCalls()).isEmpty()
+        assertThat(keyFile).doesNotExist()
     }
 
     // --- save: validation outcomes (ADR section 2) ---

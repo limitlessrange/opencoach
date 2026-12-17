@@ -189,16 +189,19 @@ internal class RecentPlus(val spoken: String, val busy: Boolean, val failed: Boo
  * item with its last amount. The text column wraps; no › on a row that has the "+".
  */
 @Composable
-internal fun RecentRow(title: String, second: String?, spoken: String, plus: RecentPlus, onOpen: () -> Unit) {
+internal fun RecentRow(title: String, second: String?, spoken: String, plus: RecentPlus, bodyTag: String? = null, tabular: Boolean = false, focus: FocusRequester? = null, onOpen: () -> Unit) {
     val c = Gc.colors
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
             Column(
-                Modifier.weight(1f).heightIn(min = 52.dp).gcClickable(onClick = onOpen).clearAndSetSemantics { contentDescription = spoken; role = Role.Button }.padding(vertical = 6.dp),
+                // The requester sits above the click: it asks the row's own focus target (a second focusable under a clickable reads as unfocused).
+                Modifier.weight(1f).heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(onClick = onOpen)
+                    .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (bodyTag != null) testTag = bodyTag }.padding(vertical = 6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 dev.opencoach.mobile.ui.components.BreakText(title, style = Gc.type.subheadRegular.hyphenated(), color = c.ink)
-                if (second != null) dev.opencoach.mobile.ui.components.BreakText(second, style = Gc.type.footnote, color = c.ink2)
+                // D97 3: the kcal come first on the second line, in the tabular style of the day's rows, so the numbers start on one edge.
+                if (second != null) dev.opencoach.mobile.ui.components.BreakText(second, style = if (tabular) Gc.type.footnote.copy(fontFeatureSettings = "tnum, lnum") else Gc.type.footnote, color = c.ink2)
             }
             Box(
                 Modifier.padding(start = 8.dp, top = 4.dp).size(44.dp).clip(Gc.shapes.capsule).border(1.dp, c.edge, Gc.shapes.capsule)

@@ -10,6 +10,11 @@ export const photo = {
     "photo.invalid": "Deze foto kan ik niet lezen. Probeer een andere.",
     "photo.unsupported": "Je taalmodel kan geen foto's lezen. Beschrijf het in tekst.",
     "estimate.fromProduct": "uit Open Food Facts",
+    "estimate.otherProduct": "Ander product",
+    "estimate.pickProduct": "Kies product",
+    "estimate.unsure.one": "1 mogelijk product gevonden",
+    "estimate.unsure.other": "Meerdere producten gevonden",
+    "estimate.options": "Welk product is het?",
     "photo.preparing": "Foto voorbereiden…",
   },
 };

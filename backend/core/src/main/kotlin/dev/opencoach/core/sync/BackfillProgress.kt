@@ -1,10 +1,10 @@
 package dev.opencoach.core.sync
 
 import dev.opencoach.core.dashboard.ReadinessModel
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.FirstSync
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.SleepDays
 import java.time.Clock
 import java.time.LocalDate

@@ -15,21 +15,23 @@ import dev.opencoach.core.food.FoodPortions
 import dev.opencoach.core.food.FoodProductService
 import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.food.OwnProductService
+import dev.opencoach.core.food.SavedMealService
 import dev.opencoach.core.food.TargetService
+import dev.opencoach.core.food.port.SavedMealRepository
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.planner.WeekSessions
 import dev.opencoach.core.port.BodyProfiles
 import dev.opencoach.core.port.CoachProfileRepository
 import dev.opencoach.core.port.FoodPortionMemory
 import dev.opencoach.core.port.FoodProductSource
 import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.MealieRecipeQueries
 import dev.opencoach.core.port.OwnProductRepository
 import dev.opencoach.core.port.PlannedMealQueries
 import dev.opencoach.core.port.TargetQueries
-import dev.opencoach.core.port.WeightQueries
 import dev.opencoach.core.port.WorkoutQueries
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.WeightQueries
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -80,6 +82,10 @@ class FoodConfiguration {
         portions: FoodPortions,
         ownProducts: OwnProductRepository,
     ) = FoodService(repository, planned, recipes, products, clock, sync.zone, profiles, portions, ownProducts)
+
+    /** ADR 0022 F36: "Mijn maaltijden"; nothing of it goes to the model, the planner or Mealie. */
+    @Bean
+    fun savedMealService(meals: SavedMealRepository, entries: FoodRepository, food: FoodService, clock: Clock) = SavedMealService(meals, entries, food, clock)
 
     /** The estimate by the user's own model (ADR 0022 F4); one server-wide counter, keyed by user and local day. */
     @Bean

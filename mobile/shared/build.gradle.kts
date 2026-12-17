@@ -103,6 +103,9 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.notify", rootProject.file("../docs/design/v4/notifications.md").absolutePath)
     // The D80 word table 6 (weigh days; ADR 0022 F25) is read by WeighWordsParityTest; it fails when the file is missing.
     systemProperty("gc.weigh", rootProject.file("../docs/design/v4/weigh-days.md").absolutePath)
+    // The client rules of ADR 0014 S29-S32 (the sign on a planned session, the headline, the reason line, the 7-day clause) are read from their
+    // case file by TodayLineCasesTest, all 72 cases in NL and EN; it fails when the file is missing.
+    systemProperty("gc.todayline", rootProject.file("../docs/adr/0014-today-line-cases.json").absolutePath)
     // The fixture server's food answers (tools/fixtures/_base) are decoded by WebFoodFixturesTest; it fails when the folder is missing.
     systemProperty("gc.toolfixtures", rootProject.file("../tools/fixtures").absolutePath)
     // The web dictionaries (settings, auth, admin, day) are read by FormWordsParityTest; it fails when the folder is missing.

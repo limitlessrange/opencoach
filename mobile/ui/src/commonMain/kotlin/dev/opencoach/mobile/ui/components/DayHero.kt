@@ -16,11 +16,13 @@ private val HeroBleed = 8.dp
 /**
  * The Today hero panel (v5 §4): a flat [fill] (the day colour), radius 24. Phone: bleeds 8 pt into the gutter on each side and pads
  * 6 / 14 / 16 (top / sides / bottom). [wide]: radius 26, padding 22 / 32 / 32, no bleed. [tight] = the fold's first trim step (§7): top 4, bottom 8 (§7 names 4 / 12; 4 more pt were needed in goal order, measured).
- * No gradient, no glow: one fill.
+ * [lineLast]: the hero's last row is its own 44 pt reason-line target (S31), which brings its own air, so the bottom padding shrinks
+ * (phone 16 to 2, tight 8 to 0, wide 32 to 22). No gradient, no glow: one fill.
  */
-fun Modifier.dayHero(fill: Color, wide: Boolean, tight: Boolean = false): Modifier =
+fun Modifier.dayHero(fill: Color, wide: Boolean, tight: Boolean = false, lineLast: Boolean = false): Modifier =
     if (wide) {
-        this.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(fill).padding(start = 32.dp, end = 32.dp, top = 22.dp, bottom = 32.dp)
+        this.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(fill)
+            .padding(start = 32.dp, end = 32.dp, top = 22.dp, bottom = if (lineLast) 22.dp else 32.dp)
     } else {
         this
             .layout { measurable, constraints ->
@@ -35,5 +37,5 @@ fun Modifier.dayHero(fill: Color, wide: Boolean, tight: Boolean = false): Modifi
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(fill)
-            .padding(start = 14.dp, end = 14.dp, top = if (tight) 4.dp else 6.dp, bottom = if (tight) 8.dp else 16.dp)
+            .padding(start = 14.dp, end = 14.dp, top = if (tight) 4.dp else 6.dp, bottom = if (lineLast) (if (tight) 0.dp else 2.dp) else if (tight) 8.dp else 16.dp)
     }

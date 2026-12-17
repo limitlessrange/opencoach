@@ -53,8 +53,8 @@ class WorkoutResponseService(
     fun detail(userId: UserId, id: Long): WorkoutDetail? = detail(userId, id, HashMap())
 
     /**
-     * [known] memoises the dashboards of this request by date: `before`, morning 1 and morning 2 come from one batched
-     * read, and a date shared by several comparison sessions (or with the caller, e.g. the home) is computed once.
+     * [known] holds the dashboards of this request by date: every date the detail shows (`before`, morning 1 and 2, and the
+     * next morning of each compared session) comes from one batched read, minus those the caller (e.g. the home) has already.
      */
     internal fun detail(userId: UserId, id: Long, known: MutableMap<LocalDate, Dashboard>): WorkoutDetail? {
         val activity = queries.activity(userId, id) ?: return null
@@ -72,9 +72,10 @@ class WorkoutResponseService(
         val overlaps = queries.startingBetween(userId, end, wake2).filter { it.id != id }
         val today = LocalDate.now(clock.withZone(zone))
         val beforeDate = morning1.minusDays(1)
-        val batch = listOf(beforeDate, morning1, morning2).filter { !it.isAfter(today) && it !in known }
+        val nextMornings = ends.mapValues { (_, sessionEnd) -> WorkoutRules.firstMorning(sessionEnd, zone, sleepEnds[localDate(sessionEnd)]) }
+        val batch = (listOf(beforeDate, morning1, morning2) + nextMornings.values).filter { !it.isAfter(today) && it !in known }
         if (batch.isNotEmpty()) known += dashboards.dashboards(userId, batch)
-        val dashboardOf = { date: LocalDate -> known.getOrPut(date) { dashboards.dashboard(userId, date) } }
+        val dashboardOf = { date: LocalDate -> known.getValue(date) }
 
         val mornings = listOf(
             morningView(1, morning1, today, overlaps.filter { it.startTime.isBefore(wake1) }, dashboardOf),
@@ -89,7 +90,7 @@ class WorkoutResponseService(
             heartRate = heartRate(activity, samples, zones),
             recovery = Recovery(activity.recoveryHeartRate, drop60, drop120),
             response = ResponseView(ResponseWindow(end, wake2), before(beforeDate, today, dashboardOf), mornings),
-            comparison = comparison(activity, comparisonRows, ends, sleepEnds, today, dashboardOf),
+            comparison = comparison(activity, comparisonRows, nextMornings, today, dashboardOf),
             route = route(userId, activity, zones),
         )
     }
@@ -154,16 +155,11 @@ class WorkoutResponseService(
     private fun comparison(
         current: WorkoutActivity,
         earlier: List<WorkoutActivity>,
-        ends: Map<Long, Instant>,
-        sleepEnds: Map<LocalDate, Instant>,
+        nextMornings: Map<Long, LocalDate>,
         today: LocalDate,
         dashboardOf: (LocalDate) -> Dashboard,
     ): Comparison {
-        val entries = (earlier + current).map { entry ->
-            val end = ends.getValue(entry.id)
-            val morning = WorkoutRules.firstMorning(end, zone, sleepEnds[localDate(end)])
-            entry to nextMorning(morning, today, dashboardOf)
-        }
+        val entries = (earlier + current).map { entry -> entry to nextMorning(nextMornings.getValue(entry.id), today, dashboardOf) }
         val sessions = entries.map { (a, next) ->
             ComparisonSession(
                 id = a.id,

@@ -301,7 +301,7 @@ struct ModelPickerPage: View {
 }
 
 /// The add flow's pushed steps (the store decides when one is on screen; native back = cancel).
-private let foodSteps: Set<String> = ["food-amount", "food-recipe", "food-estimate", "food-scan", "food-own"]
+private let foodSteps = FoodStack.steps
 
 struct Shell: View {
     @EnvironmentObject private var bus: ShellBus
@@ -338,6 +338,17 @@ struct Shell: View {
     /// ADR 0032 §12.3: whether the shared store offers a screenshot (the bar shows exactly then).
     @State private var feedbackCaptureObservation: AuthObservation?
     @State private var foodStepObservation: AuthObservation?
+    /// ADR 0022 D97: the add sheet's stack follows Kotlin's step and its meal pages; the save form is a sheet while the store holds one and the day is not wide.
+    @State private var foodStep = "root"
+    @State private var mealKeys: [String] = []
+    /// The meal keys the stack was last set to (a pop that leaves fewer of them is the person's: Kotlin is told).
+    @State private var mealApplied: [String] = []
+    @State private var mealsBusy = false
+    @State private var mealsDocked = false
+    @State private var mealSaveOpen = ""
+    /// The save sheet closes because the day went wide (or the form closed itself): the form is not dropped then.
+    @State private var mealSaveKeep = false
+    @State private var mealObservations: [AuthObservation] = []
     @State private var commitLabel = ""
     @State private var commitObservation: AuthObservation?
     @State private var started = false
@@ -426,18 +437,20 @@ struct Shell: View {
             }
             if foodStepObservation == nil {
                 // The shared store decides when an add step is on screen; the add sheet's stack follows it (native back = cancel).
+                // A step that changes while one is shown (the own form saved into the amount step, a scan found or did not find the product) is
+                // replaced in place so the bar's title follows (`FoodStack.apply`); the path still holds a food step, so FoodStepCancel does not fire.
                 foodStepObservation = ScreenViewControllerKt.ObserveFoodStep { step in
-                    guard case .foodAdd = sheets.active else { return }
-                    if step == "root" { sheetPath.removeAll { foodSteps.contains($0.key) } }
-                    else if let i = sheetPath.lastIndex(where: { foodSteps.contains($0.key) }) {
-                        // The step changed while a food step is shown (the own form saved into the amount step, a scan found or did not
-                        // find the product): replace it in place so the bar's title follows. The path still holds a food step, so
-                        // FoodStepCancel does not fire.
-                        let next = Route(key: "food-" + step, arg: "")
-                        if sheetPath[i].key != next.key { sheetPath[i] = next }
-                    }
-                    else { sheetPath.append(Route(key: "food-" + step, arg: "")) }
+                    foodStep = step
+                    syncFoodStack()
                 }
+            }
+            if mealObservations.isEmpty {
+                mealObservations = [
+                    ScreenViewControllerKt.ObserveMealStack { keys in mealKeys = FoodStack.keys(keys); syncFoodStack() },
+                    ScreenViewControllerKt.ObserveMealsBusy { busy in mealsBusy = busy.boolValue },
+                    ScreenViewControllerKt.ObserveMealsDocked { docked in mealsDocked = docked.boolValue; syncFoodStack(); syncMealSave() },
+                    ScreenViewControllerKt.ObserveMealSave { date in mealSaveOpen = date; syncMealSave() },
+                ]
             }
             // ADR 0022: the VisionKit scanner for the add flow.
             ScreenViewControllerKt.SetBarcodeScanner(scanner: Self.scanner)
@@ -460,6 +473,8 @@ struct Shell: View {
         }
         .onDisappear {
             for o in [commitObservation, canSaveObservation, dirtyObservation, savingObservation, foodStepObservation, feedbackAvailableObservation, feedbackSentObservation, feedbackCaptureObservation] { o?.cancel() }
+            for o in mealObservations { o.cancel() }
+            mealObservations = []
             // ADR 0032 §12.3: a logout (the Shell goes) drops the bar and with it the capture.
             ScreenViewControllerKt.FeedbackCaptureDrop()
             FeedbackCaptureBarController.shared.hide()
@@ -590,7 +605,35 @@ struct Shell: View {
     private func present(_ s: ShellSheet) {
         if sheets.present(s) {
             sheetPath = initialSheetPath(s)
+            mealApplied = []
             formSaved = false
+            // The add flow may already show pages (the day was wide and went narrow with a meal page open): the stack starts on them, nothing typed is lost.
+            // The "+" sheet is the active sheet: the docked panel of a wide day stays at its root behind it (one flow, shown once; review M1).
+            if case .foodAdd = s {
+                ScreenViewControllerKt.FoodAddSheetActive(on: true)
+                syncFoodStack()
+            }
+        }
+    }
+
+    /// ADR 0022 D97: the add sheet's stack equals Kotlin's pages (the step, or the meal pages that stand before it), on a wide day too.
+    private func syncFoodStack() {
+        guard case .foodAdd = sheets.active else { return }
+        let pages = FoodStack.pages(step: foodStep, meals: mealKeys)
+        mealApplied = FoodStack.mealKeys(of: pages)
+        let next = FoodStack.apply(sheetPath, pages: pages)
+        if next != sheetPath { sheetPath = next }
+    }
+
+    /// The save form is a sheet while the store holds one and the day is not wide; a form that closed itself (saved) or a day that went wide closes the
+    /// sheet without dropping the form (a form dropped by Annuleren or a swipe is told to Kotlin, which then closes it).
+    private func syncMealSave() {
+        if let date = MealSaveRules.sheetDate(open: mealSaveOpen, docked: mealsDocked) {
+            if case .mealSave = sheets.active { return }
+            present(.mealSave(date))
+        } else if case .mealSave = sheets.active {
+            mealSaveKeep = true
+            closeSheet()
         }
     }
 
@@ -637,12 +680,16 @@ struct Shell: View {
             ScreenViewControllerKt.FoodAddClosed()
         case .foodEdit:
             ScreenViewControllerKt.FoodEditClosed()
+        case .mealSave:
+            // A swipe-down or Annuleren: the form goes. A close the shell asked for (saved, or the day went wide) leaves it alone.
+            if mealSaveKeep { mealSaveKeep = false } else { ScreenViewControllerKt.MealSaveClosed() }
         case .optIn, .none:
             break
         }
         sheetPath = []
         scanOnAppear = false
         switch next {
+        case .sheet(.mealSave) where MealSaveRules.sheetDate(open: mealSaveOpen, docked: mealsDocked) == nil: break
         case .sheet(let s): present(s)
         case .command(let c): perform(c)
         case .none: break
@@ -657,6 +704,7 @@ struct Shell: View {
         case .settings: settingsSheet
         case .foodAdd(let date): foodAddSheet(date)
         case .foodEdit(let entry): foodEditSheet(entry)
+        case .mealSave(let date): mealSaveSheet(date)
         case .form(let r): formSheet(r)
         case .optIn: optInSheet
         }
@@ -811,6 +859,8 @@ struct Shell: View {
             optInPage(root: false)
         } else if foodSteps.contains(r.key) {
             foodStepPage(r)
+        } else if FoodStack.mealPages.contains(r.key) {
+            mealPage(r)
         } else if formRoutes.contains(r.key) {
             formPage(r, root: false)
         } else {
@@ -920,7 +970,11 @@ struct Shell: View {
             .presentationDetents([.large])
             // A changed own-product form is not swiped away (Annuleren asks first).
             // A changed own-product form, and a changed feedback form pushed on this sheet (ADR 0032 §12.8), are not swiped away.
-            .interactiveDismissDisabled((formDirty && sheetPath.last?.key == "food-own") || ScreenshotRules.blocksSwipe(formDirty: formDirty, sheetTop: sheetPath.last))
+            // D97: nor while a write of the meal pages runs, nor a change page with unsaved changes (Annuleren asks first).
+            .interactiveDismissDisabled(
+                (formDirty && sheetPath.last?.key == "food-own") || ScreenshotRules.blocksSwipe(formDirty: formDirty, sheetTop: sheetPath.last)
+                    || mealsBusy || (formDirty && sheetPath.last?.key == "food-meal-change")
+            )
             .onAppear {
                 if scanOnAppear {
                     scanOnAppear = false
@@ -931,6 +985,12 @@ struct Shell: View {
                 // Native back (or an edge swipe) from a step is "cancel": the store goes back to the pane.
                 if old.contains(where: { foodSteps.contains($0.key) }) && !new.contains(where: { foodSteps.contains($0.key) }) {
                     ScreenViewControllerKt.FoodStepCancel()
+                }
+                // Native back from a meal page: the store goes back to the pages that remain and answers with the ones it still shows
+                // (a write that runs, or the change page's question, keeps a page: it is put back).
+                if let target = FoodStack.popTarget(path: new, applied: mealApplied) {
+                    mealKeys = FoodStack.keys(ScreenViewControllerKt.FoodStepsChanged(keys: target.joined(separator: ",")))
+                    syncFoodStack()
                 }
             },
             cancel: words["cancel"] ?? ""
@@ -969,6 +1029,80 @@ struct Shell: View {
                     }
                 }
             }
+    }
+
+    /// D97 3-5: a page of "Mijn maaltijden" in the add sheet's stack. The list and the log step have the native back (hidden while a write runs, which also
+    /// switches off the edge swipe); the log step's commit is the form's (Toevoegen). The change page has Annuleren | Opslaan and no back: with unsaved
+    /// changes Annuleren asks first, "Weggooien" drops them, and there is no edge swipe (D97 5).
+    private func mealPage(_ r: Route) -> some View {
+        let change = r.key == "food-meal-change"
+        return ComposeScreen(route: r, onNavigate: sheetNavigate, onBack: { _ = sheetPath.popLast() }, onSettings: {})
+            .ignoresSafeArea()
+            .navigationTitle(words[r.key] ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarRole(.editor)
+            .navigationBarBackButtonHidden(change || mealsBusy)
+            .toolbar {
+                if change {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(words["foodCancel"] ?? "") { if formDirty { askDiscard(r) } else { _ = sheetPath.popLast() } }
+                            .disabled(saving)
+                            .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: discardBinding(r), titleVisibility: .visible) {
+                                Button(words["formDiscard"] ?? "", role: .destructive) { ScreenViewControllerKt.MealChangeDiscard() }
+                                Button(words["formKeepEditing"] ?? "", role: .cancel) {}
+                            }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if saving {
+                            ProgressView().accessibilityLabel(words["saving"] ?? "").accessibilityValue("")
+                        } else {
+                            Button(words["foodSave"] ?? "") { ScreenViewControllerKt.FormSave(onDone: {}) }.fontWeight(.semibold)
+                        }
+                    }
+                } else if r.key == "food-meal" {
+                    ToolbarItem(placement: .confirmationAction) {
+                        if saving {
+                            ProgressView().accessibilityLabel(words["saving"] ?? "").accessibilityValue("")
+                        } else if !commitLabel.isEmpty {
+                            Button(commitLabel) { ScreenViewControllerKt.FormSave(onDone: {}) }.fontWeight(.semibold)
+                        }
+                    }
+                }
+            }
+    }
+
+    /// D97 2: the save form of "Bewaar maaltijd" as a sheet with the entry editor's chrome: Annuleren | title | Opslaan. With a typed name or a changed tick
+    /// Annuleren asks first and the sheet cannot be swiped away; it cannot while the save runs either. The store closes the form when it is saved.
+    private func mealSaveSheet(_ date: String) -> some View {
+        let r = Route(key: "food-meal-save", arg: date)
+        return sheetChrome(
+            NavigationStack {
+                ComposeScreen(route: r, onNavigate: sheetNavigate, onBack: { ScreenViewControllerKt.MealSaveClosed() }, onSettings: {})
+                    .ignoresSafeArea()
+                    .navigationTitle(words[r.key] ?? "")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(words["foodCancel"] ?? "") { if formDirty { askDiscard(r) } else { ScreenViewControllerKt.MealSaveClosed() } }
+                                .disabled(saving)
+                                .confirmationDialog(words["formDiscardTitle"] ?? "", isPresented: discardBinding(r), titleVisibility: .visible) {
+                                    Button(words["formDiscard"] ?? "", role: .destructive) { ScreenViewControllerKt.MealSaveClosed() }
+                                    Button(words["formKeepEditing"] ?? "", role: .cancel) {}
+                                }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            if saving {
+                                ProgressView().accessibilityLabel(words["saving"] ?? "").accessibilityValue("")
+                            } else {
+                                Button(words["foodSave"] ?? "") { ScreenViewControllerKt.FormSave(onDone: {}) }.fontWeight(.semibold)
+                            }
+                        }
+                    }
+            }
+            .presentationDetents([.large])
+            .interactiveDismissDisabled(formDirty || saving),
+            cancel: words["foodCancel"] ?? ""
+        )
     }
 
     /// D58: Annuleren | Aanpassen | Opslaan; Verwijderen asks through a native action sheet. A dirty sheet cannot be swiped away.

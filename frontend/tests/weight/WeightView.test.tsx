@@ -38,7 +38,7 @@ describe("Gewicht (ADR 0028 item 8, redesign 8.2)", () => {
     await settle();
     expect(plain(container.querySelector(".gw-latest")?.textContent)).toBe("84,2 kg · gewogen 28 nov");
     expect(plain(screen.getByTestId("trend").textContent)).toBe("Je gewicht daalt: 0,4 kg per week.");
-    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Nog 4,5 kg tot 80,0 kg.");
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Nog 4,2 kg tot 80,0 kg.");
     expect(container.querySelector(".wk-mini-wide .wk-goal")).not.toBeNull(); // the goal tick
     expect(container.querySelectorAll(".wk-mini-wide .wk-dot").length).toBeGreaterThan(0);
     // ADR 0038 F7: the mini's weigh-ins are the composition charts' filled r 1.5 dot
@@ -156,10 +156,10 @@ describe("Gewicht (ADR 0028 item 8, redesign 8.2)", () => {
   });
 
   it("at the goal the sentence says so instead of 'Nog ... tot'", async () => {
-    serve(routes({ "GET /api/weight": json(weight({ goalKg: 84.5 })) }));
+    serve(routes({ "GET /api/weight": json(weight({ goalKg: 84.2 })) }));
     render(<WeightView />);
     await settle();
-    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Je zit op je streefgewicht van 84,5 kg.");
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Je zit op je streefgewicht van 84,2 kg.");
   });
 
   it("the weight source line (weight.source, ADR 0021 R41.3) stands on the page with data", async () => {

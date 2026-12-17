@@ -5,9 +5,9 @@ import dev.opencoach.app.food.AppVersion
 import dev.opencoach.app.integrations.OutboundHttp
 import dev.opencoach.core.feedback.FeedbackService
 import dev.opencoach.core.feedback.FeedbackSettings
-import dev.opencoach.core.port.FeedbackRepository
-import dev.opencoach.core.port.IssueResult
-import dev.opencoach.core.port.IssueTracker
+import dev.opencoach.core.feedback.port.FeedbackRepository
+import dev.opencoach.core.feedback.port.IssueResult
+import dev.opencoach.core.feedback.port.IssueTracker
 import dev.opencoach.core.port.TransactionRunner
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties

@@ -17,6 +17,7 @@ import dev.opencoach.mobile.api.WorkoutDetail
 import dev.opencoach.mobile.api.WorkoutFeel
 import dev.opencoach.mobile.api.WorkoutList
 import dev.opencoach.mobile.format.CalendarDate
+import dev.opencoach.mobile.text.CheckinCard
 import dev.opencoach.mobile.format.deviceMinuteOfDay
 import dev.opencoach.mobile.format.deviceToday
 import kotlinx.coroutines.CancellationException
@@ -54,6 +55,14 @@ class ActionStatus {
 }
 
 /**
+ * A fetch that failed (D16, amended 2026-12-16), with the sync time that was on show when it did ([lastSyncedAt]; null = never synced).
+ * It is shown while the status still carries that sync time: a newer one means data arrived after all, and the failure goes quiet.
+ */
+data class FetchFailure(val lastSyncedAt: String?) {
+    fun shows(current: String?): Boolean = current == lastSyncedAt
+}
+
+/**
  * Vandaag (design v3, ADR 0014 S2): GET /api/status (verdict, three answers, healing, phase) and GET /api/home (the
  * chores: follow-up questions, the check-in target, the journal moment) in parallel, plus GET /api/dashboard for the
  * readiness slots in Alle cijfers. The check-in saves energy (PUT /api/checkin/today) and the follow-up answers
@@ -68,10 +77,17 @@ class TodayStore(
     /** The clock of the status read's staleness ([Loader.isStale]); tests move it by hand. */
     nowMs: () -> Long = Freshness::nowMs,
     dayOf: (Long) -> Long = Freshness::dayOf,
+    /**
+     * True while this is still the session the check-in queue was made in (same log-in on the same server): false after a log-out or another
+     * account, and then nothing that waits in the queue is sent. It does not ask whether the user's name is known.
+     */
+    private val sessionAlive: () -> Boolean = { true },
     /** Waits between sync-status polls and before the note's second read; tests pass a no-op (last: a trailing lambda is this one). */
     private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
-    val status = Loader(scope, nowMs, dayOf) { api.status() }
+    /** One counter for the status read's start and for the moment an answer is stored (v5 section 13.5, the newest knowledge wins). */
+    private val clock = ReadClock()
+    val status = Loader(scope, nowMs, dayOf, stamp = clock::tick) { api.status() }
     val home = Loader(scope) { api.home() }
     val day = Loader(scope) { api.dashboard() }
 
@@ -147,51 +163,91 @@ class TodayStore(
     private val _visit = MutableStateFlow(0)
     /** Counts the times Today appeared (launch, back from another tab): the check-in collapses on the next visit (D5). */
     val visit: StateFlow<Int> = _visit.asStateFlow()
-    private var rereadJob: Job? = null
 
     /** Called after every saved check-in answer (ADR 0021: a T3 proposal can follow seconds later, so the week is read again). */
     var onAnswered: () -> Unit = {}
 
+    /** Called after a sore spot's answer was stored (from the card or a page): the body page's own home and Kracht's advice are read again. */
+    var onSpotStored: () -> Unit = {}
+
+    /** A visit of Today starts: the "Opgeslagen" lines and "Meegenomen" of the earlier one go; what is under way, waiting or failed stays. */
     fun newVisit() {
-        _saved.value = emptySet()
-        _failed.value = emptySet()
-        retries.clear()
+        queue?.saver?.startView()
         _visit.value += 1
     }
 
-    /** PUT /api/checkin/today for one tap. */
-    fun answerEnergy(energy: Int) = answer(ENERGY) { api.putCheckin(energy) }
+    /** PUT /api/checkin/today for one tap (through the day's queue, [checkinQueue]). */
+    fun answerEnergy(energy: Int) = queueFor(statusDate()).tap(ENERGY, CheckinAnswer.Energy(energy))
 
-    /** PUT /api/body/today/{part}/follow-up for one tap. */
-    fun answerSpot(part: String, answer: BodyAnswer) = answer(part) { api.putFollowUp(part, answer) }
-
-    /** The tapped answer of every failed question, as a request to repeat: "Opnieuw" resends exactly this, never the stored answer. */
-    private val retries = mutableMapOf<String, suspend () -> Any>()
+    /**
+     * PUT /api/body/today/{part}/follow-up for one tap, from the spot page. It goes through the SAME queue as the card's tracks, so the page
+     * and the card never have two requests for one part under way at once: a tap while one runs waits, and only the last waiting one is sent.
+     */
+    fun answerSpot(part: String, answer: BodyAnswer) = queueFor(statusDate()).tap(part, CheckinAnswer.Spot(answer))
 
     /** "Opnieuw" under a failed question: sends the answer that failed again. Nothing failed for [key]: nothing is sent. */
-    fun retry(key: String) {
-        val block = retries[key] ?: return
-        answer(key, block)
+    fun retry(key: String) { queue?.saver?.retry(key) }
+
+    // ---- The check-in queue (v5 section 13.5: one per day and per account, outside the card) ----
+
+    private class DayQueue(val date: String?, val saver: CheckinSaver)
+
+    private var queue: DayQueue? = null
+
+    private fun statusDate(): String? = (status.state.value as? LoadState.Data)?.value?.date
+
+    /**
+     * The queue of [date] (null = the status has not answered yet): the one that exists, else a new one. Another day ends the old queue:
+     * what waits in it is never sent. A queue made before the first status takes the date when it arrives.
+     */
+    private fun queueFor(date: String?): CheckinSaver {
+        val current = queue
+        if (current != null) {
+            if (date == null || current.date == null || current.date == date) {
+                if (current.date == null && date != null) queue = DayQueue(date, current.saver)
+                return current.saver
+            }
+            current.saver.end()
+        }
+        val saver = CheckinSaver(
+            scope, emptyMap(),
+            send = { key, value ->
+                when (value) {
+                    is CheckinAnswer.Energy -> api.putCheckin(value.level)
+                    is CheckinAnswer.Spot -> api.putFollowUp(key, value.answer)
+                }
+            },
+            reread = ::rereadAndAwait,
+            pause = pause,
+            onStored = { key -> onAnswered(); if (key != ENERGY) onSpotStored() },
+            mayStart = sessionAlive,
+            clock = clock,
+        )
+        saver.observe { v ->
+            _failed.value = v.tracks.filterValues { it is TrackState.Failed }.keys
+            _saved.value = v.tracks.filterValues { it is TrackState.Saved }.keys
+        }
+        (status.state.value as? LoadState.Data)?.value?.let { saver.serve(CheckinCard.stored(it), status.startedAt) }
+        queue = DayQueue(date, saver)
+        return saver
     }
 
-    private fun answer(key: String, block: suspend () -> Any) {
-        scope.launch {
-            if (action.run(block) != null) {
-                retries.remove(key)
-                _failed.value -= key
-                _saved.value += key
-                onAnswered()
-                rereadJob?.cancel()
-                // The verdict changes once, 1.2 s after the last tap (D2).
-                rereadJob = scope.launch {
-                    pause(REREAD_DEBOUNCE_MS)
-                    reread()
-                }
-            } else {
-                retries[key] = block
-                _failed.value += key
-            }
-        }
+    /**
+     * The queue of the check-in card for [status]'s day, with that status served to it: a track the queue has no own tap, save or failure
+     * on takes the answer the status holds. The card calls this on every status it draws.
+     */
+    fun checkinQueue(status: dev.opencoach.mobile.api.Status): CheckinSaver {
+        val saver = queueFor(status.date)
+        saver.serve(CheckinCard.stored(status), this.status.startedAt)
+        return saver
+    }
+
+    /** [reread], and true when the status read (the verdict "Meegenomen" names) landed. */
+    private suspend fun rereadAndAwait(): Boolean {
+        status.reload()
+        home.reload()
+        healings.values.forEach { it.reload() }
+        return status.awaitRead()
     }
 
     /** Energy (if chosen) and each answered part; stops at the first failure, which stays in [action]. */
@@ -205,13 +261,26 @@ class TodayStore(
         }
     }
 
+    private val _fetchFailure = MutableStateFlow<FetchFailure?>(null)
+
+    /**
+     * D16 (amended 2026-12-16): the last fetch failed (the request failed, or the server answered DISABLED); null = it did not. Cleared by
+     * the next start; it also stops showing once a newer sync time has arrived ([FetchFailure.shows]). Vandaag and Verloop read it.
+     */
+    val fetchFailure: StateFlow<FetchFailure?> = _fetchFailure.asStateFlow()
+
     /** "Nu ophalen": POST /api/sync, then poll /api/sync/status (max ~2 min) until it no longer runs, then re-read. */
     fun fetchNow() {
         if (_syncing.value) return
         _syncing.value = true
+        _fetchFailure.value = null
         scope.launch {
             try {
-                if (action.run { api.requestSync() } != null) {
+                val started = action.run { api.requestSync() }
+                // The age on show when it failed: the failure stops showing when the status carries another sync time.
+                if (started == null || started.result == SYNC_DISABLED) {
+                    _fetchFailure.value = FetchFailure((status.state.value as? LoadState.Data)?.value?.lastSyncedAt)
+                } else {
                     for (attempt in 0 until 60) {
                         pause(2000)
                         if (action.run { api.syncStatus() }?.running != true) break
@@ -234,7 +303,9 @@ class TodayStore(
 
     companion object {
         const val ENERGY = "energy"
-        const val REREAD_DEBOUNCE_MS = 1200L
+        const val REREAD_DEBOUNCE_MS = CheckinSaver.REREAD_DELAY_MS
+        /** `POST /api/sync` answers this when syncing is switched off: a failed fetch for the readout (D16). */
+        const val SYNC_DISABLED = "DISABLED"
         /** ADR 0027 §2: a note that is WRITING is read once more after 6 s. */
         const val NOTE_REREAD_MS = 6000L
     }
@@ -405,8 +476,10 @@ class AppStores(
     nowEpoch: () -> Long = { kotlin.time.Clock.System.now().epochSeconds },
     /** The camera and the photo library of the platform (ADR 0029); none on the JVM. */
     photos: dev.opencoach.mobile.photo.PhotoPicker = dev.opencoach.mobile.photo.NoPhotoPicker,
+    /** True while the log-in and server these stores were built for are still the app's (the check-in queue sends nothing waiting after that). */
+    sessionAlive: () -> Boolean = { true },
 ) {
-    val plan = PlanStore(scope, api, todayDate, language, minuteOfDay = minuteOfDay)
+    val plan =PlanStore(scope, api, todayDate, language, minuteOfDay = minuteOfDay)
     val coach = CoachStore(scope, api, language, onProfileChanged = { profileChanged() })
     /** ADR 0022: Eten and Dagdoel, and the add flow. */
     val food = FoodStore(FoodEnv(scope, api, { dev.opencoach.mobile.i18n.Lang.parse(language()) }, minuteOfDay, todayDate))
@@ -469,7 +542,11 @@ class AppStores(
         // ADR 0033 section 10: the consent (a profile write) changes the card's "Gaat mee" list and the coach row; the shell reads again.
         functions.view.reload()
     }
-    val today =TodayStore(scope, api, noteAllowed = { deviceScope() != null }).also { it.onAnswered = plan::readAfterCheckin }
+    val today: TodayStore = TodayStore(scope, api, noteAllowed = { deviceScope() != null }, sessionAlive = sessionAlive).also {
+        it.onAnswered = plan::readAfterCheckin
+        // A spot answered through the queue (the card or the body page): the body page's home and Kracht's advice read it again.
+        it.onSpotStored = { bodyLog.home.reload(); strength.overview.reload() }
+    }
     val days = DaysStore(scope, api)
     val workouts = WorkoutsStore(scope, api, todayDate)
     /** ADR 0031: Instellingen › Meldingen (the settings, the pause, the devices the web registered). */
@@ -545,5 +622,9 @@ class AppStores(
      * Dagboek's body log (one instance for the pages and for `refreshFor("body")`); a rating or answer re-reads Vandaag (its status lists
      * the open spots, D81 B17: a spot added from "Er doet iets pijn" shows on return), its home and Kracht.
      */
-    val bodyLog = BodyStore(scope, api, onChanged = { today.status.reload(); today.home.reload(); strength.overview.reload() })
+    val bodyLog: BodyStore = BodyStore(
+        scope, api, onChanged = { today.status.reload(); today.home.reload(); strength.overview.reload() },
+        // v5 section 13.5: the body page's spot answer goes through the day's check-in queue, like the card and the spot page.
+        answerVia = { part, answer -> today.answerSpot(part, answer) },
+    )
 }

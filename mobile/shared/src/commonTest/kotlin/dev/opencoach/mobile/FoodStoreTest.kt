@@ -280,6 +280,22 @@ class FoodStoreTest {
     }
 
     @Test
+    fun `an entry deleted from the day still on screen while she pages on is named on its own day`() = runTest {
+        val backend = FoodBackend()
+        val store = store(backend)
+        store.open(null)
+        advanceUntilIdle()
+        val entryDay = assertNotNull(store.loaded()).date
+        backend.server.latency = { path -> if (path == "/api/food") 500L else 0L }
+        store.previous()
+        assertTrue(store.openEditor(29), "the old day is still on screen")
+        assertNotNull(store.editor.value).delete {}
+        advanceUntilIdle()
+        assertTrue(store.date.value != entryDay)
+        assertEquals(entryDay, store.deleted.value?.date)
+    }
+
+    @Test
     fun `a recipe entry edits servings only`() = runTest {
         val backend = FoodBackend()
         val store = store(backend)

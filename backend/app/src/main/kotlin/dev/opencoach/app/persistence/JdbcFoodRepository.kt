@@ -1,9 +1,9 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.food.OffBrand
 import dev.opencoach.app.food.OffMicros
 import dev.opencoach.app.food.OffNova
 import dev.opencoach.core.food.Nova
-import dev.opencoach.core.food.NovaSource
 import dev.opencoach.core.food.FoodEntry
 import dev.opencoach.core.food.FoodProduct
 import dev.opencoach.core.food.FoodSlot
@@ -16,7 +16,6 @@ import dev.opencoach.core.food.NewFoodEntry
 import dev.opencoach.core.food.OwnSnapshot
 import dev.opencoach.core.food.Per100
 import dev.opencoach.core.food.PortionNutrition
-import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.food.StoredProduct
 import dev.opencoach.core.model.RawJson
 import dev.opencoach.core.model.UserId
@@ -70,35 +69,15 @@ class JdbcFoodRepository(private val jdbc: NamedParameterJdbcTemplate) : FoodRep
         nova = novaOf(rs.getInt("nova_group").takeUnless { rs.wasNull() }, rs.getString("nova_source")),
     )
 
-    /** ADR 0042: group and source are both set or both null (V57's CHECK); an unknown source reads as unknown. */
-    private fun novaOf(group: Int?, source: String?): Nova? {
-        val parsed = NovaSource.entries.firstOrNull { it.name == source } ?: return null
-        return Nova.of(group, parsed)
-    }
+    /** The jsonb and NOVA columns are read and written by [FoodEntryJson], which a saved meal's items share (V60). */
+    private fun novaOf(group: Int?, source: String?): Nova? = FoodEntryJson.nova(group, source)
 
-    /** `{unit, brand, per100: {kcal, proteinG, carbsG, fatG, alcoholG}}` of V41; null when it cannot be read (the entry then edits as any invalid source). */
-    private fun ownSnapshot(json: String): OwnSnapshot? {
-        val map = MiniJson.parse(json) as? Map<*, *> ?: return null
-        val per = map["per100"] as? Map<*, *> ?: return null
-        fun number(key: String) = (per[key] as? BigDecimal)?.toDouble()
-        return OwnSnapshot(
-            FoodUnit.ofWire(map["unit"] as? String ?: return null) ?: return null, map["brand"] as? String,
-            Per100(number("kcal") ?: return null, number("proteinG"), number("carbsG"), number("fatG"), number("alcoholG")),
-        )
-    }
+    /** Null when it cannot be read (the entry then edits as any invalid source). */
+    private fun ownSnapshot(json: String): OwnSnapshot? = FoodEntryJson.ownSnapshot(json)
 
-    private fun ownSnapshotJson(s: OwnSnapshot): String = MiniJson.write(
-        linkedMapOf(
-            "unit" to s.unit.wire, "brand" to s.brand,
-            "per100" to linkedMapOf("kcal" to s.per100.kcal, "proteinG" to s.per100.proteinG, "carbsG" to s.per100.carbsG, "fatG" to s.per100.fatG, "alcoholG" to s.per100.alcoholG),
-        ),
-    )
+    private fun ownSnapshotJson(s: OwnSnapshot): String = FoodEntryJson.ownSnapshotJson(s)
 
-    private fun portionNutrition(json: String): PortionNutrition? {
-        val map = MiniJson.parse(json) as? Map<*, *> ?: return null
-        fun number(key: String) = (map[key] as? BigDecimal)?.toDouble()
-        return PortionNutrition(number("kcal") ?: return null, number("proteinG"), number("carbsG"), number("fatG"), number("alcoholG"), MicrosJson.fromValue(map["micros"]))
-    }
+    private fun portionNutrition(json: String): PortionNutrition? = FoodEntryJson.portionNutrition(json)
 
     override fun entries(userId: UserId, date: LocalDate): List<FoodEntry> = jdbc.query(
         "SELECT $columns FROM food_entry WHERE user_id = :userId AND calendar_date = :date ORDER BY id",
@@ -110,11 +89,7 @@ class JdbcFoodRepository(private val jdbc: NamedParameterJdbcTemplate) : FoodRep
         mapOf("userId" to userId.value, "id" to id),
     ) { rs, _ -> entry(rs) }.firstOrNull()
 
-    /** The `micros` key is written only when the portion has some (absent = none known, ADR 0041). */
-    private fun portionNutritionJson(p: PortionNutrition): String = MiniJson.write(
-        linkedMapOf<String, Any?>("kcal" to p.kcal, "proteinG" to p.proteinG, "carbsG" to p.carbsG, "fatG" to p.fatG, "alcoholG" to p.alcoholG)
-            .also { m -> MicrosJson.embed(p.micros)?.let { m["micros"] = it } },
-    )
+    private fun portionNutritionJson(p: PortionNutrition): String = FoodEntryJson.portionNutritionJson(p)
 
     private fun values(userId: UserId, e: NewFoodEntry, now: Instant) = MapSqlParameterSource()
         .addValue("userId", userId.value).addValue("date", e.date).addValue("slot", e.slot.name).addValue("source", e.source.name)
@@ -244,7 +219,7 @@ class JdbcFoodRepository(private val jdbc: NamedParameterJdbcTemplate) : FoodRep
                 FoodProduct(
                     code = rs.getString("code"),
                     name = rs.getString("name"),
-                    brand = rs.getString("brand"),
+                    brand = OffBrand.readable(rs.getString("brand")), // ADR 0029 P5: a brand cached as a search tag
                     per100 = Per100(
                         rs.getBigDecimal("kcal_per_100")?.toDouble(), rs.getBigDecimal("protein_per_100")?.toDouble(),
                         rs.getBigDecimal("carbs_per_100")?.toDouble(), rs.getBigDecimal("fat_per_100")?.toDouble(),

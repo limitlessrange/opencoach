@@ -578,7 +578,7 @@ describe("Alle cijfers receipt: only binding reasons count (W17)", () => {
   it("early-watch fixture (base GO, LOAD_HIGH cap EASY, WEEK_CAREFUL cap NORMAL, final EASY): one signal, 'Rustige dag'", async () => {
     setActiveLang("nl");
     expect(FIXTURES["early-watch"].verdict.call.level).toBe("EASY");
-    expect((await receipt(FIXTURES["early-watch"])).textContent).toMatch(/Eén signaal buiten je normaal maakt het Rustige dag\.$/);
+    expect((await receipt(FIXTURES["early-watch"])).textContent).toMatch(/Eén signaal maakt het Rustige dag\.$/);
   });
 
   it("WEEK_CAREFUL alone binds: the weekly-verdict sentence, in NL and EN", async () => {
@@ -595,7 +595,7 @@ describe("Alle cijfers receipt: only binding reasons count (W17)", () => {
     // Final NORMAL: LOAD_HIGH binds (cap NORMAL); SIGN_WORSE (cap EASY) and WEEK_CAREFUL do not count -> "Eén signaal", not two.
     const s = withReasons([limit("LOAD_HIGH", "NORMAL"), limit("SIGN_WORSE", "EASY"), limit("WEEK_CAREFUL", "NORMAL")], "GO", "NORMAL");
     const text = (await receipt(s)).textContent as string;
-    expect(text).toMatch(/Eén signaal buiten je normaal maakt het Gewone dag\.$/);
+    expect(text).toMatch(/Eén signaal maakt het Gewone dag\.$/);
   });
 });
 

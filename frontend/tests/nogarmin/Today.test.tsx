@@ -1,6 +1,6 @@
 // ADR 0033 sections 5.1 and 5.2 (design D92): Vandaag when the call comes from the check-in alone. Real contract fixtures
 // (docs/adr/0033-fixtures/status-checkin-*.json), one test per row of the section 5.2 table.
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TodayView } from "@/components/status/TodayView";
@@ -72,7 +72,8 @@ describe("Vandaag without a Garmin: the call from the check-in (section 5.2)", (
   it("energy 2 (NORMAL + ENERGY_LOW): the existing NORMAL headline, the existing because line and the honest line", async () => {
     const { h1, container } = await open(checkinStatus("energy2"));
     expect(h1()).toHaveTextContent("Je voelt je moe. Je kunt gewoon trainen.");
-    expect(container.querySelector(".v3-because")).toHaveTextContent("Vooral door je lage energie.");
+    // ADR 0014 S32: "weinig energie" on both clients (the web said "je lage energie"); a CHECKIN call keeps its card (S31.1)
+    expect(container.querySelector(".v3-because")).toHaveTextContent("Vooral door weinig energie.");
     expect(container).toHaveTextContent(HONEST);
   });
 
@@ -80,7 +81,7 @@ describe("Vandaag without a Garmin: the call from the check-in (section 5.2)", (
     const { h1, eyebrow, container } = await open(checkinStatus("energy1"));
     expect(h1()).toHaveTextContent("Je voelt je leeg. Beweeg vandaag licht.");
     expect(eyebrow()).toHaveTextContent("Rustige dag");
-    expect(container.querySelector(".v3-because")).toHaveTextContent("Vooral door je lage energie.");
+    expect(container.querySelector(".v3-because")).toHaveTextContent("Vooral door weinig energie.");
     expect(container).toHaveTextContent(HONEST);
   });
 
@@ -140,22 +141,58 @@ describe("Vandaag without a Garmin: the order and the check-in (O3 fixes W1, W2,
     expect(container.querySelector(".v3-la .v4-check")).not.toBeNull();
   });
 
-  it("W2: while it asks there is no count line and no visible 'Hoe voel je je?' (it stays the track's name)", async () => {
+  it("W2 (§13.5): while the headline asks the card is titled 'Even checken', its status line is empty but there, and the question is not read twice", async () => {
     const { container } = await open(checkinStatus("none"));
     const check = container.querySelector(".v4-check") as HTMLElement;
     expect(within(check).getByRole("radiogroup", { name: "Hoe voel je je?" })).toBeInTheDocument();
-    expect(check.querySelector("#v4-q-energy")).toBeNull();
-    expect(check.querySelector(".v4-check-h p")?.textContent).toBe(""); // no "2 vragen · telt mee in je advies"
-    expect(check.textContent).not.toMatch(/\d+ (vraag|vragen) ·/);
+    expect(within(check).getByRole("heading", { level: 2, name: "Even checken" })).toBeInTheDocument();
+    expect(check.querySelector(".v5-feel-st")?.textContent).toBe(""); // no "Telt mee in je advies"
     expect(check.textContent).not.toContain("Hoe voel je je?");
+    expect(check.textContent).not.toContain("Telt mee");
+    expect(within(check).queryByRole("link", { name: "Vertel het de coach" })).toBeNull(); // the question is the first read (ADR 0033 D92)
   });
 
-  it("W2: a CHECKIN call with questions still open has its tracks open, never the compact card", async () => {
+  it("W2: a CHECKIN call with questions still open has its tracks open and the spots open from the start (no spots link), no 'Vertel het de coach'", async () => {
     const { container } = await open(checkinStatus("spot-no-checkin"));
     const check = container.querySelector(".v4-check") as HTMLElement;
-    expect(check).not.toHaveClass("v4-check-compact");
     expect(within(check).getByRole("radiogroup", { name: "Hoe voel je je?" })).toBeInTheDocument();
+    expect(within(check).getAllByRole("radiogroup").length).toBeGreaterThan(1);
+    expect(within(check).queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(within(check).queryByRole("link", { name: "Vertel het de coach" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Zelf invullen" })).not.toBeInTheDocument();
+  });
+
+  it("§13.5 CHECKIN row: answered in the visit itself the line stays '✓ Opgeslagen · telt mee in je advies', no 'Meegenomen' (the headline above already changed)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    forgetFunctions();
+    const none = checkinStatus("none");
+    let stored = false;
+    const table: Routes = {
+      ...routes(none, functionsNone()),
+      "PUT /api/checkin/today": () => {
+        stored = true;
+        return json({ date: none.date, energy: 3, updatedAt: none.now });
+      },
+      "GET /api/status": () => json(stored ? checkinStatus("energy3") : none),
+    };
+    const fetch = serve(table);
+    const { container } = render(<TodayView />);
+    await screen.findByRole("heading", { level: 1 });
+    const check = container.querySelector(".v4-check") as HTMLElement;
+    // every question of this visit is answered: the spots too (their PUTs are served), so "Meegenomen" would be due
+    const spots = Array.from(check.querySelectorAll("[data-q]:not([data-q='energy'])")) as HTMLElement[];
+    expect(spots.length).toBeGreaterThan(0);
+    for (const row of spots) table[`PUT /api/body/today/${row.dataset.q}/follow-up`] = json({});
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    for (const row of spots) await user.click(within(row).getByRole("radio", { name: "Zelfde" }));
+    await user.click(within(check).getByRole("radio", { name: "Oké" }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    await waitFor(() => expect(fetch.calls().filter((c) => c === "GET /api/status")).toHaveLength(2)); // the re-read ran
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Je voelt je oké. Doe wat je van plan was."));
+    expect(container.querySelector(".v5-feel-st")).toHaveTextContent(/^Opgeslagen · telt mee in je advies$/);
+    expect(container.querySelector(".v4-check")).not.toHaveTextContent("Meegenomen");
   });
 
   it("C1 (E43): the next visit on a CHECKIN call: the card repeats nothing, one door 'Check-in aanpassen' opens the check-in", async () => {

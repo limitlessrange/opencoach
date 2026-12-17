@@ -156,12 +156,13 @@ class SpotFlowTest {
                 TodayScreen(s.today, h.settings.jargon, {}, shell.open, regular = false, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach)
             }
         }
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).onFirst().performClick()
+        // v5 §13.5: the five words stand open; the due spot opens with the link "Nog 1 plek ›".
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.CHECK_SPOTS, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithTag(TodayTags.CHECK_SPOTS, useUnmergedTree = true).onFirst().performClick()
         val worse = hasText("Slechter") and hasClickAction()
         waitUntil(timeoutMillis = 10_000) { onAllNodes(worse).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(worse).onFirst().performScrollTo().performClick()
-        waitUntil(timeoutMillis = 10_000) { seen("Niet opgeslagen") }
+        waitUntil(timeoutMillis = 10_000) { seen("‘Slechter’ is niet opgeslagen") }
         routes.remove(followUp)
         onAllNodes(opnieuw).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { synchronized(writes) { writes.count { it.startsWith(followUp) } == 2 } }
@@ -181,12 +182,10 @@ class SpotFlowTest {
                 TodayScreen(s.today, h.settings.jargon, {}, shell.open, regular = false, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach)
             }
         }
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).onFirst().performClick()
         val tired = hasText("Moe") and hasAnyAncestor(hasTestTag(TodayTags.ENERGY)) and hasClickAction()
         waitUntil(timeoutMillis = 10_000) { onAllNodes(tired).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(tired).onFirst().performScrollTo().performClick()
-        waitUntil(timeoutMillis = 10_000) { seen("Niet opgeslagen") }
+        waitUntil(timeoutMillis = 10_000) { seen("‘Moe’ is niet opgeslagen") }
         routes[put] = read("checkin")
         onAllNodes(opnieuw).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { synchronized(writes) { writes.count { it.startsWith(put) } == 2 } }
@@ -203,10 +202,9 @@ class SpotFlowTest {
                 TodayScreen(s.today, h.settings.jargon, {}, shell.open, regular = false, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach)
             }
         }
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).onFirst().performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.ENERGY, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(!seen("Plek toevoegen"), "one entry for a new spot: the last spot row")
+        assertTrue(!seen("+1 plek"), "no \"+1 plek\" any more (v5 section 13.5)")
         assertTrue(onAllNodesWithTag(TodayTags.SPOT_NEW, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "the last spot row is there")
     }
 

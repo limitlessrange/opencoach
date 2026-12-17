@@ -1,0 +1,11 @@
+{
+  "$extends": "accepted/GET_week.json",
+  "$merge": {
+    "acceptedToday": [
+      { "id": 84, "occurrenceId": null, "kind": "YOGA", "title": "Yoga", "intensity": "EASY", "start": "08:00", "minutes": 30,
+        "why": "Rustig bewegen houdt je soepel.", "status": "PLANNED", "adjustedBy": [], "activityId": null, "fixed": false },
+      { "id": 81, "occurrenceId": null, "kind": "BASKETBALL", "title": "Basketbal", "intensity": "HARD", "start": "19:30", "minutes": 90,
+        "why": "Je vaste training. Je herstel was gisteren goed.", "status": "PLANNED", "adjustedBy": [], "activityId": null, "fixed": true }
+    ]
+  }
+}

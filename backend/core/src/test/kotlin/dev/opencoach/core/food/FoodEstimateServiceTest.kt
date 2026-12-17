@@ -236,7 +236,7 @@ class FoodEstimateServiceTest {
         }
         val schemaKeys = keys(dev.opencoach.core.json.MiniJson.parse(EstimatePrompts.SCHEMA))
 
-        assertThat(schemaKeys).containsExactlyInAnyOrder("items", "name", "amount", "unit", "kcal", "protein", "carbs", "fat", "alcohol", "portion", "count", "grams", "ml", "micros", "id", "nova") // ADR 0030: portion {name, grams, ml} and count; ADR 0041: micros [{id, amount}]; ADR 0042: nova
+        assertThat(schemaKeys).containsExactlyInAnyOrder("items", "name", "amount", "unit", "kcal", "protein", "carbs", "fat", "alcohol", "portion", "count", "grams", "ml", "micros", "id", "nova", "product", "brand") // ADR 0030: portion {name, grams, ml} and count; ADR 0041: micros [{id, amount}]; ADR 0042: nova; ADR 0029 P5: product {brand, name}
         for (language in listOf("nl", "en")) {
             val prompt = EstimatePrompts.system(language)
             for (key in schemaKeys) assertThat(prompt).describedAs("the $language prompt names the key $key").contains("\"$key\"")

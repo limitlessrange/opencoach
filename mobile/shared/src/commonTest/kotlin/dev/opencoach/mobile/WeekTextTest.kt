@@ -407,9 +407,9 @@ class WeekTextTest {
     fun `the receipt counts only the reasons that bind the level and not the week`() {
         // early-watch: base GO, LOAD_HIGH caps at EASY, WEEK_CAREFUL caps at NORMAL, the call is EASY: one signal.
         val nl = assertNotNull(CijfersText.receipt(early, Lang.NL))
-        assertTrue(nl.cap.endsWith(" Eén signaal buiten je normaal maakt het Rustige dag."), nl.cap)
+        assertTrue(nl.cap.endsWith(" Eén signaal maakt het Rustige dag."), nl.cap)
         val en = assertNotNull(CijfersText.receipt(early, Lang.EN))
-        assertTrue(en.cap.endsWith(" One signal outside your normal makes it Easy day."), en.cap)
+        assertTrue(en.cap.endsWith(" One signal makes it Easy day."), en.cap)
     }
 
     @Test
@@ -417,7 +417,7 @@ class WeekTextTest {
         val call = early.verdict.call
         val extra = dev.opencoach.mobile.api.CallReason(CallReasonCode.ENERGY_LOW, dev.opencoach.mobile.api.ReasonEffect.LIMITS, cap = dev.opencoach.mobile.api.CallLevel.NORMAL)
         val s = early.copy(verdict = early.verdict.copy(call = call.copy(reasons = call.reasons + extra)))
-        assertTrue(assertNotNull(CijfersText.receipt(s, Lang.NL)).cap.endsWith(" Eén signaal buiten je normaal maakt het Rustige dag."))
+        assertTrue(assertNotNull(CijfersText.receipt(s, Lang.NL)).cap.endsWith(" Eén signaal maakt het Rustige dag."))
     }
 
     @Test

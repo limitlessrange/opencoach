@@ -87,7 +87,7 @@ class EnergyLowPushEndToEndTest {
 
         @Bean
         @Primary
-        fun connectedModes(): dev.opencoach.core.port.GarminModes = dev.opencoach.core.port.GarminModes { dev.opencoach.core.onboarding.GarminMode.CONNECTED }
+        fun connectedModes(): dev.opencoach.core.garmin.GarminModes = dev.opencoach.core.garmin.GarminModes { dev.opencoach.core.garmin.GarminMode.CONNECTED }
 
         @Bean
         @Primary

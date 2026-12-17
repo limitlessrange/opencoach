@@ -2,6 +2,7 @@
 // the /api proxy; nothing auth-related is stored here (no localStorage, no token in JS). Passwords only travel in
 // request bodies and are never logged or kept.
 import { ApiError, apiFetch } from "@/lib/api";
+import { forgetCheckinQueue } from "@/lib/checkinSaver";
 import { resetDisplay } from "@/lib/display";
 import { resetFunctions } from "@/lib/functions";
 import { T } from "@/lib/i18n";
@@ -69,6 +70,7 @@ export async function getSession(): Promise<AuthSession> {
 export async function login(username: string, password: string): Promise<void> {
   await send("/api/auth/login", json("POST", { username, password, client: "WEB" }));
   resetFunctions(); // a change of user: nothing of the previous person's set is drawn
+  forgetCheckinQueue(); // nor of the previous person's check-in queue
 }
 
 /** PUT /api/auth/password: 204, ends the user's other sessions. 401 INVALID_CREDENTIALS, 400 PASSWORD_TOO_SHORT. */
@@ -80,10 +82,12 @@ export async function logout(): Promise<void> {
   await send("/api/auth/logout", { method: "POST" });
   resetFunctions(); // E57: the next person on this browser starts from all five tabs
   resetDisplay(); // ADR 0034: and in normal text
+  forgetCheckinQueue(); // v5 §13.5: a check-in tap still waiting is not sent, and nothing of the queue shows to the next person
 }
 
 export async function logoutAll(): Promise<void> {
   await send("/api/auth/logout-all", { method: "POST" });
   resetFunctions();
   resetDisplay();
+  forgetCheckinQueue();
 }

@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { vi } from "vitest";
-import type { FoodDay, FoodEntry, FoodPlannedMeal, FoodProduct, FoodTarget, TargetHistoryDay } from "@/lib/api";
+import type { FoodDay, FoodEntry, FoodPlannedMeal, FoodProduct, FoodTarget, SavedMeal, SavedMealItem, TargetHistoryDay } from "@/lib/api";
 import { addDays } from "@/lib/dates";
 
 export { empty, json, plain, problem, serve, type Routes } from "../week/fixtures";
@@ -120,6 +120,41 @@ export function pageWidth(width: number) {
   );
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0, toJSON: () => ({}) });
 }
+
+// ---- ADR 0022 F36 / D97: saved meals ---------------------------------------------------------------------------------------------
+
+export const savedItem = (over: Partial<SavedMealItem> = {}): SavedMealItem => ({
+  id: 9,
+  source: "OFF",
+  name: "Havermout",
+  brand: "Huismerk",
+  amount: 60,
+  unit: "g",
+  portion: null,
+  count: null,
+  kcal: 225,
+  proteinG: 8,
+  carbsG: 38,
+  fatG: 4,
+  alcoholG: null,
+  ...over,
+});
+
+/** "Havermout met banaan": 412 kcal in ONE portion, three items (grams, a counted portion, a QUICK one). */
+export const savedMeal = (over: Partial<SavedMeal> = {}): SavedMeal => ({
+  id: 3,
+  name: "Havermout met banaan",
+  kcal: 412,
+  proteinG: 14,
+  carbsG: 62,
+  fatG: 9,
+  items: [
+    savedItem(),
+    savedItem({ id: 10, name: "Banaan", brand: null, source: "ESTIMATE", amount: 120, portion: { name: "stuk", grams: 120, ml: null }, count: 1, kcal: 105, proteinG: 1, carbsG: 27, fatG: 0 }),
+    savedItem({ id: 11, name: "Koffie met melk", brand: null, source: "QUICK", amount: 1, unit: "serving", kcal: 82, proteinG: 5, carbsG: 8, fatG: 5 }),
+  ],
+  ...over,
+});
 
 /** A name/text matcher where every space also matches a no-break space (the clients join number and unit with one). */
 export const rx = (text: string, anchor: "both" | "start" = "both"): RegExp => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s")}${anchor === "both" ? "$" : ""}`);

@@ -1,0 +1,130 @@
+package dev.opencoach.mobile.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import dev.opencoach.mobile.api.OpenCoachApi
+import dev.opencoach.mobile.i18n.Lang
+import dev.opencoach.mobile.settings.AppSettings
+import dev.opencoach.mobile.settings.InMemoryStore
+import dev.opencoach.mobile.ui.screens.today.TodayScreen
+import dev.opencoach.mobile.ui.screens.today.TodayTags
+import dev.opencoach.mobile.ui.snapshot.Snapshots
+import dev.opencoach.mobile.ui.theme.GcTheme
+import dev.opencoach.mobile.ui.theme.PlatformA11y
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import java.io.File
+
+/**
+ * What the tests and the snapshots of the check-in card (v5 section 13.5) share: Vandaag as the native shell hosts it, on a status fixture
+ * (synthetic, edited in place: no spots, provisional, a stored energy), with the writes the app sent.
+ */
+@OptIn(ExperimentalTestApi::class)
+internal object CheckinHarness {
+    private val fixtures = File(System.getProperty("gc.fixtures") ?: "../shared/src/commonTest/fixtures")
+    fun read(name: String) = File(fixtures, "$name.json").readText()
+
+    /** [name]'s fixture with [path] replaced by [value] (the objects on the way must exist). */
+    fun edit(json: String, path: List<String>, value: JsonElement): String {
+        fun put(o: JsonObject, p: List<String>): JsonObject =
+            if (p.size == 1) JsonObject(o + (p.first() to value)) else JsonObject(o + (p.first() to put(o.getValue(p.first()).jsonObject, p.drop(1))))
+        return put(Json.parseToJsonElement(json).jsonObject, path).toString()
+    }
+
+    fun noSpots(json: String) = edit(json, listOf("recovery", "spots"), JsonArray(emptyList()))
+    fun provisional(json: String) = edit(json, listOf("verdict", "provisional"), JsonPrimitive(true))
+    fun energy(json: String, level: Int) = edit(json, listOf("verdict", "checkin", "energy"), JsonPrimitive(level))
+
+    /** The status fixture [name] with its first [keep] spots (0..2 in `status`). */
+    fun spots(json: String, keep: Int): String {
+        val all = Json.parseToJsonElement(json).jsonObject.getValue("recovery").jsonObject.getValue("spots") as JsonArray
+        return edit(json, listOf("recovery", "spots"), JsonArray(all.take(keep)))
+    }
+
+    private class Shell { val nav = NativeNav({ _, _ -> }, {}) }
+
+    @Composable
+    fun Today(
+        status: String,
+        routes: MutableMap<String, String>,
+        writes: MutableList<String>,
+        lang: Lang = Lang.NL,
+        dark: Boolean = false,
+        a11y: PlatformA11y? = null,
+        regular: Boolean = false,
+        /** Verloop's page (its own "Bijgewerkt ↻" reads the same fetch flag) instead of Vandaag. */
+        verloop: Boolean = false,
+        /** A response held back until its gate is completed (a slow line), per path. */
+        gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
+        /** False = the card has left the screen (another tab): its composition is gone, the stores stay. */
+        shown: () -> Boolean = { true },
+        /** The app's host, for a test that plays the part of another page (the spot page answering through the store). */
+        onHost: (AppHost) -> Unit = {},
+        /** Every path asked, reads included (the re-read of the status is a GET). */
+        seen: MutableList<String>? = null,
+        /** The screen reads the served functions (`/api/functions`), so the Garmin mode (none, pending) shapes Vandaag as in the app. */
+        withFunctions: Boolean = false,
+    ) {
+        val scope = rememberCoroutineScope()
+        val shell = remember { Shell() }
+        val host = remember {
+            val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to lang.name.lowercase())))
+            val all = if ("/api/status" in routes) routes else routes.also { it["/api/status"] = status }
+            val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("status", routes = all, writes = writes, gates = gates, seen = seen))
+            AppHost(settings, { api }, scope, todayDate = { "2026-11-22" }, minuteOfDay = { 12 * 60 }).also(onHost)
+        }
+        GcTheme(regular = regular, darkOverride = dark, a11yOverride = a11y) {
+            CompositionLocalProvider(LocalLang provides lang, LocalNativeNav provides shell.nav) {
+                val s = host.stores
+                if (!shown()) Unit else if (verloop)dev.opencoach.mobile.ui.screens.days.VerloopScreen(s.today, s.api, regular = regular, onSettings = {}, onOpenDay = {}) else TodayScreen(s.today, host.settings.jargon, {}, {}, regular = regular, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach, functions = if (withFunctions) s.functions else null)
+            }
+        }
+    }
+
+    val selectedNode: SemanticsMatcher = SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
+
+    /** A word of the energy track. */
+    fun energyWord(word: String) = hasText(word) and hasAnyAncestor(hasTestTag(TodayTags.ENERGY)) and hasClickAction()
+
+    /** A word of the spot [part]'s track. */
+    fun spotWord(part: String, word: String) = hasText(word) and hasAnyAncestor(hasTestTag(TodayTags.CHECK_SPOT + part)) and hasClickAction()
+
+    fun ComposeUiTest.tagged(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+
+    /** The text of the node tagged [tag] (its Text property joined), or null when there is none. */
+    fun ComposeUiTest.textOf(tag: String): String? = tagged(tag).firstOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+
+    fun ComposeUiTest.tap(matcher: SemanticsMatcher) {
+        onAllNodes(matcher).onFirst().performScrollTo().performClick()
+    }
+
+    /** Waits until the page has its five words. */
+    fun ComposeUiTest.ready() {
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() && tagged(TodayTags.CHECK_STATUS).isNotEmpty() }
+        waitForIdle()
+    }
+
+    /** The top of the node tagged [tag] in the window (unclipped, so a node below the fold reads true). */
+    fun ComposeUiTest.top(tag: String): Float = onAllNodesWithTag(tag, useUnmergedTree = true).onFirst().fetchSemanticsNode().positionInRoot.y
+
+    fun ComposeUiTest.rowHeight(tag: String): Int = onAllNodesWithTag(tag, useUnmergedTree = true).onFirst().fetchSemanticsNode().size.height
+}

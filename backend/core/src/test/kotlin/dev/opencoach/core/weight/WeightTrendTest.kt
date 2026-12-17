@@ -1,6 +1,6 @@
 package dev.opencoach.core.weight
 
-import dev.opencoach.core.port.WeightReading
+import dev.opencoach.core.weight.port.WeightReading
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.data.Offset
 import org.junit.jupiter.api.Test

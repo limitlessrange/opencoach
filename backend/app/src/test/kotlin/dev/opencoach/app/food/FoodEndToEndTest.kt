@@ -95,7 +95,7 @@ class FoodEndToEndTest {
     @BeforeEach
     fun seed() {
         off.resetAll()
-        listOf("food_entry", "food_meal_skip", "garmin_food_day", "food_day", "food_target_day", "food_product", "daily_summary", "weight_entry", "planned_meal", "planned_workout", "week_plan", "mealie_recipe", "coach_profile")
+        listOf("food_entry", "food_saved_meal", "food_meal_skip", "garmin_food_day", "food_day", "food_target_day", "food_product", "daily_summary", "weight_entry", "planned_meal", "planned_workout", "week_plan", "mealie_recipe", "coach_profile")
             .forEach { db.owner.update("DELETE FROM $it") }
         owner = db.ownerId()
         // An existing user as V35 leaves them (ADR 0022 F23): LOSE with the pace they had (0.5). The tests of a new person delete this row.

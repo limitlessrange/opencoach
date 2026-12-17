@@ -32,7 +32,8 @@ import kotlinx.coroutines.delay
 /**
  * The food screens under the Compose chrome (the JVM snapshots and `-composeChrome`): pages of Vandaag's content area, no native
  * stack. [page] is `food[:<date>]`, `food-target`, `food-add[:<method>[:<state>]]` or `food-edit:<id>`; the second part of an add page is a
- * debug state for the snapshots (`results`, `barcode`, `amount`, `amount-nokcal`, `working`, `confirm`, `confirm-open`, `short`).
+ * debug state for the snapshots (`results`, `barcode`, `amount`, `amount-nokcal`, `working`, `confirm`, `confirm-open`, `confirm-choose`,
+ * `confirm-choose-edit`, `confirm-chosen`, `short`).
  * Under the SwiftUI shell the same composables are routes (`ScreenViewController`).
  */
 @Composable
@@ -123,11 +124,17 @@ private suspend fun runDebug(stores: AppStores, debug: String?) {
         "amount" -> { add.setQuery("8710400000035"); add.submit() }
         "amount-nokcal" -> { add.setQuery("8710400000102"); add.submit() }
         "working" -> { add.setEstimateText("twee boterhammen met kaas en een appel"); add.submitEstimate() }
-        "confirm", "confirm-open" -> {
+        "confirm", "confirm-open", "confirm-choose", "confirm-choose-edit", "confirm-chosen" -> {
             add.setEstimateText("twee boterhammen met kaas en een appel")
             add.submitEstimate()
             while (add.step.value !is AddStep.Estimate && add.estimate.value !is dev.opencoach.mobile.state.EstimateState.Problem) delay(20)
             if (debug == "confirm-open") (add.step.value as? AddStep.Estimate)?.form?.drafts?.value?.getOrNull(1)?.editing?.value = true
+            // ADR 0029 P6: the products of the first item are open.
+            if (debug == "confirm-choose") (add.step.value as? AddStep.Estimate)?.form?.drafts?.value?.getOrNull(0)?.choosing?.value = true
+            // The doubt of the second item is answered with the coach's own estimate.
+            if (debug == "confirm-chosen") (add.step.value as? AddStep.Estimate)?.form?.let { form -> form.drafts.value.getOrNull(1)?.let { form.choose(it.key, it.picked.options.last()) } }
+            // The second item is open for editing, with its products open as well.
+            if (debug == "confirm-choose-edit") (add.step.value as? AddStep.Estimate)?.form?.drafts?.value?.getOrNull(1)?.let { it.editing.value = true; it.choosing.value = true }
         }
         // F17.6: Snel opened for the dropped "wijn" of a kept estimate (Annuleren shows), and the estimate back after Annuleren.
         "own-open", "own-back" -> {

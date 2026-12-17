@@ -131,6 +131,9 @@ class MultiUserSchemaTest {
             "plan_override FOREIGN KEY (user_id, workout_id) REFERENCES workout_template(user_id, id) ON DELETE SET NULL (workout_id)",
             // V41 (ADR 0022 F28): an OWN entry points at an own product of its own user and loses only that link when the product goes.
             "food_entry FOREIGN KEY (user_id, own_product_id) REFERENCES food_own_product(user_id, id) ON DELETE SET NULL (own_product_id)",
+            // V60 (ADR 0022 F36): a saved meal's items belong to their own user's meal and go with it; an item of an own product loses only that link.
+            "food_saved_meal_item FOREIGN KEY (user_id, meal_id) REFERENCES food_saved_meal(user_id, id) ON DELETE CASCADE",
+            "food_saved_meal_item FOREIGN KEY (user_id, own_product_id) REFERENCES food_own_product(user_id, id) ON DELETE SET NULL (own_product_id)",
             // V51 (ADR 0034 section 4.4): a moment uses an own category of its own user; a category with moments is archived, never deleted under them.
             "energy_moment FOREIGN KEY (user_id, own_category) REFERENCES energy_category(user_id, id)",
         )

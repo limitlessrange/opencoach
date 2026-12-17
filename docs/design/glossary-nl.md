@@ -197,6 +197,7 @@ praise or blame ("goed bezig", "te veel", "helaas"), no streaks. Units after num
 | Ate (planned meal, one tap) | Gegeten | outline capsule on a planned meal |
 | Methods | Gepland / Zoeken / Beschrijven / Snel | the add switch; "Snel invoeren" as a verb |
 | Estimate (the coach's) | schatting / schatten | "Schatting van de coach", "De coach schat in…", button "Schat in" |
+| Choose which product an estimated item is | Kies product / Ander product | "Kies product" while nobody has answered ("Meerdere producten gevonden", "1 mogelijk product gevonden"), after that "Ander product"; EN "Choose product" / "Change product" |
 | Item (of an estimate; a Garmin food item) | onderdeel / onderdelen | "3 onderdelen toevoegen", "1 verborgen onderdeel"; never "item" |
 | Amount / serving | hoeveelheid / portie, porties | "1 portie = 1 bakje (150 g)" (OFF's label as sent) |
 | Meal (slot picker) | maaltijd | label "Maaltijd"; slots Ontbijt / Lunch / Avondeten / Tussendoor |

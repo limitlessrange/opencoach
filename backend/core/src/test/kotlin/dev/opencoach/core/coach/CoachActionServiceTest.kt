@@ -111,6 +111,21 @@ class CoachActionServiceTest {
     }
 
     @Test
+    fun `a fixed meal card with a fill day also gives today's logged items their micros, and one without it leaves them alone (ADR 0041 V18)`() {
+        val micros = Micros(mapOf(Micro.FIBRE to 4.2))
+        service.accept(TEST_USER, foodCard(TEST_USER, bread, coffee).id)
+        val logged = entries()
+        val again = FixedMealPayload(MealSlot.BREAKFAST, "Ontbijt", DayOfWeek.entries, listOf(bread.copy(micros = micros), coffee))
+
+        service.accept(TEST_USER, actions.insert(TEST_USER, 2, again, clock.instant()).id)
+        assertThat(entries()).describedAs("the card did not say it").isEqualTo(logged)
+
+        service.accept(TEST_USER, actions.insert(TEST_USER, 3, again.copy(fillDate = today), clock.instant()).id)
+        assertThat(entries()).containsExactly(logged[0].copy(micros = micros), logged[1])
+        assertThat(profiles.rows.getValue(TEST_USER).fixedMeals.single().items.first().micros).isEqualTo(micros)
+    }
+
+    @Test
     fun `accepting a food card creates one estimate entry per item, once, and the card is DONE with its text and refresh`() {
         val card = foodCard(TEST_USER, bread, coffee)
         assertThat(entries()).describedAs("nothing is logged before the tap").isEmpty()

@@ -218,7 +218,7 @@ export function sameCandidates(day: FoodDay, now: Date): FoodSlot[] {
 }
 
 /** Names of a meal for the row and the result line: row order, a repeated name once, 3 at most then "... en n andere". */
-export function mealNames(f: F, entries: FoodEntry[]): string {
+export function mealNames(f: F, entries: readonly { name: string }[]): string {
   const names = [...new Set(entries.map((e) => e.name.trim() || f("food.entry.unnamed")))];
   return names.length <= 3 ? joinList(names, f("estimate.namesAnd")) : f("food.macros.namesMore", { names: names.slice(0, 3).join(", "), n: names.length - 3 });
 }
@@ -564,6 +564,9 @@ export function validationLines(bad: Partial<Record<FoodField, true>>, f: F, uni
 
 /** A number as text for an input: locale decimal comma, no grouping, at most one decimal. */
 export const numField = (n: number | null): string => (n === null ? "" : n.toLocaleString(activeLocale(), { useGrouping: false, maximumFractionDigits: 1 }));
+
+/** A logged count as text: a saved meal at 0,125 portions can leave a count of up to 4 decimals; it shows at most 2 (0,13). */
+export const countField = (n: number): string => n.toLocaleString(activeLocale(), { useGrouping: false, maximumFractionDigits: 2 });
 
 /** food.amount.preview: "180 kcal · eiwit 9 g · koolhydraten 6 g · vet 15 g"; unknown parts drop out and the rest move up. */
 export function previewText(f: F, n: { kcal: number | null; protein: number | null; carbs: number | null; fat: number | null; alcohol?: number | null }): string {

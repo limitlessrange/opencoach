@@ -1,8 +1,7 @@
 package dev.opencoach.core.weight
 
-import dev.opencoach.core.planner.WeightDirection
-import dev.opencoach.core.port.WeightReading
-import dev.opencoach.core.port.WeightSource
+import dev.opencoach.core.weight.port.WeightReading
+import dev.opencoach.core.weight.port.WeightSource
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs

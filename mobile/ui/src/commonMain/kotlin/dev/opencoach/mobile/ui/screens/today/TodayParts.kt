@@ -62,10 +62,13 @@ import dev.opencoach.mobile.state.GarminStore
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.PlanStore
 import dev.opencoach.mobile.text.FoodText
+import dev.opencoach.mobile.api.Status
 import dev.opencoach.mobile.text.PlanText
+import dev.opencoach.mobile.text.TodayLine
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.GcListItem
 import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.components.ListStyle
@@ -98,6 +101,8 @@ internal object TodayTags {
     const val HERO_FITS = "today.hero.fits"
     const val STAIR = "today.stair"
     const val PLAN = "today.plan"
+    /** The hairline between two sessions of the Gepland card. */
+    const val PLAN_SEP = "today.plan.sep"
     const val COACH_READING = "today.coachReading"
     const val FOOD = "today.readout.food"
     const val WEIGHT = "today.readout.weight"
@@ -108,14 +113,23 @@ internal object TodayTags {
     const val BLOCKED = "today.blocked"
     /** The check-in's energy track (ADR 0024 §4.1: above the tab bar whenever the check-in holds the prompt slot). */
     const val ENERGY = "today.energy"
-    /** ADR 0024 §4.3: the compact check-in card's Primary ("Vertel het de coach"), above the tab bar on iPhone 17 and SE. */
+    /** v5 §13.5: "Vertel het de coach ›", the quiet link at the right of the check-in card's title row (no Primary any more). */
     const val CHECK_ASK = "today.checkin.askCoach"
-    /** ADR 0024 §4.3: the compact card's quiet "Zelf invullen" (expands the check-in in place). */
-    const val CHECK_SELF = "today.checkin.self"
+    /** v5 §13.5: the status line under the five words (its text node; ".row" the row, ".retry" the "Opnieuw" button). */
+    const val CHECK_STATUS = "today.checkin.status"
+    /** v5 §13.5: the link "Nog 3 plekken ›" that opens all due spots. */
+    const val CHECK_SPOTS = "today.checkin.spots"
+    /** v5 §13.5: a spot's own track and its own line, followed by the body part's id. */
+    const val CHECK_SPOT = "today.checkin.spot."
+    const val CHECK_SPOT_LINE = "today.checkin.spotLine."
+    /** The name link of a spot's block in the card (where the focus goes when the spots open). */
+    const val CHECK_SPOT_NAME = "today.checkin.spotName."
     /** ADR 0027 §6: the coach's note card at the top of Vandaag (only while READY), and its quiet "Reageer". */
     const val NOTE = "today.note"
     const val NOTE_REPLY = "today.note.reply"
     const val NOTE_EYEBROW = "today.note.eyebrow"
+    /** ADR 0014 S31: the hero's reason line ("Door lagere HRV en hogere rusthartslag ›"), one target of at least 44. */
+    const val HERO_REASON = "today.hero.reason"
     /** ADR 0014 S9a: the because line when it is a link to the first mover's page. */
     const val BECAUSE = "today.because"
     /** ADR 0033 E6: `nog.honest`, the foot line under the because line of a CHECKIN-basis verdict. */
@@ -212,6 +226,10 @@ internal fun PlanBlock(
     eaten: MutableState<PlannedMealItem?>,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** S29: the day's call, for the sign under each session; null = no sign (a call that is not OK or not loaded gives none anyway). */
+    status: Status? = null,
+    /** The fold's first step: the Gepland header row gives 8 pt of its air (the "Je week ›" target keeps its 44). */
+    tight: Boolean = false,
 ) {
     val lang = LocalLang.current
     val week = (plan?.thisWeek?.state?.collectAsState()?.value as? LoadState.Data)?.value
@@ -220,7 +238,7 @@ internal fun PlanBlock(
     val meal = eaten.value ?: current
     if (week == null && meal == null) return
     val expanded = remember { mutableStateMapOf<Long, Boolean>() }
-    GcListSection(modifier.testTag(TodayTags.PLAN), header = lang.plan["today.planned"], aside = lang.plan["week.title"], onAside = { onOpen("week") }) {
+    GcListSection(modifier.testTag(TodayTags.PLAN), header = lang.plan["today.planned"], aside = lang.plan["week.title"], onAside = { onOpen("week") }, tight = tight) {
         if (week != null) {
             val accepted = week.accepted
             val fallback = accepted?.source == PlanSource.FALLBACK
@@ -232,7 +250,9 @@ internal fun PlanBlock(
                         StairGlyph(PlanText.step(PlanIntensity.REST), width = 22.dp, height = 12.dp)
                         Text(" " + PlanText.intensity(PlanIntensity.REST, lang), style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)
                     }
-                    else -> week.acceptedToday.forEach { w ->
+                    else -> week.acceptedToday.forEachIndexed { i, w ->
+                        // Several sessions: the web's hairline and row padding between them (the sign line of one never touches the next title).
+                        if (i > 0) Hairline(Modifier.padding(vertical = Gc.spacing.s8).testTag(TodayTags.PLAN_SEP))
                         val open = expanded[w.id] ?: false
                         WorkoutRow(
                             w, open, { expanded[w.id] = !open },
@@ -240,6 +260,7 @@ internal fun PlanBlock(
                             track = w.activityId == null, plan = plan,
                             onOpenStrength = { onOpen("strength") }, onOpenWorkout = { id -> onOpen("workout:$id") }, onOpenTemplate = { id -> onOpen("workout-template:$id") },
                             fallbackPlan = fallback, chip = true,
+                            sign = status?.let { TodayLine.planSign(it, w) },
                         )
                     }
                 }

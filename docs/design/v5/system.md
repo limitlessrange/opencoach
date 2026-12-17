@@ -256,8 +256,8 @@ copy stay valid.
 
 ## 4. Day-colour rule
 
-- **Where:** the Today hero only (web and app), on phone and wide. It covers the day word, the stair, the verdict, and
-  "Gereedheid N ›". V5-2: "Past / Liever niet" is **never** inside the hero, also not on wide; it lives in the why
+- **Where:** the Today hero only (web and app), on phone and wide. It covers the day word, the stair, the verdict,
+  "Gereedheid N ›" and, since 2026-12-16 (owner's yes), **one reason line** under the verdict (ADR 0014 S31). V5-2: "Past / Liever niet" is **never** inside the hero, also not on wide; it lives in the why
   card (§13.2).
 - **How:** a panel with radius 24, filled with `day-<s>-fill`:
   - phone: bleeds 8 pt into the gutter, padding 6 / 14 / 16 (top / sides / bottom);
@@ -265,6 +265,11 @@ copy stay valid.
   - The day word is 20 pt, 760, wdth 88, nowrap, in `sig`.
   - The stair is **52 × 26** (v4: 36 × 18), filled to its step in `sig`, outline 1.2 pt `ink2`.
   - The verdict uses `day-<s>-ink`, with the same sizes as v4 §3.
+  - The reason line (2026-12-16; picture `docs/design/ux/shots/2026-12-16-vandaag-keuze-1-2640-light.png`): 15 px / pt, `ink2`, the
+    movers or the values that are named in `ink` 600, " ›" in `ink2`; no metric marks, so no data hue enters the day panel.
+    The whole line is one target of ≥ 44, its extra height taken from the space around it (the hero grows 30 px for a one-line
+    reason at 390). It wraps, never truncates. Focus ring = `day-<s>-ink`. Phone and wide alike, in the same place: right under
+    the verdict.
 - **Wide:** the eyebrow row (day word left, Gereedheid right) spans the **full hero width**; the verdict sits under it
   at `max-width: 16ch`. V5-2 removes the 7 : 4 grid (verdict | Past / Liever niet): the hero is the left column's
   first block (§14; `shots/a-today-1180-dark.png`).
@@ -565,12 +570,12 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
 | # | With a LOSE/GAIN goal | Without a goal (HOLD / not chosen) | Container |
 |---|---|---|---|
 | 1 | Date line "Zondag 22 november · Bijgewerkt 07:12 ↻" | same | loose (44 pt row) |
-| 2 | **Hero**: stair + day word · Gereedheid N › · verdict | same | hero panel (`day-<s>-fill`, §4) |
+| 2 | **Hero**: stair + day word · Gereedheid N › · verdict · reason line › (2026-12-16, ADR 0014 S31) | same | hero panel (`day-<s>-fill`, §4) |
 | 3 | **Eten │ Gewicht** tiles, goal line in Gewicht (v4 `today-goal.md` §3) | **Gepland** header + plan | tiles: `<m>-tint` (O3), loose pair · plan: card |
 | 4 | **Gepland** header + plan | **Eten │ Gewicht** tiles (trend line, no goal line) | as row 3 |
-| 5 | **Even checken** card: header, actions (Primary + "Zelf invullen"), hairline, **"Vraag je coach ›"** as its last row | same | card |
+| 5 | **Check-in** card: "Hoe voel je je?" + "Vertel het de coach ›", the five words, status line, hairline, **"Vraag je coach ›"** as its last row (2026-12-16, §13.5) | same | card |
 | 6 | **Coach note** (ADR 0027; only when READY) | same | card (`surface`) |
-| 7 | (R12 fit 1 moved the deck sentence: it opens the why card) **Why card**: "Vooral door … ›", `honest`, Bekend, learning rows, the verdict note; hairline; **Past / Liever niet** | same | card |
+| 7 | (R12 fit 1 moved the deck sentence: it opens the why card) **Why card**: "Vooral door … ›" (2026-12-16: only when the hero has no reason line), `honest`, Bekend, learning rows, the verdict note; hairline; **Past / Liever niet** | same | card |
 | 8 | **Je lijf** card: open spot rows + "Er doet iets pijn ›" | same | card (list) |
 | 9 | **Doors** card: Kracht (first, ADR 0015), Fitter of voorzichtig, Dagboek, web DraftDoor + StrengthLine, last row the disclosure "Training, herstel en slaap · De cijfers achter je advies ⌄" | same | card (list) |
 | 10 | Disclosure content when open: **one answers card** (Presteren, Herstel, Slaap & stress as rows with `hair` dividers; wide: three columns with vertical `hair` dividers in the same card), then **Bij jou gezien in its own `surface` card** (eyebrow, title, effect strip, foot line), then "Alle cijfers en de methode ›" (a one-row list card) | same | below the doors card, never inside it |
@@ -597,7 +602,11 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
   one-line row), `hair` separators between rows, inset with the padding. One job per card: never a card in a card.
 - Block gap 12 pt (roomy); the fit ladder's `gap` (8 / 4) applies to rows 2–6 as today.
 - "Vraag je coach" inside the card is a plain row (coach glyph `ink2`, label `ink` 17/600, `›` `ink3`), not the
-  outlined field it was (the outline was a second control look beside the Primary).
+  outlined field it was (the outline was a second control look beside the Primary). It keeps the card's 16 side padding in
+  every state, so its glyph starts where the text above it starts (2026-12-16; the answered web card had it at the edge).
+- **A sign on a planned session** (2026-12-16, ADR 0014 S29; Vandaag only, not the Week page): a third line under the intensity line,
+  same size (15), in `ink` 600, led by a mark in `ink` on the same left edge and of the same width as the stair above it: for "Zwaarder dan je advies" a small stair filled to **today's** step, for
+  "Liever niet: je …" the severity mark of that spot. No hue, no tint, no icon of warning. One row per session, web too.
 - "Vooral door … ›" keeps its link behaviour (ADR 0014 S9a) and its ≥ 44 pt target; Past / Liever niet keep v4
   type. No tints inside these cards.
 
@@ -633,6 +642,90 @@ render, a guard hides Today at ≥1176px only, so a desktop never sees the phone
   step §7 left unused); 2. the hero → row 3 gap to 4 (−8 in roomy); 3. the "Gepland" header row 44 → 32 visual with
   "Je week ›" keeping a 44 hit area (−12). Not allowed: a smaller day word or stair, hero side padding < 14, a tile
   value < 70 % of `stat`, a Primary under 44 pt, truncating the note.
+- **Amendment 2026-12-16 (the reason line and the open check-in).** Where this section says "the Even checken Primary", read **the row of
+  five words** (the energy track). The app's steps, taken one at a time while that row ends lower than 8 pt above the tab bar:
+
+  | Step | What gives way |
+  |---|---|
+  | 0 | nothing |
+  | 1 | the three trims above, together (−28); the reason line stays |
+  | 2 | the readout charts go, gaps 8 |
+  | 3 | the **reason line leaves the hero**; the why card then draws it: movers as "Vooral door …", a line without movers with its own words |
+  | 4 | the deck sentence moves under the check-in card (R12; was step 1) |
+  | 5 | compact (§7; was step 3) |
+
+  **The charts go first** (lead, 2026-12-16, after the check on the fixes; first the order was reason, deck, charts): the hero answers the
+  question of the page, a chart is one tap away. In the old order one open meal beside a session took the reason and the advice out of
+  the hero while the charts stayed. The line goes before the deck sentence because what to do matters more than why. Measured on iPhone 17 with the
+  check-in open, a heavy session and an open meal: a careful day keeps advice and reason (words end at 761 to 780 of 783), a good day
+  and the fullest day keep the advice (764 to 770) and the reason stands in the why card; a headline of five lines (normal day, "Je kunt
+  gewoon trainen.") still gives up both. A short screen starts at step 4, as before. As before: only up within a visit, only at the top of the page, never at an
+  accessibility text size (there the line wraps and stays). When nothing is measured (check-in answered) the step stays at its start.
+  Calculated, not measured (`docs/design/ux/2026-12-16-vandaag.md`): with line and sign a two-line headline needs 653 of 667, three lines
+  688 → 660 at step 1, four lines 723 → 695. `TodayFoldTest` decides, in Dutch and in English: the five words are one row at
+  the default text size from 375 pt. On the iPhone SE they end at 578 and 592 of 576 on that same day: accepted (lead, 2026-12-16), the words themselves stay visible.
+  As built step 1 gives about 22, not 28: a target may not leave its parent's bounds in Compose, so the 44 pt rows keep their height. A
+  wide window with two columns keeps the line in the hero (§14), also when it is low.
+- **The web has no steps**: the line is always in the hero. In its mocks the words end at 648 on the careful day and 718 with the
+  longest headline, tab bar at 776.
+
+### 13.5 The check-in card, every state (2026-12-16; amends ADR 0024 §4.3; v4 D1, D2, D3, D5, D7 stay)
+
+Parts, top to bottom: **title row** (title left, `checkin.askCoach` + " ›" right, look of "Je week ›") · **five words** (one track) · **status
+line** (13, `ink2`) with at its right end the **spots link** when spots are due · spot tracks, once opened · evening: the
+journal row · hairline · **"Vraag je coach ›"**. Words: ADR 0024 §4.3 and the existing check-in words.
+
+| State | What the card shows |
+|---|---|
+| First view | title "Hoe voel je je?"; nothing selected; status `checkin.counts`, or `checkin.provisional` when `verdict.provisional` |
+| Sore spots due | plus the link `checkin.moreSpots` (`checkin.moreSpot` for one), from the first view on. Tap: **all** due spots open under the status line with their own tracks, the link goes, focus moves to the first of them. No "+1 plek" any more |
+| After a tap | the word is selected; status "✓ " + `checkin.saved` (provisional: `checkin.savedProvisional`); with the spots link beside it: "✓ " + `checkin.savedShort` |
+| A spot answered | its own line under its track: "✓ " + `checkin.saved` (or the provisional form) |
+| Energy known from an earlier visit, spots due | the same card, the stored word selected, status "✓ " + `checkin.savedShort` |
+| Everything answered, after the re-read | the status line says "✓ Meegenomen · je advies blijft {Rustige dag}" (changed: "is nu"; existing words); the card keeps its height until the next visit |
+| A save failed | the track goes back to the stored answer (D3); the line under **that** track says `checkin.failed` + " · " + **Opnieuw**, which sends the same answer again. Energy in the status line (the spots link stays), a spot in its own line. Another tap also clears it |
+| Next visit, all answered | collapsed: "Meegenomen: …" + "Wijzig" (D5, unchanged). "Wijzig" opens the words and today's answered spots, all selected, status "✓ " + `checkin.savedShort` |
+| Night PENDING | as above with the provisional words; "Nu ophalen" in the hero is the screen's only Primary |
+| Evening | the same card; the journal row stands above the hairline in every state |
+| Coach off or not available | no `checkin.askCoach` link; everything else the same |
+| CHECKIN call (no Garmin, key pending) | no `checkin.askCoach` link (the question is the first read, ADR 0033 D92). While the headline itself asks: title "Even checken", status line empty but present. Answered: the one door "Check-in aanpassen" (E43), no "Meegenomen", also not in the visit of the answer itself (the line stays at "✓ " + `checkin.saved`; the headline above already changed). The due spots stand open from the start, as they do now |
+| Preview in the onboarding flow | the same card, inert; no outline button exception is needed any more |
+| Nothing to ask and nothing answered | the one-row card "Vraag je coach" |
+
+- **No Primary** in any state, at any width; D6 says *at most* one, and calls this card the page's primary by its place and form.
+- **No jump while answering:** the status line has its full height from the first view, also when it is empty, and the height of a
+  text button or of the spots link is inside it. Only opening the spots makes the card grow. At a large text size a longer line may wrap.
+  A spot's own line is reserved too, from the moment its track is open (lead, 2026-12-16).
+- **Saving, both clients (lead, 2026-12-16):**
+  - One request per track at a time. A tap while one is under way waits; only the **last** waiting tap is sent next. So the server
+    never ends on an older answer than the card shows.
+  - The selected word is the one tapped last, until its save fails; then it is the last answer the server **stored**.
+  - The re-read starts 1.2 s after the last tap on any track (a tap restarts the wait), and never while a save is under way.
+    "Meegenomen" appears only when every question is **stored** and no save is under way or failed.
+  - A tap after "Meegenomen" takes that line away at once; what follows is the normal "Opgeslagen" or failed line.
+  - **The queue belongs to the day and the signed-in account, not to the card.** Leaving the card (another page, tab or spot) keeps the
+    running request, the waiting tap, what was stored and the planned re-read; coming back finds the same queue. Only a new day or a
+    log-out ends it, and nothing waiting is sent after that.
+    "The same session" is the test for sending, never whether the user's name is known yet. A tap that is not sent is never shown as stored.
+  - **The newest knowledge wins, by the moment a read started.** Every track remembers when its last answer was stored. A served status
+    counts for a track only when nothing is running or waiting on it and the read of that status **started after** that moment; then the
+    served answer is the stored one and is selected, whoever gave it (the coach, another device, another page). A status whose read
+    started earlier changes nothing on that track. This is one rule for every visit: a new visit clears no track.
+  - A failed line stays until the next tap on that track, or until such a newer status holds another answer than was stored before it
+    (answered elsewhere). "Meegenomen" looks only at the questions of this visit.
+  - The card stays open, with its line, while the queue has a save running, waiting or failed, also when the served status says all is
+    answered. "Wijzig" opens the tracks and leaves the queue alone.
+  - A re-read that comes due while no card is on screen stays due and runs when the card is back.
+  - The spot page and the body page answer a spot through this same queue. Other places (the coach, the web's own check-in page) reach
+    the card through the served status.
+  - No answer within 10 s is a failed save. A re-read that another read replaced counts as landed.
+  - The app draws "Opnieuw" as a button of its own beside the failed text, so it has no " · " there (it has at an accessibility text size,
+    where the two stand in one column).
+- **Tick:** 12 × 12 in `ink`, directly before its word.
+- **Spoken:** the title is the track's name, so it is not read twice; the status line is a polite live region and reads "Opgeslagen …",
+  "Meegenomen …" or the failed line. Focus stays on the tapped word. "Opnieuw" stays in place, not usable, while it sends: failed again =
+  focus stays on it; stored = focus goes to the selected word of that track, but only if it was still on "Opnieuw".
+- Wide: the same card; the day rail beside a spot stays (D7).
 
 ## 14. Wide: two columns, verdict top-left (finding 3)
 
@@ -643,8 +736,9 @@ render, a guard hides Today at ≥1176px only, so a desktop never sees the phone
 
 - **Grid:** `minmax(0, 7fr) minmax(0, 5fr)`, column gap 40 (web) / 32 (app); each column is its own stack (no row
   alignment). Page max width 1240 as every page (v4), so 1440 → 1124 content (≈ 640 | 445), iPad 11" landscape → 1100.
-- **Left:** date line, hero (no Past / Liever niet inside, §4), why card, Gepland + plan, Even checken card (with "Vraag
-  je coach"). The **Primary hugs its label** (auto width, padding 22), never full width; it is the same on the phone.
+- **Left:** date line, hero (reason line inside since 2026-12-16; no Past / Liever niet inside, §4), why card, Gepland + plan,
+  Even checken card (with "Vraag je coach"). A **Primary hugs its label** (auto width, padding 22), never full width; it is the
+  same on the phone. *(2026-12-16: the check-in card has none any more, §13.5; the rule stays for the next-step cards and "Nu ophalen".)*
 - **Right**, starting level with the hero's top: coach note (stays on top here: on wide it costs no fold and sits
   beside the verdict; lead ruling round 2), Eten, Gewicht (side by side when the column is ≥ 400, stacked below), Je
   lijf card, doors card (with the disclosure row).

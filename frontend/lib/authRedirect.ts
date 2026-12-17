@@ -1,6 +1,7 @@
 // ADR 0018 section 7: where the browser goes when the session is missing, and where it goes back to after login.
 // Pure helpers plus one navigation seam (`nav.to`) so tests can observe a redirect without a real page load.
 
+import { forgetCheckinQueue } from "@/lib/checkinSaver";
 import { clearDisplayCookie } from "@/lib/displayCookie";
 
 export const LOGIN_PATH = "/login";
@@ -45,5 +46,6 @@ export function redirectOnUnauthenticated(): void {
   const { pathname, search } = window.location;
   if (pathname === LOGIN_PATH || pathname.startsWith(`${LOGIN_PATH}/`)) return;
   clearDisplayCookie(); // ADR 0034 section 1.5: a second person on this browser starts in normal text
+  forgetCheckinQueue(); // a session that ended sends no waiting check-in tap
   nav.to(loginUrl(pathname + search));
 }

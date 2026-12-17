@@ -298,8 +298,11 @@ class CoachTabTest {
             holder = host.pages.verloop
             App(settings, apiFor = { api }, host = host, darkOverride = false, todayDate = { "2026-12-01" })
         }
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Dagboek", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodes(hasText("Dagboek") and hasClickAction()).onFirst().performScrollTo().performClick()
+        // BL-206 A-S6: in the evening the moment row ("Iets dat je dag kleurde? ›") is the one door to the Dagboek: no second "Dagboek ›" under it.
+        val door = hasText("Iets dat je dag kleurde?", substring = true) and hasClickAction()
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(door).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(onAllNodes(hasText("Dagboek") and hasClickAction()).fetchSemanticsNodes().isEmpty(), "no second Dagboek door under the moment row")
+        onAllNodes(door).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { holder?.segment == VerloopSegment.DAGBOEK }
         // Verloop's three segments are on screen: nothing was pushed over Vandaag.
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Overzicht", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }

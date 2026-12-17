@@ -74,6 +74,26 @@ class DashboardServiceTest {
     }
 
     @Test
+    fun `dates more than 28 days apart are read apart, so the days between them are never read`() {
+        irregularStore()
+        val old = at(45)
+        val dates = listOf(d, old, at(1))
+        val single = dates.associateWith { service.dashboard(it) }
+        inputs.sampleQueries.clear()
+
+        assertThat(service.dashboards(dates)).isEqualTo(single)
+
+        assertThat(inputs.sampleQueries).hasSize(2)
+        assertThat(inputs.sampleQueries.first().second).describedAs("the old date's read ends at its own morning").isBefore(wakeOf(old.plusDays(1)))
+        inputs.sampleQueries.clear()
+        service.dashboards(listOf(d, at(28)))
+        assertThat(inputs.sampleQueries).describedAs("28 days apart: the windows touch, one read").hasSize(1)
+        inputs.sampleQueries.clear()
+        service.dashboards(listOf(d, at(29)))
+        assertThat(inputs.sampleQueries).describedAs("29 days apart").hasSize(2)
+    }
+
+    @Test
     fun `batched dashboards of no dates is empty and of one date equals dashboard`() {
         irregularStore()
         assertThat(service.dashboards(emptyList())).isEmpty()

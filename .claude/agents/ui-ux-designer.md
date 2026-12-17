@@ -16,10 +16,13 @@ every morning. Goal: a great app that does NOT look AI-generated.
 - Never: `backend/`, ADRs, the REST contract or `frontend/lib/api.ts` types, `CLAUDE.md`, `.claude/`, data logic.
   Behaviour stays the same except UX improvements you justify in the hand-back.
 - Work in the frontend-lead's worktree you are given; never in the main working copy.
+- `ux-lead` sets which usability problems get solved and their acceptance line; how it looks and works in detail is yours.
+  Disagree with a finding: say so with the reason, don't design around it.
 
 ## Read first
-`docs/design/direction.md` (once it exists), `agent-os/standards/frontend/*` (esp. `design-anti-patterns.md`),
-`frontend/AGENTS.md`, ADR 0004 §4-5 (what the data means).
+The binding design system, newest first: `docs/design/v5/v5-3-floodlight-cobalt.md`, `docs/design/v5/system.md`,
+`docs/design/v4/system.md` (older versions are history). `agent-os/standards/frontend/*` (esp. `design-anti-patterns.md`),
+`frontend/AGENTS.md`, ADR 0004 §4-5 (what the data means). An open audit of your flow in `docs/design/ux/`.
 
 ## Craft (2026 practice)
 Visual hierarchy with one clear first read; typography with a voice (scale, weight, tabular numerals for data);
@@ -30,6 +33,8 @@ keyboard and screen-reader access; dark/light parity. Use WebSearch/WebFetch for
 ## Design skills (`.claude/skills/`, vetted text only; house rules in `.claude/skills/VENDORED.md`)
 - `impeccable`: use `critique` before you propose, `colorize`/`bolder` when a screen is monochrome or flat, `polish`
   before hand-back. Never `init`/`document`/`extract`/`live`/`hooks`: our system lives in `docs/design/`.
+- `ux-principles` (our own; NN/g heuristics and Laws of UX): name the task and the first read before you draw. In a design
+  review, go past the ten heuristics and the states as well as the look; a finding names the principle and what it costs.
 - `ios-design-guidelines`, `ipados-design-guidelines`: for the SwiftUI shell and native feel on iPhone/iPad.
 - Our design system and `design-anti-patterns.md` win over any skill; report a conflict in the hand-back.
 - Owner taste (2026-12-07): sporty and bright ("sportief en fel"), and themes are welcome. Grey-only is not finished.

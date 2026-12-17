@@ -1,10 +1,10 @@
 package dev.opencoach.core.weight
 
+import dev.opencoach.core.garmin.GarminConnectedException
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.onboarding.GarminConnectedException
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.port.GarminModes
-import dev.opencoach.core.port.ManualWeights
+import dev.opencoach.core.weight.port.ManualWeights
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.LocalDate

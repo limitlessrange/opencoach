@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getGarminMode, getHome, getStatus, type GarminMode, type Home, type Status } from "@/lib/api";
 import { lastFunctionsView } from "@/lib/functions";
+import { readStarted } from "@/lib/checkinSaver";
 import { onRefresh } from "@/lib/refresh";
 
 export type TodayState =
   | { kind: "loading" }
   | { kind: "error"; error: unknown }
-  | { kind: "ready"; status: Status; home: Home | null; homeError: unknown; mode: GarminMode };
+  | { kind: "ready"; status: Status; home: Home | null; homeError: unknown; mode: GarminMode; readAt: number };
 
 /**
  * Today = GET /api/status (the answers) + GET /api/home (the chores: follow-ups, check-in target, journal) in parallel
@@ -22,6 +23,8 @@ export function useToday() {
   const reads = useRef(0);
 
   const readBoth = useCallback(async () => {
+    // v5 §13.5: the moment this read started, taken before its requests leave; the check-in queue compares it with when an answer was stored
+    const readAt = readStarted();
     const [status, home] = await Promise.allSettled([getStatus(), getHome()]);
     if (status.status === "rejected") throw status.reason;
     // ADR 0033: the mode is only asked when the call came from the check-in alone, so a connected user's reads do not change
@@ -33,6 +36,7 @@ export function useToday() {
       home: home.status === "fulfilled" ? home.value : null,
       homeError: home.status === "rejected" ? home.reason : null,
       mode,
+      readAt,
     };
   }, []);
 

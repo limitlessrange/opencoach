@@ -214,74 +214,73 @@ class TodayRedesignTest {
     fun `the open check-in holds the slot and a proposal waits for it to collapse`() = runDesktopComposeUiTest(393, 2400) {
         val shell = Shell()
         setContent { Today(shell, "status") }
-        waitUntil(timeoutMillis = 10_000) { has("Even checken") && has("Gepland") }
+        waitUntil(timeoutMillis = 10_000) { has("Hoe voel je je?") && has("Gepland") }
         assertTrue(!has("De coach stelt voor"), "no proposal while the check-in is open")
     }
 
     private fun SemanticsNodeInteractionsProvider.tagged(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
 
-    /** ADR 0024 §4.3.1: while the check-in holds the slot it is one compact card; the answer controls come with "Zelf invullen". */
+    private val selectedNode = androidx.compose.ui.test.SemanticsMatcher.expectValue(SemanticsProperties.Selected, true)
+
+    /** v5 §13.5, first view: "Hoe voel je je?", the five words open and none selected, `checkin.counts`, "Vertel het de coach ›" as a quiet link. */
     @Test
-    fun `the open check-in is a compact card with two buttons and no answer controls`() = runDesktopComposeUiTest(393, 2400) {
+    fun `the first view of the check-in has the five words open none selected and the counts line`() = runDesktopComposeUiTest(393, 2400) {
         val shell = Shell()
         setContent { Today(shell, "status") }
-        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_ASK).isNotEmpty() }
-        assertTrue(has("Even checken"), "the card's title")
-        assertTrue(has("vragen · ") || has("vraag · "), "the existing count line")
-        assertTrue(tagged(TodayTags.CHECK_SELF).isNotEmpty())
-        assertTrue(has("Vertel het de coach") && has("Zelf invullen"))
-        assertTrue(tagged(TodayTags.ENERGY).isEmpty(), "no energy track in the compact card")
-        assertTrue(!has("Hoe voel je je"), "no answer question either")
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() && tagged(TodayTags.CHECK_ASK).isNotEmpty() }
+        assertTrue(has("Hoe voel je je?"), "the card's title")
+        for (word in listOf("Leeg", "Moe", "Oké", "Fris", "Vol")) {
+            assertEquals(1, onAllNodes(hasText(word) and hasAnyAncestor(hasTestTag(TodayTags.ENERGY)) and hasClickAction()).fetchSemanticsNodes().size, word)
+        }
+        assertTrue(onAllNodes(selectedNode and hasAnyAncestor(hasTestTag(TodayTags.ENERGY))).fetchSemanticsNodes().isEmpty(), "none selected")
+        assertEquals("Telt mee in je advies", onAllNodesWithTag(TodayTags.CHECK_STATUS, useUnmergedTree = true).onFirst().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString(""))
+        assertTrue(!has("Zelf invullen") && !has("vragen · "), "the compact card and its count line are gone")
         assertEquals(1, tagged(TodayTags.PROMPT).size, "the card holds the prompt slot")
     }
 
     @Test
-    fun `without a coach the compact card offers only Zelf invullen`() = runDesktopComposeUiTest(393, 2400) {
+    fun `without a coach the check-in has no Vertel het de coach link and the rest is the same`() = runDesktopComposeUiTest(393, 2400) {
         val shell = Shell()
         val off = read("plan-profile").replace("\"enabled\": true", "\"enabled\": false")
         setContent { Today(shell, "status", mapOf("/api/coach/profile" to off)) }
-        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SELF).isNotEmpty() }
-        // The profile read decides; give it its time, then the Primary must still be absent.
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() }
+        // The profile read decides; give it its time, then the link must be absent.
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_ASK).isEmpty() }
         waitForIdle()
         assertTrue(tagged(TodayTags.CHECK_ASK).isEmpty(), "no Vertel het de coach while the coach is off")
-        assertTrue(has("Even checken") && has("Zelf invullen") && !has("Vertel het de coach"))
+        assertTrue(has("Hoe voel je je?") && !has("Vertel het de coach") && tagged(TodayTags.CHECK_STATUS).isNotEmpty())
     }
 
     @Test
-    fun `without a model the compact card offers only Zelf invullen`() = runDesktopComposeUiTest(393, 2400) {
+    fun `without a model the check-in has no Vertel het de coach link`() = runDesktopComposeUiTest(393, 2400) {
         val shell = Shell()
         val none = read("plan-connection").replace("\"provider\": \"openai-compatible\"", "\"provider\": \"none\"")
         setContent { Today(shell, "status", mapOf("/api/coach/connection" to none)) }
-        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SELF).isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() }
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_ASK).isEmpty() }
         waitForIdle()
         assertTrue(!has("Vertel het de coach"))
     }
 
     @Test
-    fun `when the server says the model is not available the compact card offers only Zelf invullen`() = runDesktopComposeUiTest(393, 2400) {
+    fun `when the server says the model is not available the check-in has no Vertel het de coach link`() = runDesktopComposeUiTest(393, 2400) {
         val shell = Shell()
         val unavailable = read("plan-integrations").replace("\"available\": true", "\"available\": false")
         assertTrue(unavailable != read("plan-integrations"), "the fixture says available: true")
         setContent { Today(shell, "status", mapOf("/api/integrations" to unavailable)) }
-        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SELF).isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() }
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_ASK).isEmpty() }
         waitForIdle()
         assertTrue(!has("Vertel het de coach"))
     }
 
     @Test
-    fun `Zelf invullen expands the check-in in place with its answer controls`() = runDesktopComposeUiTest(393, 2400) {
+    fun `the check-in stays in place with nothing pushed and nothing to expand`() = runDesktopComposeUiTest(393, 2400) {
         val shell = Shell()
         setContent { Today(shell, "status") }
-        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SELF).isNotEmpty() }
-        onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).onFirst().performClick()
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() }
-        assertTrue(has("Even checken"), "the same card, expanded")
-        assertTrue(tagged(TodayTags.CHECK_ASK).isEmpty(), "the compact buttons are gone")
         assertEquals(1, tagged(TodayTags.PROMPT).size)
-        assertTrue(shell.pushed.isEmpty(), "expanding is in place: nothing is pushed")
+        assertTrue(shell.pushed.isEmpty(), "nothing is pushed")
     }
 
     @Test
@@ -304,7 +303,7 @@ class TodayRedesignTest {
         )
         val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl", AppSettings.INITIAL_TAB to "today")))
         setContent { App(settings, apiFor = { api }, darkOverride = false, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 }) }
-        waitUntil(timeoutMillis = 10_000) { has("Even checken") }
+        waitUntil(timeoutMillis = 10_000) { has("Hoe voel je je?") }
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_ASK).isNotEmpty() }
         onAllNodesWithTag(TodayTags.CHECK_ASK, useUnmergedTree = true).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { synchronized(writes) { writes.any { it.startsWith("POST /api/coach/messages/open") } } }
@@ -320,7 +319,7 @@ class TodayRedesignTest {
         val shell = Shell()
         setContent { Today(shell, "status-evening") }
         waitUntil(timeoutMillis = 10_000) { has("De coach stelt voor") }
-        assertTrue(!has("Even checken"), "the check-in is collapsed to its line")
+        assertTrue(!has("Hoe voel je je?") && tagged(TodayTags.ENERGY).isEmpty(), "the check-in is collapsed to its line")
         assertTrue(has("Meegenomen"), "the collapsed check-in line stays under the slot")
     }
 
@@ -352,15 +351,14 @@ class TodayRedesignTest {
     }
 
     @Test
-    fun `the check-in links push Dagboek and there is no second add-spot entry`() = runDesktopComposeUiTest(393, 2400) {
+    fun `Dagboek is pushed by its door and the open check-in has no second add-spot entry`() = runDesktopComposeUiTest(393, 2400) {
         val shell = Shell()
         setContent { Today(shell, "status") }
-        // ADR 0024 §4.3: the links belong to the expanded check-in ("Zelf invullen"); the Dagboek door below stays reachable without it.
-        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SELF).isNotEmpty() }
-        onAllNodesWithTag(TodayTags.CHECK_SELF, useUnmergedTree = true).onFirst().performClick()
+        // v5 §13.5 lists the parts of the open card (no Dagboek link among them, as on the web); the Dagboek door among Vandaag's doors stays.
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() }
-        val dagboek = hasText("Dagboek") and hasClickAction()
+        val dagboek = (hasText("Dagboek", substring = true) or hasContentDescription("Dagboek", substring = true)) and hasClickAction()
         waitUntil(timeoutMillis = 10_000) { onAllNodes(dagboek).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(onAllNodes(dagboek and hasAnyAncestor(hasTestTag(TodayTags.PROMPT))).fetchSemanticsNodes().isEmpty(), "no Dagboek link inside the open check-in card")
         onAllNodes(dagboek).onFirst().performScrollTo().performClick()
         assertEquals("journal" to "", shell.pushed.last())
         // D81 §3: one entry for a new spot ("Er doet iets pijn", the last spot row), not a second one in the check-in panel.

@@ -11,6 +11,7 @@ import { ApiError, COPY_STALE, copyFood, getFoodDay, patchFoodEntry, putFoodDay,
 import { addDays, isIsoDate, localToday } from "@/lib/dates";
 import { dateLabel, dayLede, garminGroups, kcalN, kcalOrDash, knownSource, lowerFirst, macroLine, mealNames, meter, nb, pendingPlanned, SLOTS, sameCandidates, sameRows, slotGroups, slotMacroParts, unknownMacrosLine, weekLine, type SameRow } from "@/lib/food";
 import { loadError } from "@/lib/errors";
+import { saveableOf } from "@/lib/savedMeals";
 import { onRefresh } from "@/lib/refresh";
 import { AddPanel } from "./AddPanel";
 import { useDescribeAvailable } from "./DescribePane";
@@ -19,12 +20,14 @@ import { Attribution, Nums } from "./FoodBits";
 import { MicrosDay } from "./Micros";
 import { NovaDay } from "./Nova";
 import type { NutritionForm } from "./NutritionFields";
-import { MakeFixed } from "./MakeFixed";
 import { PlannedRow } from "./PlannedRow";
 import { SameRowView } from "./SameRow";
+import { SaveMealForm } from "./SaveMealForm";
+import { SlotVerbs } from "./SlotVerbs";
 import { UndoVerb } from "./UndoVerb";
 import { useF } from "./useF";
 import { useFoodDay } from "./useFoodDay";
+import { useSavedMeals } from "./useSavedMeals";
 import "@/components/week/week.css";
 import "./food.css";
 
@@ -234,7 +237,7 @@ function useYesterday(want: boolean, today: string | null): FoodDay | null {
 function FoodDayPage({ date }: { date: string | null }) {
   const { f, w, t } = useF();
   const router = useRouter();
-  const { state, refreshFailed, reread, retry } = useFoodDay(date);
+  const { state, refreshFailed, reread, rereadDay, retry } = useFoodDay(date);
   const [rootRef, width] = useWidth();
   const [openId, setOpenId] = useState<number | null>(null);
   // `undo` (F20): the ids a copy created; it belongs to its notice and goes when the notice is replaced (no timer, D3)
@@ -244,6 +247,15 @@ function FoodDayPage({ date }: { date: string | null }) {
   const [copyFailed, setCopyFailed] = useState<FoodSlot | null>(null);
   const [focusSame, setFocusSame] = useState<{ slot: FoodSlot; n: number } | null>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  // D97: "Mijn maaltijden", read with the day page; one open form per page (the save form or an entry editor)
+  const saved = useSavedMeals();
+  const [saveSlot, setSaveSlot] = useState<FoodSlot | null>(null);
+  const [mealSavedN, setMealSavedN] = useState(0);
+  const [staleSlot, setStaleSlot] = useState<FoodSlot | null>(null);
+  const [focusVerb, setFocusVerb] = useState<{ slot: FoodSlot; n: number } | null>(null);
+  useEffect(() => {
+    if (focusVerb !== null) document.getElementById(`fd-savemeal-${focusVerb.slot}`)?.focus();
+  }, [focusVerb]);
   const [quick, setQuick] = useState<{ n: number; form: Partial<NutritionForm> } | null>(null);
   // F17.4: "Foto" is offered only when describing is possible (coach on, model linked)
   const canDescribe = useDescribeAvailable();
@@ -282,6 +294,15 @@ function FoodDayPage({ date }: { date: string | null }) {
   const macros = macroLine(f, day);
   const unknownLine = unknownMacrosLine(f, day);
   const groups = slotGroups(day);
+  // a re-read that left nothing to save in the slot ends its form (it would reopen by itself at the next entry there)
+  if (saveSlot !== null && !groups.some((g) => g.slot === saveSlot && saveableOf(g.entries).length > 0)) {
+    setSaveSlot(null);
+    if (staleSlot === saveSlot) {
+      // a stale answer was on screen when another read took the last entry: its line still says why nothing was saved
+      setStaleSlot(null);
+      setNotice({ slot: groups.some((g) => g.slot === saveSlot) ? saveSlot : null, text: f("error.MEAL_STALE"), focus: true });
+    }
+  }
   const { notCounted, hidden } = garminGroups(day);
   const unloggedPlanned = day.plannedMeals.filter((p) => !p.logged);
   const addHref = isToday ? "/food/add" : `/food/add?date=${day.date}`;
@@ -329,6 +350,7 @@ function FoodDayPage({ date }: { date: string | null }) {
   };
   const open = (id: number) => {
     setFocusId(null);
+    setSaveSlot(null);
     setOpenId(id);
     // editing a copied entry ends the undo with its result line
     setNotice((n) => (n?.undo ? { ...n, undo: undefined } : n));
@@ -423,7 +445,45 @@ function FoodDayPage({ date }: { date: string | null }) {
               ),
             )}
           </ul>
-          {g.entries.length > 0 && <MakeFixed slot={g.slot} entries={g.entries} planned={g.planned.filter(pendingPlanned)} onMade={made} />}
+          {g.entries.length > 0 &&
+            (saveSlot === g.slot ? (
+              <div className="fd-makefixed">
+                <SaveMealForm
+                  slot={g.slot}
+                  entries={g.entries}
+                  reread={rereadDay}
+                  onClose={() => {
+                    setSaveSlot(null);
+                    setStaleSlot(null); // Annuleren: no old stale line comes back later
+                    setFocusVerb((p) => ({ slot: g.slot, n: (p?.n ?? 0) + 1 }));
+                  }}
+                  onStored={() => void saved.reload()}
+                  onStale={(on) => setStaleSlot(on ? g.slot : null)}
+                  onSaved={(name) => {
+                    setSaveSlot(null);
+                    setNotice({ slot: g.slot, text: f("food.meals.saved", { name }), focus: true });
+                    setMealSavedN((n) => n + 1);
+                  }}
+                  onStaleClosed={(text) => {
+                    setSaveSlot(null);
+                    setNotice({ slot: g.slot, text, focus: true });
+                  }}
+                />
+              </div>
+            ) : (
+              <SlotVerbs
+                slot={g.slot}
+                entries={g.entries}
+                planned={g.planned.filter(pendingPlanned)}
+                meals={saved.state}
+                onMadeFixed={made}
+                onSave={() => {
+                  setOpenId(null);
+                  setStaleSlot(null); // a newly opened form starts without the stale answer of an earlier one
+                  setSaveSlot(g.slot);
+                }}
+              />
+            ))}
         </section>
         ) : null,
       )}
@@ -544,7 +604,7 @@ function FoodDayPage({ date }: { date: string | null }) {
             {left}
           </div>
           <aside className="fd-dock" aria-label={f("food.add")}>
-            <AddPanel date={day.date} isToday={isToday} planned={unloggedPlanned} docked pageUndo={notice?.undo ? notice.undo.ids.join(",") : null} onChanged={() => {
+            <AddPanel date={day.date} isToday={isToday} planned={unloggedPlanned} docked savedMeals={saved} mealSavedN={mealSavedN} pageUndo={notice?.undo ? notice.undo.ids.join(",") : null} onChanged={() => {
               setNotice(null); // an add in the panel is a newer result line: the page's undo goes (one result line per page)
               void reread();
             }} onCancel={() => undefined} quick={quick} />

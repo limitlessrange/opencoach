@@ -238,6 +238,11 @@ class DemoEndToEndTest {
             "DELETE" to "/api/integrations/calendar/feeds/1",
             "PATCH" to "/api/notifications/devices/1",
             "DELETE" to "/api/energy/moments/1",
+            // ADR 0022 F36: saved meals are food writes like the entries, so the demo keeps them open.
+            "POST" to "/api/food/meals",
+            "PUT" to "/api/food/meals/1",
+            "DELETE" to "/api/food/meals/1",
+            "POST" to "/api/food/days/2026-01-01/meals",
         ).map { Arguments.of(it.first, it.second) }
     }
 }

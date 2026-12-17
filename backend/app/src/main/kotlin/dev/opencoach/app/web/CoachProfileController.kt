@@ -15,8 +15,8 @@ import dev.opencoach.core.planner.FixedSession
 import dev.opencoach.core.planner.Intensity
 import dev.opencoach.core.planner.InvalidProfileException
 import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.weight.WeightDirection
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PutMapping

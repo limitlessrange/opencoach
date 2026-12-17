@@ -1,0 +1,67 @@
+{
+  "$extends": "_base/GET_status.json",
+  "$merge": {
+    "verdict": {
+      "call": {
+        "status": "OK",
+        "level": "EASY",
+        "reasons": [
+          { "code": "SIGN_WORSE", "effect": "LIMITS", "cap": "EASY", "metric": "HRV", "value": 44, "usual": 61, "delta": -17 },
+          { "code": "SIGN_WORSE", "effect": "LIMITS", "cap": "EASY", "metric": "RESTING_HR", "value": 55, "usual": 51, "delta": 4 },
+          { "code": "READINESS", "effect": "SUPPORTS", "cap": null, "score": 61, "band": "MODERATE" }
+        ],
+        "signs": []
+      },
+      "baseLevel": "NORMAL",
+      "step": 2,
+      "readiness": { "status": "OK", "score": 61, "band": "MODERATE" },
+      "provisional": false,
+      "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "part": null, "session": null },
+      "because": [
+        { "code": "SIGN_WORSE", "effect": "LIMITS", "cap": "EASY", "metric": "HRV", "value": 44, "usual": 61, "delta": -17 },
+        { "code": "SIGN_WORSE", "effect": "LIMITS", "cap": "EASY", "metric": "RESTING_HR", "value": 55, "usual": 51, "delta": 4 }
+      ],
+      "checkin": { "done": false, "energy": null, "spotAnswers": [] },
+      "disagreement": null,
+      "fits": {
+        "ok": [ { "typeKey": "yoga", "intensity": "LIGHT", "sessions56d": 7 } ],
+        "avoid": []
+      }
+    },
+    "recovery": {
+      "state": "IN_PROGRESS",
+      "availability": { "status": "OK", "have": null, "need": null, "unit": null },
+      "keyMetric": "HRV",
+      "metrics": [
+        {
+          "metric": "HRV", "value": 44, "unit": "ms",
+          "range": { "key": "HRV", "status": "BELOW", "low": 52, "high": 71, "source": "SD28", "nightsNeeded": null },
+          "sign": "WORSE", "off": true, "farOff": false,
+          "last7": [
+            { "date": "2026-11-25", "value": 63 }, { "date": "2026-11-26", "value": 58 }, { "date": "2026-11-27", "value": 61 }, { "date": "2026-11-28", "value": 57 },
+            { "date": "2026-11-29", "value": 60 }, { "date": "2026-11-30", "value": 59 }, { "date": "2026-12-01", "value": 44 }
+          ]
+        },
+        {
+          "metric": "RESTING_HR", "value": 55, "unit": "bpm",
+          "range": { "key": "RESTING_HR", "status": "IN_RANGE", "low": 49, "high": 54, "source": "SD28", "nightsNeeded": null },
+          "sign": "WORSE", "off": false, "farOff": false,
+          "last7": [
+            { "date": "2026-11-25", "value": 51 }, { "date": "2026-11-26", "value": 51 }, { "date": "2026-11-27", "value": 50 }, { "date": "2026-11-28", "value": 52 },
+            { "date": "2026-11-29", "value": 51 }, { "date": "2026-11-30", "value": 52 }, { "date": "2026-12-01", "value": 55 }
+          ]
+        },
+        {
+          "metric": "BODY_BATTERY_AT_WAKE", "value": 66, "unit": "level",
+          "range": { "key": "BODY_BATTERY", "status": "IN_RANGE", "low": 58, "high": 84, "source": "SD28", "nightsNeeded": null },
+          "sign": "IN_LINE", "off": false, "farOff": false,
+          "last7": [
+            { "date": "2026-11-25", "value": 71 }, { "date": "2026-11-26", "value": 72 }, { "date": "2026-11-27", "value": 70 }, { "date": "2026-11-28", "value": 66 },
+            { "date": "2026-11-29", "value": 74 }, { "date": "2026-11-30", "value": 69 }, { "date": "2026-12-01", "value": 66 }
+          ]
+        }
+      ],
+      "spots": []
+    }
+  }
+}

@@ -183,6 +183,22 @@ class NotificationTablesTest @Autowired constructor(
     }
 
     @Test
+    fun `a claim that is given back deletes only that user's rows of that type and subject`() {
+        val day = LocalDate.parse("2026-12-02")
+        fun row(type: PushType, subject: String) = SentPush(type, subject, now, day)
+        UserScope.run(a) { ledger.record(UserId(a), listOf(row(PushType.WORKOUT, "1"), row(PushType.WORKOUT, "2"), row(PushType.WORKOUT, "3"), row(PushType.WEEK, "1"))) }
+        UserScope.run(b) { ledger.record(UserId(b), listOf(row(PushType.WORKOUT, "1"))) }
+
+        UserScope.run(a) {
+            ledger.release(UserId(a), listOf(row(PushType.WORKOUT, "1"), row(PushType.WORKOUT, "2")))
+            ledger.release(UserId(a), emptyList())
+        }
+
+        assertThat(UserScope.run(a) { ledger.all(UserId(a)) }).containsExactlyInAnyOrder(row(PushType.WORKOUT, "3"), row(PushType.WEEK, "1"))
+        assertThat(UserScope.run(b) { ledger.all(UserId(b)) }).containsExactly(row(PushType.WORKOUT, "1"))
+    }
+
+    @Test
     fun `the evaluation lock of a user is held until the end of the transaction and is not another user's`() {
         val template = TransactionTemplate(manager)
         val held = UserScope.run(a) {

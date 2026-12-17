@@ -363,6 +363,28 @@ class OpenFoodFactsClientTest {
     }
 
     @Test
+    fun `the brand tags of search hits read as brands (ADR 0029 P5)`() {
+        val brands = listOf("""["xx:Calvé","xx:Unilever"]""", """["xx:albert-heijn"]""", """["xx:lay-s"]""", """["xx:optimel"]""", """["xx:"]""", "[]")
+        val hits = brands.mapIndexed { i, b -> """{"code":"871040000000$i","product_name":"P$i","brands":$b}""" }.joinToString(",")
+        server.stubFor(get(urlPathEqualTo("/search")).willReturn(aResponse().withBody("""{"hits":[$hits]}""")))
+
+        val products = client().search("iets")
+
+        assertThat(products.map { it.brand }).containsExactly("Calvé", "Albert Heijn", "Lay's", "Optimel", null, null)
+        assertThat(products.map { it.otherBrands }).containsExactly(listOf("Unilever"), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+    }
+
+    @Test
+    fun `a brand without a tag prefix is never changed`() {
+        for (brand in listOf("albert-heijn", "De Ruijter", "M&M's", "AH", "Bio: puur")) assertThat(OffBrand.readable(brand)).isEqualTo(brand)
+        assertThat(OffBrand.readable(null)).isNull()
+        assertThat(OffBrand.readable(" ")).isNull()
+        assertThat(OffBrand.readable("xx:M&M's")).isEqualTo("M&M's")
+        assertThat(OffBrand.readable("xx:tony-s-chocolonely")).isEqualTo("Tony's Chocolonely")
+        assertThat(OffBrand.readable("xx:coca-cola-santa")).isEqualTo("Coca Cola Santa") // -s only as a word of its own
+    }
+
+    @Test
     fun `search hits carry OFF's nova_group as an integer too, and a hit without it has none (ADR 0042 N5)`() {
         server.stubFor(
             get(urlPathEqualTo("/search")).willReturn(

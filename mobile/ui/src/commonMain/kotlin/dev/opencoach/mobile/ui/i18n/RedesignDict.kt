@@ -33,9 +33,16 @@ val NlRedesign = RedesignDict(
         "disclosure.expanded" to "uitgeklapt",
         "disclosure.collapsed" to "ingeklapt",
         // END GENERATED words
-        // ADR 0024 section 4.3 (the check-in through the coach), verbatim; RedesignWordsParityTest reads that table too.
+        // ADR 0024 section 4.3 (the check-in, amended 2026-12-16), verbatim; RedesignWordsParityTest reads that table too. `{n}` and `{answer}` are filled in.
         "checkin.askCoach" to "Vertel het de coach",
-        "checkin.self" to "Zelf invullen",
+        "checkin.counts" to "Telt mee in je advies",
+        "checkin.provisional" to "Geeft een voorlopig advies",
+        "checkin.saved" to "Opgeslagen · telt mee in je advies",
+        "checkin.savedProvisional" to "Opgeslagen · je advies is voorlopig",
+        "checkin.savedShort" to "Opgeslagen",
+        "checkin.moreSpot" to "Nog 1 plek",
+        "checkin.moreSpots" to "Nog {n} plekken",
+        "checkin.failed" to "‘{answer}’ is niet opgeslagen",
         // ADR 0024 section 4.5 (Vandaag by goal, D78), verbatim; RedesignWordsParityTest reads that table too.
         "today.goal.toGo" to "nog {kg} kg tot {goal} kg",
         "today.goal.reached" to "streefgewicht bereikt",
@@ -58,7 +65,14 @@ val EnRedesign = RedesignDict(
         "disclosure.collapsed" to "collapsed",
         // END GENERATED words
         "checkin.askCoach" to "Tell the coach",
-        "checkin.self" to "Fill it in yourself",
+        "checkin.counts" to "Counts towards your advice",
+        "checkin.provisional" to "Gives a provisional advice",
+        "checkin.saved" to "Saved · counts towards your advice",
+        "checkin.savedProvisional" to "Saved · your advice is provisional",
+        "checkin.savedShort" to "Saved",
+        "checkin.moreSpot" to "1 more spot",
+        "checkin.moreSpots" to "{n} more spots",
+        "checkin.failed" to "‘{answer}’ was not saved",
         "today.goal.toGo" to "{kg} kg to go to {goal} kg",
         "today.goal.reached" to "goal weight reached",
         "today.more" to "Training, recovery and sleep",

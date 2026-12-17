@@ -497,6 +497,8 @@ data class EstimateItem(
     val micros: Map<String, Double>? = null,
     /** ADR 0042: OFF's group for a product item, else the model's (ESTIMATE); null = unknown. */
     val nova: NovaDto? = null,
+    /** ADR 0029 P6: what the person can choose instead, whole items for the same amount: products, then the model's own estimate ([product] null). Empty = no choice. */
+    val options: List<EstimateItem> = emptyList(),
 )
 
 /** [assumption]: the model's one clause (at most 160 characters), e.g. "ongeveer 1 bord, ~450 g"; null when it said none. */
@@ -514,7 +516,20 @@ data class TargetHistoryDay(
     val targetKcal: Double? = null,
     /** ADR 0022 F22: the day's carb target in grams while the guide is on; null otherwise. */
     val carbTargetG: Double? = null,
+    /**
+     * ADR 0022 F37 (additive; an older server leaves them out, which reads as null): Garmin's burned kcal of the day, split in resting and
+     * active, and the server's difference eaten minus burned (negative = ate less). Whole numbers; the app never computes a difference.
+     */
+    val burnedKcal: Double? = null,
+    val burnedRestingKcal: Double? = null,
+    val burnedActiveKcal: Double? = null,
+    val balanceKcal: Double? = null,
 )
 
+/** ADR 0022 F37: one ISO week of the history; [from] is its Monday, [meanBalanceKcal] null under 4 [countedDays]. */
 @Serializable
-data class TargetHistory(val days: List<TargetHistoryDay> = emptyList())
+data class TargetHistoryWeek(val from: String, val countedDays: Int = 0, val meanBalanceKcal: Double? = null)
+
+/** [weeks]: oldest first; absent (an older server) or empty = no "Gegeten en verbrand" (ADR 0022 F37). */
+@Serializable
+data class TargetHistory(val days: List<TargetHistoryDay> = emptyList(), val weeks: List<TargetHistoryWeek> = emptyList())

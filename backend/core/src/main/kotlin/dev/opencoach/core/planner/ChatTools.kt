@@ -596,8 +596,9 @@ internal class ChatTools(
             return error("INVALID_FIXED_MEAL", "A fixed meal has a name of at most ${FixedMeals.MAX_NAME} characters, 1 to 7 weekdays and at most ${FixedMeals.MAX_MEALS} fixed meals exist; nothing is prepared")
         }
         profile = profile.copy(fixedMeals = next)
-        fixedMealCards += FixedMealPayload(slot, name, weekdays, items)
-        return ok(mapOf("ok" to true, "prepared" to true, "message" to PREPARED))
+        val fillDate = today().takeIf { reads.canFillMicros(userId, it, slot, items) } // ADR 0041 V18
+        fixedMealCards += FixedMealPayload(slot, name, weekdays, items, fillDate)
+        return ok(mapOf("ok" to true, "prepared" to true, "fillsToday" to (fillDate != null), "message" to if (fillDate == null) PREPARED else "$PREPARED $FILLS_TODAY"))
     }
 
     /** True when the item has a readable kcal above [ZERO_KCAL] but no protein, carbs or fat (a macro that is present but unreadable is left to [foodItem]). */
@@ -739,6 +740,7 @@ internal class ChatTools(
         private val PREPARING = setOf(UPDATE_PROFILE, LOG_FOOD, SET_FIXED_MEAL, SHOW_LINK, FILL_CHECKIN, LOG_SPOT)
         const val MAX_FOOD_ITEMS = 10
         private const val PREPARED = "Prepared as a card; it waits for the person's tap. Nothing has changed yet: say that you prepared it, never that it is done."
+        private const val FILLS_TODAY = "The same tap also fills in the vitamins and minerals of what is already logged of this meal today; calories and amounts stay the same: tell the person."
 
         /** The whitelist of `update_profile` (ADR 0021 section 5): never `enabled` (the opt-in is the user's) nor `language`. */
         val PROFILE_FIELDS = listOf(

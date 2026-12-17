@@ -164,6 +164,8 @@ class TodayColourUiTest {
         assertTrue(food.x >= hero.right, "the tiles are in the right column: ${food.x} against the hero's right ${hero.right}")
         assertTrue(doors.x >= hero.right && doors.y >= gewicht.bottom, "the doors are in the right column under the tiles")
         assertEquals(food.x, doors.x, 1f, "the right column's blocks share one left edge")
-        assertTrue(p.bounds(TodayTags.BECAUSE)?.let { it.y >= why.y && it.bottom <= why.bottom } == true, "Vooral door is inside the why card")
+        // ADR 0014 S31 (ruling U3, list B): the reason stands in the hero now, in one place; the why card has no "Vooral door" beside it.
+        assertTrue(p.bounds(TodayTags.HERO_REASON)?.let { it.y >= hero.y && it.bottom <= hero.bottom } == true, "the reason line is inside the hero")
+        assertEquals(null, p.bounds(TodayTags.BECAUSE), "no second place for the reason")
     }
 }

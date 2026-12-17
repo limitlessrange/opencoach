@@ -86,6 +86,12 @@ class FakeReads : CoachReads {
 
     override fun activityDay(userId: UserId, activityId: Long): ActivityDay? = activityDays[userId to activityId]
 
+    /** The days on which something logged of a fixed meal could get its micros (ADR 0041 V18); none by default. */
+    val fillable = mutableSetOf<Pair<UserId, LocalDate>>()
+
+    override fun canFillMicros(userId: UserId, date: LocalDate, slot: dev.opencoach.core.port.MealSlot, items: List<dev.opencoach.core.food.EstimatedItem>) =
+        (userId to date) in fillable && items.any { it.micros != null }
+
     /** The food entries the person owns (ADR 0025 A11), by user and id. */
     val foodEntries = mutableMapOf<Pair<UserId, Long>, dev.opencoach.core.food.FoodEntry>()
 

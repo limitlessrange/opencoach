@@ -399,6 +399,31 @@ class FixedMealsEndToEndTest {
     }
 
     @Test
+    fun `a fixed meal made again with micros also fills them in on what is logged of it today, with the same kcal and amounts (ADR 0041 V18)`() {
+        val id = JsonPath.read<String>(put("[${meal()}]").contentAsString, "$.fixedMeals[0].id")
+        assertThat(call("POST", "/api/food/entries", """{"date":"2026-11-29","slot":"BREAKFAST","source":"PLANNED","fixedMealId":"$id"}""").status).isEqualTo(201)
+        val numbers = "$.entries[*]['id','name','amount','unit','kcal','proteinG','carbsG','fatG']"
+        val before = JsonPath.read<List<Any>>(call("GET", "/api/food?date=2026-11-29").contentAsString, numbers)
+        assertThat(before).hasSize(2)
+        val withMicros = bread.dropLast(1) + ""","micros":[{"id":"fibre","amount":4.2},{"id":"calcium","amount":310}]}"""
+        val setMeal = ToolCall("a", "set_fixed_meal", """{"slot":"breakfast","name":"Boterham met kaas","weekdays":["MONDAY","TUESDAY"],"items":[$withMicros,$milk]}""")
+        models.model = FakeLanguageModel { _, n -> if (n == 1) ModelReply(null, listOf(setMeal), ModelStop.TOOL_CALLS) else ModelReply("Ik heb het klaargezet.", emptyList(), ModelStop.END) }
+
+        val card = JsonPath.parse(call("POST", "/api/coach/messages", """{"text":"zet de vitamines ook bij het ontbijt van vandaag"}""").contentAsString)
+        assertThat(card.read<List<String>>("$.reply.actions[0].lines").last()).startsWith("Vult ook de vitamines en mineralen in bij wat je vandaag al")
+        assertThat(JsonPath.read<Int>(call("GET", "/api/food?date=2026-11-29").contentAsString, "$.micros.withAny")).describedAs("nothing before the tap").isZero()
+
+        val accepted = call("POST", "/api/coach/actions/${card.read<Int>("$.reply.actions[0].id")}/accept")
+        assertThat(accepted.status).describedAs(accepted.contentAsString).isEqualTo(200)
+
+        val day = call("GET", "/api/food?date=2026-11-29").contentAsString
+        assertThat(JsonPath.read<List<Any>>(day, numbers)).isEqualTo(before)
+        assertThat(JsonPath.read<List<Map<String, Number>>>(day, "$.entries[?(@.name=='Brood met kaas')].micros").single().mapValues { it.value.toDouble() })
+            .isEqualTo(mapOf("fibre" to 4.2, "calcium" to 310.0))
+        assertThat(JsonPath.read<List<Any?>>(day, "$.entries[?(@.name=='Melk')].micros").single()).isNull()
+    }
+
+    @Test
     fun `a claim without a card is asked once more and the second answer is the reply`() {
         val model = FakeLanguageModel { _, n -> ModelReply(if (n == 1) "Ik heb je notitie in je profiel bijgewerkt." else "Wil je dat ik het klaarzet?", emptyList(), ModelStop.END) }
         models.model = model

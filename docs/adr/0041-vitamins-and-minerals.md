@@ -323,7 +323,15 @@ coach advice on micros; sugars and saturated fat; a "micros" switch in Functies 
   them when the person asks the coach: it reads a logged day and prepares the same meal again with micros, as a card.
   For that `get_food_day` entries also give `carbsG` and `fatG` (else the coach would guess them anew and change the
   meal); micros, alcohol and NOVA stay out of it. The NOVA group of such a meal becomes the coach's estimate. Entries
-  already logged do not change.
+  already logged do not change, except as V18 says.
+- **V18 (owner, 2026-12-15):** a fixed meal made again with micros through the coach also fills them in on what is
+  already logged of that meal **today**, with the same tap; the card says so (`action.FIXED_MEAL.fill`). `MicrosFill`
+  (core/food) takes an entry of that slot without micros, from `ESTIMATE` or from a fixed meal (`PLANNED` with
+  `fixedMealId`), whose name (case and accents ignored) and unit equal an item that has them: the item's micros × logged
+  amount / item amount, through `MicroBounds.limit`, also in the stored nutrition of one portion. Calories, macros,
+  amounts and NOVA stay; OFF, OWN, MEALIE, QUICK and GARMIN entries, entries that already have micros and other days are
+  never touched. The card payload keeps the day (`fillDate`, absent = none); the tap reads each entry again under its row
+  lock. The coach learns only THAT something is filled in (`fillsToday`), never a value: V11 stands.
 
 ## Verification
 - Backend (`./gradlew build test --rerun`): `MicroBoundsTest` (unknown id, duplicate, negative, NaN, above max → unknown,

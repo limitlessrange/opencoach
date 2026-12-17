@@ -1,6 +1,7 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
@@ -10,12 +11,12 @@ import dev.opencoach.core.onboarding.FakeFunctionEvidence
 import dev.opencoach.core.onboarding.FakeFunctionsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
 import dev.opencoach.core.onboarding.FunctionDefaults
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.onboarding.StoredFunctions
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
-import dev.opencoach.core.port.WeightSource
+import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
+import dev.opencoach.core.weight.port.WeightSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate

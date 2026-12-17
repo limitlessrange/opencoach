@@ -49,6 +49,10 @@ NOVA and the ultra-processed share (ADR 0042): scenarios `food-nova` (`GET_food`
 byte for byte from `docs/adr/0042-fixtures/` (never edited), day 2026-12-13; `FoodEndToEndTest` holds the three day blocks equal to the server's.
 Other scenarios' day bodies have no `nova` key: clients read a missing `nova` as null (no section, no chips), as for `micros`.
 
+The products of an estimated item (ADR 0029 P6): scenario `food-products` (`POST_food_estimate` = `estimate-options`: a clear product, a doubt in
+slices and an item without products). Copied byte for byte from `docs/adr/0029-fixtures/` (never edited); the backend's `PhotoEndToEndTest` holds it
+equal to the server's answer.
+
 Scenarios: `accepted` (week ACCEPTED, proposal T3 open, meals, busy), `draft-model`, `draft-fallback` (source FALLBACK,
 reason FAILED), `generating`, `none`, `no-plan-items` (ADR 0025 A15: week NONE with day items that are occurrences: an extra run today 16:30 `ov:7`, today's fixed
 basketball `fx:2026-12-01:19:30`, a SKIPPED fixed strength on Thursday; `acceptedToday` holds today's two; their `id` is the stable negative number of ADR 0025 A17), `coach-off` (enabled=false), `not-configured` (no model linked, setup open), `no-key` (no Garmin key),
@@ -175,7 +179,44 @@ with the button names, and `--strict-d6` turns it into exit 1. The JSON line car
 `behind-normal` (B23, ADR 0014 S8c/S9a): `GET /api/status` is `_base`'s with call NORMAL (OK, readiness 83), lead `{RECOVERY, BEHIND}`,
 `recovery.state` BEHIND, HRV 38 ms `BELOW` with `off` and `farOff` true, resting heart rate and Body Battery in range, and
 `verdict.because` = `[SIGN_WORSE HRV]`; `GET /api/week` is the `none` week (no planned session today, so the advice is the
-no-plan caution). Vandaag reads "Je HRV ligt vandaag flink onder je normaal." and the because line links to `/herstel#herstel-hrv`.
+no-plan caution). Vandaag reads "Je HRV ligt vandaag flink onder je normaal." (the headline names the far HRV, so S31 shows no
+hero reason line: the only mover is the one the headline names) and the why card's because line ("Vooral door lagere HRV", S32 words)
+links to `/herstel#herstel-hrv`.
+
+## Vandaag plan and reason line (ADR 0014 S29-S32, BL-206 web part 1)
+
+Four scenarios, all with `_base`'s date 2026-12-01 and the `accepted` week (today: basketball HARD 19:30 `PLANNED`, id 81, plus one
+OPEN proposal that Vandaag shows as a card; "Hou het plan" dismisses it and the row sign stays):
+- `vandaag-careful-heavy` (U1 + U3): call EASY (step 2, base NORMAL), `because` = lower HRV (BELOW, off) and resting heart rate 55
+  (`IN_RANGE` with sign WORSE, the 7-day case), lead `{RECOVERY, IN_PROGRESS}` without a session, so the headline names nothing:
+  the hero shows "Door lagere HRV en hogere rusthartslag ›" (link to `/herstel#herstel-hrv`), the why card has no "Vooral door",
+  and the basketball row ends "Zwaarder dan je advies" with the stair filled to step 2. The `GET /api/status` writes the whole `verdict`
+  and `recovery` (`$merge` replaces top-level keys only).
+- `vandaag-normal-heavy` (U2): call NORMAL (step 3), one mover (HRV 50, the headline does not name it), HARD session planned:
+  sentence 2 reads "Je kunt gewoon trainen." (not "Train zoals gepland."), and the row carries "Zwaarder dan je advies" with the stair
+  filled to step 3 (HARD is step 4, above the call).
+- `vandaag-good-spot` (U1): call GO (step 4), no mover, `fits.avoid` = basketball `PATTERN` on `knee-left` (the base's open spot,
+  MILD): the basketball row ends "Liever niet: je linkerknie" with that spot's severity mark.
+- `vandaag-two-sessions` (U1): the careful day with two sessions today (`acceptedToday`: yoga EASY 08:00, basketball HARD 19:30):
+  two rows, two links, only the basketball row carries the sign.
+
+## Vandaag check-in card and failed refresh (v5 §13.5, ADR 0024 §4.3, v4 D16; BL-206 web part 2)
+
+All with the `accepted` week (plan row and coach note as in part 1) and `_base`'s date 2026-12-01; the check-in states are the card's first views:
+- `vandaag-spots-due` (U5): check-in open (`done: false`) and three sore spots due (knee-left, gastrocnemius-right, front-deltoid-right: in
+  `recovery.spots` and in `GET /api/home` `body.followUps`): the five words, none selected, "Telt mee in je advies" and "Nog 3 plekken ›".
+  `GET /api/status` writes the whole `recovery` (`$merge` replaces top-level keys); the writes echo (a tap shows "✓ Opgeslagen").
+- `vandaag-spots-due-stored` (U5): the same three spots, energy already stored (`checkin {done: true, energy: 4}`): "Fris" selected, "✓ Opgeslagen" beside the link.
+- `vandaag-evening` / `vandaag-evening-answered` (U5): phase EVENING (now 20:40Z); check-in open, and answered (collapsed "Meegenomen" + Wijzig): the journal
+  row stands above "Vraag je coach" in both.
+- `vandaag-night-pending` / `vandaag-night-missing` (U5): `verdict.provisional` true; night PENDING (05:48Z, built on `first-sync`'s status with the learning phase
+  over) and MISSING (13:00Z, recovery and sleep `NO_DATA`): "Geeft een voorlopig advies", after a tap "✓ Opgeslagen · je advies is voorlopig"; "Nu ophalen" is the only Primary.
+- `vandaag-save-fails` (U5): the spots-due state with `PUT /api/checkin/today` and the three `PUT /api/body/today/{part}/follow-up` answering 500:
+  a tap on a word gives "‘Moe’ is niet opgeslagen · Opnieuw" under the words (the word deselected, the spots link stays); a tap in an opened spot gives it under its own track.
+- `no-garmin-spots-due` (design review round 2): `no-garmin` (call without Garmin, no level: title "Even checken", an empty status line) plus the three due sore spots of
+  `vandaag-spots-due` (`GET /api/home`), so the spots stand open from the start. Every file `$extends` one of those two scenarios; synthetic.
+- `vandaag-sync-fails` (U6): `POST /api/sync` answers 500; `vandaag-sync-disabled`: 503 with a reason (`DISABLED`). Tapping "Bijgewerkt 07:12" reads
+  "Ophalen lukte niet · Bijgewerkt 07:12" (the same on Verloop); a fixture with `lastSyncedAt` null would read only "Ophalen lukte niet" (the vitest test holds it).
 
 B10/B20 (ADR 0014 S16c): `_base/GET_status.json` `weeks[].sports` for all 8 weeks, in the contract's order (sessions desc, distance desc,
 type key): the current week walking 3 (5 200 m, load null), running 2 (14 200 m, load 210), strength_training 1 (no distance, load 45);
@@ -346,3 +387,32 @@ Settings › Coach › Taalmodel, the "Kosten" row. Each folder replaces only `G
 - `cost-measured-first-day`: MEASURED over 1 day (`connection-measured-first-day.json`).
 - `cost-estimate`, `cost-unknown-price`, `cost-local`: linked without a recorded call / unknown price / a local model.
 - `cost-env`: hand-written, the measured state with `managedBy: ENV`, `priceSource: ENV`, 14 days, 0.30 / 2.50 (the stub ENV of §8).
+
+## Saved meals (ADR 0022 F36; docs/design/v4/saved-meals.md D97 §9)
+
+Hand-written, synthetic, authored for 2026-12-01 (the fixture "today"; nothing shifts). Scenario `saved-meals` replaces `GET_food.json` and adds the
+meal routes; the rest is `_base`.
+
+- `GET_food.json` (`$extends` `_base`, entries replaced): a breakfast with an OFF item in grams (`Havermout`), a counted portion (`Banaan`, 1 stuk),
+  a QUICK item (`Koffie met melk`) and one entry without kcal (`Onbekende muesli`: named as "left out" in the save form); a lunch of two OFF items,
+  so Ontbijt and Lunch both show "Bewaar maaltijd" beside "Maak dit je vaste ...".
+- `GET_food_meals.json`: 10 saved meals (the door says 10, so the list shows its filter): `Griekse yoghurt` of 1 item, `Grote salade met alles erin` of
+  9 items, a 60-character name (`Pasta met tomatensaus, courgette, champignons plus basilicum`) and `Linzensoep van mama` / `Crème brûlée` for the
+  accent filter. A fixture dir without this file is an older server (404): no door, no verb, no group.
+- `POST_food_days_D_meals.json` (201 `{entries}`, three lunch entries 911 to 913), `POST_food_meals.json` (201, the saved meal "Ontbijt"),
+  `PUT_food_meals_N.json` (200, meal 1 unchanged). `DELETE /api/food/meals/{id}` has no file (the server answers 204). Stateless: the list
+  does not change after a write.
+- `saved-meals-taken`: `saved-meals` with `POST_food_meals.json` answering 409 `SAVED_MEAL_NAME_TAKEN` (the replace question; the
+  fixtures are stateless, so "Vervangen" gets the same 409 again).
+- `saved-meals-empty`: the same day with `{"meals": []}` (no door) and `POST /api/food/meals` answering 201: save a meal, with or without a
+  panel used before, and see that nothing breaks without a door. Stateless, so the list read after the save is empty again (the door
+  itself does not appear: the unit tests cover that).
+- Meal 3 (`Grote salade met alles erin`) has `proteinG: null` and `carbsG: null` (F36.5: a macro is null when an item does not know it); its row and
+  log step drop the unknown macros.
+
+## Eaten next to burned on Gewicht (ADR 0022 F37; docs/design/v4/burned-eaten.md D98)
+
+Scenario `burned-eaten`: `GET_food_target_history.json` is `docs/adr/0022-fixtures/food-target-history-burned.json` byte for byte (never edited; a vitest
+test holds them equal), the rest is `_base`. Its today is Wednesday 2026-12-09 and the section takes the last day of the answer as today, so keep `now`
+on 2026-12-01 (no shift) and pin the BROWSER clock to 2026-12-09. Route `/gewicht`. The running week opens; ‹ goes to the week of 30 November (every day
+word), four times ‹ to the week of 9 November (the largest differences and a day with nothing).

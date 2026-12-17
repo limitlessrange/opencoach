@@ -446,9 +446,9 @@ class PlanTextTest {
         val v = PlanText.weight(weightFixture(), nl)
         assertEquals("84,2${nb}kg", v.latest)
         assertEquals("Je gewicht daalt: 0,4${nb}kg per week.", v.trend)
-        assertEquals("Nog 4,5${nb}kg tot 80,0${nb}kg.", v.goal)
+        assertEquals("Nog 4,2${nb}kg tot 80,0${nb}kg.", v.goal)
         assertEquals("gewogen 28 nov · laatste 90 dagen", v.foot)
-        assertEquals("Gewicht 84,2${nb}kg, gewogen 28 november. Je gewicht daalt: 0,4${nb}kg per week. Nog 4,5${nb}kg tot 80,0${nb}kg.", v.spoken)
+        assertEquals("Gewicht 84,2${nb}kg, gewogen 28 november. Je gewicht daalt: 0,4${nb}kg per week. Nog 4,2${nb}kg tot 80,0${nb}kg.", v.spoken)
     }
 
     @Test
@@ -457,9 +457,10 @@ class PlanTextTest {
         assertEquals("Je gewicht blijft gelijk.", PlanText.weight(base.copy(changePerWeekKg = 0.05), nl).trend)
         assertEquals("Your weight is going up: 0.3${nb}kg per week.", PlanText.weight(base.copy(changePerWeekKg = 0.3), en).trend)
         assertEquals("Nog te weinig weegmomenten voor een trend.", PlanText.weight(base.copy(changePerWeekKg = null), nl).trend)
-        assertEquals("Je zit op je streefgewicht van 80,0${nb}kg.", PlanText.weight(base.copy(avg7Kg = 80.04), nl).goal)
+        assertEquals("Je zit op je streefgewicht van 80,0${nb}kg.", PlanText.weight(base.copy(latestKg = 80.04), nl).goal)
         assertNull(PlanText.weight(base.copy(goalKg = null), nl).goal)
-        // The goal sentence uses avg7Kg and falls back to latestKg.
+        // The goal sentence uses the weigh-in shown above it, never the 7-day average (owner 2026-12-16: 93,9 with "nog 4,1 tot 90,0").
+        assertEquals("Nog 3,9${nb}kg tot 90,0${nb}kg.", PlanText.weight(base.copy(latestKg = 93.9, avg7Kg = 94.1, goalKg = 90.0), nl).goal)
         assertEquals("Nog 4,2${nb}kg tot 80,0${nb}kg.", PlanText.weight(base.copy(avg7Kg = null), nl).goal)
         val empty = PlanText.weight(WeightResponse(), nl)
         assertEquals("Nog geen weegmomenten in Garmin Connect.", empty.none)

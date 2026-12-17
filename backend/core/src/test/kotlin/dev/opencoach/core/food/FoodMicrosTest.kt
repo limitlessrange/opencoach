@@ -88,6 +88,73 @@ class FoodMicrosTest {
         assertThat(serving.micros).describedAs("2 servings of 35 g = 70 g of 6 g fibre per 100 g").isEqualTo(micros(Micro.FIBRE to 4.2))
     }
 
+    // ------------------------------------------------------------------------------------------------ filling in what is logged (V18)
+
+    private val apple = EstimatedItem("appél", 100.0, FoodUnit.GRAM, 52.0, 0.3, 14.0, 0.2, micros = vitaminC)
+
+    private fun fill(vararg items: EstimatedItem, date: LocalDate = day) = service.fillMicros(TEST_USER, date, MealSlot.LUNCH, items.toList())
+
+    private fun stored(id: Long) = service.day(TEST_USER, day).entries.single { it.id == id }
+
+    @Test
+    fun `filling gives a logged item the micros of its amount and changes nothing else`() {
+        val entry = estimate(micros = null, amount = 150.0)
+        assertThat(service.canFillMicros(TEST_USER, day, MealSlot.LUNCH, listOf(apple))).isTrue()
+
+        assertThat(fill(apple)).isEqualTo(1)
+
+        assertThat(stored(entry.id)).isEqualTo(entry.copy(micros = micros(Micro.VITAMIN_C to 60.0, Micro.IRON to 3.0)))
+        assertThat(repository.lockedReads).contains(entry.id)
+        assertThat(service.canFillMicros(TEST_USER, day, MealSlot.LUNCH, listOf(apple))).describedAs("nothing is left to fill in").isFalse()
+        assertThat(fill(apple)).isZero()
+    }
+
+    @Test
+    fun `filling reaches the entries of a fixed meal that was logged before it had micros`() {
+        profiles.rows[TEST_USER] = CoachProfile(fixedMeals = listOf(FixedMeal("m1", MealSlot.LUNCH, "Lunch", DayOfWeek.entries, listOf(apple.copy(micros = null)))))
+        val entry = service.add(TEST_USER, EntryCommand(date = day, slot = FoodSlot.LUNCH, source = FoodSource.PLANNED, fixedMealId = "m1"))
+
+        assertThat(fill(apple)).isEqualTo(1)
+
+        assertThat(stored(entry.id)).isEqualTo(entry.copy(micros = vitaminC))
+    }
+
+    @Test
+    fun `filling leaves known micros, another slot, name, unit or day, and entries of another source alone`() {
+        estimate(micros(Micro.ZINC to 1.0))
+        estimate(null) { copy(slot = FoodSlot.DINNER) }
+        estimate(null) { copy(name = "Appeltaart") }
+        estimate(null, amount = 1.0, unit = FoodUnit.SERVING)
+        estimate(null) { copy(date = day.minusDays(1)) }
+        service.add(TEST_USER, EntryCommand(date = day, slot = FoodSlot.LUNCH, source = FoodSource.QUICK, name = "Appel", kcal = 52.0))
+        repository.saveProducts(listOf(product().copy(name = "Appel")), clock.instant())
+        service.add(TEST_USER, EntryCommand(date = day, slot = FoodSlot.LUNCH, source = FoodSource.OFF, productCode = "8710400000000", amount = 100.0, unit = FoodUnit.GRAM))
+        val before = service.day(TEST_USER, day).entries + service.day(TEST_USER, day.minusDays(1)).entries
+
+        assertThat(service.canFillMicros(TEST_USER, day, MealSlot.LUNCH, listOf(apple))).isFalse()
+        assertThat(fill(apple)).isZero()
+
+        assertThat(service.day(TEST_USER, day).entries + service.day(TEST_USER, day.minusDays(1)).entries).isEqualTo(before)
+    }
+
+    @Test
+    fun `an item without micros fills nothing in`() {
+        estimate(null)
+
+        assertThat(service.canFillMicros(TEST_USER, day, MealSlot.LUNCH, listOf(apple.copy(micros = null)))).isFalse()
+        assertThat(fill(apple.copy(micros = null))).isZero()
+    }
+
+    @Test
+    fun `a counted portion keeps the filled micros when the count changes later`() {
+        val entry = estimate(null, amount = 100.0) { copy(portion = PortionSize.of("stuk", 50.0, FoodUnit.GRAM), count = 2.0) }
+        fill(apple)
+
+        val changed = service.update(TEST_USER, entry.id, EntryCommand(count = 3.0))
+
+        assertThat(changed.micros).isEqualTo(micros(Micro.VITAMIN_C to 60.0, Micro.IRON to 3.0))
+    }
+
     // ------------------------------------------------------------------------------------------------ PATCH
 
     @Test

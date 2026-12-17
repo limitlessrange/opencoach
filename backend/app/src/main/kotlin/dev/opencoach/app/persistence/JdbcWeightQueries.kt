@@ -1,9 +1,9 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
-import dev.opencoach.core.port.WeightSource
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
+import dev.opencoach.core.weight.port.WeightSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.time.LocalDate

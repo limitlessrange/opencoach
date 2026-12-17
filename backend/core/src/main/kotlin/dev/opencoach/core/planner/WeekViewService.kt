@@ -5,7 +5,7 @@ import dev.opencoach.core.food.FuelAdvice
 import dev.opencoach.core.weight.WeighDays
 import dev.opencoach.core.weight.WeighInState
 import dev.opencoach.core.weight.WeightService
-import dev.opencoach.core.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.CheckinRepository

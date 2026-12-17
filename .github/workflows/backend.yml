@@ -32,6 +32,7 @@ on:
       - docs/adr/**   # core/app tests load the shared case files there
       - docs/design/v4/*.md   # word tables (PushWordsTest)
       - tools/stub/**   # the seed scenarios' SQL
+      - deploy/compose.yml   # ServerComposeTest checks its ports, networks and rights (ADR 0046 §1)
       - deploy/demo/compose.yml   # DemoComposeTest checks its backend environment (ADR 0044 §5.1)
       - .github/workflows/backend.yml
   workflow_dispatch:
@@ -76,7 +77,7 @@ jobs:
           last=$(gh api "repos/$REPO/actions/workflows/backend.yml/runs?branch=main&status=success&per_page=50" \
             --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // empty') || last=""
           if [ -n "$last" ] && git fetch -q --depth 1 origin "$last" \
-              && git diff --quiet "$last" HEAD -- backend docs/adr docs/design/v4 tools/stub deploy/demo/compose.yml .github/workflows/backend.yml; then
+              && git diff --quiet "$last" HEAD -- backend docs/adr docs/design/v4 tools/stub deploy/compose.yml deploy/demo/compose.yml .github/workflows/backend.yml; then
             run=false
           fi
           echo "Last green run on main: ${last:-none}. Run the gates: $run"
@@ -209,6 +210,9 @@ jobs:
           name: stub-dist
           path: backend/ci-stub
       - uses: docker/setup-buildx-action@v3
+        with:
+          # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
+          driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io

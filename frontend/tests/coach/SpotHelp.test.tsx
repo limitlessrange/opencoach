@@ -8,7 +8,11 @@ import { fixtures, json, partOf, withDone } from "./helpers";
 vi.mock("next/navigation", () => ({ usePathname: () => "/body/lower-back", useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 const serve = (part: string, body: unknown = partOf(part)) => stubFetch((method, path) => (method === "GET" && path === `/api/body/suggestions/${part}` ? json(body) : undefined));
-const ready = () => screen.findByRole("heading", { level: 2, name: "Wat helpt" });
+/** The answer is drawn. Not the heading alone: the loading state has the same heading, so a slow run asserted too early. */
+const ready = async () => {
+  await waitFor(() => expect(document.querySelector("[data-state=ready]")).not.toBeNull());
+  expect(screen.getByRole("heading", { level: 2, name: "Wat helpt" })).toBeInTheDocument();
+};
 const names = () => screen.getAllByRole("link").map((a) => a.querySelector("b")?.textContent ?? a.textContent);
 
 describe("Wat helpt (spot page, ADR 0016 fixtures)", () => {
@@ -131,8 +135,8 @@ describe("Wat helpt (spot page, ADR 0016 fixtures)", () => {
   it("English copy follows the language", async () => {
     serve("knee-left");
     render(<SpotHelp part="knee-left" />);
-    expect(await screen.findByRole("heading", { level: 2, name: "What helps" })).toBeInTheDocument();
-    expect(screen.getByText("Move gently, don't force it")).toBeInTheDocument();
+    expect(await screen.findByText("Move gently, don't force it")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "What helps" })).toBeInTheDocument();
     expect(screen.getByText("Have it checked if it stays")).toBeInTheDocument();
     expect(screen.getAllByText("Stretch").length).toBeGreaterThan(0);
   });

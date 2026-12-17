@@ -75,6 +75,11 @@ product text or the barcode is, as with search). The chat history keeps a text m
 | photo.invalid | Deze foto kan ik niet lezen. Probeer een andere. | I can't read this photo. Try another one. |
 | photo.unsupported | Je taalmodel kan geen foto's lezen. Beschrijf het in tekst. | Your language model can't read photos. Describe it in text. |
 | estimate.fromProduct | uit Open Food Facts | from Open Food Facts |
+| estimate.otherProduct | Ander product | Change product |
+| estimate.pickProduct | Kies product | Choose product |
+| estimate.unsure.one | 1 mogelijk product gevonden | 1 possible product found |
+| estimate.unsure.other | Meerdere producten gevonden | Several products found |
+| estimate.options | Welk product is het? | Which product is it? |
 
 ## Consequences
 - The person can log a dish or a jar from a photo, in Eten and in the Coach.
@@ -120,6 +125,69 @@ product text or the barcode is, as with search). The chat history keeps a text m
   main model decides, R39). A refusal by Perplexity (400) answers `ESTIMATE_FAILED` on the estimate and `COACH_FAILED` in
   the chat, the existing general failures, and logs its status; text without a photo keeps working. No real call made
   yet: BL-071 closes this. If Perplexity refuses data URLs, this ruling is withdrawn.
+- **P5 (lead, 2026-12-16; GitHub issue 9, "Hij lijkt schatting niet op te halen van de open food database"):** amends §3
+  and P1 (b). Three causes, the last two seen in real search answers of that day.
+  1. **A description without a photo is looked up too, but only when it names a brand.** The text schema and prompts gain
+     `product: {brand, name} | null` per item. The server looks it up only when the brand stands in the person's own text
+     as one or more whole words (compared without case, accents and punctuation, and without the spaces inside the brand:
+     "lays" is "Lay's", "bio" is not in "biologische"). A shop counts as a brand ("pindakaas van de Lidl"). A generic food never goes to Open Food Facts and a brand the
+     model made up is never shown. A barcode in such a hint is ignored. When the person gives the kcal, `product` is null.
+     Limits, failure rules and privacy are those of P2 (b). Residual risk accepted as in P2 (c): `name` is the model's text.
+  2. **A clear fit no longer needs every result to agree.** "calve pindakaas" gave 533 (light) to 669 kcal, so nothing was
+     ever clear. The rule is `ProductMatch` in `core/food`. A result fits when its name or one of its brands holds the brand
+     ("AH" is "Albert Heijn"), these together hold every other word of the hint, and its kcal is at most 900 per 100. With a
+     brand, only results that are called exactly that count: no other word than "naturel" or an article, in the name nor in
+     a brand that holds the named one ("Pepsi Max", "AH Terra"). The size of a pack ("350 g") is never a word, also not for
+     what was named ("melk 1,5%" is not "melk 1,5 l"). Of a shop (a fixed list) a product with a second brand
+     ("Vemondo, Lidl") counts only when its own name holds the shop: the other brand may be the vegetarian one. For any
+     other brand the second is mostly the company behind it ("Calvé, Unilever") and says nothing. Results whose unit cannot
+     be computed for the item have no say. Of those that count, one that agrees with their middle value, when more
+     than half of them do, and also more than half of all results that only have the plain name (a brand "Calvé Company"
+     does not count, but may stop a wrong entry). No such result: nothing is clear, and P6 offers what fits; so "AH kipfilet" never becomes "AH Vegetarische Kipfilet" by itself, not even when it
+     is the only result. A result whose kcal contradicts its own macros (S1's energy balance; with a macro missing, the known
+     ones may not carry more energy than the kcal) has no vote and is never the item. That also leaves out some correct ones, such as sugar-free sweets and beer without an alcohol value; the model's
+     estimate stands for those. Of the results that agree, the first with all its macros is taken. Two values agree within
+     10 %, or within 3 kcal per 100 whatever the food (meant for diet drinks). A hint without a brand keeps the old rule (all
+     agree). Last check: a product whose kcal per 100 is more than twice the model's own, or less than half of it, is offered
+     and not taken (a difference of at most 20 kcal never counts, nor an item in servings): one of the two is wrong (kJ as
+     kcal, a typing error, dry against cooked pasta) and the person knows which. A barcode that was read decides by itself
+     when its product fits and all its macros explain its kcal, however far it is from the model. When they do not (one is
+     missing, a sweetener, a beer without an alcohol value) it still decides, unless it is that far: then the search does,
+     and the scanned product stays an option when its numbers do not contradict each other.
+  3. **Brands from the search are tags** (`xx:Calvé`, `xx:albert-heijn`, `xx:lay-s`); the product read still gives "Albert
+     Heijn". `OffBrand` turns a tag into a readable brand, at the fetch and at the read of a cached row (no migration).
+     The capitals of a slug are a guess; opening the product by barcode gives the real spelling.
+  4. An item in ml takes a product whose unit is grams only because it has no serving text, per 100 ml, when that product
+     has at most 100 kcal per 100 (a drink). Oil and honey keep the model's estimate: 100 ml of them does not weigh 100 g.
+  5. "Laat de coach schatten" (ADR 0022 F32, F34) asks the model only and never Open Food Facts: it exists for items whose
+     product has no macros, and looking that product up again would leave nothing to fill.
+
+  The words `estimate.privacy` and `PRIVACY.md` (both site pages) say that brand and name are looked up.
+- **P6 (lead, 2026-12-16; owner: "misschien eerst feedback naar de gebruiker of dit de juiste is?" and, on the proposal, "Ja"):**
+  the confirm step shows which product was found and lets the person choose another one. No question before the estimate:
+  nothing is stored before "Toevoegen" anyway. Why: "pindakaas van de Lidl" and "kipfilet van de AH" have several products,
+  and the brand, the other products and the doubt were not visible.
+  1. **Contract.** Every item of `POST /api/food/estimate` has `options`: a list of whole items (the same keys; their own
+     `options` is `[]`) for the same amount (a counted item: the same count; what one weighs may come from the product), at most 6 Open Food Facts products and then the model's own estimate
+     (`product` null). The item itself is one of them: the product that clearly fits (P5.2) comes first and is the item,
+     else the model's estimate is the item. `[]` when nothing was looked up, found or could be computed for the amount.
+     An older client ignores the key; a client reads a missing key as `[]`.
+  2. **Order and filter** (`ProductMatch.options`): the clear product, a scanned product that is in doubt (always offered),
+     the other results that fit (the plain name before the other kinds), then results that hold
+     every word of the name but not the brand (a house brand often leaves the shop out: Maribel at Lidl). Not offered: no
+     kcal, kcal above 900 per 100 or in conflict with its own macros (S1's energy balance), a result with the same words
+     and the same kcal as an earlier one, and the results P5.2 outvoted.
+  3. **Both clients.** An item with a product has a line "{brand} · {kcal} kcal per 100 {unit}" and the verb `estimate.otherProduct`.
+     An item without a product but with options has the line `estimate.unsure.*` (one or more products), in ink and bold, and the
+     verb `estimate.pickProduct`. Line and verb (with a chevron) stand on one row; the list opens right under it, indented, before
+     the fields of "Aanpassen", headed `estimate.options`: name, brand and kcal per 100, the current one marked; the last row is
+     `estimate.confirmHeading` ("Schatting van de coach"), and under it the Open Food Facts attribution (ODbL). kcal per 100 is
+     `kcal x 100 / amount`, for an option in servings the kcal itself. A tap replaces the whole item and closes the list; a tap on
+     the current one only closes it, so typed values stay. Any tap answers the doubt: the coach's own estimate then reads
+     "Schatting van de coach · {kcal} kcal per 100 {unit}" with `estimate.otherProduct`. Nothing can be chosen while the items are saved.
+  4. **The amount the person set stays:** a changed count, portion (kind or size) or amount (same unit) is applied to the chosen
+     option and its nutrition scales with it. Kcal, macros and a name typed by hand are replaced: they were about the other product.
+  5. Out of scope: the product code is still not stored with the entry (P1 (f)).
 
 ## Verification
 Backend: port and Gemini adapter (WireMock: inline image part, redacted logging), the estimate and chat endpoints

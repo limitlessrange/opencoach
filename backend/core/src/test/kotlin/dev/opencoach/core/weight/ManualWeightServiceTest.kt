@@ -1,12 +1,12 @@
 package dev.opencoach.core.weight
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.garmin.GarminConnectedException
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.manual.FakeManualWeights
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.onboarding.GarminConnectedException
-import dev.opencoach.core.port.WeightReading
-import dev.opencoach.core.port.WeightSource
+import dev.opencoach.core.weight.port.WeightReading
+import dev.opencoach.core.weight.port.WeightSource
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

@@ -1,5 +1,6 @@
 package dev.opencoach.app.garmin
 
+import dev.opencoach.app.outbound.OutsideCalls
 import dev.opencoach.core.food.FoodSlot
 import dev.opencoach.core.food.GarminFoodDay
 import dev.opencoach.core.food.GarminFoodItem
@@ -442,6 +443,7 @@ class GarminClientDataSource(
     }
 
     private fun <T> call(block: () -> T): T {
+        OutsideCalls.refuseInsideTransaction("Garmin")
         val startedAt = clock.instant()
         return try {
             block().also { recordAcceptance(startedAt) }

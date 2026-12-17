@@ -1,8 +1,8 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.call.TodayCall
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
-import dev.opencoach.core.onboarding.GarminMode
 
 /** The provider-neutral prompt text of the planner (ADR 0021 sections 1 to 3). Adapters only translate the request. */
 object PlannerPrompts {

@@ -27,7 +27,7 @@ val COACH_TABLES: List<String> = listOf("coach_connection", "coach_message", "co
  * The tables of V21 and V22 with user_id (ADR 0022 sections 4, 6): every food entry of every source, Garmin's own food day
  * totals, the user's incomplete-day flags and the stored target per day. `food_product` (V22) is global: see [NON_DATA_TABLES].
  */
-val FOOD_TABLES: List<String> = listOf("food_entry", "garmin_food_day", "food_day", "food_target_day", "food_own_product", "food_meal_skip")
+val FOOD_TABLES: List<String> = listOf("food_entry", "garmin_food_day", "food_day", "food_target_day", "food_own_product", "food_meal_skip", "food_saved_meal", "food_saved_meal_item")
 
 /** The table of V24 (ADR 0023 R1): the install ids of device calendar sources the user removed. */
 val DEVICE_TABLES: List<String> = listOf("calendar_device_removed")

@@ -57,6 +57,12 @@ data class WeightView(val latest: String?, val trend: String?, val goal: String?
  * `source=MODEL` (R5).
  */
 object PlanText {
+    /** The glyph of a plan row's sport chip: the basketball only for a basketball session, else the general workout icon (BL-206 design review). */
+    enum class ChipGlyph { BASKETBALL, WORKOUT }
+
+    fun chipGlyph(kind: dev.opencoach.mobile.api.PlannedKind): ChipGlyph =
+        if (kind == dev.opencoach.mobile.api.PlannedKind.BASKETBALL) ChipGlyph.BASKETBALL else ChipGlyph.WORKOUT
+
     private val NBSP: Char = Char(0xA0) // U+00A0 by its code, never as a raw (invisible) character (N24)
     private val OPTIONAL = Regex("""\[([^\[\]]*)]""")
     private val PLACEHOLDER = Regex("""\{([A-Za-z.]+)}""")
@@ -572,9 +578,9 @@ object PlanText {
             change < 0 -> w(lang, "weight.down", "kg" to kg(change, lang))
             else -> w(lang, "weight.up", "kg" to kg(change, lang))
         }
-        val reference = r.avg7Kg ?: latest
+        // From the weigh-in shown above it, as TodayGoal: from the 7-day average the sum did not add up (owner 2026-12-12 and 2026-12-16).
         val goal = r.goalKg?.let { g ->
-            val diff = abs(reference - g)
+            val diff = abs(latest - g)
             if (diff < 0.1) w(lang, "weight.atGoal", "goal" to formatNumber(g, lang, 1)) else w(lang, "weight.toGoal", "kg" to kg(diff, lang), "goal" to formatNumber(g, lang, 1))
         }
         val latestText = formatNumber(latest, lang, 1)

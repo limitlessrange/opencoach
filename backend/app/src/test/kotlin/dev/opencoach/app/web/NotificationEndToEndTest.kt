@@ -5,6 +5,7 @@ import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching
+import dev.opencoach.app.persistence.JdbcNotificationLedger
 import dev.opencoach.app.push.Base64Url
 import dev.opencoach.app.push.P256
 import dev.opencoach.app.scheduling.NotificationRunner
@@ -78,8 +79,8 @@ class NotificationEndToEndTest {
         fun testModes(): TestModes = TestModes()
     }
 
-    class TestModes : dev.opencoach.core.port.GarminModes {
-        @Volatile var mode = dev.opencoach.core.onboarding.GarminMode.CONNECTED
+    class TestModes : dev.opencoach.core.garmin.GarminModes {
+        @Volatile var mode = dev.opencoach.core.garmin.GarminMode.CONNECTED
         override fun mode(userId: UserId) = mode
     }
 
@@ -166,7 +167,7 @@ class NotificationEndToEndTest {
     @Test
     fun `ADR 0033 without a Garmin key the settings hide workout and garmin, a push of a held type is not sent, and with the key it is`() {
         val modes = testModes
-        modes.mode = dev.opencoach.core.onboarding.GarminMode.PENDING
+        modes.mode = dev.opencoach.core.garmin.GarminMode.PENDING
         try {
             val hidden = com.jayway.jsonpath.JsonPath.read<List<String>>(mvc.get("/api/notifications/settings").andReturn().response.contentAsString, "$.hidden")
             assertThat(hidden).containsExactly("workout", "garmin", "energyLow")
@@ -175,7 +176,7 @@ class NotificationEndToEndTest {
             assertThat(ledger()).isEmpty()
             push.verify(0, postRequestedFor(urlPathEqualTo("/push/held")))
         } finally {
-            modes.mode = dev.opencoach.core.onboarding.GarminMode.CONNECTED
+            modes.mode = dev.opencoach.core.garmin.GarminMode.CONNECTED
         }
         assertThat(com.jayway.jsonpath.JsonPath.read<List<String>>(mvc.get("/api/notifications/settings").andReturn().response.contentAsString, "$.hidden"))
             .describedAs("only T6 is hidden, Energie is off").containsExactly("energyLow")
@@ -490,7 +491,26 @@ class NotificationEndToEndTest {
     }
 
     @Test
-    fun `two evaluations at the same moment send one push, the second waits for the lock and finds the ledger row`() {
+    fun `A13 while the push service answers the claim is committed and the user's lock is free`() {
+        subscribedAt("slow", "2026-12-01T12:00:00Z")
+        push.stubFor(post(urlPathMatching("/push/.*")).willReturn(aResponse().withStatus(201).withFixedDelay(3000)))
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val evaluation = pool.submit(Callable { runner.evaluate(UserId(owner)) })
+            while (ledger().isEmpty() && !evaluation.isDone) Thread.sleep(20)
+            // One statement: the lock goes with its own transaction.
+            val free = db.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean::class.java, JdbcNotificationLedger.LOCK_BASE + owner)
+            assertThat(evaluation.isDone).describedAs("still sending").isFalse()
+            assertThat(ledger()).containsExactly("WORKOUT:7")
+            assertThat(free).isTrue()
+            assertThat(evaluation.get(30, TimeUnit.SECONDS)?.subjects).containsExactly("7")
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `two evaluations at the same moment send one push, the second finds the claim`() {
         subscribedAt("slow", "2026-12-01T12:00:00Z")
         push.stubFor(post(urlPathMatching("/push/.*")).willReturn(aResponse().withStatus(201).withFixedDelay(700)))
         val pool = Executors.newFixedThreadPool(2)

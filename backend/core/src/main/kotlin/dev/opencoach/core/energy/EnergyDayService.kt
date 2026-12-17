@@ -5,14 +5,14 @@ import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.Metric
 import dev.opencoach.core.dashboard.MetricSeries
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.insights.EffectMetric
 import dev.opencoach.core.journal.JournalMetric
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.GarminModes
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

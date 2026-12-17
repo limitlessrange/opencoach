@@ -223,6 +223,19 @@ class CoachTalkTest {
         assertThat(f.model.requests.single().system).contains(ChatPrompts.MICROS_RULE)
         assertThat(ChatPrompts.MICROS_RULE).contains("every log_food and set_fixed_meal item also its micros").contains("make it again: read a recent day").contains("never per meal").contains("You cannot see which items have them")
             .contains("never guess the cause").contains("It is not a setting")
+            .contains("fillsToday true").contains("The meal itself must not change").contains("never remove or log anything for it").contains("Other days and other logged food cannot get them afterwards")
+    }
+
+    @Test
+    fun `the prompt allows a removal only when it is asked for, and one language per answer (ADR 0025 A26)`() {
+        val f = fixture { _, _ -> text("Hallo.") }
+
+        f.chat.send(TEST_USER, "kun je het ontbijt van vandaag aanpassen", null)
+
+        val request = f.model.requests.single()
+        assertThat(request.system).contains(ChatPrompts.DELETE_RULE).contains("Every word of your answer is in Dutch, also an apology")
+        assertThat(ChatPrompts.DELETE_RULE).contains("only when the person clearly asks to remove").contains("\"aanpassen\"").contains("ask.")
+        assertThat(request.tools.single { it.name == "delete_food" }.description).contains("Only when the person clearly asks to remove")
     }
 
     // ------------------------------------------------------------------------------------------------ habit (A14.3)

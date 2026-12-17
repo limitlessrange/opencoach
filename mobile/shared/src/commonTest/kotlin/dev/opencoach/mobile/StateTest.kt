@@ -22,7 +22,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,6 +71,25 @@ class StateTest {
     }
 
     @Test
+    fun `a read that another read replaced counts as landed and an error does not`() = runTest {
+        var n = 0
+        val loader = Loader(this) { kotlinx.coroutines.delay(100); ++n }
+        var landed: Boolean? = null
+        val waiter = launch { landed = loader.reloadAndAwait() }
+        runCurrent()
+        loader.reload() // the end of "Nu ophalen", say: it replaces the read the check-in waits for
+        advanceUntilIdle()
+        waiter.join()
+        assertEquals(true, landed)
+        assertEquals(LoadState.Data(1), loader.state.value)
+        val failing = Loader<Int>(this) { throw ApiException(ApiException.Kind.NETWORK) }
+        var failedLanded: Boolean? = null
+        launch { failedLanded = failing.reloadAndAwait() }
+        advanceUntilIdle()
+        assertEquals(false, failedLanded)
+    }
+
+    @Test
     fun `days start at today and step back and forth never past today`() = runTest {
         val paths = mutableListOf<String>()
         val api = stubApi(paths) { _, path ->
@@ -107,6 +128,24 @@ class StateTest {
         journal.toggle(JournalDayKey.TODAY, JournalItem.SAUNA, logged = false); advanceUntilIdle()
         assertEquals("ORIGIN_NOT_ALLOWED", journal.action.error.value?.code)
         assertEquals(listOf("PUT /api/journal/today/SAUNA", "GET /api/journal"), paths)
+    }
+
+    @Test
+    fun `a read takes its start number before its request leaves and the data on show carries that one`() = runTest {
+        var clock = 0L
+        val gate = kotlinx.coroutines.CompletableDeferred<Int>()
+        var sawAtFetch = -1L
+        lateinit var loader: Loader<Int>
+        loader = Loader(this, stamp = { ++clock }) { sawAtFetch = loader.startedAt; gate.await() }
+        assertEquals(0L, loader.startedAt, "nothing answered yet")
+        loader.reload() // starts at 1
+        clock += 10 // time passes while the request is out (a store lands, other reads start)
+        runCurrent()
+        gate.complete(5)
+        advanceUntilIdle()
+        assertEquals(LoadState.Data(5), loader.state.value)
+        assertEquals(1L, loader.startedAt, "the number is the start of the read, not the moment its answer arrived")
+        assertEquals(0L, sawAtFetch, "and it is taken before the fetch runs")
     }
 
     @Test

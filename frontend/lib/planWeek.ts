@@ -280,7 +280,7 @@ export interface WeightWords {
   spoken: string;
 }
 
-/** `weight.steady` below 0.1 kg per week; `weight.toGoal` / `weight.atGoal` from avg7 (else latest). */
+/** `weight.steady` below 0.1 kg per week; `weight.toGoal` / `weight.atGoal` from the latest weigh-in, the number shown beside it (as `goalLine`). */
 export function weightWords(w: W, wt: Weight): WeightWords | null {
   if (wt.latestKg === null) return null;
   const kg = (n: number) => formatNumber(n, 1);
@@ -288,8 +288,7 @@ export function weightWords(w: W, wt: Weight): WeightWords | null {
   const trend = c === null ? w(noTrendKey(wt.noTrend)) : Math.abs(c) < 0.1 ? w("weight.steady") : c < 0 ? w("weight.down", { kg: kg(Math.abs(c)) }) : w("weight.up", { kg: kg(c) });
   let goal: string | null = null;
   if (wt.goalKg !== null) {
-    const base = wt.avg7Kg ?? wt.latestKg;
-    const diff = Math.abs(base - wt.goalKg);
+    const diff = Math.abs(wt.latestKg - wt.goalKg);
     goal = diff < 0.1 ? w("weight.atGoal", { goal: kg(wt.goalKg) }) : w("weight.toGoal", { kg: kg(diff), goal: kg(wt.goalKg) });
   }
   const date = wt.latestDate ? longDay(wt.latestDate) : "";

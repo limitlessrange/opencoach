@@ -285,6 +285,7 @@ class CrossUserIsolationTest {
         Read("/api/food/target/history", "/api/food/target/history?weeks=1"), // ADR 0022 F3: the user's own stored targets, intake and weight averages
         Read("/api/food/recent", "/api/food/recent"), // the user's own recent items
         Read("/api/food/recipes", "/api/food/recipes"), // the user's own Mealie cache
+        Read("/api/food/meals", "/api/food/meals"), // ADR 0022 F36: A's saved meals only, B's "B-saved-meal" must not appear
         Read("/api/food/own-products", "/api/food/own-products"), // ADR 0022 F28: A's own products only, B's "B-own-product" must not appear
         Read("/api/workouts/templates", "/api/workouts/templates"), // ADR 0026: the user's own workouts of the workout builder
         Read("/api/workouts/templates/{id}", "/api/workouts/templates/${CrossUserData.A_TEMPLATE_ID}"),
@@ -473,6 +474,24 @@ class CrossUserIsolationTest {
         Foreign(
             "DELETE", "/api/food/entries/{id}", "/api/food/entries/${CrossUserData.B_ONLY_FOOD_ID}", "/api/food/entries/424242",
             "${CrossUserData.B_ONLY_FOOD_ID}" to "424242", 404,
+        ),
+        // ADR 0022 F36: B's saved meal answers A like an id nobody has (404 SAVED_MEAL_NOT_FOUND), for change, delete and log alike.
+        Foreign(
+            "PUT", "/api/food/meals/{id}", "/api/food/meals/${CrossUserData.B_ONLY_MEAL_ID}", "/api/food/meals/424242",
+            "${CrossUserData.B_ONLY_MEAL_ID}" to "424242", 404, """{"name":"A-takes-it"}""",
+        ),
+        Foreign(
+            "DELETE", "/api/food/meals/{id}", "/api/food/meals/${CrossUserData.B_ONLY_MEAL_ID}", "/api/food/meals/424242",
+            "${CrossUserData.B_ONLY_MEAL_ID}" to "424242", 404,
+        ),
+        Foreign(
+            "POST", "/api/food/days/{date}/meals", "/api/food/days/2026-11-17/meals", "/api/food/days/2026-11-17/meals",
+            "${CrossUserData.B_ONLY_MEAL_ID}" to "424242", 404, """{"mealId":${CrossUserData.B_ONLY_MEAL_ID},"slot":"SNACK","portions":1}""",
+        ),
+        // B's entry id in a save is stale (409 MEAL_STALE), exactly like an entry nobody has.
+        Foreign(
+            "POST", "/api/food/meals", "/api/food/meals", "/api/food/meals",
+            "${CrossUserData.B_ONLY_FOOD_ID}" to "424242", 409, """{"name":"A-steals","entryIds":[${CrossUserData.B_ONLY_FOOD_ID}]}""",
         ),
         // ADR 0022 F35: B's fixed meal id on a day A has no such meal answers MEAL_NOT_FOUND, like the same body on a day without any meal.
         Foreign(
@@ -762,6 +781,21 @@ class CrossUserIsolationTest {
         Mutation("PATCH", "/api/food/entries/{id}", "/api/food/entries/${CrossUserData.A_FOOD_ID}", """{"kcal":99,"name":"A-edited-food"}""", 200) {
             assertThat(rows("food_entry", a, "id = ${CrossUserData.A_FOOD_ID}")).singleElement().asString().contains("\"kcal\":99", "A-edited-food")
         },
+        // ADR 0022 F36: A saves their own entry, changes and logs their own saved meal and deletes it; only A's rows change, never B's.
+        Mutation("POST", "/api/food/meals", "/api/food/meals", """{"name":"A-new-meal","entryIds":[${CrossUserData.A_FOOD_ID}]}""", 201) {
+            assertThat(rows("food_saved_meal", a, "name = 'A-new-meal'")).singleElement().asString().doesNotContain("B-")
+            assertThat(rows("food_saved_meal_item", a, "name = 'A-edited-food'")).singleElement().asString().doesNotContain("B-")
+        },
+        Mutation("PUT", "/api/food/meals/{id}", "/api/food/meals/${CrossUserData.A_MEAL_ID}", """{"name":"A-renamed-meal","items":[{"id":${CrossUserData.A_MEAL_ID + 1}}]}""", 200) {
+            assertThat(rows("food_saved_meal", a, "id = ${CrossUserData.A_MEAL_ID}")).singleElement().asString().contains("A-renamed-meal")
+        },
+        Mutation("POST", "/api/food/days/{date}/meals", "/api/food/days/2026-11-18/meals", """{"mealId":${CrossUserData.A_MEAL_ID},"slot":"SNACK","portions":2}""", 201) {
+            assertThat(rows("food_entry", a, "calendar_date = '2026-11-18' AND name = 'A-saved-meal-item'")).singleElement().asString().contains("\"kcal\":600")
+        },
+        Mutation("DELETE", "/api/food/meals/{id}", "/api/food/meals/${CrossUserData.A_MEAL_ID}", null, 204) {
+            assertThat(rows("food_saved_meal", a, "id = ${CrossUserData.A_MEAL_ID}")).isEmpty()
+            assertThat(rows("food_saved_meal_item", a, "meal_id = ${CrossUserData.A_MEAL_ID}")).isEmpty()
+        },
         Mutation("PUT", "/api/food/days/{date}", "/api/food/days/${CrossUserData.YESTERDAY}", """{"incomplete":true}""", 204) {
             assertThat(rows("food_day", a)).singleElement().asString().contains("\"incomplete\":true")
         },
@@ -1038,7 +1072,7 @@ class CrossUserIsolationTest {
             .describedAs("A's week: only Monday 16 November, weighed").containsExactly("DONE")
         // The stored target of YESTERDAY (A: 1700 kcal, 90 g, expenditure 2300) with the remaining after A's 450 kcal quick entry.
         assertThat(alone.getValue("/api/food?date=${CrossUserData.YESTERDAY}")).contains("\"target\":{\"kcal\":1700,\"proteinG\":90,\"source\":\"GARMIN\",\"expenditureKcal\":2300")
-        assertThat(alone.getValue("/api/food/target/history?weeks=1")).contains("\"targetKcal\":1700").doesNotContain("2800")
+        assertThat(alone.getValue("/api/food/target/history?weeks=1")).contains("\"targetKcal\":1700", "\"burnedKcal\":2300,\"burnedRestingKcal\":1700,\"burnedActiveKcal\":600").doesNotContain("2800", "3400")
         assertThat(alone.getValue("/api/food/body")).endsWith("""{"body":null}""")
 
         addB()
@@ -1075,7 +1109,7 @@ class CrossUserIsolationTest {
         assertThat(Regex("\"weighIn\":\"(\\w+)\"").findAll(ofB.getValue("/api/week?week=2026-W47")).map { it.groupValues[1] }.toList())
             .describedAs("B's week: every day planned, Monday and Tuesday weighed").containsExactly("DONE", "DONE", "PLANNED", "PLANNED", "PLANNED", "PLANNED", "PLANNED")
         assertThat(ofB.getValue("/api/food?date=${CrossUserData.YESTERDAY}")).describedAs("B's stored target").contains("\"target\":{\"kcal\":2800,\"proteinG\":145").doesNotContain("1700")
-        assertThat(ofB.getValue("/api/food/target/history?weeks=1")).describedAs("B's history").contains("\"targetKcal\":2800").doesNotContain("1700")
+        assertThat(ofB.getValue("/api/food/target/history?weeks=1")).describedAs("B's history").contains("\"targetKcal\":2800", "\"burnedKcal\":3400,\"burnedRestingKcal\":1900,\"burnedActiveKcal\":1500").doesNotContain("1700", "2300")
         assertThat(ofB.getValue("/api/food/recipes")).describedAs("GET /api/food/recipes as B").contains("B-recipe").doesNotContain("A-recipe")
         assertThat(ofB.getValue("/api/food/body")).describedAs("GET /api/food/body as B")
             .endsWith("""{"body":{"heightCm":178,"birthYear":1988,"sex":"UNSAID","activity":"SITTING"}}""")
@@ -1747,6 +1781,11 @@ internal object CrossUserData {
 
     /** Explicit own product ids (V41), the quick entry's id plus [OWN_ID_OFFSET], and each user's own barcode (ADR 0022 F28). */
     const val OWN_ID_OFFSET = 10L
+
+    /** Explicit saved meal ids (V60, ADR 0022 F36): the quick entry's id plus [MEAL_ID_OFFSET]; the item's id is the meal's plus one. */
+    const val MEAL_ID_OFFSET = 20L
+    const val A_MEAL_ID = A_FOOD_ID + MEAL_ID_OFFSET
+    const val B_ONLY_MEAL_ID = B_ONLY_FOOD_ID + MEAL_ID_OFFSET
     const val A_OWN_ID = A_FOOD_ID + OWN_ID_OFFSET
     const val B_ONLY_OWN_ID = B_ONLY_FOOD_ID + OWN_ID_OFFSET
     const val A_OWN_BARCODE = "6000000000011"
@@ -1766,7 +1805,7 @@ internal object CrossUserData {
     val B_ONLY_MOMENT = "NAP-${B_MOMENT_AT.epochSecond}"
 
     /** Strings only B's data contains. */
-    val B_MARKERS = arrayOf("B-ride", "B-swim", "B-gym", "ROMANIAN_DEADLIFT", "B-calendar", "B-mealie", "B-plan", "B-soup", "B-why", "B-goal", "B-model", "B-provider", "B-question", "B-answer", "B-quick-food", "B-garmin-food", "B-recipe", "B-fixed", "B-focus", "B-template", "B-step", "B-portion-food", "B-phone", "B-feel-note", "B-own-product", "B-brand", "B-secret-title", B_OWN_BARCODE, "\"threshold\":35", "B-secret-cat")
+    val B_MARKERS = arrayOf("B-ride", "B-swim", "B-gym", "ROMANIAN_DEADLIFT", "B-calendar", "B-mealie", "B-plan", "B-soup", "B-why", "B-goal", "B-model", "B-provider", "B-question", "B-answer", "B-quick-food", "B-garmin-food", "B-recipe", "B-fixed", "B-focus", "B-template", "B-step", "B-portion-food", "B-phone", "B-feel-note", "B-own-product", "B-brand", "B-secret-title", B_OWN_BARCODE, "\"threshold\":35", "B-secret-cat", "B-saved-meal")
 
     private val SYNCED: OffsetDateTime = OffsetDateTime.parse("2026-11-17T07:30:00Z")
 
@@ -2285,6 +2324,21 @@ internal object CrossUserData {
             """.trimIndent(),
             u, YESTERDAY, "$who-own-product", ownId, """{"unit":"g","brand":"$who-brand","per100":{"kcal":400,"proteinG":10,"carbsG":60,"fatG":14,"alcoholG":null}}""", SYNCED, SYNCED,
         )
+        // ADR 0022 F36 (V60): one saved meal with one item per user (explicit ids, far from the sequence).
+        val mealId = quickId + MEAL_ID_OFFSET
+        o.update(
+            "INSERT INTO food_saved_meal (user_id, id, name, created_at, updated_at, last_used_at) OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, ?, ?, ?)",
+            u, mealId, "$who-saved-meal", SYNCED, SYNCED, SYNCED,
+        )
+        o.update(
+            """
+            INSERT INTO food_saved_meal_item (user_id, id, meal_id, position, source, name, amount, unit, kcal, protein_g, carbs_g, fat_g)
+            OVERRIDING SYSTEM VALUE VALUES (?, ?, ?, 0, 'QUICK', ?, 1, 'serving', 300, 10, 30, 10)
+            """.trimIndent(),
+            u, mealId + 1, mealId, "$who-saved-meal-item",
+        )
+        // ADR 0022 F37: what Garmin says the user burned yesterday (A 2300 = 1700 resting + 600 active, B 3400 = 1900 + 1500), on the row `wellness` made.
+        o.update("UPDATE daily_summary SET total_kcal = ?, bmr_kcal = ? WHERE user_id = ? AND calendar_date = ?", kcal + 500, if (who == "A") 1700 else 1900, u, YESTERDAY)
         o.update("INSERT INTO garmin_food_day (user_id, calendar_date, kcal, raw, synced_at) VALUES (?, ?, ?, '{}', ?)", u, YESTERDAY, kcal, SYNCED)
         o.update("INSERT INTO food_day (user_id, calendar_date, incomplete, updated_at) VALUES (?, ?, ?, ?)", u, YESTERDAY, who == "B", SYNCED)
         // ADR 0022 F35 (V58): a "Niet gegeten" of the user's fixed meal a week before YESTERDAY (the mutation below skips it on YESTERDAY itself).

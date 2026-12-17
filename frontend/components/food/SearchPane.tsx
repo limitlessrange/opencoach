@@ -19,7 +19,9 @@ import {
   type FoodRecentItem,
   type FoodRecipe,
   type FoodUnit,
+  type SavedMeal,
 } from "@/lib/api";
+import { rowLine, searchMeals } from "@/lib/savedMeals";
 import { amountText, capCodePoints, codePoints, defaultAmount, isBarcodeQuery, kcalN, nb, mealFirst, type MealRow, numField, recentInput, MAX_QUERY, MIN_QUERY } from "@/lib/food";
 import { ownMatches } from "@/lib/ownProducts";
 import { productLine } from "./AmountStep";
@@ -68,7 +70,12 @@ export function SearchPane({
   ctx,
   onPlusAdded,
   ownRev = 0,
+  savedMeals = null,
+  onPickMeal,
 }: {
+  /** D97 3: the saved meals when the server has them (null = an older server or none known): matching ones show above "Eigen producten". */
+  savedMeals?: SavedMeal[] | null;
+  onPickMeal?: (meal: SavedMeal) => void;
   /** F28.6d: bumped after an own product was saved, deleted or found gone, so the list is read again. */
   ownRev?: number;
   onPick: (pick: SearchPick) => void;
@@ -111,6 +118,7 @@ export function SearchPane({
     };
   }, [ownRev]);
   const ownRows = ownMatches(own, q);
+  const mealRows = savedMeals && onPickMeal ? searchMeals(savedMeals, q) : [];
 
   useEffect(() => {
     let live = true;
@@ -329,6 +337,27 @@ export function SearchPane({
         </p>
       )}
 
+      {mealRows.length > 0 && onPickMeal && (
+        <section aria-labelledby="fa-zmeals-h">
+          <h3 id="fa-zmeals-h" className="fa-sechead">
+            {f("food.meals.title")}
+          </h3>
+          <ul className="fa-rows">
+            {mealRows.map((m) => (
+              <li key={m.id}>
+                <button type="button" className="fa-row" id={`fa-zmeal-${m.id}`} onClick={() => onPickMeal(m)}>
+                  <span className="fa-rowtext">
+                    <span className="fa-rowname">{m.name}</span>
+                    <span className="fa-rowline">{nb(rowLine(f, m))}</span>
+                  </span>
+                  <Chevron />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {ownRows.length > 0 && (
         <section aria-labelledby="fa-ownlist-h">
           <h3 id="fa-ownlist-h" className="fa-sechead">
@@ -385,7 +414,7 @@ export function SearchPane({
       )}
 
       {status === "results" && products.length > 0 && (
-        <div className={ownRows.length > 0 ? "fa-results fa-afterown" : "fa-results"}>
+        <div className={ownRows.length > 0 || mealRows.length > 0 ? "fa-results fa-afterown" : "fa-results"}>
           {known.length === 0 && <p className="fa-state">{f("food.search.allUnknown")}</p>}
           {known.length > 0 && <ul className="fa-rows" aria-label={f("food.method.SEARCH")}>{known.map(productRow)}</ul>}
           {unknown.length > 0 && known.length === 0 && <ul className="fa-rows" aria-label={f("food.method.SEARCH")}>{unknown.map(productRow)}</ul>}

@@ -2,6 +2,7 @@ package dev.opencoach.app.food
 
 import com.github.tomakehurst.wiremock.WireMockServer
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
+import com.github.tomakehurst.wiremock.client.WireMock.equalTo
 import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
@@ -42,6 +43,8 @@ import org.springframework.http.MediaType
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.json.JsonAssert
+import org.springframework.test.json.JsonCompareMode
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 import java.awt.image.BufferedImage
@@ -192,8 +195,9 @@ class PhotoEndToEndTest {
         assertThat(json.read<Map<String, Any?>>("$")).containsOnlyKeys("items", "dropped", "assumption", "droppedNames")
         assertThat(json.read<List<String>>("$.droppedNames")).isEmpty() // ADR 0022 F17.1: [] when nothing was dropped
         assertThat(json.read<String>("$.assumption")).isEqualTo("ongeveer 1 bord, ~450 g")
-        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "product", "portion", "count", "alcoholG", "micros", "nova")
+        assertThat(json.read<Map<String, Any?>>("$.items[0]")).containsOnlyKeys("name", "amount", "unit", "kcal", "proteinG", "carbsG", "fatG", "product", "portion", "count", "alcoholG", "micros", "nova", "options")
         assertThat(json.read<Any?>("$.items[0].product")).isNull()
+        assertThat(json.read<List<Any>>("$.items[0].options")).isEmpty() // ADR 0029 P6: no product was looked up
         assertThat(db.owner.queryForObject("SELECT count(*) FROM food_entry", Int::class.java)).isZero()
         val model = models.model as FakeLanguageModel
         assertThat(model.requests.single().purpose).isEqualTo(ModelPurpose.ESTIMATE_FOOD)
@@ -251,7 +255,53 @@ class PhotoEndToEndTest {
     }
 
     @Test
-    fun `a text estimate is unchanged and gets assumption null`() {
+    fun `a text that names a brand finds the product too, and only brand and name go to Open Food Facts (ADR 0029 P5)`() {
+        stubPeanutButter()
+        models.model = FakeLanguageModel { _, _ -> answer("""{"items":[${entryJson("Calvé pindakaas", """{"brand":"Calvé","name":"pindakaas"}""")}]}""") }
+
+        val r = estimate(text = "boterham met calve pindakaas bij oma", photo = null)
+
+        assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
+        val json = JsonPath.parse(r.contentAsString)
+        assertThat(json.read<Map<String, Any?>>("$.items[0].product")).isEqualTo(mapOf("code" to "8710000000017", "name" to "Pindakaas", "brand" to "Calvé"))
+        assertThat(json.read<Number>("$.items[0].proteinG").toDouble()).isEqualTo(3.75)
+        assertThat(json.read<Any?>("$.assumption")).isNull()
+        // ADR 0029 P6: the product and the model's own estimate to choose from, each a whole item
+        assertThat(json.read<List<String>>("$.items[0].options[*].name")).containsExactly("Pindakaas", "Calvé pindakaas")
+        assertThat(json.read<List<Number>>("$.items[0].options[*].fatG").map { it.toDouble() }).containsExactly(7.5, 7.0)
+        assertThat(json.read<Any?>("$.items[0].options[1].product")).isNull()
+        assertThat(json.read<Map<String, Any?>>("$.items[0].options[1]").keys).isEqualTo(json.read<Map<String, Any?>>("$.items[0]").keys)
+        val asked =off.allServeEvents.map { it.request }.single()
+        assertThat(asked.queryParams["q"]?.firstValue()).isEqualTo("Calvé pindakaas")
+        assertThat(asked.url).doesNotContain("oma").doesNotContain("boterham")
+    }
+
+    /** `docs/adr/0029-fixtures/estimate-options.json` is what both clients are built on: a clear product, a doubt with a counted portion, and an item without a brand. */
+    @Test
+    fun `the products to choose from come with every item, exactly as the contract fixture (ADR 0029 P6)`() {
+        fun hit(code: String, name: String, brand: String, kcal: Double, protein: Double, carbs: Double, fat: Double, nova: Int? = null) =
+            """{"code":"$code","product_name":"$name","brands":["xx:$brand"],${nova?.let { "\"nova_group\":$it," }.orEmpty()}"nutriments":{"energy-kcal_100g":$kcal,"proteins_100g":$protein,"carbohydrates_100g":$carbs,"fat_100g":$fat}}"""
+        fun search(q: String, vararg hits: String) = off.stubFor(get(urlPathEqualTo("/search")).withQueryParam("q", equalTo(q)).willReturn(aResponse().withBody("""{"hits":[${hits.joinToString(",")}]}""")))
+        search(
+            "Jumbo kipfilet",
+            hit("2379216703493", "Gerookte Kipfilet Jumbo", "jumbo", 105.0, 22.4, 1.0, 1.2, nova = 4), hit("2324146010043", "Kipfilet Jumbo", "jumbo", 110.0, 24.7, 0.0, 1.2),
+            hit("8718452969340", "Jumbo Scharrel Kipfilet Gerookt 135 g", "jumbo", 124.0, 25.0, 1.0, 2.2),
+        )
+        search("AH kipfilet", hit("2303327403560", "AH bio Kipfilet", "albert-heijn", 126.0, 26.0, 1.0, 2.0), hit("8718907844840", "AH Vegetarische Kipfilet", "albert-heijn", 179.0, 12.0, 10.0, 10.0, nova = 4))
+        val jumbo = """{"name":"Jumbo kipfilet","amount":150,"unit":"g","kcal":170,"protein":35,"carbs":0,"fat":3,"nova":1,"product":{"brand":"Jumbo","name":"kipfilet"}}"""
+        val ah = """{"name":"AH kipfilet","amount":40,"unit":"g","kcal":44,"protein":9,"carbs":0.2,"fat":0.6,"nova":3,"micros":[{"id":"vitaminB3","amount":4},{"id":"vitaminB6","amount":0.2}],"portion":{"name":"plakje","grams":10,"ml":null},"count":4,"product":{"brand":"AH","name":"kipfilet"}}"""
+        val apple = """{"name":"Appel","amount":1,"unit":"serving","kcal":95,"protein":0.5,"carbs":21,"fat":0.3,"nova":1,"product":null}"""
+        models.model = FakeLanguageModel { _, _ -> answer("""{"items":[$jumbo,$ah,$apple]}""") }
+
+        val r = estimate(text = "150 gram Jumbo kipfilet, 4 plakjes AH kipfilet en een appel", photo = null)
+
+        assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
+        val expected = java.nio.file.Files.readString(java.nio.file.Path.of("../../docs/adr/0029-fixtures/estimate-options.json"))
+        JsonAssert.comparator(JsonCompareMode.STRICT).assertIsMatch(expected, r.contentAsString)
+    }
+
+    @Test
+    fun `a text estimate without a brand is unchanged and gets assumption null`() {
         models.model = FakeLanguageModel { _, _ -> answer("""{"items":[{"name":"Brood","amount":70,"unit":"g","kcal":170,"protein":7,"carbs":30,"fat":2}]}""") }
 
         val r = estimate(text = "brood", photo = null)

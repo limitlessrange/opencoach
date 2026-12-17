@@ -1,0 +1,40 @@
+{ "meals": [
+  { "id": 1, "name": "Havermout met banaan", "kcal": 412, "proteinG": 14.0, "carbsG": 62.0, "fatG": 9.0, "items": [
+    { "id": 101, "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g", "portion": null, "count": null, "kcal": 225, "proteinG": 8.0, "carbsG": 38.0, "fatG": 4.0, "alcoholG": null },
+    { "id": 102, "source": "ESTIMATE", "name": "Banaan", "brand": null, "amount": 120, "unit": "g", "portion": { "name": "stuk", "grams": 120, "ml": null }, "count": 1, "kcal": 105, "proteinG": 1.0, "carbsG": 27.0, "fatG": 0.0, "alcoholG": null },
+    { "id": 103, "source": "QUICK", "name": "Koffie met melk", "brand": null, "amount": 1, "unit": "serving", "portion": null, "count": null, "kcal": 82, "proteinG": 5.0, "carbsG": 8.0, "fatG": 5.0, "alcoholG": null } ] },
+  { "id": 2, "name": "Griekse yoghurt", "kcal": 180, "proteinG": 9.0, "carbsG": 6.0, "fatG": 15.0, "items": [
+    { "id": 111, "source": "OFF", "name": "Griekse yoghurt", "brand": "Huismerk", "amount": 150, "unit": "g", "portion": null, "count": null, "kcal": 180, "proteinG": 9.0, "carbsG": 6.0, "fatG": 15.0, "alcoholG": null } ] },
+  { "id": 3, "name": "Grote salade met alles erin", "kcal": 540, "proteinG": null, "carbsG": null, "fatG": 30.0, "items": [
+    { "id": 121, "source": "ESTIMATE", "name": "Sla", "brand": null, "amount": 80, "unit": "g", "portion": null, "count": null, "kcal": 14, "proteinG": 1.0, "carbsG": 2.0, "fatG": 0.0, "alcoholG": null },
+    { "id": 122, "source": "ESTIMATE", "name": "Tomaat", "brand": null, "amount": 100, "unit": "g", "portion": null, "count": null, "kcal": 18, "proteinG": 1.0, "carbsG": 3.0, "fatG": 0.0, "alcoholG": null },
+    { "id": 123, "source": "ESTIMATE", "name": "Komkommer", "brand": null, "amount": 80, "unit": "g", "portion": null, "count": null, "kcal": 10, "proteinG": 0.5, "carbsG": 2.0, "fatG": 0.0, "alcoholG": null },
+    { "id": 124, "source": "OFF", "name": "Tonijn op water", "brand": "Huismerk", "amount": 80, "unit": "g", "portion": null, "count": null, "kcal": 90, "proteinG": 20.0, "carbsG": 0.0, "fatG": 1.0, "alcoholG": null },
+    { "id": 125, "source": "ESTIMATE", "name": "Ei", "brand": null, "amount": 120, "unit": "g", "portion": { "name": "stuk", "grams": 60, "ml": null }, "count": 2, "kcal": 140, "proteinG": 12.0, "carbsG": 1.0, "fatG": 10.0, "alcoholG": null },
+    { "id": 126, "source": "ESTIMATE", "name": "Feta", "brand": null, "amount": 30, "unit": "g", "portion": null, "count": null, "kcal": 80, "proteinG": 4.0, "carbsG": 1.0, "fatG": 6.0, "alcoholG": null },
+    { "id": 127, "source": "ESTIMATE", "name": "Olijfolie", "brand": null, "amount": 10, "unit": "ml", "portion": null, "count": null, "kcal": 80, "proteinG": 0.0, "carbsG": 0.0, "fatG": 9.0, "alcoholG": null },
+    { "id": 128, "source": "OFF", "name": "Volkoren brood", "brand": "Albert Heijn", "amount": 35, "unit": "g", "portion": null, "count": null, "kcal": 85, "proteinG": 3.5, "carbsG": 14.0, "fatG": 1.0, "alcoholG": null },
+    { "id": 129, "source": "QUICK", "name": "Dressing", "brand": null, "amount": 1, "unit": "serving", "portion": null, "count": null, "kcal": 23, "proteinG": null, "carbsG": null, "fatG": 3.0, "alcoholG": null } ] },
+  { "id": 4, "name": "Pasta met tomatensaus, courgette, champignons plus basilicum", "kcal": 610, "proteinG": 20.0, "carbsG": 98.0, "fatG": 14.0, "items": [
+    { "id": 131, "source": "OFF", "name": "Pasta", "brand": "Huismerk", "amount": 100, "unit": "g", "portion": null, "count": null, "kcal": 350, "proteinG": 12.0, "carbsG": 71.0, "fatG": 1.5, "alcoholG": null },
+    { "id": 132, "source": "OFF", "name": "Tomatensaus", "brand": "Huismerk", "amount": 150, "unit": "g", "portion": null, "count": null, "kcal": 110, "proteinG": 3.0, "carbsG": 20.0, "fatG": 2.0, "alcoholG": null },
+    { "id": 133, "source": "ESTIMATE", "name": "Courgette", "brand": null, "amount": 120, "unit": "g", "portion": null, "count": null, "kcal": 150, "proteinG": 5.0, "carbsG": 7.0, "fatG": 10.5, "alcoholG": null } ] },
+  { "id": 5, "name": "Boterham met kaas", "kcal": 330, "proteinG": 17.4, "carbsG": 28.1, "fatG": 15.0, "items": [
+    { "id": 141, "source": "OFF", "name": "Volkoren brood", "brand": "Albert Heijn", "amount": 70, "unit": "g", "portion": null, "count": null, "kcal": 170, "proteinG": 7.2, "carbsG": 28.0, "fatG": 2.1, "alcoholG": null },
+    { "id": 142, "source": "OFF", "name": "Jonge kaas 48+", "brand": "Boni", "amount": 40, "unit": "g", "portion": null, "count": null, "kcal": 160, "proteinG": 10.2, "carbsG": 0.1, "fatG": 12.9, "alcoholG": null } ] },
+  { "id": 6, "name": "Kwark met fruit", "kcal": 180, "proteinG": 20.0, "carbsG": 14.0, "fatG": 4.0, "items": [
+    { "id": 151, "source": "OFF", "name": "Magere kwark", "brand": "Huismerk", "amount": 150, "unit": "g", "portion": null, "count": null, "kcal": 90, "proteinG": 16.0, "carbsG": 6.0, "fatG": 0.5, "alcoholG": null },
+    { "id": 152, "source": "ESTIMATE", "name": "Blauwe bessen", "brand": null, "amount": 60, "unit": "g", "portion": null, "count": null, "kcal": 90, "proteinG": 4.0, "carbsG": 8.0, "fatG": 3.5, "alcoholG": null } ] },
+  { "id": 7, "name": "Linzensoep van mama", "kcal": 420, "proteinG": 22.0, "carbsG": 55.0, "fatG": 8.0, "items": [
+    { "id": 161, "source": "ESTIMATE", "name": "Linzensoep", "brand": null, "amount": 1, "unit": "serving", "portion": null, "count": null, "kcal": 420, "proteinG": 22.0, "carbsG": 55.0, "fatG": 8.0, "alcoholG": null } ] },
+  { "id": 8, "name": "Crème brûlée", "kcal": 310, "proteinG": 5.0, "carbsG": 28.0, "fatG": 20.0, "items": [
+    { "id": 171, "source": "ESTIMATE", "name": "Crème brûlée", "brand": null, "amount": 1, "unit": "serving", "portion": null, "count": null, "kcal": 310, "proteinG": 5.0, "carbsG": 28.0, "fatG": 20.0, "alcoholG": null } ] },
+  { "id": 9, "name": "Wraps met kip", "kcal": 520, "proteinG": 34.0, "carbsG": 52.0, "fatG": 18.0, "items": [
+    { "id": 181, "source": "ESTIMATE", "name": "Wrap", "brand": null, "amount": 2, "unit": "serving", "portion": null, "count": null, "kcal": 300, "proteinG": 8.0, "carbsG": 50.0, "fatG": 8.0, "alcoholG": null },
+    { "id": 182, "source": "ESTIMATE", "name": "Kipfilet", "brand": null, "amount": 100, "unit": "g", "portion": null, "count": null, "kcal": 120, "proteinG": 24.0, "carbsG": 0.0, "fatG": 2.0, "alcoholG": null },
+    { "id": 183, "source": "ESTIMATE", "name": "Groenten", "brand": null, "amount": 100, "unit": "g", "portion": null, "count": null, "kcal": 100, "proteinG": 2.0, "carbsG": 2.0, "fatG": 8.0, "alcoholG": null } ] },
+  { "id": 10, "name": "Smoothie", "kcal": 240, "proteinG": 6.0, "carbsG": 48.0, "fatG": 3.0, "items": [
+    { "id": 191, "source": "ESTIMATE", "name": "Banaan", "brand": null, "amount": 120, "unit": "g", "portion": { "name": "stuk", "grams": 120, "ml": null }, "count": 1, "kcal": 105, "proteinG": 1.0, "carbsG": 27.0, "fatG": 0.0, "alcoholG": null },
+    { "id": 192, "source": "OFF", "name": "Halfvolle melk", "brand": "Campina", "amount": 200, "unit": "ml", "portion": null, "count": null, "kcal": 92, "proteinG": 6.8, "carbsG": 9.6, "fatG": 3.0, "alcoholG": null },
+    { "id": 193, "source": "ESTIMATE", "name": "Aardbeien", "brand": null, "amount": 100, "unit": "g", "portion": null, "count": null, "kcal": 43, "proteinG": 0.0, "carbsG": 11.4, "fatG": 0.0, "alcoholG": null } ] }
+] }

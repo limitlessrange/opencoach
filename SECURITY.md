@@ -20,8 +20,23 @@ compose up -d` (see deploy/README.md).
 
 - The `/api` Host/Origin/JSON filter against DNS rebinding and cross-site requests (ADR 0002 §6).
 - Login, sessions, invites and per-user data isolation (ADRs 0018, 0019: row-level security).
-- Handling of Garmin keys, model keys and other stored secrets (written once, never returned, encrypted at rest).
+- Handling of Garmin keys, model keys and other stored secrets (written once, never returned; see the next section for what
+  is encrypted).
 - Requests the server makes on a user's behalf: calendar feeds, Mealie, model endpoints, Open Food Facts (SSRF).
+
+## What is encrypted on the server, and what is not
+
+| Stored | How |
+|---|---|
+| Passwords | bcrypt hash |
+| Login sessions | SHA-256 of the token, never the token |
+| Model keys, Mealie tokens, calendar links, the push key | AES-256-GCM in the database; the key is `secrets.key` in the `garmin-key` volume, or `OPENCOACH_SECRETS_KEY` |
+| Everything in `backend.env` (database and first admin password, and a model key, feedback token or secrets key set there) | **Not encrypted**: keep the file at `chmod 600`, out of any repository, and out of unencrypted backups |
+| Garmin keys | **Not encrypted**: a file in the `garmin-key` volume that only the app's user can read (0600) |
+| Health data, food, journal, coach chats, routes | **Not encrypted** by OpenCoach: whoever has the database or a dump of it can read them |
+
+So protect the server's disk and your backups (deploy/README.md "Encrypt the server's disk" and "Backups"). What we are
+doing about it is in ADR 0046.
 
 ## Out of scope
 

@@ -1,5 +1,6 @@
 package dev.opencoach.core.onboarding
 
+import dev.opencoach.core.garmin.GarminMode
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

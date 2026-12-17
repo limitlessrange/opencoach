@@ -27,8 +27,8 @@ If a section is missing and you cannot infer it safely, say so in your hand-back
 - Every behaviour change has a test that fails without it: revert the change once and name the failing test in your
   hand-back. For Garmin-facing code, test the failure modes in `garmin/http-failure-modes.md`; assert the outcome in
   that table or the ADR, never what the code happens to do. If they disagree, stop and report.
-- Revert right after each fix and append `item | mutation | failing test as observed (N failed)` to `<worktree>/revert.log` right after that run (retro 030: rows written before the run recorded intent); a check
-  not in that file did not happen (retro 026: E9 lost its revert names to compaction; E5 skipped one).
+- Revert right after each fix and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; undo the mutation with Edit (never `cp` over a
+  repo file); a check not in that file did not happen (retros 026, 030, 050).
 - Never touch API keys/tokens; never call the real Garmin API.
 - Do not commit unless the brief says so (worktree briefs do).
 
@@ -44,9 +44,9 @@ the targeted run (`grep -rln '<route>' backend/*/src/test`): exact-key maps and 
 029: `WeightEndToEndTest` failed only in the lead's full build).
 Report counts from `*/build/test-results/test/*.xml`. Order: fixes, then the revert checks (logged), then ONE final run
 that names every test class changed since the ADR SHA in your brief, an earlier task's in this tree included
-(`git diff --name-only <sha> -- 'backend/*/src/test'`; a filtered run deletes the task's other XMLs: retro 040, B1b
-hid B1a's five core classes), in one command; nothing is edited after it. Each run of a test task replaces that
-task's result XMLs, and the reviewer audits those (retro 026). UP-TO-DATE/FROM-CACHE test tasks are not a pass. Before the
+(`git diff --name-only <sha> -- 'backend/*/src/test'`), in one command; nothing is edited after it. Copy its XMLs to
+`<scratch>/xml-<area>-<round>/` at once and name that folder: the next run, another builder's too, deletes them, and the
+reviewer audits those (retros 026, 040, 050). Stop only your own pid, never `pkill` by pattern (retro 050). UP-TO-DATE/FROM-CACHE test tasks are not a pass. Before the
 first app test run: `docker info >/dev/null 2>&1; echo $?`; non-zero -> don't start Docker or Gradle, hand back at once:
 "app tests NOT run" (retro 037).
 

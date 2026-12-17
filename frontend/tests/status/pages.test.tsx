@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openToday } from "../ui/openToday";
@@ -78,7 +78,7 @@ describe("Alle cijfers (/cijfers)", () => {
     expect(container.querySelector(".v3-big")).toHaveTextContent("66van 100");
     expect(screen.getByRole("img", { name: "66 valt in de strook van 50–74 · Gewone dag" })).toBeInTheDocument();
     expect(container.querySelector(".v3-thr .v3-on")).toHaveTextContent("50–74 · Gewone dag");
-    expect(screen.getByText(/geeft/).closest("p")).toHaveTextContent("66 geeft Gewone dag. Twee signalen buiten je normaal maken het Rustige dag.");
+    expect(screen.getByText(/geeft/).closest("p")).toHaveTextContent("66 geeft Gewone dag. Twee signalen maken het Rustige dag.");
     expect(container.textContent).not.toMatch(/Matig/);
     expect(screen.getByRole("heading", { name: /Herstel · Nog bezig/ })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /Slaap & stress · Korte slaap/ })).toBeInTheDocument();
@@ -177,6 +177,25 @@ describe("the spot page (/body/[part])", () => {
       expect(screen.getByText("Dit antwoord geldt ook op Vandaag. Tik een ander om het te wijzigen.")).toBeInTheDocument();
     });
 
+    it("§13.5: the page answers through the day's queue: taps in a row on a slow line send the first, then only the last (never two for one part)", async () => {
+      setActiveLang("nl");
+      const fn = serve(f.morning, { "gastrocnemius-right": f.healingCalf });
+      const waiting: ((r: Response) => void)[] = [];
+      const base = fn.getMockImplementation() as (p: string, i?: RequestInit) => Promise<Response>;
+      vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" ? new Promise<Response>((res) => waiting.push(res)) : base(p, init))));
+      render(<SpotView part="gastrocnemius-right" />);
+      await readyH1();
+      await userEvent.click(screen.getByRole("radio", { name: "Zelfde" }));
+      await userEvent.click(screen.getByRole("radio", { name: "Slechter" }));
+      await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
+      expect(vi.mocked(fetch).mock.calls.filter((c) => c[1]?.method === "PUT")).toHaveLength(1); // the others wait
+      expect(screen.getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true");
+      await act(async () => waiting[0](json({})));
+      await waitFor(() => expect(waiting).toHaveLength(2));
+      const bodies = vi.mocked(fetch).mock.calls.filter((c) => c[1]?.method === "PUT").map((c) => JSON.parse(String(c[1]?.body)).answer);
+      expect(bodies).toEqual(["SAME", "BETTER"]); // "Slechter" was replaced by the last tap
+    });
+
     it("today's answer is selected, the track stays, and 'Vandaag gemeld' is gone", async () => {
       setActiveLang("nl");
       serve(f.morning, { "gastrocnemius-right": answeredToday("WORSE") });
@@ -186,6 +205,18 @@ describe("the spot page (/body/[part])", () => {
       expect(screen.getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "false");
       expect(screen.queryByText(/Vandaag gemeld/)).toBeNull();
       expect(screen.queryByRole("button", { name: "Opslaan" })).toBeNull();
+    });
+
+    it("a spot that closed meanwhile (409 NO_FOLLOW_UP) says so, with no 'Niet opgeslagen · Opnieuw' line, and the segment goes back", async () => {
+      setActiveLang("nl");
+      const fn = serve(f.morning, { "gastrocnemius-right": answeredToday("SAME") });
+      vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" ? Promise.resolve(json({ code: "NO_FOLLOW_UP" }, 409)) : fn(p, init))));
+      render(<SpotView part="gastrocnemius-right" />);
+      await readyH1();
+      await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
+      expect(await screen.findByText("Je meldde hier vandaag niets. Hieronder je eerdere keren.", { selector: ".v3-problem" })).toBeInTheDocument();
+      expect(document.querySelector(".v4-saved")?.textContent).toBe("");
+      expect(screen.getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "true");
     });
 
     it("a failed save reverts the segment and says 'Niet opgeslagen · Opnieuw'; Opnieuw saves it again", async () => {
@@ -200,9 +231,12 @@ describe("the spot page (/body/[part])", () => {
       expect(screen.getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "true");
       expect(screen.getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "false");
       fail = false;
+      const reads = () => fn.mock.calls.filter((c) => c[1]?.method !== "PUT" && String(c[0]).includes("gastrocnemius-right")).length;
+      const before = reads();
       await userEvent.click(within(document.querySelector(".v4-saved") as HTMLElement).getByRole("button", { name: "Opnieuw" }));
       await waitFor(() => expect(screen.getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true"));
       expect(document.querySelector(".v4-saved")?.textContent).toBe("");
+      await waitFor(() => expect(reads()).toBe(before + 1)); // the curve and the reports follow the stored answer, also after Opnieuw
     });
   });
 

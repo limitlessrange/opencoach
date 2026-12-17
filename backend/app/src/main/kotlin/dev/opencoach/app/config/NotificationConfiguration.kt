@@ -11,10 +11,10 @@ import dev.opencoach.app.persistence.JdbcNotificationSettingsRepository
 import dev.opencoach.app.persistence.JdbcPushDeviceRepository
 import dev.opencoach.app.persistence.JdbcServerSettings
 import dev.opencoach.app.push.PushProperties
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.app.push.VapidKeyStore
 import dev.opencoach.app.push.WebPushSender
 import dev.opencoach.app.scheduling.NotificationRunner
@@ -25,15 +25,14 @@ import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.port.BodyLogRepository
 import dev.opencoach.core.port.CoachProfileRepository
 import dev.opencoach.core.port.PushSender
+import dev.opencoach.core.port.TransactionRunner
 import dev.opencoach.core.port.WeighInRefresher
-import dev.opencoach.core.port.WeightQueries
 import dev.opencoach.core.sync.SyncService
+import dev.opencoach.core.weight.port.WeightQueries
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
-import org.springframework.transaction.PlatformTransactionManager
-import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 
@@ -76,6 +75,7 @@ class NotificationConfiguration {
         targets: TargetService,
         sender: PushSender,
         syncService: SyncService,
+        transactions: TransactionRunner,
         clock: Clock,
         sync: SyncProperties,
         functions: ActiveFunctionsReader,
@@ -86,14 +86,14 @@ class NotificationConfiguration {
         settings, devices, ledger, feels, reads, weight, profiles, body, targets, sender,
         // ADR 0031 A6: one weight call for today, under the sync's Garmin lock, with the user's own key.
         WeighInRefresher { syncService.refreshWeightToday(it) },
-        clock, sync.zone,
+        transactions, clock, sync.zone,
         // A8.3: the tick of NotificationTick, so the last tick before a plan window's end is known.
         tick = sync.snapshotCheckInterval,
         functions = functions, modes = modes, energySettings = energySettings, energyQueries = energyQueries,
     )
 
     @Bean
-    fun notificationRunner(service: NotificationService, manager: PlatformTransactionManager) = NotificationRunner(service, TransactionTemplate(manager))
+    fun notificationRunner(service: NotificationService) = NotificationRunner(service)
 
     @Bean
     fun notificationTick(runner: NotificationRunner, users: SyncUsers, auth: AuthProperties) = NotificationTick(runner, users, auth)

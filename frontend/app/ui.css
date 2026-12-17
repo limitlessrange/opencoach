@@ -187,6 +187,7 @@
 .ui-shell .wk-textbtn:disabled, .ui-shell .v4-textbtn:disabled, .ui-shell .v3-linkbtn:disabled, .ui-shell .kr-dismiss:disabled, .ui-shell .dp-today:disabled, .ui-shell .bm-whole:disabled { border: 0; background: transparent; color: var(--ink3); cursor: default; }
 /* aria-disabled (a busy button that keeps the focus, ADR 0044 D11): no hover or press cue, no pointer. */
 .ui-btn[aria-disabled="true"], .ui-btn2[aria-disabled="true"] { cursor: default; }
+.ui-shell .v4-textbtn[aria-disabled="true"] { color: var(--ink3); cursor: default; text-decoration: none; }
 @media (prefers-reduced-motion: no-preference) {
   .ui-btn, .wk-primary, .v3-btn, .ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button { transition: background-color var(--motion) ease-out, transform var(--motion) ease-out; }
   .ui-btn:active:not(:disabled):not([aria-disabled="true"]), .wk-primary:active:not(:disabled), .v3-btn:active:not(:disabled), .ui-btn2:active:not(:disabled):not([aria-disabled="true"]), .wk-outline:active:not(:disabled), .st-outline:active:not(:disabled) { transform: scale(0.97); }

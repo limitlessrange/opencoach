@@ -5,6 +5,7 @@ import dev.opencoach.mobile.ui.i18n.redesign
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.fail
 
@@ -20,7 +21,7 @@ class RedesignWordsParityTest {
         if (!file.exists()) fail("ADR 0024 not found at $path")
         val lines = file.readLines()
         val rows = linkedMapOf<String, Pair<String, String>>()
-        // Section 6 and, as the words live with their ruling, section 4.3 (checkin.askCoach, checkin.self) and 4.5 (today.goal.*, today.more*).
+        // Section 6 and, as the words live with their ruling, section 4.3 (the nine checkin.* words) and 4.5 (today.goal.*, today.more*).
         for ((start, name) in listOf("## 6." to "section 6", "### 4.3" to "section 4.3", "### 4.5" to "section 4.5")) {
             val from = lines.indexOfFirst { it.startsWith(start) }
             assertTrue(from >= 0, "$name not found in $path")
@@ -37,12 +38,19 @@ class RedesignWordsParityTest {
     }
 
     @Test
-    fun `the words tables of ADR 0024 sections 6 and 4-3 and 4-5 are found and have their fifteen rows`() {
+    fun `the words tables of ADR 0024 sections 6 and 4-3 and 4-5 are found and have their twenty-two rows`() {
         val rows = adrRows()
-        assertEquals(15, rows.size, "rows read: ${rows.keys}")
+        // 9 of section 6, 9 of section 4.3 (amended 2026-12-16: the compact card's checkin.self went, 8 words came), 4 of section 4.5.
+        assertEquals(22, rows.size, "rows read: ${rows.keys}")
         assertTrue(rows.containsKey("settings.adminGroup") && rows.containsKey("disclosure.collapsed"), "the first and the last row of section 6 must be read")
         assertTrue(rows.containsKey("disclosure.expanded"), "both disclosure rows of section 6 must be read")
-        assertTrue(rows.containsKey("checkin.askCoach") && rows.containsKey("checkin.self"), "both rows of section 4.3 must be read")
+        assertTrue(
+            rows.keys.containsAll(
+                listOf("checkin.askCoach", "checkin.counts", "checkin.provisional", "checkin.saved", "checkin.savedProvisional", "checkin.savedShort", "checkin.moreSpot", "checkin.moreSpots", "checkin.failed"),
+            ),
+            "all nine rows of section 4.3 must be read",
+        )
+        assertFalse(rows.containsKey("checkin.self"), "the compact card and its word are gone")
         assertTrue(rows.keys.containsAll(listOf("today.goal.toGo", "today.goal.reached", "today.more", "today.more.sub")), "all four rows of section 4.5 must be read")
     }
 

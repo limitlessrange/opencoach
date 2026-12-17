@@ -104,15 +104,17 @@ describe("weight words (D46)", () => {
     expect(trend("SHORT", 0)).toBe("Je gewicht blijft gelijk.");
     expect(weightWords(w, weight({ changePerWeekKg: null, noTrend: "SHORT" }))?.spoken).toContain("Je weegmomenten beslaan nog een te korte periode voor een trend.");
   });
-  it("the goal sentence uses avg7 (else latest); at goal below 0.1; nothing without a goal", () => {
-    expect(weightWords(w, weight())?.goal).toBe("Nog 4,5 kg tot 80,0 kg.");
+  it("the goal sentence uses the shown weigh-in, never avg7; at goal below 0.1; nothing without a goal", () => {
+    // owner 2026-12-16: the page showed 93,9 and "Nog 4,1 kg tot 90,0 kg." (from the average 94,1)
+    expect(weightWords(w, weight({ avg7Kg: 94.1, latestKg: 93.9, goalKg: 90 }))?.goal).toMatch(/^Nog 3,9\skg tot 90,0\skg\.$/);
+    expect(weightWords(w, weight())?.goal).toBe("Nog 4,2 kg tot 80,0 kg.");
     expect(weightWords(w, weight({ avg7Kg: null, latestKg: 83 }))?.goal).toBe("Nog 3,0 kg tot 80,0 kg.");
-    expect(weightWords(w, weight({ avg7Kg: 80.05 }))?.goal).toBe("Je zit op je streefgewicht van 80,0 kg.");
+    expect(weightWords(w, weight({ latestKg: 80.05 }))?.goal).toBe("Je zit op je streefgewicht van 80,0 kg.");
     expect(weightWords(w, weight({ goalKg: null, goalSource: null }))?.goal).toBeNull();
   });
   it("no weigh-in: null; spoken order is weight, date, trend, goal", () => {
     expect(weightWords(w, NO_WEIGHT)).toBeNull();
-    expect(weightWords(w, weight())?.spoken).toBe("Gewicht 84,2 kg, gewogen 28 november. Je gewicht daalt: 0,4 kg per week. Nog 4,5 kg tot 80,0 kg.");
+    expect(weightWords(w, weight())?.spoken).toBe("Gewicht 84,2 kg, gewogen 28 november. Je gewicht daalt: 0,4 kg per week. Nog 4,2 kg tot 80,0 kg.");
   });
 });
 

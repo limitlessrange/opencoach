@@ -30,7 +30,7 @@ class FreshnessTest {
         val dayOf: (Long) -> Long = { ms -> ms.floorDiv(86_400_000L) }
     }
 
-    private fun <T> TestScope.loader(clock: Clock, fetch: suspend () -> T) = Loader(this, clock.nowMs, clock.dayOf, fetch)
+    private fun <T> TestScope.loader(clock: Clock, fetch: suspend () -> T) = Loader(this, clock.nowMs, clock.dayOf, fetch = fetch)
 
     private fun TestScope.store(backend: FoodBackend, clock: Clock) =
         FoodStore(FoodEnv(this, backend.server.api(this), { Lang.NL }, { 720 }, { "2026-12-01" }, clock.nowMs, clock.dayOf))

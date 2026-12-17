@@ -55,7 +55,7 @@ class HomeService(
     private val clock: Clock,
     private val zone: ZoneId,
     /** ADR 0033 section 5.2: the call is check-in only without a key; null = CONNECTED. */
-    modes: dev.opencoach.core.port.GarminModes? = null,
+    modes: dev.opencoach.core.garmin.GarminModes? = null,
 ) {
     private val callAssembler = CallAssembler(workouts, modes)
 

@@ -11,12 +11,13 @@ import dev.opencoach.core.port.PushDeviceRepository
 import dev.opencoach.core.port.PushMessage
 import dev.opencoach.core.port.PushResult
 import dev.opencoach.core.port.PushSender
+import dev.opencoach.core.port.TransactionRunner
 import dev.opencoach.core.port.WeighInRefresh
 import dev.opencoach.core.port.WeighInRefresher
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
 import dev.opencoach.core.weight.WeightGrip
 import dev.opencoach.core.weight.WeightSlope
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -71,7 +72,10 @@ class FakePushDevices : PushDeviceRepository {
         find(userId, id)?.let { rows[id] = userId to it.copy(enabled = false, lastFailureAt = at) }
     }
     override fun delete(userId: UserId, id: Long) = find(userId, id) != null && rows.remove(id) != null
+    /** Runs at the start of every [markSuccess]: what goes wrong while an accepted push is stored. */
+    var whileMarkingSuccess: () -> Unit = {}
     override fun markSuccess(userId: UserId, id: Long, at: Instant) {
+        whileMarkingSuccess()
         find(userId, id)?.let { rows[id] = userId to it.copy(lastSuccessAt = at) }
     }
     override fun markFailure(userId: UserId, id: Long, at: Instant) {
@@ -89,6 +93,27 @@ class FakeLedger : NotificationLedger {
     override fun record(userId: UserId, rows: List<SentPush>) {
         for (row in rows) {
             if (all(userId).none { it.type == row.type && it.subject == row.subject }) this.rows += userId to row
+        }
+    }
+    /** Runs at the start of every release: what goes wrong while a claim is given back. */
+    var whileReleasing: () -> Unit = {}
+    override fun release(userId: UserId, rows: List<SentPush>) {
+        whileReleasing()
+        this.rows.removeAll { (user, row) -> user == userId && rows.any { it.type == row.type && it.subject == row.subject } }
+    }
+}
+
+/** Runs the block directly and knows whether a transaction is [open] (ADR 0031 A13: none while Garmin or a push service answers). */
+class RecordingTransactions : TransactionRunner {
+    var open = false
+        private set
+    override fun <T> run(block: () -> T): T {
+        check(!open) { "a transaction inside a transaction" }
+        open = true
+        try {
+            return block()
+        } finally {
+            open = false
         }
     }
 }
@@ -139,7 +164,10 @@ class FakeWeighInRefresher(private val weights: FakeWeighIns) : WeighInRefresher
     var result = WeighInRefresh.REFRESHED
     val arrives = mutableMapOf<UserId, LocalDate>()
     val calls = mutableListOf<UserId>()
+    /** Runs at the start of every refresh: what is true, or what another evaluation does, while Garmin answers. */
+    var whileAsking: () -> Unit = {}
     override fun refreshToday(userId: UserId): WeighInRefresh {
+        whileAsking()
         calls += userId
         if (result == WeighInRefresh.REFRESHED) arrives.remove(userId)?.let { weights.dates.getOrPut(userId) { mutableListOf() } += it }
         return result
@@ -151,8 +179,11 @@ class FakePushSender : PushSender {
     val results = mutableMapOf<Long, PushResult>()
     val sent = mutableListOf<Pair<PushDevice, PushMessage>>()
     var acceptAll = true
+    /** Runs at the start of every send: what is true, or what goes wrong, while the push service answers. */
+    var whileSending: (PushDevice) -> Unit = {}
     override fun accepts(endpoint: String, p256dh: String, auth: String) = acceptAll && endpoint.startsWith("https://")
     override fun send(device: PushDevice, message: PushMessage): PushResult {
+        whileSending(device)
         sent += device to message
         return results[device.id] ?: PushResult.Accepted(201)
     }

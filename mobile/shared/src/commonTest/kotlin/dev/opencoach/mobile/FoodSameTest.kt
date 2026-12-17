@@ -177,7 +177,7 @@ class FoodSameTest {
         assertEquals("/api/food/days/2026-12-01/copy", post.path)
         assertEquals("2026-11-30", post.obj().str("from"))
         assertEquals("BREAKFAST", post.obj().str("slot"))
-        assertEquals(AddedLine("Griekse yoghurt 10% en Granola", MealSlot.BREAKFAST), food.added.value)
+        assertEquals(AddedLine("Griekse yoghurt 10% en Granola", MealSlot.BREAKFAST, date = "2026-12-01"), food.added.value)
         assertEquals(listOf(902L, 903L), food.undo.value?.ids)
         assertTrue(food.undo.value?.line === food.added.value)
         assertEquals(2, food.loaded()?.entries?.count { it.slot == MealSlot.BREAKFAST })
@@ -193,7 +193,7 @@ class FoodSameTest {
         food.undo()
         advanceUntilIdle()
         assertEquals(listOf(902L, 903L), backend.deleted())
-        assertEquals(AddedLine("Griekse yoghurt 10% en Granola", MealSlot.BREAKFAST), food.deleted.value)
+        assertEquals(AddedLine("Griekse yoghurt 10% en Granola", MealSlot.BREAKFAST, date = "2026-12-01"), food.deleted.value)
         assertNull(food.added.value)
         assertNull(food.undo.value)
     }
@@ -261,7 +261,7 @@ class FoodSameTest {
         val food = open(backend)
         food.copyYesterday(food.copyRows(food.loaded() ?: error("no day")).single())
         advanceUntilIdle()
-        food.added(AddedLine("Koekje", MealSlot.SNACK))
+        food.added(AddedLine("Koekje", MealSlot.SNACK, date = "2026-12-01"))
         advanceUntilIdle()
         assertNull(food.undo.value)
         food.undo()
@@ -324,7 +324,7 @@ class FoodSameTest {
         val food = open(backend)
         food.copyYesterday(food.copyRows(food.loaded() ?: error("no day")).single())
         advanceUntilIdle()
-        assertEquals(AddedLine("Alleen dit", MealSlot.BREAKFAST), food.added.value)
+        assertEquals(AddedLine("Alleen dit", MealSlot.BREAKFAST, date = "2026-12-01"), food.added.value)
         assertEquals(listOf(950L), food.undo.value?.ids)
     }
 
@@ -377,7 +377,7 @@ class FoodSameTest {
         assertEquals(MealSlot.BREAKFAST, food.copyFocus.value)
         food.copyFocusTaken()
         assertNull(food.copyFocus.value)
-        food.added(AddedLine("Koekje", MealSlot.SNACK), listOf(77L))
+        food.added(AddedLine("Koekje", MealSlot.SNACK, date = "2026-12-01"), listOf(77L))
         food.undo()
         advanceUntilIdle()
         assertNull(food.copyFocus.value)
@@ -415,7 +415,7 @@ class FoodSameTest {
         assertEquals("8710400000035", body.str("productCode"))
         assertEquals(150.0, body.num("amount"))
         assertEquals("g", body.str("unit"))
-        assertEquals(AddedLine("Griekse yoghurt 10%", MealSlot.BREAKFAST), r.add.result.value)
+        assertEquals(AddedLine("Griekse yoghurt 10%", MealSlot.BREAKFAST, date = "2026-12-01"), r.add.result.value)
         assertEquals(listOf(99L), r.food.undo.value?.ids)
         // The list keeps its order for the visit: no second read of the recent items.
         assertEquals(1, backend.server.seen.count { it.path == "/api/food/recent" })

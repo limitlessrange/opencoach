@@ -36,8 +36,11 @@ class CoachWork(private val executor: ExecutorService) : BackgroundWork {
     }
 }
 
-/** ADR 0021 section 4.1 and 4.3: DONE matching after a sync, the adjust triggers after check-in, sync and calendar refresh. */
-class CoachTriggers(private val work: CoachWork, private val tracker: PlanTracker, private val adjust: AdjustService) : CoachTriggerHook {
+/**
+ * ADR 0021 section 4.1 and 4.3: DONE matching after a sync, the adjust triggers after check-in, sync and calendar refresh. [work] waits
+ * for a running transaction ([AfterCommitWork]): a check-in saved by a tap on a coach card is not readable for the coach's thread before.
+ */
+class CoachTriggers(private val work: BackgroundWork, private val tracker: PlanTracker, private val adjust: AdjustService) : CoachTriggerHook {
     override fun afterCheckin(userId: UserId) {
         work.later(userId, "adjust after check-in") { adjust.evaluate(userId) }
     }

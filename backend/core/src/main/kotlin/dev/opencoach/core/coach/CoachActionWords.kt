@@ -35,6 +35,10 @@ object CoachActionWords {
             )
         }.toTypedArray(),
         "action.FIXED_MEAL.title" to Entry("Vaste maaltijd instellen · {slot}, {days}", "Set a fixed meal · {slot}, {days}"),
+        "action.FIXED_MEAL.fill" to Entry(
+            "Vult ook de vitamines en mineralen in bij wat je {day} al van deze maaltijd hebt gelogd. Calorieën en hoeveelheden blijven gelijk.",
+            "Also fills in the vitamins and minerals of what you already logged of this meal {day}. Calories and amounts stay the same.",
+        ),
         "action.FIXED_MEAL.confirm" to Entry("Instellen", "Set"),
         "action.FIXED_MEAL.done" to Entry("{Slot} staat nu als vaste maaltijd in je plan.", "{Slot} is now a fixed meal in your plan."),
         // ADR 0025 A10 (the check-in and the body spot through the coach)

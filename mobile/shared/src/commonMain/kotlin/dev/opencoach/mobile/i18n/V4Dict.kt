@@ -3,15 +3,10 @@ package dev.opencoach.mobile.i18n
 /** Design v4 words (docs/design/v4/system.md §5, decisions D1–D24): check-in, refresh, ledger, doors, settings groups. */
 data class V4Dict(
     val checkTitle: String,
-    /** "3 vragen · telt mee in je advies" (D7). */
-    val checkCount: (n: Int) -> String,
-    val checkCountPending: (n: Int) -> String,
-    val savedLine: String,
-    val savedPendingLine: String,
     val notSaved: String,
     val retry: String,
-    /** "✓ Meegenomen · je advies blijft Rustige dag" (D5, live, after the last answer). */
-    val takenNow: (level: String?) -> String,
+    /** "✓ Meegenomen · je advies blijft Rustige dag" (D5, live, after the last answer); [changed]: "is nu" (v5 section 13.5). */
+    val takenNow: (level: String?, changed: Boolean) -> String,
     val change: String,
     val comparedWithYesterday: String,
     /** iPad Herstel pointer line: "2 plekken, hieronder" (D7). */
@@ -55,13 +50,9 @@ data class V4Dict(
 
 val NlV4 = V4Dict(
     checkTitle = "Even checken",
-    checkCount = { n -> "$n ${if (n == 1) "vraag" else "vragen"} · telt mee in je advies" },
-    checkCountPending = { n -> "$n ${if (n == 1) "vraag" else "vragen"} · geeft een voorlopig advies" },
-    savedLine = "Opgeslagen · telt mee in je advies",
-    savedPendingLine = "Opgeslagen · je advies is voorlopig",
     notSaved = "Niet opgeslagen",
     retry = "Opnieuw",
-    takenNow = { level -> if (level != null) "Meegenomen · je advies blijft $level" else "Meegenomen" },
+    takenNow = { level, changed -> if (level != null) "Meegenomen · je advies ${if (changed) "is nu" else "blijft"} $level" else "Meegenomen" },
     change = "Wijzig",
     comparedWithYesterday = "Vergeleken met gisteren?",
     spotsBelow = { n -> if (n == 1) "1 plek, hieronder" else "$n plekken, hieronder" },
@@ -103,13 +94,9 @@ val NlV4 = V4Dict(
 
 val EnV4 = V4Dict(
     checkTitle = "Quick check",
-    checkCount = { n -> "$n ${if (n == 1) "question" else "questions"} · counts in your advice" },
-    checkCountPending = { n -> "$n ${if (n == 1) "question" else "questions"} · gives a provisional advice" },
-    savedLine = "Saved · counts in your advice",
-    savedPendingLine = "Saved · your advice is provisional",
     notSaved = "Not saved",
     retry = "Try again",
-    takenNow = { level -> if (level != null) "Counted · your advice stays $level" else "Counted" },
+    takenNow = { level, changed -> if (level != null) "Counted · your advice ${if (changed) "is now" else "stays"} $level" else "Counted" },
     change = "Change",
     comparedWithYesterday = "Compared with yesterday?",
     spotsBelow = { n -> if (n == 1) "1 spot, below" else "$n spots, below" },

@@ -174,6 +174,38 @@ class CoachHubToolsTest {
         assertThat(f.results().single().isError).isFalse()
     }
 
+    private val breadWithFibre = bread.dropLast(1) + ""","micros":[{"id":"fibre","amount":4.2}]}"""
+
+    @Test
+    fun `set_fixed_meal says on the card and to the model that the tap also fills in what is logged today, and shows no value (ADR 0041 V18)`() {
+        val f = fixture(call("set_fixed_meal", """{"slot":"breakfast","name":"Ontbijt","items":[$breadWithFibre]}"""))
+        f.reads.fillable += TEST_USER to monday
+
+        val turn = f.chat.send(TEST_USER, "zet de vitamines ook bij vandaag", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as dev.opencoach.core.coach.FixedMealPayload
+        assertThat(payload.fillDate).isEqualTo(monday)
+        assertThat(ActionPayloads.fromJson(ActionKind.FIXED_MEAL, ActionPayloads.toJson(payload))).isEqualTo(payload)
+        assertThat(turn.extras.actions.single().lines.last())
+            .isEqualTo("Vult ook de vitamines en mineralen in bij wat je vandaag al van deze maaltijd hebt gelogd. Calorieën en hoeveelheden blijven gelijk.")
+        assertThat(f.results().single().json).contains("\"fillsToday\":true").contains("tell the person").doesNotContain("4.2")
+    }
+
+    @Test
+    fun `set_fixed_meal with nothing to fill in today promises nothing`() {
+        val f = fixture(call("set_fixed_meal", """{"slot":"breakfast","name":"Ontbijt","items":[$breadWithFibre]}"""))
+        f.reads.fillable += OTHER_USER to monday
+
+        val turn = f.chat.send(TEST_USER, "elke ochtend brood", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as dev.opencoach.core.coach.FixedMealPayload
+        assertThat(payload.fillDate).isNull()
+        assertThat(ActionPayloads.toJson(payload)).doesNotContain("fillDate")
+        assertThat(ActionPayloads.fromJson(ActionKind.FIXED_MEAL, ActionPayloads.toJson(payload))).isEqualTo(payload)
+        assertThat(turn.extras.actions.single().lines).noneMatch { it.startsWith("Vult ook") }
+        assertThat(f.results().single().json).contains("\"fillsToday\":false").doesNotContain("same tap")
+    }
+
     @Test
     fun `log_food with micros that are not a list still prepares the card`() {
         val f = fixture(call("log_food", """{"slot":"breakfast","items":[{"name":"Koffie","amount":200,"unit":"ml","kcal":2,"micros":"veel"}]}"""))

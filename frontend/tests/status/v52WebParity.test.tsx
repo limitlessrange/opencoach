@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoachNoteCard } from "@/components/status/CoachNoteCard";
 import { TodayView } from "@/components/status/TodayView";
 import { Fits } from "@/components/status/VerdictHeader";
+import { SportIcon, WorkoutsIcon } from "@/components/ui/Icons";
 import { setActiveLang } from "@/lib/i18n";
 import { openToday } from "../ui/openToday";
 import * as f from "../fixtures/status";
@@ -195,12 +196,28 @@ describe("Gepland row: the app's sport badge, stair and subline", () => {
     expect(link.querySelector(".ui-chev")).not.toBeNull();
   });
 
-  it("two workouts keep the one-line text row (no single badge)", async () => {
+  it("two workouts are two rows in the same card, each its own link with its own badge (ADR 0014 S29: one row per session)", async () => {
     serve(today({ "GET /api/week": json(weekResponse({ acceptedToday: [workout({ id: 1, start: "07:00", kind: "STRENGTH" }), workout({ id: 2, start: "19:30", kind: "BASKETBALL" })] })) }));
     const { container } = render(<TodayView />);
     await ready();
     await waitFor(() => expect(container.querySelector(".v5-plan")).not.toBeNull());
-    expect(container.querySelector(".v5-plan-badge")).toBeNull();
+    const rows = within(container.querySelector(".v5-plan") as HTMLElement).getAllByRole("link");
+    expect(rows).toHaveLength(2);
+    expect(rows.map((r) => r.querySelector(".v5-plan-title")?.textContent)).toEqual(["07:00 Kracht bovenlichaam", "19:30 Kracht bovenlichaam"]);
+    expect(container.querySelectorAll(".v5-plan-badge")).toHaveLength(2);
+  });
+
+  it("the ball icon is for BASKETBALL only; yoga, a run and strength carry the general workout icon (S7)", async () => {
+    serve(today({ "GET /api/week": json(weekResponse({ acceptedToday: [workout({ id: 1, start: "07:00", kind: "YOGA" }), workout({ id: 2, start: "12:00", kind: "RUN" }), workout({ id: 3, start: "19:30", kind: "BASKETBALL" })] })) }));
+    const { container } = render(<TodayView />);
+    await ready();
+    await waitFor(() => expect(container.querySelector(".v5-plan")).not.toBeNull());
+    const html = (el: Element) => el.querySelector("svg")?.innerHTML;
+    const ball = render(<SportIcon />).container;
+    const general = render(<WorkoutsIcon />).container;
+    expect(html(ball)).not.toBe(html(general));
+    const badges = Array.from(container.querySelectorAll(".v5-plan-badge"));
+    expect(badges.map(html)).toEqual([html(general), html(general), html(ball)]);
   });
 
   it("the badge is in the load hue (36 x 36), the intensity word is ink 600 and only the stair takes load", () => {
@@ -219,28 +236,29 @@ describe("check-in card without a coach: the app's canAskCoach", () => {
   const card = async () => {
     render(<TodayView />);
     await ready();
-    await screen.findByRole("button", { name: "Zelf invullen" });
+    await screen.findByRole("radiogroup", { name: "Hoe voel je je?" });
   };
 
   it.each([
     ["coach switched off", { available: true, enabled: false }],
     ["coach not available", { available: false, enabled: true }],
-  ])("%s: 'Zelf invullen' is the one Primary and there is no 'Vertel het de coach'", async (_n, c) => {
+  ])("%s: the five words stand there and there is no 'Vertel het de coach' link (and no Primary)", async (_n, c) => {
     serve(coach(c));
     await card();
-    expect(screen.queryByRole("button", { name: "Vertel het de coach" })).toBeNull();
-    const self = screen.getByRole("button", { name: "Zelf invullen" });
-    expect(self.className).toMatch(/\bui-btn\b/);
-    expect(self.className).not.toMatch(/v4-textbtn/);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Vertel het de coach" })).toBeNull());
+    expect(screen.getAllByRole("radio").length).toBeGreaterThanOrEqual(5);
+    expect(screen.queryByRole("button", { name: "Zelf invullen" })).toBeNull();
+    expect(document.querySelector(".v4-check .ui-btn, .v4-check .ui-btn2")).toBeNull();
   });
 
-  it("coach on: 'Vertel het de coach' stays the Primary and 'Zelf invullen' the text button", async () => {
+  it("coach on: 'Vertel het de coach' is a quiet link in the title row, never a button", async () => {
     serve(coach({ available: true, enabled: true }));
     render(<TodayView />);
     await ready();
-    const ask = await screen.findByRole("button", { name: "Vertel het de coach" });
-    expect(ask.className).toMatch(/\bui-btn\b/);
-    expect(screen.getByRole("button", { name: "Zelf invullen" }).className).toMatch(/v4-textbtn/);
+    const ask = await screen.findByRole("link", { name: "Vertel het de coach" });
+    expect(ask.className).toMatch(/v5-feel-coach/);
+    expect(ask.className).not.toMatch(/ui-btn/);
+    expect(screen.queryByRole("button", { name: "Vertel het de coach" })).toBeNull();
   });
 });
 

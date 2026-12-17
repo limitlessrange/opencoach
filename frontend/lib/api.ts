@@ -740,8 +740,14 @@ export const getCheckinToday = () => getJson<CheckInToday>("/api/checkin/today")
 
 /** PUT /api/checkin/today. 400 INVALID_CHECKIN arrives as an ApiError with that code (also 403/415 from the filter). */
 export async function putCheckin(input: CheckInInput): Promise<CheckIn> {
-  return sendJson<CheckIn>("PUT", "/api/checkin/today", input);
+  return call<CheckIn>("PUT", "/api/checkin/today", input, SAVE_TIMEOUT_MS);
 }
+
+/**
+ * The check-in card sends one request per track at a time (v5 §13.5), so a request that never answers must end as a failed save
+ * (`call`'s abort timer, the way the functions and the chat do it) or it would block its track for good.
+ */
+export const SAVE_TIMEOUT_MS = 10_000;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Level 5 (ADR 0009 §7): the experience home, the body log, routes. Unknown fields are ignored; enums are UPPER_CASE;
@@ -978,7 +984,7 @@ export const deleteBodyRating = (part: string) => sendJson<Body>("DELETE", bodyP
 
 /** PUT /api/body/today/{part}/follow-up: 409 NO_FOLLOW_UP when the part was not open before today. */
 export const putFollowUp = (part: string, answer: BodyAnswer, tagActivityId: number | null = null) =>
-  sendJson<Body>("PUT", `${bodyPath(part)}/follow-up`, { answer, tagActivityId });
+  call<Body>("PUT", `${bodyPath(part)}/follow-up`, { answer, tagActivityId }, SAVE_TIMEOUT_MS);
 
 // ---- Journal (ADR 0010 section 7) ----
 
@@ -3530,6 +3536,8 @@ export interface FoodEstimateItem {
   /** ADR 0030: the natural portion and how many; `amount` = count x grams (g or ml). Both null for a plain item. */
   portion?: FoodPortion | null;
   count?: number | null;
+  /** ADR 0029 P6: what the person can choose instead, whole items for the same amount: products, then the model's own estimate (`product` null). Absent or [] = no choice. */
+  options?: FoodEstimateItem[];
 }
 
 export interface FoodEstimate {
@@ -3551,6 +3559,25 @@ export interface TargetHistoryDay {
   targetKcal: number | null;
   /** F22 */
   carbTargetG?: number | null;
+  /** ADR 0022 F37 (whole kcal; absent on an older server = null; all null without a Garmin). */
+  burnedKcal?: number | null;
+  burnedRestingKcal?: number | null;
+  burnedActiveKcal?: number | null;
+  /** Eaten minus burned of a complete day (negative = ate less); the server decides it, a client never subtracts. */
+  balanceKcal?: number | null;
+}
+
+/** ADR 0022 F37.3: one ISO week (`from` = its Monday), oldest first; the mean is null under 4 counted days. */
+export interface TargetHistoryWeek {
+  from: string;
+  countedDays: number;
+  meanBalanceKcal: number | null;
+}
+
+export interface TargetHistory {
+  days: TargetHistoryDay[];
+  /** Absent on an older server = empty. */
+  weeks?: TargetHistoryWeek[];
 }
 
 /** POST body (section 7 + F1.4): PLANNED/MEALIE nutrition is computed by the server, client values are ignored. */
@@ -3629,6 +3656,59 @@ export const COPY_STALE = "COPY_STALE";
  * entries, in order) | 409 COPY_STALE (the target slot has an entry, or `from` has nothing to copy) | 400 INVALID_DATE.
  */
 export const copyFood = (date: string, from: string, slot: FoodSlot) => call<{ entries: FoodEntry[] }>("POST", `/api/food/days/${encodeURIComponent(date)}/copy`, { from, slot });
+// ---- ADR 0022 F36: "Mijn maaltijden" (saved meals) --------------------------------------------------------------------------
+export const SAVED_MEAL_NOT_FOUND = "SAVED_MEAL_NOT_FOUND";
+export const SAVED_MEAL_NAME_TAKEN = "SAVED_MEAL_NAME_TAKEN";
+export const SAVED_MEAL_LIMIT = "SAVED_MEAL_LIMIT";
+export const MEAL_STALE = "MEAL_STALE";
+
+/** F36.5: one item of a saved meal; `portion` and `count` as in the F5.1 entry. Micros and NOVA are kept on the server, not shown. */
+export interface SavedMealItem {
+  id: number;
+  source: FoodSource;
+  name: string;
+  brand: string | null;
+  amount: number;
+  unit: FoodUnit;
+  portion: FoodPortion | null;
+  count: number | null;
+  kcal: number;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  alcoholG: number | null;
+}
+
+/** F36.5: the totals are the sums of ONE portion; a macro is null when any item does not know it. */
+export interface SavedMeal {
+  id: number;
+  name: string;
+  kcal: number;
+  proteinG: number | null;
+  carbsG: number | null;
+  fatG: number | null;
+  items: SavedMealItem[];
+}
+
+/** The PUT's item: a size only for an item whose text changed (`amount` or `count`, never both). */
+export interface SavedMealItemPut {
+  id: number;
+  amount?: number;
+  count?: number;
+}
+
+/** 200 `{meals}`, last used first | 404 = an older server without the feature (no door, no verb, no group). */
+export const getSavedMeals = () => call<{ meals: SavedMeal[] }>("GET", "/api/food/meals");
+/** 201 meal | 400 INVALID_NUTRITION (field `name`) | 400 INVALID_PARAMETER | 409 MEAL_STALE | 409 SAVED_MEAL_NAME_TAKEN | 409 SAVED_MEAL_LIMIT. */
+export const postSavedMeal = (name: string, entryIds: number[], replace: boolean) => call<SavedMeal>("POST", "/api/food/meals", { name, entryIds, replace });
+/** 200 meal | 404 SAVED_MEAL_NOT_FOUND | 400 INVALID_PARAMETER / INVALID_NUTRITION | 409 SAVED_MEAL_NAME_TAKEN. */
+export const putSavedMeal = (id: number, name: string, items: SavedMealItemPut[]) => call<SavedMeal>("PUT", `/api/food/meals/${id}`, { name, items });
+/** 204 | 404 SAVED_MEAL_NOT_FOUND. */
+export const deleteSavedMeal = (id: number) => call<void>("DELETE", `/api/food/meals/${id}`);
+/** 201 `{entries}` in item order | 404 SAVED_MEAL_NOT_FOUND | 400 INVALID_NUTRITION / INVALID_PARAMETER / INVALID_DATE. */
+export const logSavedMeal = (date: string, mealId: number, slot: FoodSlot, portions: number) =>
+  call<{ entries: FoodEntry[] }>("POST", `/api/food/days/${encodeURIComponent(date)}/meals`, { mealId, slot, portions });
+
 /** 200 entry | 400 | 404 ENTRY_NOT_FOUND. */
 export const patchFoodEntry = (id: number, patch: FoodEntryPatch) => call<FoodEntry>("PATCH", `/api/food/entries/${id}`, patch);
 /** 204 | 400 INVALID_SOURCE (GARMIN) | 404 ENTRY_NOT_FOUND. */
@@ -3677,7 +3757,7 @@ export const estimateItemMacros = (item: FixedMealItem, language: "nl" | "en") =
   // ADR 0042 row 18: nor the nova (the estimate does not touch it; the editor keeps the item's own for the save).
   call<MacroEstimate>("POST", "/api/food/estimate-macros", { language, item: { ...item, micros: null, nova: null } }, ESTIMATE_TIMEOUT_MS);
 export const getFoodPortions = () => call<{ portions: FoodPortionWords[] }>("GET", "/api/food/portions");
-export const getTargetHistory =(weeks = 8) => call<{ days: TargetHistoryDay[] }>("GET", `/api/food/target/history?weeks=${weeks}`);
+export const getTargetHistory =(weeks = 8) => call<TargetHistory>("GET", `/api/food/target/history?weeks=${weeks}`);
 
 // --- Push notifications (ADR 0031 section 6; D79) ---
 // Every path under /api/notifications and PUT/DELETE /api/workouts/{id}/feel; the same /api filter and login session.

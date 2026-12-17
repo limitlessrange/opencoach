@@ -268,6 +268,20 @@ class FoodDraftTest {
     }
 
     @Test
+    fun `the saved meals door hides while a kept estimate waits behind Snel and returns with Annuleren`() = runTest {
+        val backend = FoodBackend()
+        backend.overrides["GET /api/food/meals"] = Answer(body = Fixtures.savedMealsList)
+        val r = rig(backend = backend)
+        estimated(r)
+        assertEquals(dev.opencoach.mobile.text.DoorView.Count(10), r.add.meals.door.value, "the door shows before Snel")
+        r.add.addOwn("wijn")
+        assertTrue(r.add.ownPending.value)
+        assertEquals(dev.opencoach.mobile.text.DoorView.None, r.add.meals.door.value, "hidden while the estimate is kept")
+        r.add.cancelOwn()
+        assertEquals(dev.opencoach.mobile.text.DoorView.Count(10), r.add.meals.door.value, "back with the estimate")
+    }
+
+    @Test
     fun `Annuleren in Snel brings the kept estimate back with the name still in its line`() = runTest {
         val r = rig()
         val form = estimated(r)

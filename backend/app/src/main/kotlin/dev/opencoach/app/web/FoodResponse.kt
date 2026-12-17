@@ -1,6 +1,7 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.core.food.DayTarget
+import dev.opencoach.core.food.EstimatedItem
 import dev.opencoach.core.food.FoodDay
 import dev.opencoach.core.food.FoodEntry
 import dev.opencoach.core.food.FoodEstimate
@@ -15,6 +16,7 @@ import dev.opencoach.core.food.ProductPortion
 import dev.opencoach.core.food.PlannedMealOfDay
 import dev.opencoach.core.food.RecentItem
 import dev.opencoach.core.food.Target
+import dev.opencoach.core.food.TargetHistory
 import dev.opencoach.core.food.TargetHistoryDay
 import dev.opencoach.core.food.WeekBalance
 import dev.opencoach.core.port.MealieRecipe
@@ -271,11 +273,23 @@ data class TargetHistoryDayResponse(
     val targetKcal: Int?,
     /** ADR 0022 F22: the carb target of that day as it was stored; null when it had none. */
     val carbTargetG: Int? = null,
+    /** ADR 0022 F37: Garmin's burned calories of the day, resting and active (they add up), and eaten minus burned; null = none. */
+    val burnedKcal: Int? = null,
+    val burnedRestingKcal: Int? = null,
+    val burnedActiveKcal: Int? = null,
+    val balanceKcal: Int? = null,
 )
 
-data class TargetHistoryResponse(val days: List<TargetHistoryDayResponse>)
+/** ADR 0022 F37.3: one ISO week starting Monday [from]; [meanBalanceKcal] is null under 4 [countedDays]. */
+data class TargetHistoryWeekResponse(val from: LocalDate, val countedDays: Int, val meanBalanceKcal: Int?)
 
-internal fun TargetHistoryDay.toResponse() = TargetHistoryDayResponse(date, intakeKcal, complete, weightAvg7Kg, expenditureKcal, source.name, targetKcal, carbTargetG)
+data class TargetHistoryResponse(val days: List<TargetHistoryDayResponse>, val weeks: List<TargetHistoryWeekResponse> = emptyList())
+
+internal fun TargetHistoryDay.toResponse() = TargetHistoryDayResponse(
+    date, intakeKcal, complete, weightAvg7Kg, expenditureKcal, source.name, targetKcal, carbTargetG, burnedKcal, burnedRestingKcal, burnedActiveKcal, balanceKcal,
+)
+
+internal fun TargetHistory.toResponse() = TargetHistoryResponse(days.map { it.toResponse() }, weeks.map { TargetHistoryWeekResponse(it.from, it.countedDays, it.meanBalanceKcal) })
 
 /** `target` is null when the day has none (source NONE, a day nobody computed, a later day); `remaining` follows it. */
 internal fun Target.toResponse(weight: WeightSlope): FoodTargetResponse? {
@@ -353,6 +367,11 @@ data class FoodEstimateItemResponse(
     val micros: Map<String, Double>? = null,
     /** ADR 0042: `{group, source: OFF|ESTIMATE}`; null = unknown. */
     val nova: NovaResponse? = null,
+    /**
+     * ADR 0029 P6: the products the person can choose instead, each a whole item for the same amount, then the model's own estimate (`product` null);
+     * the item itself is one of them. `[]` when no product was found, and always `[]` inside an option.
+     */
+    val options: List<FoodEstimateItemResponse> = emptyList(),
 )
 
 data class EstimateProductResponse(val code: String, val name: String, val brand: String?)
@@ -372,13 +391,13 @@ data class MacroEstimateResponse(val proteinG: Double?, val carbsG: Double?, val
 fun MacroFilled.toResponse() = MacroEstimateResponse(proteinG, carbsG, fatG, alcoholG, filled.map { it.wire })
 
 fun FoodEstimate.toResponse() = FoodEstimateResponse(
-    items.map {
-        FoodEstimateItemResponse(
-            it.name, it.amount, it.unit.wire, it.kcal, it.proteinG, it.carbsG, it.fatG, it.product?.let { p -> EstimateProductResponse(p.code, p.name, p.brand) },
-            it.portion?.toResponse(), it.count?.takeIf { _ -> it.portion != null }, it.alcoholG, it.micros.toResponse(), it.nova.toResponse(),
-        )
-    },
+    items.map { it.toResponse() },
     dropped,
     assumption,
     droppedNames,
+)
+
+private fun EstimatedItem.toResponse(): FoodEstimateItemResponse = FoodEstimateItemResponse(
+    name, amount, unit.wire, kcal, proteinG, carbsG, fatG, product?.let { EstimateProductResponse(it.code, it.name, it.brand) },
+    portion?.toResponse(), count?.takeIf { portion != null }, alcoholG, micros.toResponse(), nova.toResponse(), options.map { it.toResponse() },
 )

@@ -20,7 +20,7 @@ reviewer the code, not the lead's conclusions.
 - module boundaries; secrets (key/token logged, persisted, echoed, committed)
 - Garmin contract drift vs `backend/garmin-client/build/garmin/personal-api-schemas.txt` (a build output; missing:
   say so, never rebuild it yourself)
-- tests that don't prove their claim (counts instead of content, happy path only), flaky timing
+- tests that don't prove their claim (counts instead of content, happy path only, "fits" without what gave way), flaky timing
 - over-engineering and non-idiomatic Kotlin/Spring/TypeScript
 
 Verify every suspicion before reporting it.
@@ -32,9 +32,10 @@ Gradle runs in one project dir wipe each other's `build/` (retro 023, 026). Run 
 npm build. Audit the run instead: in the builder worktree named in the brief, every new or changed test class has a
 result (`*/build/test-results/**/TEST-*.xml`, or the vitest log the brief names) newer than the newest mtime of the diff's
 files, with the builder tree clean at the reviewed SHA (builders commit after their run), failures=0 and errors=0; missing or older = must-fix "not shown to run", listed under Must fix ("taken as stated" counts as missing; retro 029, both web reviews). A brief that names no log or XML dir: take them from the Verification lines of the implementer hand-backs (`.claude/handbacks/`) before concluding that (retro 040: B1 and W1a briefs named none; W1a's hand-back named its log, and the gap was reported outside Must fix). You may run `npx vitest run <changed test
-files>` in the builder worktree only when the brief says no build runs there. Layout: judge the provided PNGs; none =
-"layout NOT verified". A finding on a look cites the ADR/design line it breaks; the new look is the designer's (retro 028 S2). A Fix says what the test must prove; it names a test API call
-only with a repo file:line that uses it that way (retro 029: `useUnmergedTree = true` for `clearAndSetSemantics` was wrong
+files>` in the builder worktree only when the brief says no build runs there. A finding on a look cites the ADR/design
+line it breaks; the new look is the designer's (retro 028 S2). A Fix says what the test must prove and, for a new or
+wider condition, what must keep working: each caller of that function (`grep`), with the tab, day, sheet or other panel
+it can come from (retro 050: three fixes, built as written, each broke another caller); it names a test API call only with a repo file:line that uses it that way (retro 029: `useUnmergedTree = true` for `clearAndSetSemantics` was wrong
 and reached the fix brief).
 Never run a revert check (it edits files): judge the implementer's named revert evidence; missing or vacuous evidence
 is a must-fix (retro 022: a brief asked for one, the classifier refused).

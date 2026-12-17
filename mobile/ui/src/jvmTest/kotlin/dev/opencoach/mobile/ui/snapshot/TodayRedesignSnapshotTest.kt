@@ -157,20 +157,17 @@ class TodayRedesignSnapshotTest {
         check(listOf(file))
     }
 
-    /** ADR 0024 §4.3: "Zelf invullen" expands the compact card in place (a tap, so it goes through the UI test host like the eaten state). */
+    /** v5 §13.5: the five words stand open on the card from the first view (no tap needed), in the Compose chrome. */
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun `Zelf invullen expands the check-in in place`() = runDesktopComposeUiTest(393, 1400) {
+    fun `the check-in stands open with its five words`() = runDesktopComposeUiTest(393, 1400) {
         val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.INITIAL_TAB to "today", AppSettings.LANG to "nl")))
         val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("status", routes = mapOf("/api/food" to lunchOpen)))
         setContent { App(settings, apiFor = { api }, darkOverride = false, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 }) }
-        val self = androidx.compose.ui.test.hasTestTag(dev.opencoach.mobile.ui.screens.today.TodayTags.CHECK_SELF)
-        waitUntil(timeoutMillis = 10_000) { onAllNodes(self, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodes(self, useUnmergedTree = true).onFirst().performClick()
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Opgeslagen", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isEmpty() && onAllNodes(androidx.compose.ui.test.hasTestTag(dev.opencoach.mobile.ui.screens.today.TodayTags.ENERGY), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(androidx.compose.ui.test.hasTestTag(dev.opencoach.mobile.ui.screens.today.TodayTags.ENERGY), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         waitForIdle()
         val png = Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)?.bytes
-        val file = File(File(System.getProperty("gc.out") ?: "build/snapshots"), "today-redesign/checkin-expanded/iphone-light.png")
+        val file = File(File(System.getProperty("gc.out") ?: "build/snapshots"), "today-redesign/checkin-open/iphone-light.png")
         if (png != null) file.apply { parentFile.mkdirs(); writeBytes(png) }
         check(listOf(file))
     }

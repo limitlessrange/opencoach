@@ -4,11 +4,11 @@ import dev.opencoach.core.builder.FocusStatus
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.food.NutritionFacts
 import dev.opencoach.core.food.NutritionFactsSource
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.onboarding.GarminMode
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.ActivityFeelRepository
 import dev.opencoach.core.port.BusyInterval
 import dev.opencoach.core.port.CalendarBusyQueries

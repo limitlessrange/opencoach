@@ -5,13 +5,13 @@ import dev.opencoach.core.energy.ConsentState
 import dev.opencoach.core.energy.EnergyCurve
 import dev.opencoach.core.energy.StoredEnergySettings
 import dev.opencoach.core.food.TargetLearningSource
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.ActivityFeelRepository
 import dev.opencoach.core.port.BodyLogRepository
 import dev.opencoach.core.port.CoachProfileRepository
@@ -22,9 +22,10 @@ import dev.opencoach.core.port.PushDeviceRepository
 import dev.opencoach.core.port.PushMessage
 import dev.opencoach.core.port.PushResult
 import dev.opencoach.core.port.PushSender
+import dev.opencoach.core.port.TransactionRunner
 import dev.opencoach.core.port.WeighInRefresh
 import dev.opencoach.core.port.WeighInRefresher
-import dev.opencoach.core.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightQueries
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.DayOfWeek
@@ -74,6 +75,8 @@ class NotificationService(
     private val sender: PushSender,
     /** ADR 0031 A6: today's Garmin weigh-ins, fetched again right before a planned T2 goes out. */
     private val refresher: WeighInRefresher,
+    /** ADR 0031 A13: the short transaction that plans and claims a push; never open while something is sent. */
+    private val transactions: TransactionRunner,
     private val clock: Clock,
     private val zone: ZoneId,
     /** The evaluation tick (section 2, 5 minutes): A8.3 needs to know when the last tick before a plan window's end has come. */
@@ -102,75 +105,123 @@ class NotificationService(
     fun hidden(userId: UserId): List<String> = scope(userId).hidden()
 
     /**
-     * One evaluation for [userId] (section 2): under the user's notification lock (the caller's transaction), plan at most
-     * one push, send it to every enabled device that is not resting after a failure, and write the ledger rows only when at
-     * least one device accepted it (section 4). A3.3: a device that failed for a passing reason (429, 5xx, unreachable) rests
-     * for 30 minutes after that failure; a permanent failure has turned it off. The first subscription (T1's backfill
-     * guard) is the oldest ENABLED device (A3.8). Returns the push that was accepted.
+     * One evaluation for [userId] (section 2, A13): plan at most one push and CLAIM it (write its ledger rows) in a short
+     * transaction under the user's notification lock; after the commit send it to every enabled device that is not resting
+     * after a failure. When no device accepted it the claim is given back, so a later evaluation retries (section 4). No
+     * transaction is open while Garmin or a push service answers, so this must not be called inside one. A process that dies
+     * between the claim and the sending loses that one push: never twice goes before never lost. Returns the push that was
+     * accepted.
      */
     fun evaluate(userId: UserId): PlannedPush? {
-        ledger.lock(userId)
         val now = clock.instant()
+        val claimed = when (val first = transactions.run { claim(userId, now, refreshed = false) }) {
+            Decision.NoPush -> return null
+            is Decision.Claimed -> first
+            is Decision.RefreshFirst -> {
+                if (!refreshedOrDue(userId, first.settings, now)) return null
+                transactions.run { claim(userId, now, refreshed = true) } as? Decision.Claimed ?: return null
+            }
+        }
+        return send(userId, claimed, now)
+    }
+
+    /** What the transaction of one evaluation decided. */
+    private sealed interface Decision {
+        data object NoPush : Decision
+
+        /** A planned T2 is due, but today's weigh-ins must be fetched from Garmin first (A6); nothing is claimed. */
+        data class RefreshFirst(val settings: NotificationSettings) : Decision
+
+        data class Claimed(val push: PlannedPush, val rows: List<SentPush>, val targets: List<PushDevice>) : Decision
+    }
+
+    /**
+     * The part under the user's lock, in the caller's transaction: reads, plans and claims. [refreshed]: today's weigh-ins were
+     * fetched already, so a planned T2 is claimed too (another push may be due instead by then, and goes without a second
+     * refresh). A3.3: a device that failed for a passing reason (429, 5xx, unreachable) rests for 30 minutes after that failure; a
+     * permanent failure has turned it off. The first subscription (T1's backfill guard) is the oldest ENABLED device (A3.8).
+     */
+    private fun claim(userId: UserId, now: Instant, refreshed: Boolean): Decision {
+        ledger.lock(userId)
         val today = now.atZone(zone).toLocalDate()
         val enabled = devices.all(userId).filter { it.enabled }
         val ready = enabled.filter { !resting(it, now) }
-        if (ready.isEmpty()) return null
+        if (ready.isEmpty()) return Decision.NoPush
         val effective = effective(userId, today)
-        if (!effective.enabled) return null
+        if (!effective.enabled) return Decision.NoPush
         val firstSubscriptionAt = enabled.minOf { it.createdAt }
         val sent = ledger.all(userId)
         // The snapshot (the target's learning above all) is read only when a push could go out at all.
-        if (!planner.gatesOpen(effective, sent, firstSubscriptionAt, now)) return null
+        if (!planner.gatesOpen(effective, sent, firstSubscriptionAt, now)) return Decision.NoPush
         val energyStored = energySettings?.find(userId)
         val scope = scope(userId, energyStored)
         val snapshot = snapshot(userId, effective, today, firstSubscriptionAt, scope, now, energyStored)
-        val first = planner.plan(effective, sent, snapshot, now, scope) ?: return null
-        val planned = if (first.isPlannedWeighIn()) recheckedPlan(userId, effective, sent, snapshot, today, now, scope) ?: return null else first
-        val accepted = deliver(userId, ready, PushMessage(planned.payload, PushType.TTL), now)
-            .any { it is PushResult.Accepted }
+        val planned = planner.plan(effective, sent, snapshot, now, scope) ?: return Decision.NoPush
+        if (planned.isPlannedWeighIn() && !refreshed) return Decision.RefreshFirst(effective)
+        val rows = planned.subjects.map { SentPush(planned.type, it, now, today) }
+        ledger.record(userId, rows)
+        return Decision.Claimed(planned, rows, ready)
+    }
+
+    private fun send(userId: UserId, claimed: Decision.Claimed, now: Instant): PlannedPush? {
+        val push = claimed.push
+        val message = PushMessage(push.payload, PushType.TTL)
+        var accepted = false
+        try {
+            for (device in claimed.targets) {
+                val result = sender.send(device, message)
+                // Before the result is stored: a push that went out keeps its claim, also when storing the result fails.
+                if (result is PushResult.Accepted) accepted = true
+                store(userId, device, result, now)
+            }
+        } catch (e: RuntimeException) {
+            if (!accepted) releaseAfter(e, userId, claimed)
+            throw e
+        }
         if (!accepted) {
-            log.info("Push {} of user {} reached no device; the next evaluation retries", planned.type.wire, userId)
+            ledger.release(userId, claimed.rows)
+            log.info("Push {} of user {} reached no device; a later evaluation retries", push.type.wire, userId)
             return null
         }
-        ledger.record(userId, planned.subjects.map { SentPush(planned.type, it, now, today) })
-        log.info("Push {} sent to user {}", planned.type.wire, userId)
-        return planned
+        log.info("Push {} sent to user {}", push.type.wire, userId)
+        return push
+    }
+
+    /** Gives the claim back after [failure]; when that fails too the push is lost, and [failure] stays the one that is reported. */
+    private fun releaseAfter(failure: RuntimeException, userId: UserId, claimed: Decision.Claimed) {
+        try {
+            ledger.release(userId, claimed.rows)
+        } catch (e: RuntimeException) {
+            log.warn("The claim of push {} of user {} could not be given back: {}", claimed.push.type.wire, userId, e.javaClass.simpleName)
+            failure.addSuppressed(e)
+        }
     }
 
     private fun PlannedPush.isPlannedWeighIn() =
         type == PushType.WEIGH_IN && subjects.any { it.startsWith(PushCandidates.PLAN_SUBJECT_PREFIX) }
 
     /**
-     * ADR 0031 A6: a planned T2 is about to go out. Today's weigh-ins are fetched again from Garmin first; then the planner decides
-     * once more with what is stored now (a weigh-in of this morning suppresses the push; another push may be due instead, and
-     * that one goes without a second refresh). HELD waits for a later evaluation (the window is hours long), except in the last
-     * tick before the window ends (A8.3: HELD cannot lose the day), where it counts as FAILED; FAILED leaves the stored weigh-ins
-     * to decide, so a Garmin outage neither silences the plan nor makes every 5-minute tick call Garmin again. Why a refresh
-     * failed (no key, a rate limit, Garmin's answer) is logged by the refresher.
+     * ADR 0031 A6: a planned T2 is about to go out. Today's weigh-ins are fetched again from Garmin first; then [claim] decides
+     * once more with what is stored now (a weigh-in of this morning suppresses the push). False = wait: HELD waits for a later
+     * evaluation (the window is hours long), except in the last tick before the window ends (A8.3: HELD cannot lose the day),
+     * where it counts as FAILED; FAILED leaves the stored weigh-ins to decide, so a Garmin outage neither silences the plan nor
+     * makes every 5-minute tick call Garmin again. Why a refresh failed (no key, a rate limit, Garmin's answer) is logged by
+     * the refresher.
      */
-    private fun recheckedPlan(
-        userId: UserId,
-        effective: NotificationSettings,
-        sent: List<SentPush>,
-        snapshot: NotificationSnapshot,
-        today: LocalDate,
-        now: Instant,
-        scope: NotificationScope,
-    ): PlannedPush? {
+    private fun refreshedOrDue(userId: UserId, effective: NotificationSettings, now: Instant): Boolean {
         when (refresher.refreshToday(userId)) {
             WeighInRefresh.HELD -> {
-                val windowEnd = PushCandidates.planWindow(today, zone, effective.quietFrom, effective.quietTo).second
+                val windowEnd = PushCandidates.planWindow(now.atZone(zone).toLocalDate(), zone, effective.quietFrom, effective.quietTo).second
                 if (now.plus(tick).isBefore(windowEnd)) {
                     log.info("Planned weigh-in push of user {} waits: today's weigh-ins could not be refreshed now", userId)
-                    return null
+                    return false
                 }
                 log.info("Planned weigh-in push of user {}: no refresh in the last tick of the window; the stored weigh-ins decide", userId)
             }
             WeighInRefresh.FAILED -> log.info("Planned weigh-in push of user {}: today's weigh-ins were not refreshed; the stored ones decide", userId)
             WeighInRefresh.REFRESHED -> Unit
         }
-        val fresh = snapshot.copy(lastWeighIn = weight.latest(userId, today)?.date)
-        return planner.plan(effective, sent, fresh, now, scope)
+        return true
     }
 
     // -------------------------------------------------------------------------------------------------- settings
@@ -252,7 +303,9 @@ class NotificationService(
     fun testDevice(userId: UserId, id: Long): TestResult {
         val device = devices.find(userId, id) ?: throw DeviceNotFoundException()
         val payload = PushWords.test(settings(userId).language)
-        val result = deliver(userId, listOf(device), PushMessage(payload, PushType.TTL), clock.instant()).single()
+        val now = clock.instant()
+        val result = sender.send(device, PushMessage(payload, PushType.TTL))
+        store(userId, device, result, now)
         return when (result) {
             is PushResult.Accepted -> {
                 if (!device.enabled) devices.update(userId, id, enabled = true, label = null)
@@ -270,28 +323,26 @@ class NotificationService(
         return (since == null || since.isBefore(failed)) && now.isBefore(failed.plus(RETRY_AFTER))
     }
 
-    private fun deliver(userId: UserId, targets: List<PushDevice>, message: PushMessage, now: Instant): List<PushResult> =
-        targets.map { device ->
-            val result = sender.send(device, message)
-            when (result) {
-                is PushResult.Accepted -> devices.markSuccess(userId, device.id, now)
-                is PushResult.Gone -> {
-                    devices.delete(userId, device.id)
-                    log.info("Push subscription {} of user {} is gone ({}); deleted", device.id, userId, result.status)
-                }
-                is PushResult.Failed -> {
-                    when {
-                        result.reason.permanent -> devices.disable(userId, device.id, now)
-                        result.reason.deviceFault -> devices.markFailure(userId, device.id, now)
-                    }
-                    log.info(
-                        "Push to subscription {} of user {} failed: {} {}{}", device.id, userId, result.status, result.reason,
-                        if (result.reason.permanent) "; turned off" else "",
-                    )
-                }
+    /** Stores what the push service answered for [device] (section 4, A3.3). */
+    private fun store(userId: UserId, device: PushDevice, result: PushResult, now: Instant) {
+        when (result) {
+            is PushResult.Accepted -> devices.markSuccess(userId, device.id, now)
+            is PushResult.Gone -> {
+                devices.delete(userId, device.id)
+                log.info("Push subscription {} of user {} is gone ({}); deleted", device.id, userId, result.status)
             }
-            result
+            is PushResult.Failed -> {
+                when {
+                    result.reason.permanent -> devices.disable(userId, device.id, now)
+                    result.reason.deviceFault -> devices.markFailure(userId, device.id, now)
+                }
+                log.info(
+                    "Push to subscription {} of user {} failed: {} {}{}", device.id, userId, result.status, result.reason,
+                    if (result.reason.permanent) "; turned off" else "",
+                )
+            }
         }
+    }
 
     private fun label(raw: String): String {
         val text = raw.trim()

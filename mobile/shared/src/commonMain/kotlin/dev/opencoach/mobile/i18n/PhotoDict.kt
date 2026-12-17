@@ -29,6 +29,11 @@ val NlPhoto = PhotoDict(
         "photo.invalid" to "Deze foto kan ik niet lezen. Probeer een andere.",
         "photo.unsupported" to "Je taalmodel kan geen foto's lezen. Beschrijf het in tekst.",
         "estimate.fromProduct" to "uit Open Food Facts",
+        "estimate.otherProduct" to "Ander product",
+        "estimate.pickProduct" to "Kies product",
+        "estimate.unsure.one" to "1 mogelijk product gevonden",
+        "estimate.unsure.other" to "Meerdere producten gevonden",
+        "estimate.options" to "Welk product is het?",
     ),
 )
 
@@ -44,5 +49,10 @@ val EnPhoto = PhotoDict(
         "photo.invalid" to "I can't read this photo. Try another one.",
         "photo.unsupported" to "Your language model can't read photos. Describe it in text.",
         "estimate.fromProduct" to "from Open Food Facts",
+        "estimate.otherProduct" to "Change product",
+        "estimate.pickProduct" to "Choose product",
+        "estimate.unsure.one" to "1 possible product found",
+        "estimate.unsure.other" to "Several products found",
+        "estimate.options" to "Which product is it?",
     ),
 )

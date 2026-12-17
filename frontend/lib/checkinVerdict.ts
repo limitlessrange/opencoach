@@ -31,7 +31,7 @@ export interface CheckinVerdict {
 
 const period = (text: string): string => (/[.!?]$/.test(text) ? text : `${text}.`);
 
-export function checkinVerdict(t: S, n: N, s: Status, home: Pick<Home, "body"> | null, hasPlan: boolean): CheckinVerdict {
+export function checkinVerdict(t: S, n: N, s: Status, home: Pick<Home, "body"> | null, hasPlan: boolean, heavier = false): CheckinVerdict {
   const { call, lead, checkin } = s.verdict;
   const level = call.status === "OK" ? call.level : null;
   const word = callWord(t, level);
@@ -60,7 +60,8 @@ export function checkinVerdict(t: S, n: N, s: Status, home: Pick<Home, "body"> |
               ? n("nog.ok.s1")
               : ""
           : "";
-  const s2 = plainDay ? n("nog.good.s2") : level === "NORMAL" && !hasPlan ? t.act.normalNoPlan : t.act[level];
+  // ADR 0014 S30: "Doe wat je van plan was." gives way to the no-plan sentence beside a session heavier than the call
+  const s2 = plainDay ? (heavier ? t.act.normalNoPlan : n("nog.good.s2")) : level === "NORMAL" && !hasPlan ? t.act.normalNoPlan : t.act[level];
   const because = moversLine(t, s);
   const honest = n("nog.honest");
   const becauseSpoken = because.length > 0 ? moversSpoken(t, s) : "";

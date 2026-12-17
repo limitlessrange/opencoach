@@ -5,17 +5,11 @@ import dev.opencoach.core.onboarding.CompletedVia
 import dev.opencoach.core.onboarding.Evidence
 import dev.opencoach.core.onboarding.FunctionName
 import dev.opencoach.core.onboarding.GarminAnswer
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.onboarding.OnboardingStep
 import dev.opencoach.core.onboarding.StoredFunctions
 import dev.opencoach.core.onboarding.StoredOnboarding
 import java.time.Instant
 import java.time.LocalDate
-
-/** ADR 0033 section 1: the Garmin mode of the user, derived from the stored key and the answer. Read per request. */
-fun interface GarminModes {
-    fun mode(userId: UserId): GarminMode
-}
 
 /** V46 `user_functions` (ADR 0033 sections 3, 8). SQL only in the adapter; every call names the user (ADR 0019). `FunctionsService` is the only caller of the writes. */
 interface FunctionsRepository {

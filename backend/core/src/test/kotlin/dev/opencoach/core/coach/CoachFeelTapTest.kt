@@ -2,6 +2,7 @@ package dev.opencoach.core.coach
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.body.FakeBodyLogRepository
+import dev.opencoach.core.bodycoach.DirectTransactions
 import dev.opencoach.core.food.FakeFoodRepository
 import dev.opencoach.core.food.FakePlannedMeals
 import dev.opencoach.core.food.FakeProductSource
@@ -37,7 +38,7 @@ class CoachFeelTapTest {
     private val reads = FakeNotificationReads()
     private val notifications = NotificationService(
         FakeNotificationSettings(), FakePushDevices(), FakeLedger(), feels, reads, FakeWeighIns(), world.profiles, FakeBodyLogRepository(), FakeTargetLearning(),
-        FakePushSender(), FakeWeighInRefresher(FakeWeighIns()), world.clock, ZoneOffset.UTC,
+        FakePushSender(), FakeWeighInRefresher(FakeWeighIns()), DirectTransactions, world.clock, ZoneOffset.UTC,
     )
     private val foodRepo = FakeFoodRepository()
     private val food = FoodService(foodRepo, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), world.clock), world.clock, ZoneOffset.UTC, world.profiles)

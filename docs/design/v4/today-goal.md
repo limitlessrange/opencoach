@@ -79,8 +79,8 @@ and launches. Never on the server, never on the Settings page.
 ## 3. The goal line (goal order only)
 
 The Gewicht readout's first line becomes the goal line; the trend sentence moves to its second line (`line2`, the
-D76 grammar the Eten readout uses). Same readout, same height grammar, no new block. Reference weight = `avg7Kg`, else
-`latestKg` (as `weight.toGoal`, ADR 0021 §10); kg one decimal, the goal as the Gewicht page formats it.
+D76 grammar the Eten readout uses). Same readout, same height grammar, no new block. Reference weight = `latestKg`,
+the number shown (owner 2026-12-12; as `weight.toGoal`, ADR 0021 §10); kg one decimal, the goal as the Gewicht page formats it.
 
 | case | line (goal) | line2 |
 |---|---|---|

@@ -1,6 +1,7 @@
 package dev.opencoach.core.food
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.manual.FakeBodyProfiles
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
@@ -10,7 +11,6 @@ import dev.opencoach.core.onboarding.FakeFunctionEvidence
 import dev.opencoach.core.onboarding.FakeFunctionsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
 import dev.opencoach.core.onboarding.FunctionDefaults
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.onboarding.StoredFunctions
 import dev.opencoach.core.planner.CoachProfile
 import dev.opencoach.core.planner.FakePlanOverrides
@@ -20,7 +20,6 @@ import dev.opencoach.core.planner.FixedSession
 import dev.opencoach.core.planner.Intensity
 import dev.opencoach.core.planner.PlannedKind
 import dev.opencoach.core.planner.WeekSessions
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.workout.FakeWorkoutQueries
 import dev.opencoach.core.planner.MutableTestClock
 import dev.opencoach.core.planner.clockAt
@@ -30,10 +29,11 @@ import dev.opencoach.core.planner.workout
 import dev.opencoach.core.port.DayBurn
 import dev.opencoach.core.port.StoredTarget
 import dev.opencoach.core.port.TargetQueries
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
+import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightGrip
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
@@ -317,6 +317,86 @@ class TargetServiceTest {
         assertThat(byDate.getValue(monday.minusDays(3))).matches { it.intakeKcal == 2600.0 && !it.complete }
         assertThat(byDate.getValue(monday.minusDays(4))).matches { it.intakeKcal == null && !it.complete && it.source == ExpenditureSource.NONE && it.targetKcal == null }
         assertThat(byDate.getValue(monday)).matches { it.source == ExpenditureSource.GARMIN && it.targetKcal != null && it.expenditureKcal == 2600.0 }
+    }
+
+    private fun burnedHistoryService(mode: GarminMode?) =
+        TargetService(
+            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), profiles, sessions, activities, clock, ZoneOffset.UTC,
+            modes = mode?.let { FakeGarminModes(it) },
+        )
+
+    /** Garmin days 1..13 before Monday, complete intake on 8 of them (the week of Monday 23 Nov gets 6, the earlier days of 17-22 Nov the rest). */
+    private fun burnedAndEatenDays() {
+        garminDays(13)
+        (1..7).forEach { quickEntry(monday.minusDays(it.toLong()), 2400.0) } // Mon 23 .. Sun 29: every day eats 200 under what it burns
+        quickEntry(monday, 700.0) // today, still running
+        queries.burned[TEST_USER to monday] = DayBurn(null, null, heartRateMeasured = true) // the watch uploaded after midnight: yesterday is settled
+    }
+
+    @Test
+    fun `yesterday waits for the watch in the history, also when today has no Garmin row at all`() {
+        burnedAndEatenDays()
+        val yesterday = monday.minusDays(1)
+        fun balanceOf(day: LocalDate) = service.historyWithWeeks(TEST_USER, 2).days.single { it.date == day }.balanceKcal
+
+        assertThat(balanceOf(yesterday)).isEqualTo(-200)
+
+        queries.burned[TEST_USER to monday] = DayBurn(null, null, heartRateMeasured = false)
+        assertThat(balanceOf(yesterday)).isNull()
+        assertThat(balanceOf(yesterday.minusDays(1))).isEqualTo(-200)
+        assertThat(service.historyWithWeeks(TEST_USER, 2).weeks.first().countedDays).isEqualTo(6)
+
+        queries.burned.remove(TEST_USER to monday)
+        assertThat(balanceOf(yesterday)).isNull()
+    }
+
+    @Test
+    fun `the history sends burned, resting, active and the difference of each day and a mean per week`() {
+        burnedAndEatenDays()
+
+        val history = service.historyWithWeeks(TEST_USER, 2)
+        val byDate = history.days.associateBy { it.date }
+
+        val yesterday = byDate.getValue(monday.minusDays(1))
+        assertThat(listOf(yesterday.burnedKcal, yesterday.burnedRestingKcal, yesterday.burnedActiveKcal, yesterday.balanceKcal)).containsExactly(2600, 1700, 900, -200)
+        val todayRow = byDate.getValue(monday)
+        assertThat(listOf(todayRow.burnedKcal, todayRow.balanceKcal)).containsExactly(null, null) // today has no Garmin row in this fixture
+        assertThat(byDate.getValue(monday.minusDays(9)).balanceKcal).isNull() // burned, nothing eaten
+        assertThat(byDate.getValue(monday.minusDays(9)).burnedKcal).isEqualTo(2600)
+        assertThat(history.weeks).containsExactly(BalanceWeek(monday.minusDays(7), 7, -200), BalanceWeek(monday, 0, null))
+    }
+
+    @Test
+    fun `without a Garmin nothing burned is sent`() {
+        burnedAndEatenDays()
+        val connected = service.historyWithWeeks(TEST_USER, 2)
+
+        val none = burnedHistoryService(GarminMode.NONE).historyWithWeeks(TEST_USER, 2)
+        val pending = burnedHistoryService(GarminMode.PENDING).historyWithWeeks(TEST_USER, 2)
+
+        assertThat(connected.weeks).isNotEmpty()
+        listOf(none, pending).forEach { history ->
+            assertThat(history.weeks).isEmpty()
+            assertThat(history.days).allMatch { it.burnedKcal == null && it.burnedRestingKcal == null && it.burnedActiveKcal == null && it.balanceKcal == null }
+            // Everything else of the row is what a connected user gets.
+            assertThat(history.days.map { it.copy(burnedKcal = null, burnedRestingKcal = null, burnedActiveKcal = null, balanceKcal = null) })
+                .isEqualTo(connected.days.map { it.copy(burnedKcal = null, burnedRestingKcal = null, burnedActiveKcal = null, balanceKcal = null) })
+        }
+        assertThat(burnedHistoryService(GarminMode.CONNECTED).historyWithWeeks(TEST_USER, 2)).isEqualTo(connected)
+        assertThat(burnedHistoryService(null).historyWithWeeks(TEST_USER, 2)).isEqualTo(connected)
+    }
+
+    @Test
+    fun `the target and the learning stay the same`() {
+        burnedAndEatenDays()
+        val connected = checkNotNull(service.targetOf(TEST_USER, monday))
+        val none = checkNotNull(burnedHistoryService(GarminMode.NONE).targetOf(TEST_USER, monday))
+
+        // The mode decides what is shown of the burned calories, not the target or the learning that steer the day.
+        assertThat(none.target).isEqualTo(connected.target)
+        assertThat(service.learning(TEST_USER)).isEqualTo(burnedHistoryService(GarminMode.NONE).learning(TEST_USER))
+        assertThat(service.history(TEST_USER, 2).map { listOf(it.expenditureKcal, it.targetKcal, it.complete, it.source) })
+            .isEqualTo(burnedHistoryService(GarminMode.NONE).history(TEST_USER, 2).map { listOf(it.expenditureKcal, it.targetKcal, it.complete, it.source) })
     }
 
     @Test

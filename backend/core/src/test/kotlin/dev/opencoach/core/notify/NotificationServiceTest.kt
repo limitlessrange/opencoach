@@ -10,10 +10,10 @@ import dev.opencoach.core.food.TargetLearning
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.planner.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.port.PushFailure
 import dev.opencoach.core.port.PushResult
 import dev.opencoach.core.port.WeighInRefresh
+import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightGrip
 import dev.opencoach.core.weight.WeightSlope
 import org.assertj.core.api.Assertions.assertThat
@@ -45,7 +45,8 @@ class NotificationServiceTest {
     private val sender = FakePushSender()
     private val learning = FakeTargetLearning()
     private val refresher = FakeWeighInRefresher(weights)
-    private val service = NotificationService(settings, devices, ledger, feels, reads, weights, profiles, body, learning, sender, refresher, clock, zone)
+    private val transactions = RecordingTransactions()
+    private val service = NotificationService(settings, devices, ledger, feels, reads, weights, profiles, body, learning, sender, refresher, transactions, clock, zone)
 
     private fun subscribe(user: UserId = a, endpoint: String = "https://push.example/a1", at: Instant = at("2026-11-01T12:00")): PushDevice {
         val before = clock.now
@@ -85,7 +86,74 @@ class NotificationServiceTest {
     }
 
     @Test
-    fun `a 404 or 410 deletes that subscription, a 429 or 5xx keeps it, and no ledger row is written until one device accepted`() {
+    fun `A13 the push is claimed before it is sent, no transaction is open while it is, and a second evaluation sends nothing`() {
+        subscribe()
+        run(11, "2026-12-02T10:00")
+        val seen = mutableListOf<String>()
+        sender.whileSending = {
+            assertThat(transactions.open).describedAs("a transaction while the push service answers").isFalse()
+            seen += ledger.all(a).map { it.subject }
+            assertThat(service.evaluate(a)).describedAs("another evaluation meanwhile").isNull()
+        }
+
+        assertThat(service.evaluate(a)?.subjects).containsExactly("11")
+
+        assertThat(seen).containsExactly("11")
+        assertThat(sender.sent).hasSize(1)
+        assertThat(ledger.all(a)).hasSize(1)
+    }
+
+    @Test
+    fun `A13 an unexpected failure gives the claim back, unless a device had accepted the push`() {
+        val first = subscribe(endpoint = "https://push.example/first")
+        val second = subscribe(endpoint = "https://push.example/second")
+        run(11, "2026-12-02T10:00")
+        sender.whileSending = { if (it.id == first.id) error("broken") }
+        assertThatThrownBy { service.evaluate(a) }.hasMessage("broken")
+        assertThat(ledger.all(a)).describedAs("nobody got it: it is due again").isEmpty()
+
+        sender.whileSending = { if (it.id == second.id) error("broken") }
+        assertThatThrownBy { service.evaluate(a) }.hasMessage("broken")
+        assertThat(ledger.all(a).map { it.subject }).describedAs("the first device got it: never twice").containsExactly("11")
+    }
+
+    @Test
+    fun `A13 a push that was accepted keeps its claim when storing that result fails`() {
+        subscribe()
+        run(11, "2026-12-02T10:00")
+        devices.whileMarkingSuccess = { error("no database") }
+
+        assertThatThrownBy { service.evaluate(a) }.hasMessage("no database")
+
+        assertThat(ledger.all(a).map { it.subject }).containsExactly("11")
+    }
+
+    @Test
+    fun `A13 when the claim cannot be given back either, the first failure is the one reported`() {
+        subscribe()
+        run(11, "2026-12-02T10:00")
+        sender.whileSending = { error("broken") }
+        ledger.whileReleasing = { error("no database") }
+
+        assertThatThrownBy { service.evaluate(a) }.hasMessage("broken").hasSuppressedException(IllegalStateException("no database"))
+    }
+
+    @Test
+    fun `A13 a claim that is given back leaves the other ledger rows alone`() {
+        val device = subscribe()
+        val old = SentPush(PushType.WORKOUT, "10", at("2026-12-01T10:00"), LocalDate.parse("2026-12-01"))
+        ledger.record(a, listOf(old))
+        ledger.record(b, listOf(old.copy(subject = "11")))
+        run(11, "2026-12-02T10:00")
+        sender.results[device.id] = PushResult.Failed(503, PushFailure.SERVICE_ERROR)
+
+        assertThat(service.evaluate(a)).isNull()
+
+        assertThat(ledger.rows).containsExactly(a to old, b to old.copy(subject = "11"))
+    }
+
+    @Test
+    fun `a 404 or 410 deletes that subscription, a 429 or 5xx keeps it, and no ledger row stays until one device accepted`() {
         val gone = subscribe(endpoint = "https://push.example/gone")
         val busy = subscribe(endpoint = "https://push.example/busy")
         val old = subscribe(endpoint = "https://push.example/old")
@@ -304,6 +372,22 @@ class NotificationServiceTest {
         assertThat(refresher.calls).containsExactly(a)
         assertThat(ledger.all(a).map { it.subject }).containsExactly("plan:2026-12-02")
         assertThat(sender.sent).hasSize(1)
+    }
+
+    @Test
+    fun `A13 Garmin is asked outside a transaction, and what changed meanwhile counts`() {
+        weighsOnWednesday()
+        refresher.whileAsking = {
+            assertThat(transactions.open).describedAs("a transaction while Garmin answers").isFalse()
+            // Another evaluation sends a workout push while Garmin answers: the 60-minute gap holds the weigh-in now.
+            ledger.record(a, listOf(SentPush(PushType.WORKOUT, "11", clock.now, LocalDate.parse("2026-12-02"))))
+        }
+
+        assertThat(service.evaluate(a)).isNull()
+
+        assertThat(ledger.locks).describedAs("the lock is taken again after the refresh").containsExactly(a, a)
+        assertThat(sender.sent).isEmpty()
+        assertThat(ledger.all(a).map { it.subject }).containsExactly("11")
     }
 
     @Test

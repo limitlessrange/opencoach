@@ -1,5 +1,6 @@
 package dev.opencoach.app.integrations
 
+import dev.opencoach.app.outbound.OutsideCalls
 import java.io.IOException
 import java.net.InetAddress
 import java.net.URI
@@ -43,6 +44,7 @@ class OutboundException(val kind: Kind) : RuntimeException(kind.name) {
  * connection to a host that resolves to a link-local range (169.254.0.0/16, fe80::/10, the metadata addresses).
  * Redirects are followed only for GET, at most [MAX_REDIRECTS] times. The address check happens before the connect, so
  * DNS rebinding between the check and the connect is accepted as defence in depth (invite-only users, section 6.1).
+ * Refuses inside a database transaction ([OutsideCalls]).
  */
 class OutboundHttp(
     private val timeout: Duration = Duration.ofSeconds(15),
@@ -91,6 +93,7 @@ class OutboundHttp(
     }
 
     private fun exchange(method: String, uri: URI, headers: Map<String, String>, body: HttpRequest.BodyPublisher?, deadline: Long): HttpReply {
+        OutsideCalls.refuseInsideTransaction("an integration")
         if (Thread.currentThread().isInterrupted) throw OutboundException(OutboundException.Kind.INTERRUPTED)
         val host = uri.host ?: throw OutboundException(OutboundException.Kind.UNREACHABLE)
         val addresses = try {

@@ -47,7 +47,8 @@ import dev.opencoach.mobile.ui.components.GcListNote
 import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.components.ResultLine
 import dev.opencoach.mobile.ui.screens.food.Foot
-import dev.opencoach.mobile.ui.screens.food.HistoryPart
+import dev.opencoach.mobile.text.Burned
+import dev.opencoach.mobile.text.NoGarminText
 import dev.opencoach.mobile.ui.screens.plan.WeightRow
 import dev.opencoach.mobile.ui.screens.settings.PACE_FORM_PATH
 import dev.opencoach.mobile.ui.screens.settings.WEIGH_FORM_PATH
@@ -79,19 +80,26 @@ fun WeightPage(plan: PlanStore, food: FoodStore, coach: CoachStore, onOpen: (Str
     val lang = LocalLang.current
     val env = LocalNoGarmin.current
     val weight by plan.weight.state.collectAsState()
-    val history by food.history.state.collectAsState()
+    // The Garmin mode decides the section (design 1): not known yet = null, the answer decides.
+    val functions = env?.functions?.view?.state?.collectAsState()?.value
     val row by food.row.state.collectAsState()
     val profile = (coach.profile.state.collectAsState().value as? LoadState.Data)?.value
     val notice by coach.notice.collectAsState()
     // The band's "Gewicht invoeren" link focuses the form's weight field (GcTextField `focusKey`).
     var focusKey by remember { androidx.compose.runtime.mutableStateOf(0) }
+    // D98 section 4: the section's week, open days, last answer, failed flag and the return observer live here, above `Page`: the error page below
+    // replaces the whole column, and the section must come back as it was. Leaving this page drops them (a new visit).
+    val noGarmin = Burned.noGarmin(NoGarminText.knownMode(if (env == null) null else functions))
+    val burned = rememberBurned(food, noGarmin)
     // E30: Gewicht's own result line lives until the person leaves the page.
     DisposableEffect(env) { onDispose { env?.manual?.clearWeightResult() } }
     LaunchedEffect(plan, food, coach) {
         // A notice from another page is not this page's (ADR 0024 §4.1: the page clears it on appear and on its next edit).
         coach.clearNotice()
         plan.weight.reload()
-        food.history.reload()
+        // keepOnError: a failed read keeps what was shown (design 4); the section only fails while nothing was ever known. Only this read may set
+        // the week again when it lands (R3).
+        burned.openingRead(this, food)
         food.reloadRow()
         coach.profile.reload()
     }
@@ -102,7 +110,7 @@ fun WeightPage(plan: PlanStore, food: FoodStore, coach: CoachStore, onOpen: (Str
     // ADR 0022 F25 (D80 section 1): the weigh days door, the same form scrolled to Weegdagen.
     val openWeigh = { coach.clearNotice(); coach.beginEdit(); onOpen("settings:$WEIGH_FORM_PATH") }
     val refreshing = (weight as? LoadState.Data)?.refreshing == true
-    CairnPullBox(refreshing = refreshing, onRefresh = { plan.weight.reload(); food.history.reload(); food.reloadRow(); coach.profile.reload() }, fetchingLabel = lang.v4.fetching) {
+    CairnPullBox(refreshing = refreshing, onRefresh = { plan.weight.reload(); food.history.reload(keepOnError = true); food.reloadRow(); coach.profile.reload() }, fetchingLabel = lang.v4.fetching) {
         Page(maxWidth = 680.dp) {
             val failure = (weight as? LoadState.Error)?.error
             if (failure != null) {
@@ -152,8 +160,9 @@ fun WeightPage(plan: PlanStore, food: FoodStore, coach: CoachStore, onOpen: (Str
                 // ADR 0022 F25 (D80 section 1): directly after the "Afvallen of aankomen" door.
                 GcListItem(lang.weigh["profile.weighDays"], value = WeighText.value(profile?.weighDays.orEmpty(), lang), onClick = openWeigh, modifier = Modifier.testTag(WeightTags.WEIGH))
             }
+            // ADR 0022 F37 (D98): "Gegeten en verbrand" or, when the design says so, the chart as it is; Dagdoel keeps its own HistoryPart.
             Column {
-                HistoryPart((history as? LoadState.Data)?.value?.days, history is LoadState.Error, food.today(), wide = false)
+                HistorySection(food, burned, noGarmin)
             }
             GcListSection(Modifier.padding(top = 8.dp)) {
                 val day = (row as? LoadState.Data)?.value

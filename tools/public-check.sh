@@ -65,7 +65,7 @@ if [[ -n "$spec" ]]; then fail "Garmin spec in the tree: $spec"; else echo "ok  
 
 # 4. export-ignored paths and big files
 leaked=""
-for p in deploy/runner docs/private tools/public-denylist.txt; do
+for p in deploy/runner docs/private tools/public-denylist.txt .tephra; do
   if [[ -e "$OUT/$p" ]]; then leaked="$leaked $p"; fi
 done
 if [[ -n "$leaked" ]]; then fail "export-ignored paths in the archive:$leaked"; else echo "ok   no export-ignored path"; fi

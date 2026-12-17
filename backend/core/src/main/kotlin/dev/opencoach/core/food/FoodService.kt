@@ -50,6 +50,16 @@ class FoodService(
     fun holdsEntries(userId: UserId, date: LocalDate, slot: MealSlot): Boolean =
         repository.entries(userId, date).any { it.slot.name == slot.name && !it.hidden && !it.invalid }
 
+    private val microsFill = MicrosFill(repository, clock)
+
+    /** ADR 0041 V18: whether [fillMicros] would change anything now. */
+    fun canFillMicros(userId: UserId, date: LocalDate, slot: MealSlot, items: List<EstimatedItem>): Boolean =
+        microsFill.possible(userId, date, slot.toFood(), items)
+
+    /** ADR 0041 V18: gives what is logged of these [items] on [date] in [slot] their micros, when it has none; returns how many entries changed. */
+    fun fillMicros(userId: UserId, date: LocalDate, slot: MealSlot, items: List<EstimatedItem>): Int =
+        microsFill.fill(userId, date, slot.toFood(), items)
+
     fun day(userId: UserId, date: LocalDate): FoodDay {
         val entries = withProducts(repository.entries(userId, date))
         val intake = DayIntakeRule.of(entries.map { it.asIntake() }, repository.garminTotals(userId, date))
@@ -520,16 +530,14 @@ class FoodService(
     private fun validated(e: NewFoodEntry): NewFoodEntry {
         val converted = e.source == FoodSource.OFF || e.source == FoodSource.MEALIE || e.source == FoodSource.PLANNED || e.source == FoodSource.OWN
         val origin = if (converted) NutritionOrigin.CONVERTED else NutritionOrigin.ENTERED
-        val verdict = NutritionValidator.check(NutritionCandidate(e.name, e.amount, e.unit, e.kcal, e.proteinG, e.carbsG, e.fatG, e.alcoholG), origin)
-        verdict.violation?.let { throw InvalidNutritionException(it.field) }
-        return if (verdict.macrosUnknown) e.copy(proteinG = null, carbsG = null, fatG = null, alcoholG = null) else e
+        return checkedForStorage(e, origin)
     }
 
     // ------------------------------------------------------------------------------------------------- helpers
 
     private fun recipesById(userId: UserId): Map<String, MealieRecipe> = recipes.recipes(userId).associateBy { it.id }
 
-    private fun withProducts(entries: List<FoodEntry>): List<FoodEntry> {
+    internal fun withProducts(entries: List<FoodEntry>): List<FoodEntry> {
         val codes = entries.mapNotNull { it.productCode }.distinct()
         val stored = if (codes.isEmpty()) emptyMap() else repository.products(codes)
         return entries.map { e ->

@@ -1,8 +1,9 @@
 package dev.opencoach.core.workout
 
+import dev.opencoach.core.garmin.GarminConnectedException
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.onboarding.GarminConnectedException
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.planner.Intensity
 import dev.opencoach.core.planner.OccurrenceService
 import dev.opencoach.core.planner.PlanSessions
@@ -10,7 +11,6 @@ import dev.opencoach.core.planner.PlanStatus
 import dev.opencoach.core.planner.PlannedKind
 import dev.opencoach.core.planner.WeekPlannerService
 import dev.opencoach.core.planner.WorkoutStatus
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.ManualWorkouts
 import dev.opencoach.core.port.TransactionRunner
 import dev.opencoach.core.port.WeekPlanRepository

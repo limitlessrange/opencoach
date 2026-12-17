@@ -271,6 +271,19 @@
 .fa-itemfields { display: grid; gap: var(--sp-3); padding: 4px 0; }
 /* a column gap like .fa-verbs: the verbs have no padding, so without it "Aanpassen" and "Weglaten" read as one word (design review W1 S3) */
 .fa-itemverbs { display: flex; flex-wrap: wrap; gap: 0 var(--sp-5); }
+/* ADR 0029 P6: which product the item is and the verb that opens the others, on one row; a doubt is ink 600 until the person has answered it */
+.fa-product { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-5); }
+.fa-productline[data-unsure] { color: var(--ink); font-weight: 600; }
+.wk-textbtn.fa-choose { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.fa-choose .fd-chev, .fa-choose .ui-chev { color: inherit; }
+.fa-choose[aria-expanded="true"] .fd-chev .ui-chev { transform: rotate(-90deg); }
+/* the products to choose from, inside the item: indented and one step smaller than the item's name, so they never read as more items */
+.fa-options { padding-inline-start: var(--sp-4); }
+.fa-options + .fa-itemfields { padding-top: var(--sp-4); }
+.fa-options .fa-restlabel { margin-top: 4px; }
+.fa-options .fa-rowname { font-size: var(--fs-sub); }
+.fa-options .fa-row[aria-current] .fa-rowname { font-weight: 600; }
+.fa-optmark { flex: none; color: var(--ink); }
 .fa-stepper { display: flex; gap: var(--sp-2); align-items: center; }
 .fa-stepper input { width: 5rem; text-align: center; }
 .fa-stepper button { width: var(--tap-min); height: var(--tap-min); min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
@@ -288,6 +301,66 @@
 }
 .fa-skel-seg { height: 36px; border-radius: 10px; }
 .fa-skel-field { height: 64px; }
+
+/* ---- D97: "Mijn maaltijden" (ADR 0022 F36). No new colour, token or type size. ---- */
+/* the verb row of a slot: "Maak dit je vaste ..." and "Bewaar maaltijd" on one row that wraps (gap 20) */
+.fd-verbrow { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-5); }
+.fd-verbrow .fd-verberr { flex: 1 1 100%; }
+/* the save form stays in the left column at 36rem (.fa-step) */
+.fd-saveform { width: 100%; padding-top: var(--sp-2); padding-bottom: var(--sp-4); }
+/* a long hint is cut with an ellipsis, not mid-letter, at large text */
+.fd-saveform input::placeholder { text-overflow: ellipsis; }
+/* the delete well of the change page: the note does not touch the buttons (the other forms keep their well as it was) */
+.fa-mealedit .fd-deletewell { display: grid; gap: var(--sp-2); }
+/* the replace question: no fill, no border, no red; only its place under the name field. It takes focus, so no ring on the box itself. */
+.fd-mealask { display: grid; gap: var(--sp-2); justify-items: start; min-width: 0; }
+.fd-mealask:focus { outline: none; }
+.fd-mealask p { margin: 0; font-size: var(--fs-sub); font-weight: 560; }
+/* the items of a meal, as checkbox rows (save form) and plain rows (log step): name | amount | kcal on one edge, 44 high at least */
+.fd-checklist, .fd-mealitems, .fd-meditems { margin: 0; padding: 0; list-style: none; }
+.fd-itemli { container-type: inline-size; min-width: 0; }
+.fd-checklist > li + li, .fd-mealitems > li + li { border-top: 1px solid var(--hair); }
+.fd-checkrow, .fd-itemrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; column-gap: var(--sp-3); min-height: var(--tap-min); padding: 7px 0; }
+.fd-checkrow { grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; cursor: pointer; }
+.fd-checkrow input { grid-column: 1; width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
+.fd-checkname { min-width: 0; overflow-wrap: anywhere; }
+.fd-checkamt { color: var(--ink2); white-space: nowrap; text-align: right; }
+.fd-checkkcal { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+/* an unticked row: name in ink2, no strike, no opacity */
+.fd-checkrow input:not(:checked) ~ .fd-checkname { color: var(--ink2); }
+/* below 20rem of its own width (and at large text) amount and kcal go under the name; a 360 px phone's 320 px row stays on one line */
+@container (max-width: 19.99rem) {
+  .fd-checkrow { grid-template-columns: 22px minmax(0, 1fr); }
+  .fd-checkrow .fd-checkamt, .fd-checkrow .fd-checkkcal { grid-column: 2; text-align: left; }
+  .fd-itemrow { grid-template-columns: minmax(0, 1fr); }
+  .fd-itemrow .fd-checkamt, .fd-itemrow .fd-checkkcal { text-align: left; }
+}
+:root[data-display="large"] .fd-checkrow { grid-template-columns: 22px minmax(0, 1fr); }
+:root[data-display="large"] .fd-checkrow .fd-checkamt, :root[data-display="large"] .fd-checkrow .fd-checkkcal { grid-column: 2; text-align: left; }
+:root[data-display="large"] .fd-itemrow { grid-template-columns: minmax(0, 1fr); }
+:root[data-display="large"] .fd-itemrow .fd-checkamt, :root[data-display="large"] .fd-itemrow .fd-checkkcal { text-align: left; }
+/* the door of the add flow: the .fd-door row as a button, count at the trailing edge */
+button.fd-door.fa-door { width: 100%; padding: 0; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair), inset 0 -1px 0 var(--hair); background: transparent; font: inherit; font-size: var(--fs-sub); text-align: left; cursor: pointer; }
+button.fd-door.fa-door:hover { background: var(--surface2); }
+.fa-door span { text-align: right; }
+:root[data-display="large"] .fa-door span { text-align: left; }
+.fa-panel > .fa-door { margin: 0; }
+/* "Onderdelen" and "Maaltijd aanpassen" on one row that wraps */
+.fd-itemshead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--sp-4); }
+.fd-itemshead .fa-grouphead { margin: 0; }
+/* the change page: an item is its name, its size field (or stepper) with the line beside it, and its quiet remove verb */
+.fd-meditems > li { display: grid; gap: 4px; padding: var(--sp-3) 0; border-top: 1px solid var(--hair); }
+.fd-meditems > li:first-child { border-top: 0; }
+.fd-meditemname { margin: 0; font-weight: 400; overflow-wrap: anywhere; }
+.fd-meditemamt { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3); row-gap: 2px; }
+.fa-itemfield { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.fa-itemfield input { width: 5.5rem; text-align: right; }
+.fd-meditemamt .fa-itemline { flex: 1 1 100%; }
+@media (min-width: 600px) { .fd-meditemamt .fa-itemline { flex: 0 1 auto; } }
+.fd-meditems .wk-textbtn.fa-verb { justify-self: start; }
+.fa-meals-notice { font-weight: 560; color: var(--ink); }
+.fa-mealfilter { width: 100%; }
+.fa-mealedit .fd-delete, .fa-mealstep .fd-itemshead { margin-top: var(--sp-2); }
 
 /* ---- the target page ---- */
 .ft-how { margin: 0 0 var(--sp-4); max-width: 40rem; font-size: var(--fs-sub); color: var(--ink2); }

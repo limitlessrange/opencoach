@@ -32,6 +32,8 @@ class DashboardService(private val inputs: DashboardInputs) {
     /**
      * The dashboards of [dates], keyed by date, from ONE read of each input over `[min - 28, max]` instead of five per
      * date. Every number equals [dashboard] of that date: each date only looks at its own window inside the snapshot.
+     * Dates further than 28 days apart get a read of their own: a year between two dates is never read for nothing (the
+     * Body Battery samples are hundreds a day).
      */
     fun dashboards(userId: UserId, dates: Collection<LocalDate>): Map<LocalDate, Dashboard> =
         dashboards(userId, dates, inputs.firstStoredDay(userId))
@@ -39,9 +41,22 @@ class DashboardService(private val inputs: DashboardInputs) {
     /** As above with the first stored day the caller already read (one statement less; ADR 0020 reads it for its own rules). */
     fun dashboards(userId: UserId, dates: Collection<LocalDate>, firstStoredDay: LocalDate?): Map<LocalDate, Dashboard> {
         if (dates.isEmpty()) return emptyMap()
-        val distinct = dates.distinct()
-        val snapshot = Snapshot(userId, distinct.min(), distinct.max(), firstStoredDay)
-        return distinct.associateWith { compute(it, snapshot) }
+        val lastSyncedAt = inputs.lastSyncedAt(userId)
+        val computed = runs(dates).flatMap { run ->
+            val snapshot = Snapshot(userId, run.first(), run.last(), firstStoredDay, lastSyncedAt)
+            run.map { it to compute(it, snapshot) }
+        }.toMap()
+        return dates.distinct().associateWith { computed.getValue(it) }
+    }
+
+    /** [dates] without doubles, oldest first, split where the 28 days before a date no longer reach the date before it. */
+    private fun runs(dates: Collection<LocalDate>): List<List<LocalDate>> {
+        val runs = mutableListOf<MutableList<LocalDate>>()
+        for (date in dates.toSortedSet()) {
+            val run = runs.lastOrNull()
+            if (run == null || date.minusDays(BASELINE_SPAN_DAYS).isAfter(run.last())) runs += mutableListOf(date) else run += date
+        }
+        return runs
     }
 
     /**
@@ -54,13 +69,13 @@ class DashboardService(private val inputs: DashboardInputs) {
         first: LocalDate,
         last: LocalDate,
         val firstStoredDay: LocalDate? = inputs.firstStoredDay(userId),
+        val lastSyncedAt: Instant? = inputs.lastSyncedAt(userId),
     ) {
         val days: Map<LocalDate, DayInputs> =
             inputs.days(userId, DateRange(first.minusDays(BASELINE_SPAN_DAYS), last)).associateBy { it.date }
         val wake: Map<LocalDate, Int> =
             MetricSeries.bodyBatteryAtWake(days.values) { from, to -> inputs.bodyBatterySamples(userId, from, to) }
         val loads: Map<LocalDate, Double> = inputs.dailyTrainingLoad(userId, DateRange(first.minusDays(LOAD_SPAN_DAYS), last))
-        val lastSyncedAt: Instant? = inputs.lastSyncedAt(userId)
         val restingHeartRate = MetricSeries.series(days.values) { it.restingHeartRate }
         val sleepScore = MetricSeries.series(days.values) { it.sleepScore }
         val sleepSeconds = MetricSeries.series(days.values) { it.sleepSeconds }

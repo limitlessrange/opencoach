@@ -38,9 +38,13 @@ data class WeekBalance(val kcal: Int, val countedDays: Int, val through: LocalDa
             }
             if (counted.size < MIN_COUNTED_DAYS) return null
             val sum = counted.sumOf { (days.getValue(it).intakeKcal ?: 0.0) - (targets[it] ?: 0) }
-            // Half away from zero, so -105 -> -110 and 105 -> 110 (roundToLong would round halves up: -105 -> -100).
-            val tens = sign(sum) * floor(abs(sum) / ROUND_TO + 0.5)
-            return WeekBalance((tens.toLong() * ROUND_TO).toInt(), counted.size, through)
+            return WeekBalance(roundedToTen(sum), counted.size, through)
+        }
+
+        /** Rounds to 10, half away from zero, so -105 -> -110 and 105 -> 110 (roundToLong would round halves up: -105 -> -100). Shared with [BurnedAndEaten]. */
+        fun roundedToTen(value: Double): Int {
+            val tens = sign(value) * floor(abs(value) / ROUND_TO + 0.5)
+            return (tens.toLong() * ROUND_TO).toInt()
         }
     }
 }

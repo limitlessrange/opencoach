@@ -16,6 +16,7 @@ import dev.opencoach.core.energy.InvalidEnergySettingsException
 import dev.opencoach.core.energy.Patch
 import dev.opencoach.core.energy.StartScreen
 import dev.opencoach.core.energy.StoredEnergySettings
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.model.UserId
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

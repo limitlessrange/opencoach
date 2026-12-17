@@ -9,6 +9,7 @@ import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.ui.App
 import dev.opencoach.mobile.ui.theme.PlatformA11y
+import dev.opencoach.mobile.ui.theme.TextStyleKey
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.engine.mock.MockEngine
@@ -33,7 +34,30 @@ import org.jetbrains.skia.Surface
 import java.io.File
 
 /** One rendering: a window size in points, light or dark, and whether the text is at AX3. */
-data class Variant(val name: String, val width: Int, val height: Int, val dark: Boolean = false, val ax3: Boolean = false, val ax5: Boolean = false, val large: Boolean = false)
+data class Variant(
+    val name: String, val width: Int, val height: Int, val dark: Boolean = false, val ax3: Boolean = false, val ax5: Boolean = false, val large: Boolean = false,
+    /** The largest normal Dynamic Type size (xxxLarge, below the accessibility sizes). */
+    val xxxl: Boolean = false,
+)
+
+/**
+ * The largest normal Dynamic Type size, xxxLarge, from Apple's table (body 17 to 23, subheadline 15 to 21, footnote 13 to 19, caption1 12 to 18,
+ * caption2 11 to 17, largeTitle 34 to 40, title1 28 to 34, title2 22 to 28): not an accessibility size, so the layouts do not reflow.
+ */
+val XxxLarge = PlatformA11y(
+    scale = { key ->
+        when (key) {
+            TextStyleKey.LargeTitle -> 40f / 34f
+            TextStyleKey.Title1 -> 34f / 28f
+            TextStyleKey.Title2 -> 28f / 22f
+            TextStyleKey.Headline, TextStyleKey.Body -> 23f / 17f
+            TextStyleKey.Subheadline -> 21f / 15f
+            TextStyleKey.Footnote -> 19f / 13f
+            TextStyleKey.Caption1 -> 18f / 12f
+            TextStyleKey.Caption2 -> 17f / 11f
+        }
+    },
+)
 
 /**
  * The JVM snapshot harness: renders the real [App] (shell + screen, theme, Archivo fonts) with Skia on this machine,
@@ -169,7 +193,7 @@ object Snapshots {
             .also { h -> h.authIntro.finish() }
             .also { h -> scanner?.let { s -> h.scanner.target = s }; photos?.let { p -> h.photos.target = p }; deviceCalendars?.let { d -> h.deviceCalendars.target = d }; if (session) h.auth.start(); prepare?.invoke(h) } else null
         val scene = ImageComposeScene((v.width * SCALE).toInt(), (v.height * SCALE).toInt(), Density(SCALE)) {
-            App(settings, apiFor = { api }, host = host, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else if (v.ax3) PlatformA11y.Ax3 else null, todayDate = { today }, minuteOfDay = { minute }, largeTextOverride = if (v.large) true else null)
+            App(settings, apiFor = { api }, host = host, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else if (v.ax3) PlatformA11y.Ax3 else if (v.xxxl) XxxLarge else null, todayDate = { today }, minuteOfDay = { minute }, largeTextOverride = if (v.large) true else null)
         }
         try {
             // Let the loaders answer and the fonts load: render frames until the time is up.

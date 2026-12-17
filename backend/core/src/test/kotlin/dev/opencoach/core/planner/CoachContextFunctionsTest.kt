@@ -8,6 +8,7 @@ import dev.opencoach.core.coach.port.ModelRequest
 import dev.opencoach.core.coach.port.ModelStatus
 import dev.opencoach.core.coach.port.ModelStop
 import dev.opencoach.core.coach.port.ToolCall
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
@@ -16,7 +17,6 @@ import dev.opencoach.core.onboarding.FakeFunctionEvidence
 import dev.opencoach.core.onboarding.FakeFunctionsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
 import dev.opencoach.core.onboarding.FunctionDefaults
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.onboarding.StoredFunctions
 import dev.opencoach.core.weight.WeightService
 import org.assertj.core.api.Assertions.assertThat

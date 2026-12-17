@@ -4,10 +4,10 @@ import dev.opencoach.app.connection.StoredKeyGarminModes
 import dev.opencoach.app.support.PersistenceTest
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.testUser
+import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.CompletedVia
 import dev.opencoach.core.onboarding.GarminAnswer
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.onboarding.OnboardingStep
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

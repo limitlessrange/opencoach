@@ -1,25 +1,25 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.planner.CoachProfile
 import dev.opencoach.core.planner.IsoWeeks
 import dev.opencoach.core.planner.PlanWorkout
 import dev.opencoach.core.planner.PlannedKind
 import dev.opencoach.core.planner.WeekSessions
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.port.BodyProfiles
 import dev.opencoach.core.port.CoachProfileRepository
 import dev.opencoach.core.port.DayBurn
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.StoredTarget
 import dev.opencoach.core.port.TargetQueries
-import dev.opencoach.core.port.WeightQueries
 import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.WeightSlope
 import dev.opencoach.core.weight.WeightTrend
+import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.workout.WorkoutActivity
 import java.time.Clock
 import java.time.LocalDate
@@ -55,7 +55,15 @@ data class TargetHistoryDay(
     val targetKcal: Int?,
     /** ADR 0022 F22: the carb target of that day as it was stored (null = none). */
     val carbTargetG: Int? = null,
+    /** ADR 0022 F37: what Garmin says the day burned (whole kcal), resting and active (add up to it), and eaten minus burned; null = none (mode other than CONNECTED too). */
+    val burnedKcal: Int? = null,
+    val burnedRestingKcal: Int? = null,
+    val burnedActiveKcal: Int? = null,
+    val balanceKcal: Int? = null,
 )
+
+/** `GET /api/food/target/history`: the days, oldest first, and the ISO weeks whose Monday is among them (ADR 0022 F37.3). */
+data class TargetHistory(val days: List<TargetHistoryDay>, val weeks: List<BalanceWeek>)
 
 
 /**
@@ -156,19 +164,32 @@ class TargetService(
         WeightTrend.dailyValues(weightQueries.readings(userId, date.minusDays(ExpenditureEstimator.WEIGH_IN_LOOKBACK_DAYS.toLong()), date.minusDays(1)))
 
     /** One row per day of the last [weeks] weeks, oldest first, ending today. */
-    fun history(userId: UserId, weeks: Int): List<TargetHistoryDay> {
+    fun history(userId: UserId, weeks: Int): List<TargetHistoryDay> = historyWithWeeks(userId, weeks).days
+
+    /** [history] plus the mean difference per ISO week (ADR 0022 F37); both stay empty of burned numbers unless the mode is CONNECTED. */
+    fun historyWithWeeks(userId: UserId, weeks: Int): TargetHistory {
         val today = today()
         computeToday(userId, today) // today's row exists and is current
         val from = today.minusDays(weeks * DAYS_PER_WEEK - 1L)
-        val facts = dayFacts(userId, from, today)
+        val read = factsRead(userId, from, today)
+        val facts = read.facts
         val avg7 = WeightTrend.avg7Lookup(weightQueries.readings(userId, from.minusDays(WEIGHT_LOOKBACK), today))
         val stored = queries.storedBetween(userId, from, today).associateBy { it.date }
         val guideOn = (profiles.find(userId) ?: CoachProfile()).carbGuide
-        return generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.map { day ->
+        val connected = (modes?.mode(userId) ?: GarminMode.CONNECTED) == GarminMode.CONNECTED
+        val range = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
+        val burned = if (connected) BurnedAndEaten.days(range.map { facts.getValue(it) }, today, read.burned[today]?.heartRateMeasured == true).associateBy { it.date } else emptyMap()
+        val days = range.map { day ->
             val f = facts.getValue(day)
             val row = stored[day]
-            TargetHistoryDay(day, f.intakeKcal, ExpenditureEstimator.isComplete(f), avg7(day), row?.expenditureKcal, row?.source ?: ExpenditureSource.NONE, row?.targetKcal, row?.carbTargetG.takeIf { guideOn })
-        }.toList()
+            val b = burned[day]
+            TargetHistoryDay(
+                day, f.intakeKcal, ExpenditureEstimator.isComplete(f), avg7(day), row?.expenditureKcal, row?.source ?: ExpenditureSource.NONE, row?.targetKcal,
+                row?.carbTargetG.takeIf { guideOn },
+                burnedKcal = b?.burned?.kcal, burnedRestingKcal = b?.burned?.restingKcal, burnedActiveKcal = b?.burned?.activeKcal, balanceKcal = b?.balanceKcal,
+            )
+        }
+        return TargetHistory(days, if (connected) BurnedAndEaten.weeks(burned.values.toList()) else emptyList())
     }
 
     override fun nutrition(userId: UserId): NutritionFacts {
@@ -299,7 +320,13 @@ class TargetService(
 
     private fun dayFacts(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayFacts> = dayFactsAndIntakes(userId, from, to).first
 
-    private fun dayFactsAndIntakes(userId: UserId, from: LocalDate, to: LocalDate): Pair<Map<LocalDate, DayFacts>, Map<LocalDate, DayIntake>> {
+    private fun dayFactsAndIntakes(userId: UserId, from: LocalDate, to: LocalDate): Pair<Map<LocalDate, DayFacts>, Map<LocalDate, DayIntake>> =
+        factsRead(userId, from, to).let { it.facts to it.intakes }
+
+    /** What one read of the days gives; [burned] keeps Garmin's rows as they came (the history reads the heart-rate flag of today from it, no extra query). */
+    private class FactsRead(val facts: Map<LocalDate, DayFacts>, val intakes: Map<LocalDate, DayIntake>, val burned: Map<LocalDate, DayBurn>)
+
+    private fun factsRead(userId: UserId, from: LocalDate, to: LocalDate): FactsRead {
         val entries = queries.entriesBetween(userId, from, to).groupBy { it.date }
         val totals = queries.garminTotalsBetween(userId, from, to)
         val incomplete = queries.incompleteDays(userId, from, to)
@@ -311,7 +338,7 @@ class TargetService(
             val intake = intakes.getValue(day)
             DayFacts(day, burn?.totalKcal, burn?.bmrKcal, intake.kcal.takeIf { intake.source != IntakeSource.NONE }, day in incomplete)
         }
-        return facts to intakes
+        return FactsRead(facts, intakes, burned)
     }
 
     /** An earlier day: what was stored; the carb number shows only while the person has the guide on (F22: stored always, shown only when on). */

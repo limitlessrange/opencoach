@@ -26,9 +26,9 @@ import dev.opencoach.core.port.PlanOverride
 import dev.opencoach.core.port.PlanOverrideRepository
 import dev.opencoach.core.port.StoredWorkout
 import dev.opencoach.core.port.WeekPlanRepository
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
 import dev.opencoach.core.weight.WeightService
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
 import dev.opencoach.core.workout.FakeWorkoutQueries
 import java.time.Clock
 import java.time.Instant

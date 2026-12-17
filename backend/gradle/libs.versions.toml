@@ -8,6 +8,8 @@ swagger-request-validator = "3.0.0"
 openapi-generator = "7.27.0"
 # ADR 0021 section 6.2: ICS parsing and RRULE/EXDATE expansion (app/calendar only).
 ical4j = "4.2.5"
+# Tests only: the architecture rules (agent-os/standards/global/module-boundaries.md).
+archunit = "1.5.1"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
@@ -25,6 +27,7 @@ wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremoc
 swagger-request-validator = { module = "com.atlassian.oai:swagger-request-validator-core", version.ref = "swagger-request-validator" }
 ical4j = { module = "org.mnode.ical4j:ical4j", version.ref = "ical4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple" }
+archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

@@ -47,7 +47,8 @@ the accent in dark" is waived for Goed only. The checker prints it as ACCEPTED, 
 in §8. All other day states still clear it: ≥ 20.9 deutan under Volt, ≥ 18.4 under Flare and ≥ 12.3 under Pulse (§5.2).
 
 **How the hero's own controls stay readable** (both clients):
-1. **No accent fill inside any day panel.** The hero holds the day word, the stair, the verdict and "Gereedheid N ›".
+1. **No accent fill inside any day panel.** The hero holds the day word, the stair, the verdict, "Gereedheid N ›" and, since
+   2026-12-16, one reason line in the panel's own ink (system.md §4; its focus follows rule 2, its " ›" and quiet words rule 3).
    The only Primary that ever sits in the hero ("Nu ophalen") belongs to the pending hero, which is neutral `surface`
    (system.md §4). That stays as it is. So a volt pill never sits on a volt-lit panel.
 2. **Focus inside the hero is `day-<s>-ink`, not `accent-text`.** Web: the hero element that carries `data-day` also
@@ -67,6 +68,7 @@ in §8. All other day states still clear it: ≥ 20.9 deutan under Volt, ≥ 18.
    mistaken for each other, and its pressed fill (`#2A303C`; light IC keeps its black fill, R1) is nowhere near
    the Goed fill. The only volt on a light Today is then the Goed panel and the Primary's label: one is a surface, the
    other a word on black. The pending hero's "Nu ophalen" (rule 1) is the same ink Primary on the neutral `surface`.
+   *(2026-12-16: the check-in card has no Primary any more, system.md §13.5; the rule holds for the next-step cards.)*
 
 ### 2.2 The logo mark keeps `--accent-text`
 

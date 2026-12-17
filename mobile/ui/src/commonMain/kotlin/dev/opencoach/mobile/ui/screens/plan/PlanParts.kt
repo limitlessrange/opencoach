@@ -64,7 +64,11 @@ import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.state.PlanStore
 import dev.opencoach.mobile.state.ProposalResult
 import dev.opencoach.mobile.text.FoodText
+import dev.opencoach.mobile.text.PlanSign
 import dev.opencoach.mobile.text.PlanText
+import dev.opencoach.mobile.text.TodayLine
+import dev.opencoach.mobile.ui.components.SeverityMark
+import dev.opencoach.mobile.ui.components.toSeverity
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
@@ -154,16 +158,44 @@ internal fun IntensityLine(w: PlannedWorkout, modifier: Modifier = Modifier) {
         Box(Modifier.padding(top = 4.dp, end = 4.dp)) { StairGlyph(PlanText.step(w.intensity), width = 22.dp, height = 12.dp, fill = Gc.colors.load) }
         Text(
             buildAnnotatedString {
-                append(" ")
                 withStyle(SpanStyle(fontWeight = FontWeight(600), color = Gc.colors.ink)) { append(word) }
                 append(PlanText.nb(line.removePrefix(word)))
             },
             style = Gc.type.subheadRegular,
             color = Gc.colors.ink2,
-            modifier = Modifier.weight(1f),
+            // A-S4: 4 pt of start padding instead of a typed space (a space is a different width at every text size).
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
     }
 }
+
+/**
+ * The third line of a Vandaag plan row (ADR 0014 S29, v5 §13.2): "Zwaarder dan je advies" with the small stair filled to today's
+ * step, or "Liever niet: je onderrug" with that spot's severity mark. `ink` mark on the same left edge and of the same width as the
+ * stair above; no hue, no target of its own (the row's one label carries it, see [WorkoutRow]).
+ */
+@Composable
+private fun PlanSignLine(sign: PlanSign, lang: dev.opencoach.mobile.i18n.Lang) {
+    // A-S4: 3 pt of air above (the lines stood 16 pt apart, one lump with the stair above), the same size as the line above it (§13.2) at
+    // weight 600, and the same left edge for its words as the line above has (4 + 4 pt where that one has 4 beside its 4 pt gap).
+    Row(Modifier.testTag(PLAN_SIGN_TAG).padding(top = 3.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(22.dp).padding(top = 4.dp), contentAlignment = Alignment.CenterStart) {
+            when (sign) {
+                is PlanSign.Harder -> StairGlyph(sign.step, width = 22.dp, height = 12.dp, fill = Gc.colors.ink)
+                is PlanSign.BetterNot -> sign.severity.toSeverity()?.let { SeverityMark(it) }
+            }
+        }
+        Text(
+            TodayLine.signText(sign, lang),
+            // At an accessibility size the capped `subhead` (the regular one keeps growing to AX5 and broke "Zwaarder" inside itself: TodayFoldTest).
+            style = (if (Gc.a11y.accessibilitySize) Gc.type.subhead else Gc.type.subheadRegular).copy(fontWeight = FontWeight(600)), color = Gc.colors.ink,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+    }
+}
+
+/** Test tag of the sign line under a Vandaag plan row. */
+const val PLAN_SIGN_TAG = "plan.sign"
 
 /**
  * One workout: line 1 + 2 are one button (the disclosure), the expanded block is its sibling so the links and the track
@@ -194,6 +226,8 @@ internal fun WorkoutRow(
     date: String? = null,
     /** ADR 0021 R44.7 (B11): the days "Verplaats naar…" offers; empty = the row is not movable and the action is absent. */
     moveTargets: List<PlanText.MoveTarget> = emptyList(),
+    /** S29: only Vandaag passes it; the sign is the last part of the row's one spoken label. The Week page leaves it null. */
+    sign: PlanSign? = null,
     below: @Composable () -> Unit = {},
 ) {
     val lang = LocalLang.current
@@ -203,7 +237,9 @@ internal fun WorkoutRow(
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(onClick = onToggle)
                 // One label for the row: the children (time, title, stair line, chevron) are not read again (A11).
-                .clearAndSetSemantics { contentDescription = PlanText.workoutSpoken(w, lang, fallbackPlan) },
+                .clearAndSetSemantics {
+                    contentDescription = PlanText.workoutSpoken(w, lang, fallbackPlan) + (sign?.let { ". " + TodayLine.signText(it, lang) } ?: "")
+                },
             verticalAlignment = Alignment.Top,
         ) {
             // At an accessibility size the time sits above the title: a 52 pt column broke "19:30" into pieces.
@@ -212,7 +248,7 @@ internal fun WorkoutRow(
                 // v5 §5 "Planned training": a 44 x 44 `load-tint` chip with the sport glyph in `load`; the time sits before the title.
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.loadTint).testTag(PLAN_CHIP_TAG), contentAlignment = Alignment.Center) {
                     Icon(
-                        if (w.kind == dev.opencoach.mobile.api.PlannedKind.STRENGTH) GcIcons.Workouts else GcIcons.Sport,
+                        if (PlanText.chipGlyph(w.kind) == PlanText.ChipGlyph.BASKETBALL) GcIcons.Sport else GcIcons.Workouts,
                         contentDescription = null, tint = c.load, modifier = Modifier.size(gcIconSize(24.dp)),
                     )
                 }
@@ -227,6 +263,7 @@ internal fun WorkoutRow(
                         style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink,
                     )
                     IntensityLine(w)
+                    if (sign != null) PlanSignLine(sign, lang)
                 }
             } else {
                 if (!ax) Text(w.start, style = Gc.type.num, color = c.ink, modifier = Modifier.width(52.dp).padding(top = 1.dp))
@@ -234,6 +271,7 @@ internal fun WorkoutRow(
                     if (ax) Text(w.start, style = Gc.type.num, color = c.ink)
                     Text(PlanText.workoutTitle(w, lang, fallbackPlan), style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
                     IntensityLine(w)
+                    if (sign != null) PlanSignLine(sign, lang)
                 }
             }
             Text(if (expanded) "⌃" else "⌄", style = Gc.type.subhead, color = c.ink3, modifier = Modifier.padding(start = 8.dp, top = 1.dp))

@@ -1,4 +1,4 @@
-package dev.opencoach.core.port
+package dev.opencoach.core.feedback.port
 
 import dev.opencoach.core.feedback.FeedbackScreenshot
 import dev.opencoach.core.model.UserId

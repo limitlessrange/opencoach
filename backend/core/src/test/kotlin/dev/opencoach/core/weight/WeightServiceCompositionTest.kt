@@ -6,10 +6,9 @@ import dev.opencoach.core.food.ExpenditureEstimator
 import dev.opencoach.core.food.TargetCalculator
 import dev.opencoach.core.food.TargetInput
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.WeightDirection
-import dev.opencoach.core.port.WeightQueries
-import dev.opencoach.core.port.WeightReading
-import dev.opencoach.core.port.WeightSource
+import dev.opencoach.core.weight.port.WeightQueries
+import dev.opencoach.core.weight.port.WeightReading
+import dev.opencoach.core.weight.port.WeightSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock

@@ -26,7 +26,7 @@ paid Apple Developer account; the app then registers as one more device kind beh
 ### 2. How a push is decided (rulings L1)
 No queue. A pure core `NotificationPlanner` (Clock injected) evaluates one user at a time from (settings, ledger,
 data snapshot, now) and returns at most one push. It runs at the end of every sync run for that user and on the
-existing 5-minute tick, under a per-user advisory lock. Held = found again later; dropped = a predicate. The
+existing 5-minute tick, under a per-user advisory lock (held for the decision only, not for the sending: A13). Held = found again later; dropped = a predicate. The
 invariants (never in quiet hours or a pause, never over the cap, never twice per subject, never < 60 min apart,
 priority T4 > T1 > T3 > T2 > T5, T1 only within 12 h of the activity's end and only for activities that ended after
 the user's first subscription) are covered by a property test with an independent oracle.
@@ -40,8 +40,8 @@ capability URL: logged only as its host.
 The backend makes its VAPID key pair on first use and keeps the private key encrypted with the existing `Secrets`
 store; `GARMINCOACH_VAPID_PRIVATE_KEY_FILE` may override it. The private key is never logged or returned. Encryption
 and signing use JDK crypto only, in `dev.opencoach.app.push`, tested with the RFC 8291 Appendix A vector and a
-WireMock push service. 404/410 deletes the subscription; 429/5xx keeps it and the next evaluation retries (the ledger
-row is written only after at least one device accepted the push).
+WireMock push service. 404/410 deletes the subscription; 429/5xx keeps it and a later evaluation retries (the ledger
+row stays only when at least one device accepted the push: A13).
 
 ### 5. Lock-screen rule
 Web Push has no private variant, so the payload must be safe on a lock screen. A payload never holds weight, kcal,
@@ -92,7 +92,8 @@ Backend readings (A2, 2026-12-02, from the backend hand-back, accepted):
 8. Test push: tag `test`, url `/settings` (TTL: see A3.1, 12 h like every push).
 9. The VAPID key file holds the private scalar as base64url; `sub` is config, else the subscription's Origin, else
    `https://garmincoach.invalid`. Push endpoints must be https and not link-local (the feed URL rule).
-10. The per-user advisory lock is held while the push services answer (≤ 10 s per device); fine for invite-only use.
+10. ~~The per-user advisory lock is held while the push services answer (≤ 10 s per device); fine for invite-only
+    use.~~ Replaced by A13.
 
 Review rulings (A3, 2026-12-02, opus review of 4ac0fafd):
 1. **Nothing about the type leaves in clear text.** No `Topic` header at all, and one TTL (12 h) for every type, so
@@ -265,7 +266,7 @@ points:
 20 min, 06:00-23:00 in the sync zone, per user, inside the sync lock, the client back-off and the shared rate-limit
 pause of A8.2). Its effect on this ADR:
 1. §2 gains a third moment: the push evaluation also runs right after a poll that inserted a new activity for that
-   user (same runner, same advisory lock 29e9, same transaction rule). The end of a run and the 5-minute tick stay.
+   user (same runner, same advisory lock 29e9, same transaction rule: now A13). The end of a run and the 5-minute tick stay.
 2. T1 reads what it always read: the `activity` rows (`NotificationReads.activitiesSince`,
    `JdbcNotificationRepositories.kt:238`: type, start, local date, duration, distance), which the poll's summaries
    fill. Every T1 rule is unchanged: within 12 h of the end, only after the first subscription, never twice per
@@ -298,6 +299,25 @@ is stored, N6.5).
 - T2's default counts manual weigh-ins as weigh-ins.
 - The §2 property test gains these predicates (ADR 0033 I5). Notifications stay out of the onboarding flow; the
   in-context offer is later (after native push).
+
+### 13. Claim first, send after the commit (owner, 2026-12-16)
+**A13.** The evaluation used to keep its transaction, its database connection and the user's lock while Garmin (A6) and
+every push service answered: up to 10 seconds per device, longer for Garmin. It now has three steps:
+1. **Claim**, in one short transaction under the user's advisory lock: read, plan, write the ledger rows, commit.
+2. **Send** to every ready device, outside any transaction. Each device's result (§4, A3.3) is stored on its own.
+3. **Give back**: when no device accepted the push, its ledger rows are deleted and a later evaluation retries (A3.3's
+   30 minutes rest stands; a failure that is not the device's, such as no VAPID key, is tried again every tick, as
+   before). One accepted device keeps them.
+
+- A planned weigh-in (A6) first leaves the transaction without a claim, asks Garmin, and then does step 1 again in full:
+  lock, read, plan. So a push sent or a setting changed meanwhile counts. `HELD`, `FAILED` and the last tick (A7.1, A8.3)
+  are unchanged.
+- Two evaluations of one user at the same moment: the second finds the claim and sends nothing. It no longer waits for
+  the first one's sending.
+- Accepted: a backend that stops between step 1 and 3 loses that one push (the ledger says sent). Never twice goes
+  before never lost; a daily reminder or a workout question is not worth a queue.
+- `A transaction is opened in persistence or in a class named Transactions` (`AppArchitectureTest`) has no exception any
+  more. The core opens its own short transactions through the port `TransactionRunner`.
 
 ## Consequences
 - One new migration, one new adapter package, a new core planner; the sync scheduler calls the planner after a run.

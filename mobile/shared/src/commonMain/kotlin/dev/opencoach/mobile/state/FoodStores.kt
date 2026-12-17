@@ -46,7 +46,15 @@ import kotlinx.coroutines.launch
 enum class AddMethod { PLANNED, SEARCH, DESCRIBE, QUICK }
 
 /** The polite line after an add: one item by name, or [count] items of an estimate ("3 onderdelen toegevoegd bij lunch."). */
-data class AddedLine(val name: String?, val slot: MealSlot, val count: Int = 1, /** An estimate: `estimate.saved.*` words, not `food.added`. */ val estimate: Boolean = false)
+data class AddedLine(val name: String?, val slot: MealSlot, val count: Int = 1, /** An estimate: `estimate.saved.*` words, not `food.added`. */ val estimate: Boolean = false,
+    /** A saved meal logged again (F36): its undo also reads the list (the "+" count of nothing changes, but the door stays live). */
+    val meal: Boolean = false,
+    /** The day the entries are on; the day page draws the line only there ([onDay]). No default, so every place that makes a line says it (null = any day). */
+    val date: String?,
+)
+
+/** The line for the day page [date] shows: its own day, or a line without a day. The add flow's root draws the line whatever the day. */
+fun AddedLine?.onDay(date: String): AddedLine? = this?.takeIf { it.date == null || it.date == date }
 
 /** F35.5c: the control that takes accessibility focus after a tapped skip (the skipped line's "Terugzetten"), put-back (the row's "Gegeten") or a 404 (the slot's heading). */
 enum class PlannedFocusTarget { UNSKIP, EAT, HEADING }
@@ -64,6 +72,17 @@ data class UndoLine(val line: AddedLine, val ids: List<Long>, val busy: Boolean 
 class FoodStore(val env: FoodEnv) {
     private val scope: CoroutineScope = env.scope
     private val api = env.api
+
+    /** F36: the signed-in user's saved meals, one list shared by the day page and the add flow (a new [FoodStore] per sign-in holds nothing). */
+    val meals: SavedMealsStore = SavedMealsStore(
+        env,
+        DayHooks(
+            loaded = ::loaded,
+            date = { _date.value },
+            reread = { reloadAll(keepOnError = true); day.state.first { it is LoadState.Error || it is LoadState.Data && !it.refreshing }; loaded() },
+            closeEditor = ::closeEditor,
+        ),
+    )
 
     /** Today, no date: the Vandaag row and the target page. */
     val row: Loader<FoodDay> = Loader(scope, env.nowMs, env.dayOf) { readToday() }
@@ -94,6 +113,9 @@ class FoodStore(val env: FoodEnv) {
      */
     private var serverToday: String? = null
     fun today(): String = serverToday ?: env.today()
+
+    /** The device's calendar date: "day changed" of Gewicht's "Gegeten en verbrand" compares it with the last day of the history (ADR 0022 F37, D98). */
+    fun deviceToday(): String = env.today()
 
     private val _date = MutableStateFlow(env.today())
     /** The day the page shows. */
@@ -164,7 +186,7 @@ class FoodStore(val env: FoodEnv) {
             try {
                 val created = api.copyFood(date, from, slot)
                 // The result line names what was CREATED (the 201), not the preview.
-                val line = AddedLine(FoodText.copyNames(created.ifEmpty { row.entries }, env.lang()), slot)
+                val line = AddedLine(FoodText.copyNames(created.ifEmpty { row.entries }, env.lang()), slot, date = date)
                 _added.value = line
                 _deleted.value = null
                 _undo.value = UndoLine(line, created.map { it.id })
@@ -207,11 +229,12 @@ class FoodStore(val env: FoodEnv) {
                     }
                     left = left - id
                 }
-                _deleted.value = AddedLine(u.line.name, u.line.slot)
+                _deleted.value = AddedLine(u.line.name, u.line.slot, date = u.line.date)
                 _added.value = null
                 _undo.value = null
                 // D75 section 3: after the undo of a copy, focus returns to that slot's "Ook vandaag".
                 if (u.line === copyLine) _copyFocus.value = u.line.slot
+                if (u.line.meal) meals.reload()
                 onDone()
                 reloadAll()
             } catch (e: CancellationException) {
@@ -266,11 +289,13 @@ class FoodStore(val env: FoodEnv) {
     /** Vandaag's row appeared again (a tab, a page popped): read only when it is stale and not already being read. */
     fun reloadRowIfStale() = row.reloadIfStale()
 
-    fun reloadAll() {
+    /** [keepOnError]: the read behind a write; when it fails the day (and the row) on show stay, there is no Error page for a day that was fine. */
+    fun reloadAll(keepOnError: Boolean = false) {
         // One fresh read of today serves both the row and (when it shows today) the day page.
         todayRead = null
-        row.reload()
-        day.reload()
+        row.reload(keepOnError)
+        // Only a day that is the one named by the date: after a shift the loader still holds the old day, and keeping it would show it under the new date (review M2).
+        day.reload(keepOnError && loaded()?.date == _date.value)
     }
 
     /** A day asked for by a door (the coach's `food:<date>` link) that the Eten root has not shown yet; the root takes it when it first appears. */
@@ -292,15 +317,19 @@ class FoodStore(val env: FoodEnv) {
         viewingToday = date == null || date >= today()
         _date.value = date ?: today()
         day.reload()
+        meals.reload()
     }
 
     /** A pull or ↻ on the day page: everything is read again, yesterday's preview too. */
     fun pull() {
         yesterdayRead = null
         reloadAll()
+        meals.reload()
     }
 
     fun newVisit() {
+        meals.closeSave()
+        meals.clearNotice()
         _added.value = null
         _deleted.value = null
         _undo.value = null
@@ -325,17 +354,30 @@ class FoodStore(val env: FoodEnv) {
     fun next() { if (canGoNext) shift(1) }
 
     private fun shift(days: Long) {
+        // A save of the save form runs: its answer belongs to the day it was sent for (review S2).
+        if (meals.saveRunning) return
         val current = CalendarDate.parse(_date.value) ?: return
         val target = current.plusDays(days).toString()
         requestedDay = null
         _date.value = target
         viewingToday = target >= today()
+        meals.closeSave()
+        meals.clearNotice()
         _added.value = null
         _deleted.value = null
         _undo.value = null
         _copyStale.value = null
         _incompleteOverride.value = null
         day.reload()
+    }
+
+    /**
+     * The Eten tab was selected: the day is read again, hard, and so is the list of "Mijn maaltijden" (its count on the door is as old as its last
+     * read: a meal saved on another device shows with the tab; review S5).
+     */
+    fun tabSelected() {
+        reloadAll()
+        meals.reload()
     }
 
     /** The loaded day, if it has arrived. */
@@ -353,17 +395,18 @@ class FoodStore(val env: FoodEnv) {
         _failedPlanned.value -= key
         _failedSkip.value -= key
         _busyPlanned.value += key
+        val sentOn = _date.value
         scope.launch {
             try {
                 // F21: a fixed meal posts only its id (the server writes one line per item and ignores client values).
                 api.addFoodEntry(
-                    if (meal.fixedMealId != null) FoodEntryInput(date = _date.value, slot = meal.slot, source = FoodSource.PLANNED, fixedMealId = meal.fixedMealId)
+                    if (meal.fixedMealId != null) FoodEntryInput(date = sentOn, slot = meal.slot, source = FoodSource.PLANNED, fixedMealId = meal.fixedMealId)
                     else FoodEntryInput(
-                        date = _date.value, slot = meal.slot, source = FoodSource.PLANNED, name = meal.recipeName, amount = 1.0, unit = FoodUnit.SERVING,
+                        date = sentOn, slot = meal.slot, source = FoodSource.PLANNED, name = meal.recipeName, amount = 1.0, unit = FoodUnit.SERVING,
                         plannedMealId = meal.plannedMealId, servings = 1.0,
                     ),
                 )
-                _added.value = AddedLine(meal.recipeName, meal.slot)
+                _added.value = AddedLine(meal.recipeName, meal.slot, date = sentOn)
                 _undo.value = null
                 _copyStale.value = null
                 reloadAll()
@@ -466,7 +509,11 @@ class FoodStore(val env: FoodEnv) {
         // Already open, or its lookup is running: a day reload must not start a second lookup.
         if (_editor.value?.entry?.id == id) return true
         if (_editorRequested.value == id && lookup?.isActive == true) return true
-        val entry = loaded()?.entries?.firstOrNull { it.id == id && it.source != FoodSource.GARMIN && it.editable } ?: return false
+        val held = loaded() ?: return false
+        val entry = held.entries.firstOrNull { it.id == id && it.source != FoodSource.GARMIN && it.editable } ?: return false
+        // A save of the save form runs: the editor waits (review S2).
+        if (meals.saveRunning) return false
+        meals.closeSave()
         // Another entry was asked for before: its answer must not replace this one.
         lookup?.cancel()
         _editor.value?.cancelEstimate()
@@ -479,7 +526,7 @@ class FoodStore(val env: FoodEnv) {
             lookup = scope.launch {
                 try {
                     val p = api.foodProductByBarcode(code)
-                    if (_editorRequested.value == id) _editor.value = makeEditor(entry.copy(servingG = p.servingG, servingLabel = p.servingLabel), if (p.unit == FoodUnit.ML) FoodUnit.ML else FoodUnit.G)
+                    if (_editorRequested.value == id) _editor.value = makeEditor(entry.copy(servingG = p.servingG, servingLabel = p.servingLabel), if (p.unit == FoodUnit.ML) FoodUnit.ML else FoodUnit.G, held.date)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiException) {
@@ -488,7 +535,7 @@ class FoodStore(val env: FoodEnv) {
             }
             return true
         }
-        _editor.value = makeEditor(entry, if (entry.unit == FoodUnit.ML) FoodUnit.ML else FoodUnit.G)
+        _editor.value = makeEditor(entry, if (entry.unit == FoodUnit.ML) FoodUnit.ML else FoodUnit.G, held.date)
         return true
     }
 
@@ -497,11 +544,12 @@ class FoodStore(val env: FoodEnv) {
     /** The entry whose editor was asked for: while its product loads the row (docked) or the sheet (phone) shows the pending state, or the error. */
     val editorRequested: StateFlow<Long?> = _editorRequested.asStateFlow()
 
-    private fun makeEditor(entry: FoodEntry, productUnit: FoodUnit) = EditForm(
+    /** [on]: the day the entry was read from (not the date on show: that moves first when she pages). */
+    private fun makeEditor(entry: FoodEntry, productUnit: FoodUnit, on: String) = EditForm(
         env, entry,
         // D75: editing or deleting an entry ends the undo of the line that added it.
         onSaved = { _undo.value = null; reloadAll() },
-        onDeleted = { name, slot -> _deleted.value = AddedLine(name, slot); _added.value = null; _undo.value = null; _copyStale.value = null; reloadAll() },
+        onDeleted = { name, slot -> _deleted.value = AddedLine(name, slot, date = on); _added.value = null; _undo.value = null; _copyStale.value = null; reloadAll() },
         onGone = { reloadAll() },
         productUnit = productUnit,
         describing = describeProbe,
@@ -524,10 +572,14 @@ class FoodStore(val env: FoodEnv) {
     }
 
     /** An add flow finished one commit: the day is read again and the line shows under the slot head. */
-    fun added(line: AddedLine, undoIds: List<Long> = emptyList()) {
+    fun added(line: AddedLine, undoIds: List<Long> = emptyList(), shown: String? = null) {
+        // [shown] is the day on show when the POST was sent. An answer that finds another day on show (she paged on while the POST ran): the data is
+        // read again, but the line and its undo would name entries that are not on this page. The entries' own day does not matter here (review M1).
+        if (shown != null && shown != _date.value) { reloadAll(); return }
         _added.value = line
         _deleted.value = null
         _copyStale.value = null
+        meals.clearNotice()
         _undo.value = if (undoIds.isEmpty()) null else UndoLine(line, undoIds)
         reloadAll()
     }
@@ -632,6 +684,25 @@ class FoodAddStore(
     /** The polite line under the method switch after an add. */
     val result: StateFlow<AddedLine?> = _result.asStateFlow()
 
+    /** F36: "Mijn maaltijden" in the add flow: the door, the list, the log step and the change page (D97). */
+    val meals: SavedMealFlow = SavedMealFlow(env, food, object : MealHost {
+        override fun slot() = recentSlotNow()
+        override fun slotMissing() { _recentSlotMissing.value = true; _recentSlotAsks.value += 1 }
+        override fun slotUsed() { _recentSlot.value = defaultSlot(); _recentSlotMissing.value = false }
+        override fun interacted() = this@FoodAddStore.interacted()
+        override fun ownPending() = _ownPending.value
+        override fun date() = _date.value
+        override fun result(line: AddedLine) = showResult(line)
+        override fun clearResult() { _result.value = null }
+    })
+
+    /** The root shows ONE line at any time, the newest: a result takes the place of a notice of the meals flow (review S2). */
+    private fun showResult(line: AddedLine) {
+        _result.value = line
+        // The notice of the list page is that page's own line ("back" clears it); only a notice at the root gives way (review N1).
+        if (meals.page.value == MealPage.Root) meals.clearNotice()
+    }
+
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
     private val _search = MutableStateFlow<SearchState>(SearchState.Idle)
@@ -700,7 +771,7 @@ class FoodAddStore(
     val quick: StateFlow<QuickForm> = _quickReady.asStateFlow()
 
     private fun newQuick(preset: NutritionFields = NutritionFields(), slot: MealSlot? = defaultSlot()): QuickForm =
-        QuickForm(env, _date.value, slot, preset, onSaved = { name, s -> committed(AddedLine(name, s)) })
+        _date.value.let { on -> QuickForm(env, on, slot, preset, onSaved = { name, s -> committed(AddedLine(name, s, date = on)) }) }
 
     /** food.md 4.2: for today by the clock; for another day no default (a guessed slot for yesterday would be fake data). */
     fun defaultSlot(): MealSlot? = if (_date.value == food.today()) FoodText.slotByClock(env.minuteOfDay()) else null
@@ -726,7 +797,8 @@ class FoodAddStore(
     /** F31.2 (b): the person has interacted: a pick, a typed character in any pane, a photo, a result ("+", "Gegeten") or a step. */
     private fun interacted(): Boolean =
         userChose || _query.value.isNotEmpty() || _estimateText.value.isNotEmpty() || _photo.value != null || _result.value != null ||
-            _step.value !is AddStep.Root || quick.value.fields.name.value.isNotEmpty() || quick.value.fields.kcal.value.isNotEmpty()
+            _step.value !is AddStep.Root || quick.value.fields.name.value.isNotEmpty() || quick.value.fields.kcal.value.isNotEmpty() ||
+            meals.touched()
 
     /** The default last shown before any interaction: after one a late availability answer never changes the method (F31.2 (b)). */
     private var settled: AddMethod? = null
@@ -772,6 +844,8 @@ class FoodAddStore(
         park(null)
         if (!keep || _step.value !is AddStep.Estimate) _step.value = AddStep.Root
         _result.value = null
+        meals.reset()
+        food.meals.ensure()
         _recentSlot.value = defaultSlot()
         _recentSlotMissing.value = false
         _recentBusy.value = emptySet()
@@ -823,6 +897,7 @@ class FoodAddStore(
     private fun park(value: Parked?) {
         parked = value
         _ownPending.value = value != null
+        meals.refreshDoor()
     }
 
     /** "Annuleren" in Snel after "zelf invullen": back on the kept estimate, the name still in its line (nothing was added). */
@@ -901,6 +976,16 @@ class FoodAddStore(
         if (hasDraft()) touchDraft()
     }
 
+    /**
+     * The "+" sheet closed: the next appearance starts clean. D97: a sheet closed on a meal page starts at the root next time, and the docked panel shares
+     * the flow, so it is at its root too (always: wide or not; review M1).
+     */
+    fun sheetClosed() {
+        close()
+        meals.setSheetOpen(false)
+        meals.reset()
+    }
+
     /** A planned meal without calories: the flow opens on Snel with the recipe name filled in (F1.6). */
     fun openWithQuick(date: String, name: String, slot: MealSlot) {
         open(date)
@@ -932,7 +1017,7 @@ class FoodAddStore(
             clearDraft()
             _step.value = AddStep.Root
         }
-        _result.value = line
+        showResult(line)
         _quickReady.value = newQuick()
         food.added(line)
         recent.reload()
@@ -940,7 +1025,11 @@ class FoodAddStore(
 
     // ---- Zoeken ----
 
-    fun setQuery(value: String) { _query.value = FoodText.capCodePoints(value, FoodText.MAX_QUERY) }
+    fun setQuery(value: String) {
+        _query.value = FoodText.capCodePoints(value, FoodText.MAX_QUERY)
+        // Typing is the person's own action: an ask for a row that was not on screen must not take focus out of the field later (review S2).
+        meals.dropFocusAsk()
+    }
 
     /** "Zoek" / the keyboard's search key: never as you type. */
     fun submit() {
@@ -1100,7 +1189,8 @@ class FoodAddStore(
             quickFor(FoodText.capCodePoints(product.name + brand, 120), slot)
             return
         }
-        _step.value = AddStep.Amount(AmountForm(env, _date.value, slot, product, amount, unit, notice, onSaved = { name, s -> committed(AddedLine(name, s)) }))
+        val on = _date.value
+        _step.value = AddStep.Amount(AmountForm(env, on, slot, product, amount, unit, notice, onSaved = { name, s -> committed(AddedLine(name, s, date = on)) }))
     }
 
     // ---- ADR 0022 F28: own products ----
@@ -1152,7 +1242,8 @@ class FoodAddStore(
     /** A Mealie recipe: servings and a slot; one without calories goes to Snel with its name (F1.6). */
     fun openRecipe(recipe: FoodRecipe, servings: Double = 1.0, slot: MealSlot? = defaultSlot()) {
         if (recipe.kcalPerServing == null) { quickFor(recipe.name, slot); return }
-        _step.value = AddStep.Recipe(RecipeForm(env, _date.value, slot, recipe, servings, onSaved = { name, s -> committed(AddedLine(name, s)) }))
+        val on = _date.value
+        _step.value = AddStep.Recipe(RecipeForm(env, on, slot, recipe, servings, onSaved = { name, s -> committed(AddedLine(name, s, date = on)) }))
     }
 
     // ---- D75 section 4: "Eerder toegevoegd" with a one-tap "+" ----
@@ -1229,13 +1320,16 @@ class FoodAddStore(
         }
         _recentFailed.value -= position
         _recentBusy.value += position
+        // The day on show when this "+" is sent (the sheet from Vandaag adds to today while Eten may stand on another day, review M1).
+        val shown = food.date.value
         scope.launch {
             try {
                 val entry = api.addFoodEntry(input)
-                val line = AddedLine(item.name, slot)
-                _result.value = line
+                val line = AddedLine(item.name, slot, date = date)
+                // The root's line and the day's undo belong to the day on show; an answer after she paged to another day only reads the data again.
+                if (shown == food.date.value) showResult(line)
                 // The recent list keeps its order for this visit: no recent.reload(), so the next "+" stays on its item.
-                food.added(line, listOf(entry.id))
+                food.added(line, listOf(entry.id), shown)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ApiException) {
@@ -1356,20 +1450,23 @@ class FoodAddStore(
         quickFor(name.orEmpty(), chosen ?: defaultSlot())
     }
 
-    private fun estimateForm(items: List<EstimateItem>, dropped: Int, droppedNames: List<String>, assumption: String? = null) = EstimateConfirmForm(
-        env, _date.value, defaultSlot(), items, dropped, assumption,
-        droppedNames = droppedNames,
-        onSaved = { count, slot, complete ->
-            // Every item that was saved is in the day already; the confirm step closes only when none is left to retry.
-            if (complete) {
-                _result.value = AddedLine(null, slot, count, estimate = true)
-                clearDraft()
-                _step.value = AddStep.Root
-            }
-            food.added(AddedLine(null, slot, count, estimate = true))
-            recent.reload()
-        },
-    )
+    private fun estimateForm(items: List<EstimateItem>, dropped: Int, droppedNames: List<String>, assumption: String? = null): EstimateConfirmForm {
+        val on = _date.value
+        return EstimateConfirmForm(
+            env, on, defaultSlot(), items, dropped, assumption,
+            droppedNames = droppedNames,
+            onSaved = { count, slot, complete ->
+                // Every item that was saved is in the day already; the confirm step closes only when none is left to retry.
+                if (complete) {
+                    showResult(AddedLine(null, slot, count, estimate = true, date = on))
+                    clearDraft()
+                    _step.value = AddStep.Root
+                }
+                food.added(AddedLine(null, slot, count, estimate = true, date = on))
+                recent.reload()
+            },
+        )
+    }
 
     /** "Opnieuw beschrijven" in the confirm step: back to the field with the text still in it. */
     fun describeAgain() {

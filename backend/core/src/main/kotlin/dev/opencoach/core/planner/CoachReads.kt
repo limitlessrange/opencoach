@@ -5,15 +5,17 @@ import dev.opencoach.core.body.ClosedSpot
 import dev.opencoach.core.body.FollowUp
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.food.EntryCommand
+import dev.opencoach.core.food.EstimatedItem
 import dev.opencoach.core.food.FoodEntry
 import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.food.TargetService
+import dev.opencoach.core.garmin.GarminMode
+import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.onboarding.GarminMode
 import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.port.GarminModes
 import dev.opencoach.core.port.JournalRepository
 import dev.opencoach.core.port.ManualWorkouts
+import dev.opencoach.core.port.MealSlot
 import dev.opencoach.core.port.WorkoutQueries
 import dev.opencoach.core.workout.ManualKinds
 import dev.opencoach.core.status.StatusService
@@ -74,6 +76,9 @@ interface CoachReads {
      */
     fun previewFoodEdit(userId: UserId, id: Long, command: EntryCommand): FoodEntry
 
+    /** ADR 0041 V18: whether a fixed meal of [items] would also fill in the micros of what is logged of it on [date]. Only yes or no: the coach sees no values (V11). */
+    fun canFillMicros(userId: UserId, date: LocalDate, slot: MealSlot, items: List<EstimatedItem>): Boolean
+
     companion object {
         const val MAX_ROWS = 100
         const val MAX_DAYS = 31
@@ -98,6 +103,9 @@ class ServiceCoachReads(
     /** ADR 0033 section 5.5: the person's own workouts join `get_activities` as `source: MANUAL` rows; null = none are listed. */
     private val manual: ManualWorkouts? = null,
 ) : CoachReads {
+
+    override fun canFillMicros(userId: UserId, date: LocalDate, slot: MealSlot, items: List<EstimatedItem>): Boolean =
+        food.canFillMicros(userId, date, slot, items)
 
     override fun foodDay(userId: UserId, date: LocalDate): Map<String, Any?> {
         val day = food.day(userId, date)

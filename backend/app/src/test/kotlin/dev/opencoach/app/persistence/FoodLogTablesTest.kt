@@ -20,8 +20,8 @@ import dev.opencoach.core.planner.PlanMeal
 import dev.opencoach.core.planner.PlanSource
 import dev.opencoach.core.planner.PlanWorkout
 import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WeightDirection
 import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.weight.WeightDirection
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -90,7 +90,7 @@ class FoodLogTablesTest @Autowired constructor(
 
     @AfterEach
     fun clean() {
-        listOf("food_entry", "food_own_product", "food_day", "food_target_day", "food_product", "planned_meal", "planned_workout", "week_plan", "mealie_recipe", "mealie_connection", "coach_profile")
+        listOf("food_entry", "food_saved_meal", "food_own_product", "food_day", "food_target_day", "food_product", "planned_meal", "planned_workout", "week_plan", "mealie_recipe", "mealie_connection", "coach_profile")
             .forEach { postgres.owner.update("DELETE FROM $it") }
     }
 
@@ -222,6 +222,15 @@ class FoodLogTablesTest @Autowired constructor(
         assertThat(first.fetchedAt).isEqualTo(now.plusSeconds(60))
         assertThat(stored.getValue("8710400000001").product.per100.kcal).isNull()
         assertThat(food.products(emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `a brand that was cached as a search tag is read as a brand (ADR 0029 P5)`() {
+        food.saveProducts(listOf(product().copy(brand = "xx:albert-heijn"), product("8710400000001").copy(brand = "xx:Calvé"), product("8710400000002").copy(brand = null)), now)
+
+        val stored = food.products(listOf("8710400000000", "8710400000001", "8710400000002"))
+
+        assertThat(stored.mapValues { it.value.product.brand }).isEqualTo(mapOf("8710400000000" to "Albert Heijn", "8710400000001" to "Calvé", "8710400000002" to null))
     }
 
     @Test
