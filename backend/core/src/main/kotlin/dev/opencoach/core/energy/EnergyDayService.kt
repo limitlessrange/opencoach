@@ -156,7 +156,7 @@ class EnergyDayService(
     private fun outlook(userId: UserId, date: LocalDate, medication: Boolean?, lines: DayLines): Outlook {
         val from = date.minusDays(EnergyInsightRules.LIKE_TODAY_DAYS + EnergyDayRules.USUAL_DAYS)
         val days = inputs.days(userId, DateRange(from, date))
-        val series = OutlookSeries(days, MetricSeries.bodyBatteryAtWake(days) { f, t -> inputs.bodyBatterySamples(userId, f, t) })
+        val series = OutlookSeries(days, MetricSeries.bodyBatteryAtWake(days) { inputs.bodyBatterySamples(userId, it) })
         val outlook = EnergyOutlook.of(series.inputs(date), medication)
         val level = outlook.level ?: return outlook
         val lowests = (1..EnergyInsightRules.LIKE_TODAY_DAYS).mapNotNull { back ->

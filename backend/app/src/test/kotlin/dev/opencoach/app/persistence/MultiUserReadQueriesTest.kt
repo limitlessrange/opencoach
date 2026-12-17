@@ -108,8 +108,8 @@ class MultiUserReadQueriesTest @Autowired constructor(private val db: TestDataba
 
         val from = Instant.parse("2026-03-14T00:00:00Z")
         val to = Instant.parse("2026-03-15T00:00:00Z")
-        assertThat(inputs.bodyBatterySamples(a, from, to).map { it.level }).containsExactly(70)
-        assertThat(inputs.bodyBatterySamples(b, from, to).map { it.level }).containsExactly(20)
+        assertThat(inputs.bodyBatterySamples(a, listOf(from..to)).map { it.level }).containsExactly(70)
+        assertThat(inputs.bodyBatterySamples(b, listOf(from..to)).map { it.level }).containsExactly(20)
 
         assertThat(inputs.dailyTrainingLoad(a, week)).containsExactlyInAnyOrderEntriesOf(mapOf(DAY to 100.0, DAY.minusDays(1) to 10.0))
         assertThat(inputs.dailyTrainingLoad(b, week)).containsExactlyInAnyOrderEntriesOf(mapOf(DAY to 300.0, DAY.minusDays(2) to 20.0))

@@ -289,7 +289,7 @@ support through GitHub issues only. Owner pick 2026-12-15: direction C "Dag en n
   request (the font is self-hosted). NL at `/`, EN at `/en/`; privacy at `/privacy/` and `/en/privacy/`, each the
   matching half of `PRIVACY.md` word for word (`PRIVACY.md` stays the source; both change in one commit).
 - **Images:** only from the stub fixtures (ADR 0006), rendered by `SiteShotsSnapshotTest` (mobile JVM snapshots).
-- **Hosting:** image `opencoach-site` (`nginxinc/nginx-unprivileged`, `site/nginx.conf`: a CSP that allows only the
+- **Hosting:** image `opencoach-site` (nginx without root, `site/nginx.conf`: a CSP that allows only the
   site's own CSS, font and images), published by `.github/workflows/site.yml` on main under the repo owner's registry.
   The owner's home server runs the private repo's image behind a Cloudflare tunnel, which holds TLS; the router has no
   open ports and the home address stays out of public DNS. The nightly updater follows `:latest`. When the home server is down, so is the site: accepted (the same holds for the demo

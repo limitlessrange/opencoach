@@ -148,6 +148,20 @@ restore once before you need it.
 What is not in it: the other lines of `backend.env` and your own changes to `compose.yml`. Backups made the old way
 (`opencoach-<date>.dump` and `garmin-key-<date>.tgz`) are not encrypted: make a new one, then delete them everywhere.
 
+## Check an image (optional)
+
+Every image under `ghcr.io/limitlessrange` carries a signed statement that GitHub built it from a commit of this repo. Someone who only gets hold
+of the image registry cannot make one. With the [GitHub CLI](https://cli.github.com), logged in:
+```bash
+gh attestation verify oci://ghcr.io/limitlessrange/opencoach-backend:latest --repo limitlessrange/opencoach
+gh attestation verify oci://ghcr.io/limitlessrange/opencoach-frontend:latest --repo limitlessrange/opencoach
+```
+An image from before this existed (2026-12-17) has no statement: "no attestations found". Before an image becomes `:latest` it
+is also scanned: with a known high or critical vulnerability that has a fix, it does not become `:latest`. Its `:<sha>` tag stays
+in the registry without a statement, so check a tag this way before you roll back to it.
+
+Postgres is not ours and not in these checks. `pull` (see "Update") brings its security fixes too.
+
 ## Rolling back
 
 In `backend.env`, set `BACKEND_TAG` and/or `FRONTEND_TAG` to the full sha of the last good published version (the

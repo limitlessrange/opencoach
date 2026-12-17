@@ -42,13 +42,14 @@ class FakeDashboardInputs : DashboardInputs {
         set(value) {
             of(TEST_USER).lastSynced = value
         }
+    /** The first and last instant of every sample read, one pair per read. */
     val sampleQueries = mutableListOf<Pair<Instant, Instant>>()
 
     override fun days(userId: UserId, range: DateRange) = of(userId).days.values.filter { it.date in range.start..range.end }
 
-    override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant): List<BodyBatterySample> {
-        sampleQueries += from to to
-        return of(userId).samples.filter { !it.timestamp.isBefore(from) && !it.timestamp.isAfter(to) }.sortedBy { it.timestamp }
+    override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>): List<BodyBatterySample> {
+        sampleQueries += windows.minOf { it.start } to windows.maxOf { it.endInclusive }
+        return of(userId).samples.filter { sample -> windows.any { sample.timestamp in it } }.sortedBy { it.timestamp }
     }
 
     override fun dailyTrainingLoad(userId: UserId, range: DateRange) =

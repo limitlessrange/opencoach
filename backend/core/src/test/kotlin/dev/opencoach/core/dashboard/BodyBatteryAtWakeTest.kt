@@ -4,6 +4,7 @@ import dev.opencoach.core.model.BodyBatterySample
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -37,7 +38,7 @@ class BodyBatteryAtWakeTest {
     @Test
     fun `many days and samples give the same result as the plain definition including ties and window edges`() {
         val (days, samples) = daysAndSamples(400)
-        val actual = MetricSeries.bodyBatteryAtWake(days) { from, to -> samples.filter { it.timestamp in from..to }.shuffled(java.util.Random(7)) }
+        val actual = MetricSeries.bodyBatteryAtWake(days) { windows -> samples.inside(windows).shuffled(java.util.Random(7)) }
         assertThat(actual).isEqualTo(reference(days, samples))
         assertThat(actual).hasSizeGreaterThan(300)
     }
@@ -50,7 +51,7 @@ class BodyBatteryAtWakeTest {
             BodyBatterySample(wake.minus(Duration.ofMinutes(10)), 11),
             BodyBatterySample(wake.plus(Duration.ofMinutes(10)), 22),
         )
-        val result = MetricSeries.bodyBatteryAtWake(listOf(emptyDay(d).copy(sleepEnd = wake))) { _, _ -> samples }
+        val result = MetricSeries.bodyBatteryAtWake(listOf(emptyDay(d).copy(sleepEnd = wake))) { samples }
         assertThat(result).containsEntry(d, 22)
     }
 
@@ -61,7 +62,7 @@ class BodyBatteryAtWakeTest {
         val samples = (0 until 192).map { BodyBatterySample(wake.minus(Duration.ofHours(12)).plusSeconds(it * 450L + 90), it % 100) }
         val day = emptyDay(start).copy(sleepEnd = wake)
 
-        val result = MetricSeries.bodyBatteryAtWake(listOf(day)) { from, to -> samples.filter { it.timestamp in from..to } }
+        val result = MetricSeries.bodyBatteryAtWake(listOf(day)) { windows -> samples.inside(windows) }
 
         // The point 90 seconds after the wake (index 96) is nearer than the one 360 seconds before it (index 95).
         assertThat(result).containsEntry(start, 96)
@@ -71,8 +72,23 @@ class BodyBatteryAtWakeTest {
     @Test
     fun `no days with a wake time reads no samples`() {
         var calls = 0
-        val result = MetricSeries.bodyBatteryAtWake(listOf(emptyDay(start))) { _, _ -> calls++; emptyList<BodyBatterySample>() }
+        val result = MetricSeries.bodyBatteryAtWake(listOf(emptyDay(start))) { calls++; emptyList<BodyBatterySample>() }
         assertThat(result).isEmpty()
         assertThat(calls).isEqualTo(0)
     }
+
+    @Test
+    fun `one read asks for the 90 minutes around each wake and for nothing between them`() {
+        val asked = mutableListOf<List<ClosedRange<Instant>>>()
+        val days = listOf(emptyDay(start).copy(sleepEnd = wakeOf(start)), emptyDay(start.plusDays(1)), emptyDay(start.plusDays(2)).copy(sleepEnd = wakeOf(start.plusDays(2))))
+
+        MetricSeries.bodyBatteryAtWake(days) { windows -> asked += windows; emptyList() }
+
+        assertThat(asked).containsExactly(
+            listOf(start, start.plusDays(2)).map { wakeOf(it).minus(Duration.ofMinutes(30))..wakeOf(it).plus(Duration.ofMinutes(60)) },
+        )
+    }
+
+    private fun List<BodyBatterySample>.inside(windows: List<ClosedRange<Instant>>) =
+        filter { sample -> windows.any { sample.timestamp in it } }
 }

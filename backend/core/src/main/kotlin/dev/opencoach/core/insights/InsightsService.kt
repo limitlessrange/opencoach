@@ -339,7 +339,7 @@ internal class EffectSeries private constructor(
         /** Reads the days and Body Battery samples of `[from, to]` once and builds the five series. */
         fun load(inputs: DashboardInputs, userId: UserId, from: LocalDate, to: LocalDate): EffectSeries {
             val days = inputs.days(userId, DateRange(from, to))
-            return of(days, MetricSeries.bodyBatteryAtWake(days) { f, t -> inputs.bodyBatterySamples(userId, f, t) })
+            return of(days, MetricSeries.bodyBatteryAtWake(days) { inputs.bodyBatterySamples(userId, it) })
         }
 
         fun of(days: List<DayInputs>, bodyBatteryAtWake: Map<LocalDate, Int>): EffectSeries = EffectSeries(

@@ -8,12 +8,13 @@
 #   docker build -t garmincoach-frontend .
 #   docker run -p 3000:3000 -e BACKEND_URL=http://backend:8080 garmincoach-frontend
 
-FROM node:24-alpine AS deps
+# Base images by digest (ADR 0046 §1.6): Dependabot brings the next one.
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:24-alpine AS build
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 \
     NEXT_OUTPUT=standalone
@@ -24,7 +25,11 @@ ARG BUILD_SHA=
 ENV NEXT_PUBLIC_BUILD_SHA=$BUILD_SHA
 RUN npm run build
 
-FROM node:24-alpine AS runner
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS runtime
+# The base image runs behind on Alpine's fixes; CI never takes this stage from a cache (no-cache-filters). The server runs
+# on node alone: npm, npx, corepack and yarn only add vulnerabilities.
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn* /opt/yarn*
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

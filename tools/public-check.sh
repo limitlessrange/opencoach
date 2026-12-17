@@ -7,6 +7,8 @@
 #      so in the public repo this step is skipped)
 #   3. Garmin's spec or its flattened copy is in the tree (fetched at build, never published: P1)
 #   4. an export-ignored path leaked into the archive, or a file is over 5 MB
+#   5. a workflow uses an action by tag, or a Dockerfile a base image without its digest (ADR 0046 §1.6): whoever takes
+#      over that tag would reach every server through our images
 # Needs gitleaks on PATH (brew install gitleaks). Prints file:line of every hit; never prints a secret (--redact).
 set -euo pipefail
 
@@ -65,12 +67,32 @@ if [[ -n "$spec" ]]; then fail "Garmin spec in the tree: $spec"; else echo "ok  
 
 # 4. export-ignored paths and big files
 leaked=""
-for p in deploy/runner docs/private tools/public-denylist.txt .tephra; do
+for p in deploy/runner docs/private tools/public-denylist.txt .tephra .github/dependabot.yml; do
   if [[ -e "$OUT/$p" ]]; then leaked="$leaked $p"; fi
 done
 if [[ -n "$leaked" ]]; then fail "export-ignored paths in the archive:$leaked"; else echo "ok   no export-ignored path"; fi
 big="$(cd "$OUT" && find . -type f -size +"${MAX_BYTES}"c)"
 if [[ -n "$big" ]]; then fail "files over 5 MB: $big"; else echo "ok   no file over 5 MB"; fi
+
+# 5. pinned actions (a local one starts with ./) and base images (`scratch`, an earlier stage or a stage chosen by ${...}
+#    needs no digest; an image name in an ARG does). The same for COPY --from.
+loose_in() { # <folder>: file:line of what is not pinned
+  find "$1" -path '*/.github/*' -name '*.yml' -exec grep -nHE '^[[:space:]]*(- )?uses:' {} + | grep -vE 'uses: (\./|[^@ ]+@[0-9a-f]{40}( |$))' || true
+  find "$1" -name 'Dockerfile*' -exec awk '
+    FNR == 1 { split("", stage); stage["scratch"] = 1 }
+    { word = toupper($1); from = "" }
+    word == "FROM" { i = 2; while ($i ~ /^--/) i++; from = $i; if (toupper($(i + 1)) == "AS") name = $(i + 2); else name = "" }
+    word == "COPY" { for (i = 2; i <= NF; i++) if ($i ~ /^--from=/) { from = $i; sub(/^--from=/, "", from) }; name = "" }
+    word == "ARG" && $2 ~ /=.*[:\/]/ && $2 !~ /@sha256:/ { print FILENAME ":" FNR ":" $0 }
+    from != "" && !(from in stage) && from !~ /^[$][{][A-Z_]+[}]$/ && from !~ /@sha256:[0-9a-f]+$/ { print FILENAME ":" FNR ":" $0 }
+    name != "" { stage[name] = 1 }' {} +
+}
+mkdir -p "$TMP/bad/.github"
+echo '      - uses: actions/checkout@v5' > "$TMP/bad/.github/a.yml"
+printf 'ARG BASE=node:24\nFROM node AS build\nFROM nginx:1\nCOPY --from=alpine:3 /a /b\nCOPY --from=build /a /b\nFROM scratch\n' > "$TMP/bad/Dockerfile"
+[[ "$(loose_in "$TMP/bad" | wc -l | tr -d ' ')" == 5 ]] || fail "self-test: the pin check misses a bad line or refuses a good one"
+loose="$(loose_in "$OUT" | sed "s#^$OUT/#     #")"
+if [[ -n "$loose" ]]; then fail "not pinned to a commit or digest:"$'\n'"$loose"; else echo "ok   actions and base images are pinned"; fi
 
 if [[ $failed -ne 0 ]]; then echo "public-check: FAILED"; exit 1; fi
 echo "public-check: passed"

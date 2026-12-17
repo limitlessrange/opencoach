@@ -10,7 +10,7 @@ An audit predicts problems from screenshots. It has not been tested with people 
 |---|---|---|---|---|---|
 | Morning glance (T1) | web | [2026-12-16](2026-12-16-vandaag.md) | 0 / 0 (was 0 / 3) | 2026-12-16: plan items 1 to 5 gone | no |
 | Morning glance (T1) | app | none of its own; the plan of the web audit was built here too | 0 / 0 of F1 to F3 | 2026-12-16: 1, 3, 4, 5 gone; 2 partly (not on iPhone SE; on iPhone 17 always on a careful day, not on a good or normal day with a session and an open meal) | no |
-| Check-in and sore spots (T2) | both | none yet | | | |
+| Check-in and sore spots (T2) | both | [2026-12-17](2026-12-17-check-in.md) | 0 / 2 (one web, one app) | not yet | no |
 | Log food (T3) | both | none yet | | | |
 | Plan the week (T4) | both | none yet | | | |
 | Coach (T5) | both | none yet | | | |

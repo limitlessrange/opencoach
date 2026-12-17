@@ -85,14 +85,33 @@ class JdbcDashboardInputs(private val jdbc: NamedParameterJdbcTemplate) : Dashbo
         )
     }
 
-    override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant): List<BodyBatterySample> = jdbc.query(
-        "SELECT ts, level FROM body_battery_sample WHERE user_id = :userId AND ts BETWEEN :from AND :to ORDER BY ts, calendar_date",
-        MapSqlParameterSource()
-            .addValue("userId", userId.value)
-            .addValue("from", from.toUtc())
-            .addValue("to", to.toUtc()),
-    ) { rs, _ ->
-        BodyBatterySample(timestamp = checkNotNull(rs.instantOrNull("ts")), level = rs.getInt("level"))
+    /**
+     * One query for all windows. Each window is joined per calendar date, so the primary key (user, date, time) finds its
+     * samples: a filter on the time alone reads everything the user has. The dates have a one-day margin on each side
+     * because `calendar_date` is local to the sync zone. DISTINCT: two windows may overlap.
+     */
+    override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>): List<BodyBatterySample> {
+        val perDate = windows.flatMap { window ->
+            val first = window.start.toUtc().toLocalDate().minusDays(1)
+            val last = window.endInclusive.toUtc().toLocalDate().plusDays(1)
+            DateRange(first, last).dates().map { it to window }
+        }
+        return jdbc.query(
+            """
+            SELECT DISTINCT s.ts, s.calendar_date, s.level
+            FROM unnest(CAST(:dates AS date[]), CAST(:from AS timestamptz[]), CAST(:to AS timestamptz[])) AS w(calendar_date, from_ts, to_ts)
+            JOIN body_battery_sample s
+              ON s.user_id = :userId AND s.calendar_date = w.calendar_date AND s.ts BETWEEN w.from_ts AND w.to_ts
+            ORDER BY s.ts, s.calendar_date
+            """.trimIndent(),
+            MapSqlParameterSource()
+                .addValue("userId", userId.value)
+                .addValue("dates", perDate.map { (date, _) -> date.toString() }.toTypedArray())
+                .addValue("from", perDate.map { (_, window) -> window.start.toString() }.toTypedArray())
+                .addValue("to", perDate.map { (_, window) -> window.endInclusive.toString() }.toTypedArray()),
+        ) { rs, _ ->
+            BodyBatterySample(timestamp = checkNotNull(rs.instantOrNull("ts")), level = rs.getInt("level"))
+        }
     }
 
     override fun dailyTrainingLoad(userId: UserId, range: DateRange): Map<LocalDate, Double> = jdbc.query(

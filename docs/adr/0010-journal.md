@@ -190,7 +190,8 @@ needs it) → not a moment. Not a moment either when `[start, start + duration)`
 counted only when it has ≥ 3 samples and does not intersect an activity; needs ≥ 5 such days. Else `heartRate: null`.
 `mean` integer, `usual` 1 decimal, `delta` = unrounded mean − unrounded usual, 1 decimal. Read through a query port
 (`JournalQueries.heartRateSamples(from, to)`, non-null samples only, one call per request) implemented in
-`app/persistence` with guarded `jsonb_array_elements` over `daily_heart_rate.raw` (J7: no new HR table).
+`app/persistence` over `daily_heart_rate.raw` (J7: no new HR table). Amended 2026-12-17 (BL-215): the query hands over each
+day's array and the adapter reads it; unpacking 17 days with `jsonb_array_elements` took a third of the home's time.
 
 Copy (designer owns words): RELAXED "Very relaxed {start}–{end} (+{impact} Body Battery). {heart-rate clause} What was
 it?"; STRESSFUL "A stressful moment at {start} ({impact} Body Battery). What was it?"; heart-rate clause "Heart rate

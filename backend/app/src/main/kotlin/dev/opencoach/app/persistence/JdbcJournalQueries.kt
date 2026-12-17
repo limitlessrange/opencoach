@@ -6,6 +6,8 @@ import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.StoredBbEvent
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
+import tools.jackson.databind.json.JsonMapper
+import java.math.RoundingMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -44,33 +46,39 @@ class JdbcJournalQueries(private val jdbc: JdbcClient) : JournalQueries {
             .toSet()
 
     /**
-     * ONE query over the stored `heartRateValues` rows `[epochMs, bpm|null]`. Every cast is guarded as in V4: a row that
-     * is not an array and a cell that is not a number are skipped. The guards live in a MATERIALIZED CTE so the planner
-     * cannot evaluate the time filter's cast before them. The date window has a one-day margin each side because
-     * `calendar_date` is local to the sync zone.
+     * ONE query: the stored `heartRateValues` array of each day, read here and not unpacked in SQL, which took Postgres
+     * several times as long (BL-215, measured in docs/next-levels.md). The date window has a one-day margin each side
+     * because `calendar_date` is local to the sync zone. An instant in two days' arrays counts once, the earlier day's.
      */
     override fun heartRateSamples(userId: UserId, from: Instant, to: Instant): List<HeartRateSample> =
         jdbc.sql(
             """
-            WITH cells AS MATERIALIZED (
-                SELECT to_timestamp((e.value ->> 0)::numeric / 1000) AS at, round((e.value ->> 1)::numeric)::integer AS bpm
-                FROM daily_heart_rate h
-                CROSS JOIN LATERAL jsonb_array_elements(
-                    CASE WHEN jsonb_typeof(h.raw -> 'heartRateValues') = 'array'
-                         THEN h.raw -> 'heartRateValues' ELSE '[]'::jsonb END) AS e(value)
-                WHERE h.user_id = :userId AND h.calendar_date BETWEEN :fromDate AND :toDate
-                  AND jsonb_typeof(e.value) = 'array'
-                  AND jsonb_typeof(e.value -> 0) = 'number'
-                  AND jsonb_typeof(e.value -> 1) = 'number'
-            )
-            SELECT DISTINCT ON (at) at, bpm FROM cells WHERE at >= :from AND at < :to ORDER BY at
+            SELECT h.raw -> 'heartRateValues' AS cells FROM daily_heart_rate h
+            WHERE h.user_id = :userId AND h.calendar_date BETWEEN :fromDate AND :toDate ORDER BY h.calendar_date
             """.trimIndent(),
         )
             .param("userId", userId.value)
             .param("fromDate", from.atOffset(ZoneOffset.UTC).toLocalDate().minusDays(1))
             .param("toDate", to.atOffset(ZoneOffset.UTC).toLocalDate().plusDays(1))
-            .param("from", from.toUtc())
-            .param("to", to.toUtc())
-            .query { rs, _ -> HeartRateSample(checkNotNull(rs.instantOrNull("at")), rs.getInt("bpm")) }
+            .query { rs, _ -> rs.getString("cells")?.let { samplesOf(it, from, to) }.orEmpty() }
             .list()
+            .flatten()
+            .distinctBy { it.at }
+            .sortedBy { it.at }
+
+    /** Rows `[epochMs, bpm|null]` with from <= at < to. A row that is not an array and a cell that is not a number are skipped. */
+    private fun samplesOf(cells: String, from: Instant, to: Instant): List<HeartRateSample> {
+        val rows = json.readTree(cells)
+        if (!rows.isArray) return emptyList()
+        return rows.mapNotNull { row ->
+            if (!row.isArray) return@mapNotNull null
+            val at = row.get(0)?.takeIf { it.isNumber }?.let { Instant.ofEpochMilli(it.longValue()) } ?: return@mapNotNull null
+            val bpm = row.get(1)?.takeIf { it.isNumber } ?: return@mapNotNull null
+            if (at >= from && at < to) HeartRateSample(at, bpm.decimalValue().setScale(0, RoundingMode.HALF_UP).toInt()) else null
+        }
+    }
+
+    private companion object {
+        val json: JsonMapper = JsonMapper.builder().build()
+    }
 }

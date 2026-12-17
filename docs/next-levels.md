@@ -53,7 +53,11 @@ encryption. `ServerComposeTest` holds the defaults. Open: existing installs keep
 the owner's server has its own compose file in the homelab repo (BL-256). Second part, same day (BL-244, §1.2): `deploy/backup.sh` makes
 one encrypted file of the database and the keys and puts it back, also on a new server; the recovery key is shown once and never
 stored there. The unencrypted recipe is gone from the README. `tools/backup-test.sh` does it for real with the published images
-(a check of `tools/verify.sh`). The rest of step 1: BL-245, BL-248, BL-249.
+(a check of `tools/verify.sh`). Third part (BL-245, §1.6): actions and base images pinned, every image scanned before it becomes
+`:latest` and again each night, a signed statement of where it was built, weekly Dependabot pull requests in the private repo.
+The first scan found fixable high or critical vulnerabilities in all four images: Tomcat goes ahead of Spring Boot (11.0.30), the
+runtime images take today's packages, and the site moves from `nginx-unprivileged` (two months behind) to nginx's own image.
+The rest of step 1: BL-248, BL-249.
 
 ## A UX team, and its first result on Vandaag (BL-206, BL-209; ADR 0014 S29-S32, v5 §13): built 2026-12-16 (retro 051)
 Owner: an agent with a team, responsible for a better design, on the sources of Nielsen Norman Group and Laws of UX. `ux-lead` audits
@@ -71,7 +75,9 @@ yes to both questions (the reason directly under the advice; check in with one t
 - Accepted: on an iPhone SE the five words end 2 to 16 pt under the fold on the fullest day; a full reload of the web page can lose an answer that still waits.
 - [x] BL-233 (2026-12-17): an answer about a sore spot that is not stored yet, or failed, stays on screen with "Opnieuw" on Vandaag, the spot
   page and the body page, also after leaving and coming back; in the app a spot answered "Weg" can be changed again under "Wijzig". App build 4.
-- [ ] BL-260 and BL-261 (spot page at the largest text, "Opnieuw" on the pages); BL-227 to BL-232, BL-234; large text and the check-in audit (BL-210).
+- [x] Second audit (2026-12-17, retro 054): the check-in and the sore spots, app and web (`docs/design/ux/2026-12-17-check-in.md`). The card on Vandaag
+  is good; the pages around it are not yet. Five plan items, four questions to the owner.
+- [ ] From that audit: BL-260 to BL-263 to build, BL-210 and BL-264 to BL-266 wait for the owner, BL-267 to BL-269 later. From the first: BL-227 to BL-232, BL-234.
 
 ## Gegeten en verbrand: what you ate next to what you burned (ADR 0022 F37, design D98): built 2026-12-17 (retro 053)
 GitHub issue 11. On Gewicht one week of days stands where "De laatste 8 weken" was: eaten above burned, the difference in words ("420 minder"), and
@@ -112,7 +118,14 @@ Owner: built very fast, missing guardrails and good choices in the backend, abov
 - [x] BL-216, the third: `journal` has its own ports, and only the journal writes the journal. Others read it through
   `JournalEntryQueries`; a stretch the body coach ticks off goes in through `StretchingJournal`. It stays in the cycle
   (111 dependencies) because it uses `workout`, `insights` and `body`.
-- [ ] BL-216 (the next features, then `planner`), BL-215, BL-217, BL-218, BL-220, BL-221.
+- [x] BL-215: measured first. One connection per read request would save 2 to 5 ms, so it was not built. The time was in two
+  reads of raw samples: Body Battery read every sample of up to 180 days for one value a day (and went through the user's
+  whole history to find them), and the journal had Postgres unpack 17 days of heart rate. Now only the 90 minutes around each
+  wake are read, and the heart rate comes as one array a day. Old and new in turns on 130 days of stub data, same answers:
+  home 36 to 22 ms, dashboard 29 to 16, status 28 to 20, week 22 to 18, journal 16 to 6. Not measured on the real server.
+- [x] Eight shards from this work are in Strata (2026-12-17): the separation of users (three), secrets and errors (two), the
+  Host/Origin filter, the budget of statements, and the shrinking list for old violations.
+- [ ] BL-216 (the next features, then `planner`), BL-217, BL-218, BL-220, BL-221.
 
 ## A named brand is looked up in Open Food Facts, and you choose the product (ADR 0029 P5, P6): built 2026-12-16 (retro 048)
 GitHub issue 9: the estimate did not use Open Food Facts. A description never did, and with a photo popular brands were

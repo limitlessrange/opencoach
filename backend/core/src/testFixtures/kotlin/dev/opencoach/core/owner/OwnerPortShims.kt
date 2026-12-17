@@ -47,7 +47,7 @@ fun StatusQueries.progressSnapshots(range: DateRange): List<ProgressPoint> = pro
 
 fun DashboardInputs.days(range: DateRange): List<DayInputs> = days(TEST_USER, range)
 fun DashboardInputs.bodyBatterySamples(from: Instant, to: Instant): List<BodyBatterySample> =
-    bodyBatterySamples(TEST_USER, from, to)
+    bodyBatterySamples(TEST_USER, listOf(from..to))
 fun DashboardInputs.dailyTrainingLoad(range: DateRange): Map<LocalDate, Double> = dailyTrainingLoad(TEST_USER, range)
 fun DashboardInputs.firstStoredDay(): LocalDate? = firstStoredDay(TEST_USER)
 fun DashboardInputs.lastSyncedAt(): Instant? = lastSyncedAt(TEST_USER)

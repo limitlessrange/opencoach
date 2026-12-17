@@ -29,8 +29,11 @@ interface DashboardInputs {
     /** Days in [range] with any wellness row, ascending; absent dates = no data. */
     fun days(userId: UserId, range: DateRange): List<DayInputs>
 
-    /** Samples with from <= ts <= to, ascending. */
-    fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant): List<BodyBatterySample>
+    /**
+     * The samples that lie in one of [windows] (both ends included), each once, ascending. There are hundreds a day: ask
+     * for the windows that are used, not for the span around them.
+     */
+    fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>): List<BodyBatterySample>
 
     /** Sum of non-null training_load per start_time_local date in [range]; dates without load absent. */
     fun dailyTrainingLoad(userId: UserId, range: DateRange): Map<LocalDate, Double>

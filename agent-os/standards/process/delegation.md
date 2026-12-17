@@ -12,7 +12,9 @@ Contract:        signatures / schema / endpoints that are FIXED; what the agent 
                  re-tap ruled mid-flight), UI wording,
                  what "once"/"per day" counts and in which zone);
                  a guarantee the code must keep (guardrail, limit, isolation) as in test-levels.md "Safety invariants";
-                 a component that saves: its table (ui-states.md) at a committed SHA, else the brief is not sent;
+                 a component that saves: its table (ui-states.md) at a committed SHA, else the brief is not sent; the
+                 brief points at cells and never restates one (retro 054: "as the spot page has now" undid two), and
+                 the hand-back gives per cell its test or "not built";
                  also in ADR rulings (text pasted from a sign-off or review included) and resume messages: a ruling or claim that rests on a fact (what the spec or the
                  CURRENT CODE says or draws: a pool size, a guard, a row's existing hairline; what a tool can do; live
                  state such as a DB's schema version or a running process) cites the file:line or spec line read or
@@ -352,6 +354,10 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   Wait for such a run with `tools/ci-wait.sh <branch> <sha> backend frontend` only (name what you started; `run_in_background`, `timeout: 7200000`), never a
   hand-made loop (retros 036, 038): 0 = green, 1 = failed, 3 = the runner is offline: tell the owner at once
   (docs/private/own-server.md "CI runner"), 4 = a named workflow has no run for the SHA.
+- Dependabot (ADR 0046 §1.6) opens pull requests with newer versions on Mondays, in the private repo. Take them together on one
+  branch, read what changes, then "To main" as above; GitHub closes them by itself. A nightly run that is red on "Vulnerabilities"
+  means a fix exists that a rebuild does not bring: take that version by hand the same day, or add an exception with its
+  reason to `.grype.yaml`.
 - Branches are pushed for backup or for a manual CI run, not as a step towards main; delete the remote branch after the merge.
 - Server config (`backend.env`, `up -d` on the owner's server) is the owner's: give the exact commands, don't attempt them
   (retro 024: the auto-mode classifier denied the U8 flag change). Another agent's session (the homelab agent) acts

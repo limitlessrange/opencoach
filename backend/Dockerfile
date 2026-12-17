@@ -10,7 +10,8 @@
 # ci-jar/garmincoach.jar in the build context and skips the Gradle stage entirely). Everything after it is the same.
 ARG JAR_STAGE=build
 
-FROM eclipse-temurin:25-jdk AS build
+# Base images by digest (ADR 0046 §1.6): Dependabot brings the next one.
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS build
 WORKDIR /workspace
 
 # Gradle wrapper and build scripts first, so dependency resolution is cached until they change.
@@ -38,7 +39,10 @@ COPY ci-jar/garmincoach.jar /workspace/application.jar
 
 FROM ${JAR_STAGE} AS jar
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS runtime
+# The base image runs behind on Ubuntu's fixes; CI never takes this stage from a cache (no-cache-filters). pebble, a process
+# manager of the base image, is not used here and has vulnerabilities of its own.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 RUN groupadd --system --gid 10001 garmincoach \
     && useradd --system --uid 10001 --gid garmincoach --create-home --home-dir /home/garmincoach garmincoach
 # The key directory is created here (0700, owned by the app user) so that a named volume mounted on it inherits both.

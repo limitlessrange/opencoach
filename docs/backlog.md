@@ -23,7 +23,6 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 
 | ID | Area | What | Source |
 |---|---|---|---|
-| BL-245 | ops | **Blocks live.** The way to the hosts: Actions on SHA, base images on digest, Dependabot update PRs, image scan, provenance attestations (done 2026-12-17: 2FA required in the GitHub organisation, Dependabot alerts on) | ADR 0046 §1.6 |
 | BL-248 | be | **Blocks live.** Login role by default and the database owner's password out of the running backend (migrations in a separate step); ruling first: how an existing install moves | ADR 0046 §1.4 |
 | BL-249 | both | **Blocks live.** "Veiligheid" page for admins: what is not safe yet and what to do; after BL-244 and BL-248 | ADR 0046 §1.5 |
 | BL-256 | ops | Owner's server (homelab repo): take over the closed ports, read-only containers and database network in its own compose file; encrypt the updater's nightly `pg_dumpall` or say how long it stays | ADR 0046 Consequences |
@@ -91,7 +90,9 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | BL-207 | both | Vandaag: a planned session whose time has passed still reads as to come; the row does not look at the clock (check the app) | UX audit Vandaag 2026-12-16, "Dropped" |
 | BL-208 | web | "De backend is nu niet bereikbaar. Controleer of hij draait" speaks to the person who runs the server, not to a family member | UX audit Vandaag F10 |
 | BL-260 | app | Spot page at the largest text size (AX5): today's question stands one letter per line with "vergeleken met gisteren" printed over it, the answers three screens lower; the caption belongs under the question at every size, as on the card (`SpotPage.kt`, `Question`) | design review BL-233, `ui-ux-designer-a43fb72aa928af6a6.md` B1 |
-| BL-261 | app | Spot page and body page: "Opnieuw" does not show that it sends and the focus does not move to the stored word (the card does both); on the body page the failed line pushes the next question down | design review BL-233, A1, A2 |
+| BL-261 | app | Spot page and body page: "Opnieuw" does not show that it sends and the focus does not move to the stored word (the card does both); on the body page the failed line pushes the next question down | design review BL-233, A1, A2; built with BL-263 |
+| BL-262 | web | A new sore spot comes pre-filled: after "Er doet iets pijn" and a muscle, "Spierpijn" and "Licht" are selected and "Opslaan" works, so quick hands store a wrong health entry that changes the advice; start empty as the app does (`BodyMap.tsx:179`) | UX audit T2 plan 1 |
+| BL-263 | both | Spot page and body page after an answer: the question goes ("Weg" cannot be corrected there), the web then says "Je meldde hier vandaag niets"; a failed line there does not name the lost answer; "Zelfde" and "Hetzelfde" are one word. Reproduce once, state table first | UX audit T2 plan 3 |
 | BL-227 | web | "Net bijgewerkt" appears about 9 s after a tap on refresh, also when the server's own sync with Garmin failed: the line must say what happened | build BL-206 |
 | BL-228 | web | A failed refresh ("Ophalen lukte niet") is forgotten when you go from Vandaag to Verloop and back: the page then shows the old time as if nothing failed | build BL-206 |
 
@@ -101,7 +102,6 @@ Backend structure and speed (measured 2026-12-16; the tests that guard the numbe
 
 | ID | Area | What | Source |
 |---|---|---|---|
-| BL-215 | be | Every statement outside a transaction takes its own connection plus a round trip for role and user: `home` 43, `week` 40, `status` and `food` 33 statements. One connection per read request, never around an outside call; then the repeated reads of the profile and of activities | `ReadEndpointQueriesTest` |
 | BL-216 | be | `core`: 21 packages form one cycle (`weight` and `feedback` are out, ADR 0045; `journal` has its ports and stays in through `workout`, `insights` and `body`). Ports to their own feature (out of `core/port`), one feature at a time, then split `planner`, the hub, with its own ADR | `core-package-cycles.txt`, `core-port-types.txt` |
 | BL-217 | be | `app`: 12 of 14 packages form one cycle; five classes use a `Jdbc*` class directly, one repository outside `persistence`, one controller on a repository port | `AppArchitectureTest`, `app-package-cycles.txt` |
 | BL-218 | ops | `ReadEndpointQueriesTest` measures Energie without consent, chat, own products and own workouts without data: seed them | `read-endpoint-queries.txt` |
@@ -133,6 +133,10 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-082 | app | "Account beheren" row to web settings (only if wanted) | NL712 |
 | BL-083 | be | Real-data checks (counts only, with consent): Mealie fields, one ICS feed, first weight sync, a Gemini draft and consult, fixed-meal null macros, sync_run counts | NL395, NL438, NL609, NL631, NL632 |
 | BL-084 | be | Garmin: tune rate limits on the first 429; how far back activity history goes | NL880, NL885 |
+| BL-264 | both | Three sore spots cost three taps: one row that answers them all, from three spots on? And the link says "Nog 2 zere plekken". After BL-263 (one tap, several saves), designer pass first | UX audit T2 plan 4, question 1 |
+| BL-265 | both | "Er doet iets pijn" into the check-in card, "Vraag je coach" to the list below it? Now it is one to two screens down. Designer pass first | UX audit T2 plan 5, question 2 |
+| BL-210 | both | Large text pushes the check-in on Vandaag to the third screen: put it directly under the advice, at large text only? | UX audit Vandaag F8, T2 question 3 |
+| BL-266 | web | Retire `/check-in` (nothing links to it) and send the address to Vandaag? The question after which training a spot got worse goes with it on the web | UX audit T2 question 4 |
 | BL-085 | app | Device checks: VoiceOver (batteries, BT5 sidebar, AX5 bar order, shell vs Compose order, editor focus, help read twice, pick keeps focus), login intro and password scroll, save-password prompt, Foto button delay, EventKit first run, onboarding functions, weigh-day screens, tab-bar inset | NL115, NL141-143, NL295, NL297, NL348, NL466, NL561, NL593, NL594, NL616, NL713, NL727, NL749, NL73 |
 
 ## P4: Should-fixes, test gaps and flaky tests
@@ -176,8 +180,9 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-113 | app | Small code nits: `RuledText` to shared components, stale ⌘1-5 comment, Fake repository dedup, Daily note loader folds a same-text reload | NL296, NL327, NL604, NL787 |
 | BL-229 | both | Remove the reason texts no screen draws any more (web `WL/call.ts`, `rangeLine`, `v2Reason`, `nl/day.ts`, app `TodayText` reasons, `CallText.reason`, `WeekText.reasonLine`, `StatusText.strip`); the list is in the rulings, U4 "Out of scope" | `docs/proposals/ux-vandaag-1-rulings.md` |
 | BL-230 | app | `V3Dict` is at the JVM limit of 255 constructor arguments: one more word does not compile; split it by screen (new words go in `ReasonDict`/`RedesignDict` until then) | build BL-206 |
-| BL-231 | both | Check-in queue, small ends: the app's wiring (`onSpotStored`, and that "Meegenomen" waits for a spot added during the visit) has no test of its own; `heldInVisit` is filled while drawing (`TodayScreen.kt`); after a save that timed out but did land, the web may take a read that started before that save (the app does not, `sentAt` in `CheckinSaver.kt`); an answer waiting on Vandaag can be sent after a newer one from the web's `/check-in`, the morning card or the coach card (seconds, on a slow line) | build BL-206, review BL-233, v5 §13.5 |
+| BL-231 | both | Check-in queue, small ends: the app's wiring (`onSpotStored`, and that "Meegenomen" waits for a spot added during the visit) has no test of its own; the web has no test that a spot answered "Zelfde", so still open, keeps its mark, kind and day under "Wijzig"; `heldInVisit` is filled while drawing (`TodayScreen.kt`); after a save that timed out but did land, the web may take a read that started before that save (the app does not, `sentAt` in `CheckinSaver.kt`); an answer waiting on Vandaag can be sent after a newer one from the web's `/check-in`, the morning card or the coach card (seconds, on a slow line) | build BL-206, review BL-233, v5 §13.5 |
 | BL-234 | app | App snapshots draw the tab bar with 88 pt of room, the phone needs 99 (`TabBarClearance`): pictures at the "real" height show slightly too much | UX check BL-206, retro 051 |
+| BL-269 | app | Snapshot cases for the "Er doet iets pijn" sheet after the region picker, and for a spot page just after "Weg" | UX audit T2 |
 
 ## P5: Polish (UI nits)
 
@@ -220,7 +225,8 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-148 | web | Deep link `?date=` before the server's today is known | NL826 |
 | BL-149 | design | V5-3: pressed-state shot, tritanopia lime/cyan and zone 4-5 check | NL158, NL167 |
 | BL-193 | app | Coach tab: with a longer chat the proposal card is cut flat by the composer at first open (seen in a 393 × 852 snapshot); check on the phone whether the chat opens at its end | design review of `site/`, 2026-12-15 |
-| BL-210 | both | Large text pushes the check-in on Vandaag below the first screen: decide in the check-in audit (T2) | UX audit Vandaag F8 |
+| BL-267 | web | New-spot map (`/body?from=today`): opens on the back (the app shows both sides); the list for who cannot aim is one grey line at the bottom; a mild stiff spot has stripes while the legend calls stripes "matig"; no "Er doet iets pijn" and no way back to Vandaag | UX audit T2 F10 |
+| BL-268 | both | Sore spots, small ends: web spot page, the question lost its style (`.v3-q`, removed in eb54463b); web without a Garmin, the arrow of "Check-in aanpassen" sticks out of its card (`.v4-check-edit`); "Tik een ander om het te wijzigen" stands there before there is an answer; a failed save gives no cause (no connection) | UX audit T2, severity 1 |
 | BL-211 | web | Vandaag: "Training, herstel en slaap" opens its numbers below the screen; the reason in the hero is now a door to the same numbers (BL-206), so decide whether this row can go | UX audit Vandaag F9 |
 | BL-232 | both | The why card of web and app differs in the evening, after a session and without last night's sleep (which sentence it keeps): rule it once | build BL-206 |
 | BL-238 | web | 18 test files wait for a heading that the loading state can draw too (`ready = () => screen.findByRole("heading"`): two such tests gave three red runs. Run them once with every answer 50 ms late and repair what fails | retro 053, AF2 |
@@ -286,6 +292,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 
 | ID | Why |
 |---|---|
+| BL-215, part | One connection per read request: measured 2026-12-17 at 2 to 5 ms a request, too little for a change to the separation of users (ADR 0019). A repeated read costs about 0.3 ms. The time was in two sample reads, and those are fixed (`next-levels.md`) |
 | — | "Install on both household iPhones" (NL33, NL65, NL82, NL100, NL220): replaced by TestFlight (BL-002) |
 | — | `tools/fixture-server.mjs` and `tools/words.mjs` (NL648, NL649): both exist |
 | — | Native app cannot receive pushes (NL543): now BL-012/BL-013 |

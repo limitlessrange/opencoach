@@ -1,0 +1,2 @@
+# Exceptions of tools/image-scan.sh. Each one says why it cannot hurt us here, and when to look again.
+ignore: []

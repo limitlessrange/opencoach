@@ -59,7 +59,7 @@ cleanup() {
   docker image rm "$IMAGE" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
-docker build -q --pull -t "$IMAGE" . >/dev/null
+docker build -q -t "$IMAGE" . >/dev/null
 CONTAINER=$(docker run -d --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
   -p 127.0.0.1::8080 "$IMAGE")
 BASE="http://$(docker port "$CONTAINER" 8080/tcp | head -n 1)"

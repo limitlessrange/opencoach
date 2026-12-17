@@ -7,6 +7,11 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":garmin-client"))
 
+    constraints {   // newer than Spring Boot's: see `tomcat` in libs.versions.toml
+        implementation(libs.tomcat.core)
+        implementation(libs.tomcat.el)
+        implementation(libs.tomcat.websocket)
+    }
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-flyway")

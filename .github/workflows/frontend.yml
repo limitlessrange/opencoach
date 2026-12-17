@@ -36,18 +36,20 @@ concurrency:
 
 jobs:
   # The nightly run only, as in backend.yml: `run=false` when nothing this pipeline depends on changed since its last
-  # green run on main. A failing lookup leaves it true (never skips the gate). A manual run always runs.
+  # green run on main. A failing lookup leaves it true (never skips the gate). A manual run always runs. Also true when the
+  # published image has a vulnerability with a fix: a rebuild takes the newest packages.
   changed:
     if: github.event_name == 'schedule'
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
+      packages: read
     outputs:
-      run: ${{ steps.compare.outputs.run }}
+      run: ${{ steps.scan.outputs.run || steps.compare.outputs.run }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
@@ -63,10 +65,24 @@ jobs:
           fi
           echo "Last green run on main: ${last:-none}. Run the gates: $run"
           echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Vulnerabilities in the published image
+        id: scan
+        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        env:
+          OWNER: ${{ github.repository_owner }}
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
+        run: |
+          # 1 = vulnerable: rebuild. Anything else is a broken scan: red, but no rebuild for nothing.
+          code=0
+          tools/image-scan.sh "ghcr.io/${OWNER,,}/opencoach-frontend:latest" || code=$?
+          if [ "$code" = 1 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else exit "$code"; fi
 
   verify:
     needs: changed
-    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' }}
+    # Dependabot's pull requests in the private repo are tested on the developer's machine, like every branch.
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' && !(github.event.repository.private && github.actor == 'dependabot[bot]') }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
     timeout-minutes: 30   # GitHub's runner: 6 min at most; the capped self-hosted runner is slower
     env:
@@ -75,8 +91,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: '24'
           cache: npm
@@ -101,6 +117,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write       # the two below: the signed proof of where an image was built
+      attestations: write
     concurrency:
       group: publish-frontend
       cancel-in-progress: false
@@ -110,30 +128,47 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
         run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-frontend" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         with:
           # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
           driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # :latest is what a server's updater follows; :<sha> lets a server pin a version (FRONTEND_TAG) to roll back.
-      - uses: docker/build-push-action@v6
+      # First only :<sha>; it becomes :latest after the scan.
+      - id: frontend
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: frontend
           platforms: linux/amd64
           push: true
+          no-cache-filters: runtime   # its package updates must be today's
           # ADR 0032 §2: the web's app version in a feedback issue is the build SHA.
           build-args: |
             BUILD_SHA=${{ github.sha }}
-          tags: |
-            ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
+      # ADR 0046 §1.6, as in backend.yml.
+      - name: Vulnerabilities in the new image
+        env:
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
+        run: tools/image-scan.sh "$IMAGE:$GITHUB_SHA"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.repository == 'limitlessrange/opencoach'
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.frontend.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: The new image becomes latest
+        run: tools/image-latest.sh "$IMAGE" "$GITHUB_SHA"

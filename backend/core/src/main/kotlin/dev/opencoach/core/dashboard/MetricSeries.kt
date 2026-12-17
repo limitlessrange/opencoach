@@ -23,16 +23,15 @@ internal object MetricSeries {
         days.mapNotNull { d -> select(d)?.let { d.date to it } }.toMap()
 
     /** Nearest sample to the wake time within `[wake-30m, wake+60m]`, the later one on a tie (R9). One query for all days. */
-    fun bodyBatteryAtWake(days: Collection<DayInputs>, samplesBetween: (Instant, Instant) -> List<BodyBatterySample>): Map<LocalDate, Int> {
+    fun bodyBatteryAtWake(days: Collection<DayInputs>, samplesIn: (List<ClosedRange<Instant>>) -> List<BodyBatterySample>): Map<LocalDate, Int> {
         val wakes = days.mapNotNull { d -> d.sleepEnd?.let { d.date to it } }
         if (wakes.isEmpty()) return emptyMap()
-        val from = wakes.minOf { it.second }.minus(ReadinessModel.WAKE_WINDOW_BEFORE)
-        val to = wakes.maxOf { it.second }.plus(ReadinessModel.WAKE_WINDOW_AFTER)
-        val samples = samplesBetween(from, to).sortedBy { it.timestamp }
+        val samples = samplesIn(wakes.map { (_, wake) -> wakeWindow(wake) }).sortedBy { it.timestamp }
         val timestamps = samples.map { it.timestamp }
         return wakes.mapNotNull { (date, wake) ->
-            val lo = wake.minus(ReadinessModel.WAKE_WINDOW_BEFORE)
-            val hi = wake.plus(ReadinessModel.WAKE_WINDOW_AFTER)
+            val window = wakeWindow(wake)
+            val lo = window.start
+            val hi = window.endInclusive
             var first = timestamps.binarySearch(lo).let { if (it >= 0) it else -it - 1 }
             while (first > 0 && !timestamps[first - 1].isBefore(lo)) first-- // duplicates of lo
             var nearest: BodyBatterySample? = null
@@ -48,6 +47,9 @@ internal object MetricSeries {
             nearest?.let { date to it.level }
         }.toMap()
     }
+
+    private fun wakeWindow(wake: Instant): ClosedRange<Instant> =
+        wake.minus(ReadinessModel.WAKE_WINDOW_BEFORE)..wake.plus(ReadinessModel.WAKE_WINDOW_AFTER)
 
     private fun distanceMillis(a: Instant, b: Instant): Long = abs(a.toEpochMilli() - b.toEpochMilli())
 }

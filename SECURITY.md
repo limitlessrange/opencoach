@@ -16,6 +16,13 @@ advisory credits you unless you ask otherwise.
 Only the latest `main` (the `:latest` images) gets fixes. Self-hosters update with `docker compose pull && docker
 compose up -d` (see deploy/README.md).
 
+## How the images are made
+
+GitHub Actions builds them from this repo, with every action pinned to a commit and every base image to a digest. An image
+with a known high or critical vulnerability that has a fix is not published. The backend and web images are scanned again every
+night, and rebuilt when such a vulnerability turns up. Each image under `ghcr.io/limitlessrange` carries a signed statement of
+the commit and workflow it came from: deploy/README.md "Check an image".
+
 ## In scope
 
 - The `/api` Host/Origin/JSON filter against DNS rebinding and cross-site requests (ADR 0002 §6).

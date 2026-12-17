@@ -1,7 +1,7 @@
 # ADR 0046: Less data to leak: safe defaults, short retention, encrypted backups
 
 Status: accepted (owner, 2026-12-17: the four steps, their order and the periods in §2). Built: §1.1, §1.3, §1.7
-(2026-12-17, `ServerComposeTest`) and §1.2 (`deploy/backup.sh`, `tools/backup-test.sh`); they reach an existing install only
+(2026-12-17, `ServerComposeTest`) and §1.2 (`deploy/backup.sh`, `tools/backup-test.sh`), §1.6 (same day, for new images); the first four reach an existing install only
 when its host takes the new `compose.yml` and `backup.sh`. Details
 marked "lead" were filled in while writing and may be changed by the build's ruling; §7 lists what the owner still decides.
 
@@ -58,7 +58,17 @@ What makes it worse than it has to be:
    names no secrets and does not claim what it cannot see, such as disk encryption.
 6. **The way to the hosts.** Actions pinned to a commit SHA, base images to a digest, Dependabot alerts and updates on, an
    image scan in the nightly gate, build provenance attestations on every published image, and two-factor login required in
-   the GitHub organisation. The README shows how to verify an image.
+   the GitHub organisation. The README shows how to verify an image. Build (lead):
+   - `tools/public-check.sh` refuses an action without a commit or a base image without a digest.
+   - A pinned base image gets old, and the newest one is already behind on its distribution's fixes (2026-12-17: fixable
+     high or critical vulnerabilities in all four images). So the runtime stage also installs today's packages, and drops what
+     it does not use (npm, pebble). The price: the same commit does not build the same image twice.
+   - The scan (`tools/image-scan.sh`, grype by digest) fails on high or critical with a fix. An image is pushed as `:<sha>`,
+     scanned, attested (public repo only: GitHub does not offer it for our private one), and only then `:latest`. At night a published image with such a vulnerability is rebuilt; what
+     a rebuild does not solve stays red until somebody does. The site is rebuilt and scanned weekly.
+   - Dependabot's update pull requests are made in the private repo only, because the public one is written from it; weekly,
+     and for versions at least a week old. Postgres in `deploy/compose.yml` keeps its tag: a host's file is never
+     updated, so a digest there would stop its security fixes.
 7. **Honest documents.** `SECURITY.md` says what is and is not encrypted. The README explains disk encryption: it helps
    against a stolen disk, not against someone on the running server.
 

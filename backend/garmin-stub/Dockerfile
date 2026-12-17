@@ -9,7 +9,8 @@
 # ci-stub/garmin-stub.tar from the build context and skips the Gradle stage). Everything after it is the same.
 ARG DIST_STAGE=build
 
-FROM eclipse-temurin:25-jdk AS build
+# Base images by digest, and the runtime's packages brought up to date: see backend/Dockerfile.
+FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9dff29f91a6fb8f9c8677 AS build
 WORKDIR /workspace
 
 # Gradle wrapper and build scripts first, so dependency resolution is cached until they change. Every project of
@@ -37,7 +38,8 @@ ADD ci-stub/garmin-stub.tar /workspace/garmin-stub/build/install/
 
 FROM ${DIST_STAGE} AS dist
 
-FROM eclipse-temurin:25-jre
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS runtime
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* /usr/bin/pebble
 RUN groupadd --system --gid 10001 garmincoach \
     && useradd --system --uid 10001 --gid garmincoach --create-home --home-dir /home/garmincoach garmincoach
 WORKDIR /app

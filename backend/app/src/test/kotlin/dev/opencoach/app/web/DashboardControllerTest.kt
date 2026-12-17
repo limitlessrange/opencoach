@@ -62,8 +62,8 @@ class DashboardControllerTest {
         }
 
         override fun days(userId: UserId, range: DateRange) = days.values.filter { it.date in range.start..range.end }.sortedBy { it.date }
-        override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant) =
-            samples.filter { !it.timestamp.isBefore(from) && !it.timestamp.isAfter(to) }.sortedBy { it.timestamp }
+        override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>) =
+            samples.filter { sample -> windows.any { sample.timestamp in it } }.sortedBy { it.timestamp }
         override fun dailyTrainingLoad(userId: UserId, range: DateRange) = loads.filterKeys { it in range.start..range.end }
         override fun firstStoredDay(userId: UserId) = firstDay ?: days.keys.minOrNull()
         override fun lastSyncedAt(userId: UserId) = lastSynced

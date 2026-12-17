@@ -39,8 +39,10 @@ design doc of the flow, `.claude/skills/ux-principles/SKILL.md` (not preloaded w
 2. **Pictures first.** Every step of the flow and its states as PNG in one folder, with an `index.md` that names each
    file, its route, state and fixture. The evaluators see exactly that, so a missing state is a missed problem.
    - First what exists: scenarios in `tools/fixtures/` and the PNG folders in this flow's last hand-backs; shoot only
-     missing states. A state table in the design doc is the shot list, one picture per row; at most 25 go to the
-     evaluators (2026-12-16: 45, and none opened them all).
+     missing states. A state table in the design doc is the shot list, one picture per row; for a place that saves always
+     the one after the save landed and the page read again (app: a snapshot with that status; web: the stub stack). At most
+     25 go to the evaluators. `index.md` says that the fixture server answers every read the same: what does not change
+     after a tap is test data (retro 054).
    - Web: `tools/fixture-server.mjs` (scenarios in `tools/fixtures/`) plus `npx next dev`, shot with
      `tools/screenshot.mjs` at 390 light and dark, 1440 light. Commands and traps: `ui-ux-designer.md` "Always look at your work".
    - App: snapshots or simulator shots from the lead. None there: ask for them in the hand-back; don't judge the app from

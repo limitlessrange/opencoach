@@ -89,7 +89,7 @@ class StatusService(
 
         // Body Battery of yesterday and today (one read)
         val dayStart = today.atStartOfDay(zone).toInstant()
-        val samples = inputs.bodyBatterySamples(userId, today.minusDays(1).atStartOfDay(zone).toInstant(), today.plusDays(1).atStartOfDay(zone).toInstant())
+        val samples = inputs.bodyBatterySamples(userId, listOf(today.minusDays(1).atStartOfDay(zone).toInstant()..today.plusDays(1).atStartOfDay(zone).toInstant()))
         val yesterdaySamples = samples.filter { it.timestamp.isBefore(dayStart) }
         val todaySamples = samples.filter { !it.timestamp.isBefore(dayStart) && it.timestamp.isBefore(today.plusDays(1).atStartOfDay(zone).toInstant()) }
         val yesterday = rawDays[today.minusDays(1)]?.let { d ->

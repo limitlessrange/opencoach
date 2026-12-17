@@ -110,4 +110,57 @@ class JdbcJournalQueriesTest @Autowired constructor(
         assertThat(queries.heartRateSamples(testUser(), at("00:00:00"), Instant.parse("2026-11-22T23:00:00Z")))
             .containsExactly(HeartRateSample(Instant.parse("2026-11-22T10:00:00Z"), 70))
     }
+
+    @Test
+    fun `an instant that two days hold comes once, with the earlier day's value`() {
+        heartRate(day.plusDays(1), "[[${ms("23:00:00")},62],[${ms("22:58:00")},64]]")
+        heartRate(day, "[[${ms("23:00:00")},61]]")
+
+        val samples = queries.heartRateSamples(testUser(), at("22:00:00"), at("23:30:00"))
+
+        assertThat(samples).containsExactly(HeartRateSample(at("22:58:00"), 64), HeartRateSample(at("23:00:00"), 61))
+    }
+
+    @Test
+    fun `bounds between two milliseconds are not rounded`() {
+        heartRate(day, "[[${ms("10:00:00")},60],[${ms("10:02:00")},61]]")
+        val halfMilli = java.time.Duration.ofNanos(500_000)
+
+        val samples = queries.heartRateSamples(testUser(), at("10:00:00").plus(halfMilli), at("10:02:00").plus(halfMilli))
+
+        assertThat(samples).containsExactly(HeartRateSample(at("10:02:00"), 61))
+    }
+
+    @Test
+    fun `heart rate samples are the ones Postgres itself reads from the same arrays`() {
+        // The query this read replaced (BL-215), as the reference: 17 days with a sample every 2 minutes, gaps, halves and junk.
+        val random = java.util.Random(215)
+        for (back in 0L..16L) {
+            val start = day.minusDays(back).atStartOfDay(java.time.ZoneId.of("Europe/Amsterdam")).toInstant().toEpochMilli()
+            heartRate(
+                day.minusDays(back),
+                (0 until 720).joinToString(",", "[", "]") { i ->
+                    val bpm = when (random.nextInt(12)) { 0 -> "null"; 1 -> "\"x\""; 2 -> "${50 + random.nextInt(60)}.5"; else -> "${50 + random.nextInt(60)}" }
+                    if (random.nextInt(50) == 0) "null" else "[${start + i * 120_000L},$bpm]"
+                },
+            )
+        }
+        val from = at("15:11:00").minusSeconds(14 * 86_400L)
+        val to = at("16:03:00")
+        val reference = jdbc.query(
+            """
+            WITH cells AS MATERIALIZED (
+                SELECT to_timestamp((e.value ->> 0)::numeric / 1000) AS at, round((e.value ->> 1)::numeric)::integer AS bpm
+                FROM daily_heart_rate h CROSS JOIN LATERAL jsonb_array_elements(h.raw -> 'heartRateValues') AS e(value)
+                WHERE h.user_id = ? AND jsonb_typeof(e.value) = 'array' AND jsonb_typeof(e.value -> 1) = 'number'
+            )
+            SELECT at, bpm FROM cells WHERE at >= ? AND at < ? ORDER BY at
+            """.trimIndent(),
+            { rs, _ -> HeartRateSample(rs.getTimestamp("at").toInstant(), rs.getInt("bpm")) },
+            testUser().value, java.sql.Timestamp.from(from), java.sql.Timestamp.from(to),
+        )
+
+        assertThat(reference).hasSizeGreaterThan(5_000)
+        assertThat(queries.heartRateSamples(testUser(), from, to)).isEqualTo(reference)
+    }
 }

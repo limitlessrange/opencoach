@@ -1,6 +1,9 @@
 [versions]
 kotlin = "2.4.21"
 spring-boot = "4.1.2"
+# Ahead of Spring Boot (4.1.x and 4.2.0 still bring 11.0.27, with two critical vulnerabilities; tools/image-scan.sh).
+# Remove this and the constraint in app/build.gradle.kts once Spring Boot brings 11.0.29 or newer.
+tomcat = "11.0.30"
 garmin-fit = "21.222.0"
 wiremock = "3.13.2"
 mockk = "1.14.12"
@@ -28,6 +31,9 @@ swagger-request-validator = { module = "com.atlassian.oai:swagger-request-valida
 ical4j = { module = "org.mnode.ical4j:ical4j", version.ref = "ical4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
+tomcat-core = { module = "org.apache.tomcat.embed:tomcat-embed-core", version.ref = "tomcat" }
+tomcat-el = { module = "org.apache.tomcat.embed:tomcat-embed-el", version.ref = "tomcat" }
+tomcat-websocket = { module = "org.apache.tomcat.embed:tomcat-embed-websocket", version.ref = "tomcat" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

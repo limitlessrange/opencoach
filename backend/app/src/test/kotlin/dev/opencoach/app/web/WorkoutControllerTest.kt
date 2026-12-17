@@ -40,7 +40,7 @@ class WorkoutControllerTest {
     class NoInputs : DashboardInputs {
         val days = mutableMapOf<LocalDate, DayInputs>()
         override fun days(userId: UserId, range: DateRange) = days.values.filter { it.date in range.start..range.end }.sortedBy { it.date }
-        override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant) = emptyList<BodyBatterySample>()
+        override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>) = emptyList<BodyBatterySample>()
         override fun dailyTrainingLoad(userId: UserId, range: DateRange) = emptyMap<LocalDate, Double>()
         override fun firstStoredDay(userId: UserId): LocalDate? = days.keys.minOrNull()
         override fun lastSyncedAt(userId: UserId): Instant? = null

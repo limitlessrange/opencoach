@@ -87,12 +87,12 @@ Exit code 1 means horizontal overflow. Lazy images below the fold only load in a
 
 ## Deploy (owner's home server; ADR 0044 §8, amendment 2026-12-15)
 
-- **Image.** `site/Dockerfile`: `nginxinc/nginx-unprivileged` on port 8080 with `site/nginx.conf` (CSP that allows only
+- **Image.** `site/Dockerfile`: nginx's own image, run without root, on port 8080 with `site/nginx.conf` (CSP that allows only
   our own CSS, font and images; nosniff, referrer and permissions policy; gzip; a week of caching on `/assets/`, except
   the stylesheet, which is revalidated; no visitor log, only an error log for real faults; `/404.html` for missing paths; relative redirects so `/en` →
   `/en/` stays on the public host; `no-transform`, so a CDN leaves the pages alone). CI publishes
   `ghcr.io/<repo owner>/opencoach-site:latest` and `:<sha>` on every push to main that touches `site/`, and weekly for
-  nginx updates. The private repo publishes under its own owner, and the owner's server runs that image;
+  updates of Alpine's packages (nginx itself comes with Dependabot's new digest; a vulnerable one is not published). The private repo publishes under its own owner, and the owner's server runs that image;
   `ghcr.io/limitlessrange` follows when the public repo is synced.
 - **First publish, once.** A new ghcr.io package can start private: set `opencoach-site` to public, like the others.
 - **Wait for the demo.** "Probeer de demo" opens `demo.opencoach.nl`, so that server goes live first.

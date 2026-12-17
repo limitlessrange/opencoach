@@ -35,8 +35,8 @@ class HistoryServiceTest {
         val total: Int get() = calls.values.sum()
 
         override fun days(userId: UserId, range: DateRange) = delegate.days(userId, range).also { hit("days") }
-        override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant) =
-            delegate.bodyBatterySamples(userId, from, to).also { hit("samples") }
+        override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>) =
+            delegate.bodyBatterySamples(userId, windows).also { hit("samples") }
         override fun dailyTrainingLoad(userId: UserId, range: DateRange) =
             delegate.dailyTrainingLoad(userId, range).also { hit("loads") }
         override fun firstStoredDay(userId: UserId) = delegate.firstStoredDay(userId).also { hit("firstStoredDay") }

@@ -38,8 +38,8 @@ class CountingInputs(private val delegate: DashboardInputs) : DashboardInputs by
 
     override fun days(userId: UserId, range: DateRange) = delegate.days(userId, range).also { daysCalls++ }
 
-    override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant): List<BodyBatterySample> =
-        delegate.bodyBatterySamples(userId, from, to).also { sampleCalls++ }
+    override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>): List<BodyBatterySample> =
+        delegate.bodyBatterySamples(userId, windows).also { sampleCalls++ }
 }
 
 /**

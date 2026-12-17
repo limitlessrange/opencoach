@@ -199,6 +199,40 @@ class JdbcDashboardInputsTest @Autowired constructor(
     }
 
     @Test
+    fun `bodyBatterySamples of several windows leave out what lies between them and give a sample of two windows once`() {
+        fun at(time: String) = Instant.parse("2026-03-${time}:00Z")
+        wellness.upsertBodyBattery(
+            testUser(),
+            listOf(
+                bodyBattery(d1, samples = listOf(BodyBatterySample(at("01T06:00"), 11), BodyBatterySample(at("01T06:30"), 12), BodyBatterySample(at("01T12:00"), 13))),
+                bodyBattery(d2, samples = listOf(BodyBatterySample(at("02T06:00"), 21), BodyBatterySample(at("02T12:00"), 22))),
+                bodyBattery(d4, samples = listOf(BodyBatterySample(at("04T06:00"), 41))),
+            ),
+        )
+
+        val samples = inputs.bodyBatterySamples(
+            testUser(),
+            // Not in order, and the last two overlap on 06:30.
+            listOf(at("04T05:00")..at("04T07:00"), at("02T05:00")..at("02T07:00"), at("01T06:15")..at("01T06:45"), at("01T06:30")..at("01T07:00")),
+        )
+
+        assertThat(samples.map { it.level }).containsExactly(12, 21, 41)
+        assertThat(inputs.bodyBatterySamples(testUser(), emptyList())).isEmpty()
+    }
+
+    @Test
+    fun `bodyBatterySamples find a sample whose calendar date is the day before or after its UTC date`() {
+        // 23:30 UTC on 1 March is already 2 March east of UTC; 02:00 UTC on 3 March is still 2 March west of it.
+        val east = Instant.parse("2026-03-01T23:30:00Z")
+        val west = Instant.parse("2026-03-03T02:00:00Z")
+        wellness.upsertBodyBattery(testUser(), listOf(bodyBattery(d2, samples = listOf(BodyBatterySample(east, 31), BodyBatterySample(west, 32)))))
+
+        val samples = inputs.bodyBatterySamples(testUser(), listOf(east..east, west..west))
+
+        assertThat(samples.map { it.level }).containsExactly(31, 32)
+    }
+
+    @Test
     fun `dailyTrainingLoad sums per local date, skips null load, groups by local not UTC date, omits days without load`() {
         // (id, local start, UTC start, load)
         val rows = listOf(

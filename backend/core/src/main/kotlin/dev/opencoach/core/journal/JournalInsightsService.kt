@@ -40,7 +40,7 @@ class JournalInsightsService(
         val from = minOf(start, today).minusDays(BASELINE_SPAN_DAYS)
 
         val days = inputs.days(userId, DateRange(from, today))
-        val effectSeries = EffectSeries.of(days, MetricSeries.bodyBatteryAtWake(days) { f, t -> inputs.bodyBatterySamples(userId, f, t) })
+        val effectSeries = EffectSeries.of(days, MetricSeries.bodyBatteryAtWake(days) { inputs.bodyBatterySamples(userId, it) })
         val stress = MetricSeries.series(days) { it.stressAvg }
         val recharge = rechargeSeries(userId, from, today)
         val workoutDates = insights.sessions(userId)

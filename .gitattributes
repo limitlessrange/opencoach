@@ -2,6 +2,8 @@
 # Directory patterns without /** so the empty directory is left out too.
 deploy/runner export-ignore
 docs/private export-ignore
+# The public repo is written from here: a Dependabot pull request merged there would be overwritten (ADR 0046 §1.6).
+.github/dependabot.yml export-ignore
 tools/public-denylist.txt export-ignore
 # Strata (2026-12-16): the project's settings and lock name the organisation's shards and their authors.
 .tephra export-ignore

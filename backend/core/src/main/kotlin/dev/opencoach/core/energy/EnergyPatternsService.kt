@@ -67,7 +67,7 @@ class EnergyPatternsService(
             checkDates = checks.map { it.date }.toSet(),
             fatigue = checks.associate { it.date to it.level },
             overLimit = checks.mapNotNull { c -> c.overLimit?.let { c.date to if (it) 1 else 0 } }.toMap(),
-            bodyBatteryAtWake = MetricSeries.bodyBatteryAtWake(days) { f, t -> inputs.bodyBatterySamples(userId, f, t) },
+            bodyBatteryAtWake = MetricSeries.bodyBatteryAtWake(days) { inputs.bodyBatterySamples(userId, it) },
             lowest = lowest,
             journal = journal.entriesIn(userId, from, today),
             garminEvents = journalQueries.bodyBatteryEvents(userId, from, today),

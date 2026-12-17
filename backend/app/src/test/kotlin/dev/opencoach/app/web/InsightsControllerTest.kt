@@ -39,7 +39,7 @@ class InsightsControllerTest {
         }
         private val inputs = object : DashboardInputs {
             override fun days(userId: UserId, range: DateRange): List<DayInputs> = emptyList()
-            override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant): List<BodyBatterySample> = emptyList()
+            override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>): List<BodyBatterySample> = emptyList()
             override fun dailyTrainingLoad(userId: UserId, range: DateRange): Map<java.time.LocalDate, Double> = emptyMap()
             override fun firstStoredDay(userId: UserId): java.time.LocalDate? = null
             override fun lastSyncedAt(userId: UserId): Instant? = null

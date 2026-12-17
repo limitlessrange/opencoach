@@ -18,7 +18,7 @@ class DashboardService(private val inputs: DashboardInputs) {
     fun dashboardWithTrends(userId: UserId, date: LocalDate): Dashboard {
         val base = dashboard(userId, date)
         val days = inputs.days(userId, DateRange(date.minusDays(Trends.LONG_DAYS - 1L), date))
-        val wake = MetricSeries.bodyBatteryAtWake(days) { from, to -> inputs.bodyBatterySamples(userId, from, to) }
+        val wake = MetricSeries.bodyBatteryAtWake(days) { inputs.bodyBatterySamples(userId, it) }
         val series = mapOf(
             EffectMetric.RESTING_HR to MetricSeries.series(days) { it.restingHeartRate },
             EffectMetric.HRV to MetricSeries.series(days) { it.hrvLastNight },
@@ -74,7 +74,7 @@ class DashboardService(private val inputs: DashboardInputs) {
         val days: Map<LocalDate, DayInputs> =
             inputs.days(userId, DateRange(first.minusDays(BASELINE_SPAN_DAYS), last)).associateBy { it.date }
         val wake: Map<LocalDate, Int> =
-            MetricSeries.bodyBatteryAtWake(days.values) { from, to -> inputs.bodyBatterySamples(userId, from, to) }
+            MetricSeries.bodyBatteryAtWake(days.values) { inputs.bodyBatterySamples(userId, it) }
         val loads: Map<LocalDate, Double> = inputs.dailyTrainingLoad(userId, DateRange(first.minusDays(LOAD_SPAN_DAYS), last))
         val restingHeartRate = MetricSeries.series(days.values) { it.restingHeartRate }
         val sleepScore = MetricSeries.series(days.values) { it.sleepScore }

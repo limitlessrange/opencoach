@@ -34,7 +34,7 @@ class HistoryControllerTest {
         var reads = 0
         override fun days(userId: UserId, range: DateRange) =
             days.values.filter { it.date in range.start..range.end }.sortedBy { it.date }.also { reads++ }
-        override fun bodyBatterySamples(userId: UserId, from: Instant, to: Instant) = emptyList<BodyBatterySample>().also { reads++ }
+        override fun bodyBatterySamples(userId: UserId, windows: List<ClosedRange<Instant>>) = emptyList<BodyBatterySample>().also { reads++ }
         override fun dailyTrainingLoad(userId: UserId, range: DateRange) = emptyMap<LocalDate, Double>().also { reads++ }
         override fun firstStoredDay(userId: UserId): LocalDate? = days.keys.minOrNull().also { reads++ }
         override fun lastSyncedAt(userId: UserId): Instant? = null.also { reads++ }
