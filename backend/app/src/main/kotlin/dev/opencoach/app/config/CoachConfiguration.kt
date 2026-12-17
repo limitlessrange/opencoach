@@ -75,7 +75,7 @@ import dev.opencoach.core.port.CheckinRepository
 import dev.opencoach.core.port.CoachProfileRepository
 import dev.opencoach.core.port.CoachStatus
 import dev.opencoach.core.port.CoachStatusQueries
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.port.MealPlanWriter
 import dev.opencoach.core.port.MealieRecipeQueries
 import dev.opencoach.core.port.WeekPlanRepository
@@ -237,7 +237,7 @@ class CoachConfiguration {
         checkins: CheckinService,
         status: StatusService,
         workouts: WorkoutQueries,
-        journal: JournalRepository,
+        journal: JournalEntryQueries,
         body: BodyService,
         clock: Clock,
         sync: SyncProperties,
@@ -383,7 +383,7 @@ class CoachConfiguration {
     ) = SundayDraftJob(planner, profiles, plans, clock, sync.zone, contexts)
 
     @Bean
-    fun planTracker(plans: WeekPlanRepository, workouts: WorkoutQueries, journal: JournalRepository, clock: Clock, sync: SyncProperties) =
+    fun planTracker(plans: WeekPlanRepository, workouts: WorkoutQueries, journal: JournalEntryQueries, clock: Clock, sync: SyncProperties) =
         PlanTracker(plans, workouts, journal, clock, sync.zone)
 
     @Bean

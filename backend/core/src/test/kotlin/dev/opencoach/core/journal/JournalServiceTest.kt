@@ -5,10 +5,10 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.body.BodyPart
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.insights.FakeInsightsQueries
-import dev.opencoach.core.port.HeartRateSample
+import dev.opencoach.core.journal.port.HeartRateSample
 import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.JournalQueries
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.JournalQueries
+import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

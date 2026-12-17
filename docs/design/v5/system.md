@@ -721,6 +721,31 @@ journal row · hairline · **"Vraag je coach ›"**. Words: ADR 0024 §4.3 and t
   - No answer within 10 s is a failed save. A re-read that another read replaced counts as landed.
   - The app draws "Opnieuw" as a button of its own beside the failed text, so it has no " · " there (it has at an accessibility text size,
     where the two stand in one column).
+- **A held answer is always on screen (lead, 2026-12-17, BL-233; both clients).** "Held" = its save runs, waits or failed.
+  - *Who owns it:* the day's queue, as above. No screen keeps its own copy of a tap. *Which wins:* the rules above, unchanged.
+  - *The card:* a visit that starts while the queue holds anything opens as "Wijzig" does: the energy word, every due spot and every spot
+    answered today, with their tracks open. A spot that becomes held during the visit and is not among the questions is added at the end,
+    with its track open. A held spot that is already a question opens all due spots, as the link does. Nothing is taken away within a
+    visit, and "Meegenomen" waits for an added spot too.
+  - *A spot the status does not list as open any more when its row is made* (answered "Weg", or its rating was removed) still gets that row
+    when it is held or answered today: name, "t.o.v. gisteren", track and line; no mark, kind, day or day rail. Its name stays the link and
+    starts where the other names do. So everything the queue holds can be drawn, and the card is never open for a reason it does not show.
+  - *The queue lives in memory:* closing the app (web: reloading the page) ends it, a failed answer is then asked again.
+  - *The spot page and the body page* draw the question from the queue: the selected word is the queue's, else today's answer as served;
+    a failed save shows "Niet opgeslagen" + "Opnieuw" under that track, which sends the same answer again.
+  - The other places that write the same answer are the two in the queue rules (the coach, the web's own check-in page): not changed here.
+
+  | Action, for one spot | runs or waits | failed | "Opnieuw" under way | stored |
+  |---|---|---|---|---|
+  | Another word | that word selected, sent last | line goes, that word is sent | as "runs or waits" | that word is sent |
+  | The same screen, the answer lands | "Opgeslagen" (card); no line (pages) | – | as "runs or waits"; focus as under "Spoken" | – |
+  | The same screen, it fails | back to the stored word, failed line | – | failed line stays | – |
+  | Away (page, tab) and back, also when it fails meanwhile | track open, the tapped word selected | track open, stored word, failed line | track open, line with "Opnieuw" not usable | as served; no line |
+  | Another of the three screens | the tapped word selected | stored word, failed line | the same line | the stored word |
+  | A status read that started later, same answer | nothing changes | line stays | nothing changes | nothing changes |
+  | A status read that started later, another answer | nothing changes | line goes, the served word | nothing changes | the served word |
+  | A status read that no longer lists the spot | the row stays as it was; from the next visit name only | the same, with the line | the same | within the visit the row stays as it was |
+  | New day, log-out | ended, nothing waiting is sent | the line goes | ended | – |
 - **Tick:** 12 × 12 in `ink`, directly before its word.
 - **Spoken:** the title is the track's name, so it is not read twice; the status line is a polite live region and reads "Opgeslagen …",
   "Meegenomen …" or the failed line. Focus stays on the tapped word. "Opnieuw" stays in place, not usable, while it sends: failed again =

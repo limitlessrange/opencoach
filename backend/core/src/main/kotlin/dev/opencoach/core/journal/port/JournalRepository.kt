@@ -1,4 +1,4 @@
-package dev.opencoach.core.port
+package dev.opencoach.core.journal.port
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.journal.JournalEntry
@@ -7,14 +7,8 @@ import dev.opencoach.core.journal.MomentState
 import java.time.Instant
 import java.time.LocalDate
 
-/** Local journal (ADR 0010 section 2): not a Garmin record, SQL only in the adapter. Every call is for one user (ADR 0019). */
-interface JournalRepository {
-    /** All entries, oldest first, then catalogue order. History is small (at most 13 rows per day). */
-    fun all(userId: UserId): List<JournalEntry>
-
-    /** Entries with `calendar_date` in the inclusive range, oldest first, then catalogue order. */
-    fun entriesIn(userId: UserId, from: LocalDate, to: LocalDate): List<JournalEntry>
-
+/** Local journal (ADR 0010 section 2): not a Garmin record, SQL only in the adapter. Every call is for one user (ADR 0019). Reads of what was logged: [JournalEntryQueries]. */
+interface JournalRepository : JournalEntryQueries {
     fun find(userId: UserId, date: LocalDate, item: JournalItem): JournalEntry?
 
     /** As [find], and locks the row until the surrounding transaction ends (read-modify-write of `parts`, ADR 0016 section 4). */
@@ -40,7 +34,4 @@ interface JournalRepository {
 
     /** Upsert a DISMISSED state; the first `created_at` is kept. */
     fun dismiss(userId: UserId, state: MomentState)
-
-    /** Every moment the user acted on with `calendar_date >= from`. */
-    fun momentStates(userId: UserId, from: LocalDate): List<MomentState>
 }

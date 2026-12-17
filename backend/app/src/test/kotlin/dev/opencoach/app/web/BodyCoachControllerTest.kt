@@ -14,6 +14,7 @@ import dev.opencoach.core.bodycoach.DirectTransactions
 import dev.opencoach.core.bodycoach.FakeExerciseDone
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalItem
+import dev.opencoach.core.journal.StretchingJournal
 import dev.opencoach.core.port.ExerciseLibrarySource
 import dev.opencoach.core.strength.FakeStrengthQueries
 import dev.opencoach.core.strength.StrengthService
@@ -48,7 +49,7 @@ class BodyCoachControllerTest {
         @Bean fun bodyCoachService(
             bodyLog: FakeBodyLogRepository, source: ExerciseLibrarySource, coach: BodyCoach, done: FakeExerciseDone, journal: FakeJournalRepository,
             strength: StrengthService, clock: Clock,
-        ) = BodyCoachService(bodyLog, source, coach, done, journal, strength, DirectTransactions, clock, ZoneId.of("UTC"))
+        ) = BodyCoachService(bodyLog, source, coach, done, StretchingJournal(journal), strength, DirectTransactions, clock, ZoneId.of("UTC"))
     }
 
     @Autowired lateinit var mvc: MockMvc

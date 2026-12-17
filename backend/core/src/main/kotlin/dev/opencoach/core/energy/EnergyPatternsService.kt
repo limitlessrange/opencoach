@@ -7,8 +7,8 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
 import dev.opencoach.core.port.InsightsQueries
-import dev.opencoach.core.port.JournalQueries
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalEntryQueries
+import dev.opencoach.core.journal.port.JournalQueries
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
@@ -32,7 +32,7 @@ sealed interface EnergyPatternsResult {
 class EnergyPatternsService(
     private val settings: EnergySettingsRepository,
     private val queries: EnergyQueries,
-    private val journal: JournalRepository,
+    private val journal: JournalEntryQueries,
     private val journalQueries: JournalQueries,
     private val sessions: InsightsQueries,
     private val inputs: DashboardInputs,

@@ -337,16 +337,16 @@ describe("CheckinSaver (v5 §13.5 Saving, both clients)", () => {
     expect(t.reread).toHaveBeenCalledTimes(1);
   });
 
-  it("active: a track saving, waiting or failed; none once everything is stored", async () => {
+  it("held: the tracks that are saving, waiting or failed; none once everything is stored", async () => {
     const t = setup();
-    expect(t.saver.active()).toBe(false);
+    expect(t.saver.held()).toEqual([]);
     t.saver.tap("energy", 2);
-    expect(t.saver.active()).toBe(true);
+    expect(t.saver.held()).toEqual(["energy"]);
     await t.ok(0);
-    expect(t.saver.active()).toBe(false);
+    expect(t.saver.held()).toEqual([]);
     t.saver.tap("energy", 3);
     await t.fail(1);
-    expect(t.saver.active()).toBe(true);
+    expect(t.saver.held()).toEqual(["energy"]);
   });
 });
 

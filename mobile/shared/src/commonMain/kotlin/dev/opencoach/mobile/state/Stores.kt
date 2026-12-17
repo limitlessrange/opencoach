@@ -154,9 +154,12 @@ class TodayStore(
 
     // ---- Design v4 check-in (D2, D3, D5): every tap saves on its own; one debounced re-read after the last tap ----
 
-    private val _failed = MutableStateFlow<Set<String>>(emptySet())
-    /** Questions whose last save failed ("energy" or a part id); the segment reverts and "Niet opgeslagen" shows. */
-    val failed: StateFlow<Set<String>> = _failed.asStateFlow()
+    private val _checkinView = MutableStateFlow(SaverView.EMPTY)
+    /**
+     * The day's queue as one flow, for every page that draws a question (the card, the spot page, the body page): the word picked and each
+     * track's state. It survives the queue being replaced (a new day): the new queue's view takes its place. Empty until a queue exists.
+     */
+    val checkinView: StateFlow<SaverView> = _checkinView.asStateFlow()
     private val _saved = MutableStateFlow<Set<String>>(emptySet())
     /** Questions saved during this visit (for "Opgeslagen · …" under that track). */
     val saved: StateFlow<Set<String>> = _saved.asStateFlow()
@@ -224,7 +227,7 @@ class TodayStore(
             clock = clock,
         )
         saver.observe { v ->
-            _failed.value = v.tracks.filterValues { it is TrackState.Failed }.keys
+            _checkinView.value = v
             _saved.value = v.tracks.filterValues { it is TrackState.Saved }.keys
         }
         (status.state.value as? LoadState.Data)?.value?.let { saver.serve(CheckinCard.stored(it), status.startedAt) }
@@ -626,5 +629,6 @@ class AppStores(
         scope, api, onChanged = { today.status.reload(); today.home.reload(); strength.overview.reload() },
         // v5 section 13.5: the body page's spot answer goes through the day's check-in queue, like the card and the spot page.
         answerVia = { part, answer -> today.answerSpot(part, answer) },
+        queue = BodyQueue(today.checkinView, today.status.state, { today.checkinQueue(it) }, { today.retry(it) }),
     )
 }

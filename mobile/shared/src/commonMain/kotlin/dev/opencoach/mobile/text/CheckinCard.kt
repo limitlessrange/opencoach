@@ -1,5 +1,6 @@
 package dev.opencoach.mobile.text
 
+import dev.opencoach.mobile.api.BodyAnswer
 import dev.opencoach.mobile.api.BodyKind
 import dev.opencoach.mobile.api.CallLevel
 import dev.opencoach.mobile.api.Spot
@@ -10,7 +11,16 @@ import dev.opencoach.mobile.state.TodayStore
 import dev.opencoach.mobile.state.TrackState
 
 /** One question of a visit to the check-in card: the energy track ([spot] null) or a sore spot's follow-up. */
-data class CheckinQuestion(val key: String, val spot: Spot?)
+data class CheckinQuestion(val key: String, val spot: Spot?) {
+    /** A sore spot's follow-up (also the name-only one); the energy track is not. */
+    val isSpot: Boolean get() = key != TodayStore.ENERGY
+
+    /**
+     * A spot the status does not list as open (answered "Weg", or its rating removed) that is held or answered today: drawn with its name,
+     * "t.o.v. gisteren", track and line, and no mark, kind, day or rail (v5 section 13.5).
+     */
+    val nameOnly: Boolean get() = isSpot && spot == null
+}
 
 /** What the card's status line, or a spot's own line, says. The words are the client's ([dev.opencoach.mobile.ui.i18n]); this is which one. */
 sealed interface CheckinLine {
@@ -47,8 +57,33 @@ object CheckinCard {
     fun questions(status: Status, expanded: Boolean): List<CheckinQuestion> {
         val spots = status.recovery.spots.filter { it.kind != BodyKind.UNKNOWN && (expanded || !it.answeredToday) }
         val energy = expanded || !status.verdict.checkin.done || spots.isNotEmpty()
-        return (if (energy) listOf(CheckinQuestion(TodayStore.ENERGY, null)) else emptyList()) + spots.map { CheckinQuestion(it.part, it) }
+        // "Wijzig" also asks a spot answered today that the status no longer lists as open ("Weg"): the server still takes a new answer.
+        val listed = status.recovery.spots.map { it.part }.toSet()
+        val gone = if (expanded) status.verdict.checkin.spotAnswers.map { it.part }.distinct().filter { it !in listed }.map { CheckinQuestion(it, null) } else emptyList()
+        return (if (energy) listOf(CheckinQuestion(TodayStore.ENERGY, null)) else emptyList()) + spots.map { CheckinQuestion(it.part, it) } + gone
     }
+
+    /**
+     * Whether the visit asks the "Wijzig" [questions]: the answered card was opened, or the visit started while the queue held anything (the
+     * energy track too; v5 section 13.5, "a held answer is always on screen").
+     */
+    fun expanded(doneAtStart: Boolean, collapsed: Boolean, heldAtStart: Set<String>): Boolean = (doneAtStart && !collapsed) || heldAtStart.isNotEmpty()
+
+    /**
+     * The visit's [base] questions plus every spot held during the visit ([held], in the order it became held) that is not among them,
+     * added at the end. Nothing is ever taken away within a visit. A held spot that the status lists gets its row; one it does not list is
+     * name-only.
+     */
+    fun withHeld(base: List<CheckinQuestion>, status: Status, held: Collection<String>): List<CheckinQuestion> {
+        val have = base.map { it.key }.toSet()
+        val extra = held.filter { it != TodayStore.ENERGY && it !in have }.distinct().map { part ->
+            CheckinQuestion(part, status.recovery.spots.firstOrNull { it.part == part && it.kind != BodyKind.UNKNOWN })
+        }
+        return base + extra
+    }
+
+    /** The due spots stand open: opened by the link, or because a spot was held in this visit (its track and line must be on screen). */
+    fun spotsOpen(opened: Boolean, heldInVisit: Collection<String>): Boolean = opened || heldInVisit.any { it != TodayStore.ENERGY }
 
     /** What the server holds for today: the energy step and every spot answer; the card starts with these selected. */
     fun stored(status: Status): Map<String, CheckinAnswer> {
@@ -59,7 +94,7 @@ object CheckinCard {
     }
 
     /** How many due spots the link "Nog 3 plekken ›" names; null = no link (all of them are open, or none is due). */
-    fun spotsLink(questions: List<CheckinQuestion>, opened: Boolean): Int? = questions.count { it.spot != null }.takeIf { !opened && it > 0 }
+    fun spotsLink(questions: List<CheckinQuestion>, opened: Boolean): Int? = questions.count { it.isSpot }.takeIf { !opened && it > 0 }
 
     /** The status line under the five words (the energy track's own line). */
     fun energyLine(view: SaverView, provisional: Boolean, askAtStart: Boolean, spotsLink: Boolean, callChanged: Boolean): CheckinLine {
@@ -82,6 +117,15 @@ object CheckinCard {
         is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying)
         else -> CheckinLine.Empty
     }
+
+    /**
+     * The word selected on a spot's track on a PAGE (the spot page, the body page): the queue's picked word, else the answer as served.
+     * The page keeps no copy of a tap.
+     */
+    fun pickedSpot(view: SaverView, part: String, served: BodyAnswer?): BodyAnswer? = (view.picked[part] as? CheckinAnswer.Spot)?.answer ?: served
+
+    /** The failed save of [part] to show under its track on a page ("Niet opgeslagen" + "Opnieuw"), or null. */
+    fun failedSpot(view: SaverView, part: String): TrackState.Failed? = view.tracks[part] as? TrackState.Failed
 
     /** "is nu" instead of "blijft": the call is another one than the one the visit started with (and there is one to name). */
     fun callChanged(atStart: CallLevel?, now: CallLevel?, word: String?): Boolean = word != null && now != atStart

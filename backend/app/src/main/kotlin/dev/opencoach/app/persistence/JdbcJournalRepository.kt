@@ -8,7 +8,7 @@ import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.MomentState
 import dev.opencoach.core.journal.MomentStatus
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalRepository
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository

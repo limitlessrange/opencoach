@@ -23,7 +23,6 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 
 | ID | Area | What | Source |
 |---|---|---|---|
-| BL-244 | ops | **Blocks live.** One backup and one restore command, always encrypted, recovery key never on the server; the unencrypted recipe leaves `deploy/README.md`; restore tested on an empty server | ADR 0046 §1.2 |
 | BL-245 | ops | **Blocks live.** The way to the hosts: Actions on SHA, base images on digest, Dependabot update PRs, image scan, provenance attestations (done 2026-12-17: 2FA required in the GitHub organisation, Dependabot alerts on) | ADR 0046 §1.6 |
 | BL-248 | be | **Blocks live.** Login role by default and the database owner's password out of the running backend (migrations in a separate step); ruling first: how an existing install moves | ADR 0046 §1.4 |
 | BL-249 | both | **Blocks live.** "Veiligheid" page for admins: what is not safe yet and what to do; after BL-244 and BL-248 | ADR 0046 §1.5 |
@@ -80,7 +79,7 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | BL-043 | web | Vandaag at a 200 px viewport overflows by 52 px | NL589 |
 | BL-044 | web | Synchronisatie panel's long key-file path overflows at 390 px | NL711 |
 | BL-045 | web | Because-line after a session shows the session, not the WEEK_CAREFUL mover | NL693 |
-| BL-046 | app | AX5: words break inside ("binnengekomen", "Trainingscijfers", "Ovengebakken", "Getting better" in a sore spot's answers); Skia does not hyphenate | NL545, NL602, BL-206 |
+| BL-046 | app | AX5: words break inside ("binnengekomen", "Trainingscijfers", "Ovengebakken", "Getting better" in a sore spot's answers, every answer on the body page ("Bet/er", "We/g")); Skia does not hyphenate | NL545, NL602, BL-206, BL-233 |
 | BL-047 | app | AX5: "›" (`GcButtons.kt:97-107`) and "↗" (`GarminPages.kt:163`) can break from their word | NL586 |
 | BL-048 | app | Steppers lack the adjustable trait (VoiceOver) | NL638 |
 | BL-049 | app | "Slaap & stress" truncates in the iPhone segmented switcher | NL751 |
@@ -91,7 +90,8 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | BL-192 | both | The target page's `target.grip.SPARSE` says "Nog te weinig wegingen om van te leren" when there are enough weigh-ins over too short a period; give it the reason Gewicht has (`weightGrip` would need it too) | ADR 0022 F24.10 review |
 | BL-207 | both | Vandaag: a planned session whose time has passed still reads as to come; the row does not look at the clock (check the app) | UX audit Vandaag 2026-12-16, "Dropped" |
 | BL-208 | web | "De backend is nu niet bereikbaar. Controleer of hij draait" speaks to the person who runs the server, not to a family member | UX audit Vandaag F10 |
-| BL-233 | app | A failed answer about a sore spot can be lost without a line: tap on a slow line, change tab and come back, then it fails; the card shows "Nog n plekken" or even "Meegenomen" (`TodayScreen.kt` questions and `opened` do not look at the queue, the web does). The spot page and the body page send through the queue but do not draw its state (`SpotPage.kt:202`, `BodyPage.kt:273`); both clients: a failed spot the status no longer lists keeps the card open without a line | re-check BL-206, `reviewer-ac3c91e869030b4e0.md` SF1, SF3 |
+| BL-260 | app | Spot page at the largest text size (AX5): today's question stands one letter per line with "vergeleken met gisteren" printed over it, the answers three screens lower; the caption belongs under the question at every size, as on the card (`SpotPage.kt`, `Question`) | design review BL-233, `ui-ux-designer-a43fb72aa928af6a6.md` B1 |
+| BL-261 | app | Spot page and body page: "Opnieuw" does not show that it sends and the focus does not move to the stored word (the card does both); on the body page the failed line pushes the next question down | design review BL-233, A1, A2 |
 | BL-227 | web | "Net bijgewerkt" appears about 9 s after a tap on refresh, also when the server's own sync with Garmin failed: the line must say what happened | build BL-206 |
 | BL-228 | web | A failed refresh ("Ophalen lukte niet") is forgotten when you go from Vandaag to Verloop and back: the page then shows the old time as if nothing failed | build BL-206 |
 
@@ -102,7 +102,7 @@ Backend structure and speed (measured 2026-12-16; the tests that guard the numbe
 | ID | Area | What | Source |
 |---|---|---|---|
 | BL-215 | be | Every statement outside a transaction takes its own connection plus a round trip for role and user: `home` 43, `week` 40, `status` and `food` 33 statements. One connection per read request, never around an outside call; then the repeated reads of the profile and of activities | `ReadEndpointQueriesTest` |
-| BL-216 | be | `core`: 21 packages form one cycle (`weight` and `feedback` are out, ADR 0045). Ports to their own feature (out of `core/port`), one feature at a time, then split `planner`, the hub, with its own ADR | `core-package-cycles.txt`, `core-port-types.txt` |
+| BL-216 | be | `core`: 21 packages form one cycle (`weight` and `feedback` are out, ADR 0045; `journal` has its ports and stays in through `workout`, `insights` and `body`). Ports to their own feature (out of `core/port`), one feature at a time, then split `planner`, the hub, with its own ADR | `core-package-cycles.txt`, `core-port-types.txt` |
 | BL-217 | be | `app`: 12 of 14 packages form one cycle; five classes use a `Jdbc*` class directly, one repository outside `persistence`, one controller on a repository port | `AppArchitectureTest`, `app-package-cycles.txt` |
 | BL-218 | ops | `ReadEndpointQueriesTest` measures Energie without consent, chat, own products and own workouts without data: seed them | `read-endpoint-queries.txt` |
 | BL-220 | be | Features share their models and controllers read `*Queries` ports directly; decide per feature that moves (BL-216) whether others get a small record of their own instead | Strata `spi-ports-return-info-classes`, `inbound-adapters-only-call-use-cases` |
@@ -176,7 +176,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-113 | app | Small code nits: `RuledText` to shared components, stale ⌘1-5 comment, Fake repository dedup, Daily note loader folds a same-text reload | NL296, NL327, NL604, NL787 |
 | BL-229 | both | Remove the reason texts no screen draws any more (web `WL/call.ts`, `rangeLine`, `v2Reason`, `nl/day.ts`, app `TodayText` reasons, `CallText.reason`, `WeekText.reasonLine`, `StatusText.strip`); the list is in the rulings, U4 "Out of scope" | `docs/proposals/ux-vandaag-1-rulings.md` |
 | BL-230 | app | `V3Dict` is at the JVM limit of 255 constructor arguments: one more word does not compile; split it by screen (new words go in `ReasonDict`/`RedesignDict` until then) | build BL-206 |
-| BL-231 | both | Check-in queue, small ends: the app's wiring (`onSpotStored`, `heldInVisit`) has no test of its own; after a save that timed out but did land, the web may take a read that started before that save (the app does not, `sentAt` in `CheckinSaver.kt`); an answer waiting on Vandaag can be sent after a newer one from the web's `/check-in`, the morning card or the coach card (seconds, on a slow line); comments with old step numbers in `TodayLine.kt:263`, `TodayScreen.kt:1168`; unused `picked` in `CheckInPanel.tsx` `editQuestions` | build BL-206, v5 §13.5 |
+| BL-231 | both | Check-in queue, small ends: the app's wiring (`onSpotStored`, and that "Meegenomen" waits for a spot added during the visit) has no test of its own; `heldInVisit` is filled while drawing (`TodayScreen.kt`); after a save that timed out but did land, the web may take a read that started before that save (the app does not, `sentAt` in `CheckinSaver.kt`); an answer waiting on Vandaag can be sent after a newer one from the web's `/check-in`, the morning card or the coach card (seconds, on a slow line) | build BL-206, review BL-233, v5 §13.5 |
 | BL-234 | app | App snapshots draw the tab bar with 88 pt of room, the phone needs 99 (`TabBarClearance`): pictures at the "real" height show slightly too much | UX check BL-206, retro 051 |
 
 ## P5: Polish (UI nits)

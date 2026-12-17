@@ -5,8 +5,8 @@ import dev.opencoach.app.support.PersistenceTest
 import dev.opencoach.core.owner.*
 import dev.opencoach.app.support.bodyBattery
 import dev.opencoach.core.model.BodyBatteryEvent
-import dev.opencoach.core.port.HeartRateSample
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.HeartRateSample
+import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired

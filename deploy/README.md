@@ -20,7 +20,7 @@ start"). A public demo (`demo.opencoach.nl`, and *Probeer de demo* in the app) i
 **1. On the server** (any x86-64 machine with Docker and the compose plugin):
 ```bash
 mkdir -p ~/opencoach && cd ~/opencoach
-# copy deploy/compose.yml and deploy/server.env.example from this repo into this folder, then:
+# copy deploy/compose.yml, deploy/server.env.example and deploy/backup.sh from this repo into this folder, then:
 cp server.env.example backend.env
 chmod 600 backend.env
 # fill in backend.env: at least POSTGRES_PASSWORD, PUBLIC_HOST, OPENCOACH_SYNC_ZONE, OPENCOACH_AUTH_USERNAME/PASSWORD
@@ -109,25 +109,44 @@ passwords, and keep the ports closed as above.
 
 ## Backups
 
-Two volumes hold everything: the database and `garmin-key` (the Garmin key file and `secrets.key`, the key that
-encrypts stored model keys, tokens and calendar links). Lose `secrets.key` and every link must be entered again.
+A backup holds everyone's health data and the keys, so `backup.sh` always encrypts it. It stands
+next to `compose.yml` (an older install: copy `deploy/backup.sh` from this repo into that folder) and needs only Docker.
+
+**Once:**
 ```bash
-docker compose --env-file backend.env exec -T postgres pg_dump -U garmincoach -Fc garmincoach > opencoach-$(date +%F).dump
-docker run --rm -v garmincoach-server_garmin-key:/k -v "$PWD":/b alpine tar czf /b/garmin-key-$(date +%F).tgz -C /k .
+chmod +x backup.sh
+./backup.sh setup
 ```
-Both files are unencrypted: together they hold everyone's health data and the keys. Encrypt them before they leave the
-server, and do not keep them in the same place. Restore, in the folder with `compose.yml`:
+This shows your **recovery key**, one time. Save it in a password manager or on paper, not on this server. Without it nobody
+can open a backup, you neither; with it anybody can. (A key you made yourself with `age-keygen` on another machine:
+`./backup.sh setup --recipient age1…`.)
+
+**Every time, or from cron:**
 ```bash
-docker compose --env-file backend.env stop backend frontend
-docker run --rm -v garmincoach-server_garmin-key:/k -v "$PWD":/b alpine sh -c 'tar xzf /b/garmin-key-<date>.tgz -C /k'
-docker compose --env-file backend.env exec -T postgres psql -U garmincoach -d postgres \
-  -c 'DROP DATABASE garmincoach WITH (FORCE)' -c 'CREATE DATABASE garmincoach OWNER garmincoach'
-docker compose --env-file backend.env exec -T postgres pg_restore -U garmincoach -d garmincoach --exit-on-error \
-  < opencoach-<date>.dump
-docker compose --env-file backend.env up -d
+./backup.sh now                # one file: backups/opencoach-<date>-<time>.age.tar
+./backup.sh now --keep 14      # the same, and removes all but the 14 newest
+# crontab -e, every night at 03:15:
+# 15 3 * * * /home/you/opencoach/backup.sh now --keep 14 >/dev/null
 ```
-Restore both files from the same backup: a database without its `secrets.key` shows every link as "koppel opnieuw".
-The backend must run a version at least as new as the one that made the dump (an older one refuses a newer schema).
+With `>/dev/null` cron only reports what goes wrong, and only if this server can send mail: look now and then whether last
+night's file is there.
+
+Copy the files to another machine or a cloud drive: a backup on the server's own disk is lost with that disk. The server
+itself cannot read them. Deleting a user does not remove them from older backups, so do not keep those for years.
+
+**Restore**, on the same server or on a new one (do step 1 of "One-time setup" first, except `up -d`; there
+`backend.env` may have other passwords):
+```bash
+./backup.sh restore backups/opencoach-<date>-<time>.age.tar
+```
+It asks for the recovery key, reads the whole backup before it changes anything, makes a backup of what is there now
+(if you did the setup here), and then replaces all data on this server:
+the database, the Garmin keys and `secrets.key`. Everyone logs in again with the accounts and passwords of the backup;
+whoever was deleted after it is back. OpenCoach must run a version at least as new as the one that made the backup. Try a
+restore once before you need it.
+
+What is not in it: the other lines of `backend.env` and your own changes to `compose.yml`. Backups made the old way
+(`opencoach-<date>.dump` and `garmin-key-<date>.tgz`) are not encrypted: make a new one, then delete them everywhere.
 
 ## Rolling back
 

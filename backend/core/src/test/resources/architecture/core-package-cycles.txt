@@ -82,7 +82,6 @@ port -> checkin
 port -> coach
 port -> energy
 port -> food
-port -> journal
 port -> notify
 port -> onboarding
 port -> planner

@@ -11,8 +11,8 @@ import dev.opencoach.core.insights.Observation
 import dev.opencoach.core.insights.Strength
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.port.InsightsQueries
-import dev.opencoach.core.port.JournalQueries
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalQueries
+import dev.opencoach.core.journal.port.JournalRepository
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId

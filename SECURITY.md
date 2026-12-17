@@ -31,9 +31,10 @@ compose up -d` (see deploy/README.md).
 | Passwords | bcrypt hash |
 | Login sessions | SHA-256 of the token, never the token |
 | Model keys, Mealie tokens, calendar links, the push key | AES-256-GCM in the database; the key is `secrets.key` in the `garmin-key` volume, or `OPENCOACH_SECRETS_KEY` |
-| Everything in `backend.env` (database and first admin password, and a model key, feedback token or secrets key set there) | **Not encrypted**: keep the file at `chmod 600`, out of any repository, and out of unencrypted backups |
+| Everything in `backend.env` (database passwords, first admin password, and a model key, feedback token or secrets key set there) | **Not encrypted**: keep the file at `chmod 600`, out of any repository, and out of unencrypted backups |
 | Garmin keys | **Not encrypted**: a file in the `garmin-key` volume that only the app's user can read (0600) |
 | Health data, food, journal, coach chats, routes | **Not encrypted** by OpenCoach: whoever has the database or a dump of it can read them |
+| A backup made with `deploy/backup.sh` | Encrypted with [age](https://age-encryption.org) to a public key. Only the recovery key opens it, and that is never stored on the server |
 
 So protect the server's disk and your backups (deploy/README.md "Encrypt the server's disk" and "Backups"). What we are
 doing about it is in ADR 0046.

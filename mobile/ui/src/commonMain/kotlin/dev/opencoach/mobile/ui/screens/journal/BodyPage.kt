@@ -35,9 +35,16 @@ import dev.opencoach.mobile.body.BodyMap
 import dev.opencoach.mobile.body.BodyView
 import dev.opencoach.mobile.body.ZoomRegion
 import dev.opencoach.mobile.i18n.dagboek
+import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.state.BodyStore
+import dev.opencoach.mobile.state.LoadState
+import dev.opencoach.mobile.state.SaverView
 import dev.opencoach.mobile.state.message
 import dev.opencoach.mobile.text.BodyParts
+import dev.opencoach.mobile.text.CheckinCard
+import androidx.compose.ui.platform.testTag
+import dev.opencoach.mobile.ui.components.ResultLine
+import kotlinx.coroutines.flow.MutableStateFlow
 import dev.opencoach.mobile.text.DagboekText
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalRegular
@@ -55,6 +62,12 @@ import dev.opencoach.mobile.ui.components.TwoColumns
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
+
+/** Test tags of the body page's follow-up questions. */
+object BodyTags {
+    const val FOLLOW = "body.follow."
+    const val FOLLOW_FAILED = "body.follow.failed."
+}
 
 internal val KINDS = listOf(BodyKind.PAIN, BodyKind.SORE, BodyKind.STIFF)
 internal val SEVERITIES = listOf(BodySeverity.MILD, BodySeverity.MODERATE, BodySeverity.BAD)
@@ -268,22 +281,32 @@ private fun ColumnScope.FollowUps(body: BodyStore, home: Home) {
     val lang = LocalLang.current
     val t = lang.dagboek
     val follow = home.body.followUps.filter { it.last.kind != BodyKind.UNKNOWN }
+    // v5 section 13.5: the day's queue draws the question (a tap shows at once, a failed save shows "Niet opgeslagen" + "Opnieuw"); without a
+    // queue the page draws the served answer only. The newest status is served to the queue as the card does.
+    val queue = body.queue
+    if (queue != null) {
+        val status by queue.status.collectAsState()
+        (status as? LoadState.Data)?.value?.let { s -> remember(s) { queue.serve(s) } }
+    }
+    val view by (queue?.view ?: remember { MutableStateFlow(SaverView.EMPTY) }).collectAsState()
     if (follow.isEmpty()) return
     Block {
         SectionHeader(t.followTitle)
         Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             follow.forEach { f ->
                 val answered = home.body.today.firstOrNull { it.part == f.part }?.answer
-                Panel {
+                val failed = CheckinCard.failedSpot(view, f.part)
+                Panel(Modifier.testTag(BodyTags.FOLLOW + f.part)) {
                     val q = DagboekText.followQuestion(f.part, lang)
                     Text(q, style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.padding(bottom = Gc.spacing.s12))
                     Segmented(
                         ANSWERS.map { lang.dict.home.answer[it] ?: "" },
-                        ANSWERS.indexOf(answered).takeIf { it >= 0 },
+                        ANSWERS.indexOf(CheckinCard.pickedSpot(view, f.part, answered)).takeIf { it >= 0 },
                         { body.answer(f.part, ANSWERS[it]) },
                         wrapAt = 2,
                         a11yLabel = q,
                     )
+                    if (failed != null) ResultLine(lang.v4.notSaved, Modifier.testTag(BodyTags.FOLLOW_FAILED + f.part), action = lang.v4.retry, onAction = { queue?.retry?.invoke(f.part) }, rule = false)
                 }
             }
         }

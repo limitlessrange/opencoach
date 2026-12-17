@@ -1,7 +1,7 @@
 package dev.opencoach.core.journal
 
 import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant

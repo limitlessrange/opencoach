@@ -3,10 +3,10 @@ package dev.opencoach.app.config
 import dev.opencoach.app.persistence.ClasspathExerciseLibrary
 import dev.opencoach.core.bodycoach.BodyCoach
 import dev.opencoach.core.bodycoach.BodyCoachService
+import dev.opencoach.core.journal.StretchingJournal
 import dev.opencoach.core.port.BodyLogRepository
 import dev.opencoach.core.port.ExerciseDoneRepository
 import dev.opencoach.core.port.ExerciseLibrarySource
-import dev.opencoach.core.port.JournalRepository
 import dev.opencoach.core.port.TransactionRunner
 import dev.opencoach.core.strength.StrengthService
 import org.springframework.context.annotation.Bean
@@ -42,7 +42,7 @@ class BodyCoachConfiguration {
         source: ExerciseLibrarySource,
         coach: BodyCoach,
         done: ExerciseDoneRepository,
-        journal: JournalRepository,
+        journal: StretchingJournal,
         strength: StrengthService,
         transactions: TransactionRunner,
         clock: Clock,

@@ -10,6 +10,7 @@ import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
+import dev.opencoach.core.journal.StretchingJournal
 import dev.opencoach.core.port.ExerciseDone
 import dev.opencoach.core.status.InvalidPartException
 import dev.opencoach.core.strength.FakeAdviceStates
@@ -62,7 +63,7 @@ class BodyCoachServiceTest {
     private val strength = StrengthService(
         queries, FakeStrengthSettings(), FakeAdviceStates(), bodyLog, coach, clock, zone, dev.opencoach.core.strength.FakeStrengthPins(),
     )
-    private val service = BodyCoachService(bodyLog, source, coach, done, journal, strength, DirectTransactions, clock, zone)
+    private val service = BodyCoachService(bodyLog, source, coach, done, StretchingJournal(journal), strength, DirectTransactions, clock, zone)
 
     private fun session(id: Long, daysAgo: Long, category: String, name: String, kg: Double) {
         val date = today.minusDays(daysAgo)

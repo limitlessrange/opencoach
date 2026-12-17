@@ -2,7 +2,7 @@ package dev.opencoach.core.body
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalEntryQueries
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -54,7 +54,7 @@ class BodyService(
     private val repo: BodyLogRepository,
     private val clock: Clock,
     private val zone: ZoneId,
-    private val journal: JournalRepository,
+    private val journal: JournalEntryQueries,
 ) {
     fun today(): LocalDate = LocalDate.now(clock.withZone(zone))
 

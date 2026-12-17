@@ -8,8 +8,8 @@ import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
 import dev.opencoach.core.port.InsightsQueries
-import dev.opencoach.core.port.JournalQueries
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalEntryQueries
+import dev.opencoach.core.journal.port.JournalQueries
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock
@@ -32,7 +32,7 @@ class EnergyDayConfiguration {
     fun energyPatternsService(
         settings: EnergySettingsRepository,
         queries: EnergyQueries,
-        journal: JournalRepository,
+        journal: JournalEntryQueries,
         journalQueries: JournalQueries,
         sessions: InsightsQueries,
         inputs: DashboardInputs,

@@ -228,6 +228,77 @@ class CheckinCardSnapshotTest {
     fun `in the evening with the energy stored the card says Opgeslagen`() =
         shoot("evening-answered", edit(edit(read("status"), listOf("phase"), JsonPrimitive("EVENING")), listOf("verdict", "checkin", "energy"), JsonPrimitive(3)))
 
+    // ---- BL-233: a held answer is always on screen (light; default size and AX5) ----
+
+    /** The name-only row: "Weg" was stored for the knee, the server dropped it from the open spots, and a change failed. */
+    private fun nameOnlyFailed(ax5: Boolean) = runDesktopComposeUiTest(393, if (ax5) 4200 else 1500) {
+        val kneePut = "PUT /api/body/today/knee-left/follow-up"
+        val routes = mutableMapOf(kneePut to failed)
+        val answered = CheckinHarness.statusWith(emptyList(), mapOf("knee-left" to "GONE"), energy = 3, done = true)
+        setContent { CheckinHarness.Today(answered, routes, mutableListOf(), a11y = if (ax5) PlatformA11y.Ax5 else null) }
+        val wijzig = hasText("Wijzig") and hasClickAction()
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(wijzig).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(wijzig).onFirst().performClick()
+        ready()
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SPOT + "knee-left").isNotEmpty() }
+        tap(spotWord("knee-left", "Slechter"))
+        waitUntil(timeoutMillis = 10_000) { textOf(TodayTags.CHECK_SPOT_LINE + "knee-left")?.contains("niet opgeslagen") == true }
+        waitForIdle()
+        save("name-only-failed", if (ax5) "iphone-ax5-light" else "iphone-light")
+    }
+
+    @Test
+    fun `a spot the status no longer lists has a name only row with its failed line`() = nameOnlyFailed(ax5 = false)
+
+    @Test
+    fun `at the largest text size the name only row keeps its failed line`() = nameOnlyFailed(ax5 = true)
+
+    private fun spotPageFailed(ax5: Boolean) = runDesktopComposeUiTest(393, if (ax5) 6000 else 2400) {
+        val ankle = "gastrocnemius-right"
+        val routes = mutableMapOf("PUT /api/body/today/$ankle/follow-up" to failed)
+        var host: dev.opencoach.mobile.ui.AppHost? = null
+        setContent {
+            dev.opencoach.mobile.ui.PageHost(routes, mutableListOf(), emptyMap(), { host = it }, a11y = if (ax5) PlatformA11y.Ax5 else null) { h ->
+                dev.opencoach.mobile.ui.screens.journal.SpotPage(h.stores.today, ankle, {})
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.journal.SpotTags.QUESTION).isNotEmpty() }
+        host?.stores?.today?.answerSpot(ankle, dev.opencoach.mobile.api.BodyAnswer.WORSE)
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Niet opgeslagen", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        save("spot-page-failed", if (ax5) "iphone-ax5-light" else "iphone-light")
+    }
+
+    @Test
+    fun `the spot page shows the failed line with Opnieuw`() = spotPageFailed(ax5 = false)
+
+    @Test
+    fun `at the largest text size the spot page shows the failed line`() = spotPageFailed(ax5 = true)
+
+    private fun bodyPageFailed(ax5: Boolean) = runDesktopComposeUiTest(393, if (ax5) 6000 else 2400) {
+        val knee = "knee-left"
+        val followUps = JsonArray(listOf(Json.parseToJsonElement("""{"part":"$knee","last":{"date":"2026-11-21","kind":"SORE","severity":"MILD"},"since":"2026-11-21"}""")))
+        val routes = mutableMapOf("/api/home" to edit(read("home"), listOf("body", "followUps"), followUps), "PUT /api/body/today/$knee/follow-up" to failed)
+        var host: dev.opencoach.mobile.ui.AppHost? = null
+        setContent {
+            dev.opencoach.mobile.ui.PageHost(routes, mutableListOf(), emptyMap(), { host = it }, a11y = if (ax5) PlatformA11y.Ax5 else null) { h ->
+                dev.opencoach.mobile.ui.screens.journal.BodyPage(h.stores.bodyLog, {}, {})
+            }
+        }
+        val tag = dev.opencoach.mobile.ui.screens.journal.BodyTags.FOLLOW + knee
+        waitUntil(timeoutMillis = 10_000) { tagged(tag).isNotEmpty() && host?.stores?.today?.status?.state?.value is dev.opencoach.mobile.state.LoadState.Data }
+        onAllNodes(hasText("Slechter") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag(tag)) and hasClickAction()).onFirst().performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.journal.BodyTags.FOLLOW_FAILED + knee).isNotEmpty() }
+        waitForIdle()
+        save("body-page-failed", if (ax5) "iphone-ax5-light" else "iphone-light")
+    }
+
+    @Test
+    fun `the body page shows the failed line under its question`() = bodyPageFailed(ax5 = false)
+
+    @Test
+    fun `at the largest text size the body page shows the failed line`() = bodyPageFailed(ax5 = true)
+
     @Test
     fun `at the largest text size the failed save and the first view stand on the real page`() =
         shoot("failed-save-en", read("status"), mutableMapOf(put to failed), height = 5200, lang = Lang.EN, ax5 = true) { tapEnergy("Tired", "‘Tired’ was not saved") }

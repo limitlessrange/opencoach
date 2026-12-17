@@ -69,7 +69,8 @@ CREATE TABLE journal_moment (                             -- only moments the us
 - **Today/yesterday rule**: writes accept only `today` and `yesterday` (server-side, from the clock at request time).
   Older days are never written through the API. Reads (effects, patterns) use all history.
 - `parts`: unique, stored and returned in catalogue order; non-empty only for `*` items (else `400`).
-- Port: `JournalRepository` (writes + reads by date range, moment states) in `core/port/`.
+- Ports in `core/journal/port/` (ADR 0045): `JournalRepository` (writes, only for the journal itself) and
+  `JournalEntryQueries` (reads by date range, moment states).
 
 ### 3. Effects (core, pure, `core/journal/`, reusing `core/insights/`)
 One card per item that has ≥ 1 entry (kind `JOURNAL`, id `JOURNAL:<ITEM>`).

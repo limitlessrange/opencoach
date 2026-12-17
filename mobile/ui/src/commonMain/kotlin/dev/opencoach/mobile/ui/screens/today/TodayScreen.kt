@@ -107,6 +107,7 @@ import dev.opencoach.mobile.state.StrengthStore
 import dev.opencoach.mobile.state.TodayStore
 import dev.opencoach.mobile.state.CheckinAnswer
 import dev.opencoach.mobile.state.TrackState
+import dev.opencoach.mobile.text.BodyParts
 import dev.opencoach.mobile.text.CheckinCard
 import dev.opencoach.mobile.text.CheckinLine
 import androidx.compose.foundation.focusGroup
@@ -1165,7 +1166,7 @@ private fun CheckInPanel(
     modifier: Modifier = Modifier,
     /** Where the energy track was laid out (the fold fit of TodayRoot, ADR 0024 §4.1). */
     onTrack: ((LayoutCoordinates) -> Unit)? = null,
-    /** The fold's third step on a short screen: less air above the energy track, the track at its 44 pt minimum. */
+    /** The fold's step 5 on a short screen: less air above the energy track, the track at its 44 pt minimum. */
     compact: Boolean = false,
     /** V5-2 §13.1 row 4: the card's last row "Vraag je coach", under a hairline, in every state of the card. */
     ask: (@Composable () -> Unit)? = null,
@@ -1180,7 +1181,6 @@ private fun CheckInPanel(
     // D5: complete before this visit started = collapsed, unless opened again with Wijzig (then every question is asked again);
     // the questions stay fixed for the visit.
     val doneAtStart = remember(visit, status.date) { m.done }
-    val expanded = doneAtStart && !collapsed
 
     Panel(modifier, padding = false) {
         val editDoor = StatusText.checkinEditDoor(status, lang)
@@ -1198,25 +1198,35 @@ private fun CheckInPanel(
         } else {
             val t = lang.v3
             val c = Gc.colors
-            // The questions of THIS visit, the answers the server already has, and the check-in's state at its start (all fixed for the visit).
-            val questions = remember(visit, status.date, expanded) { CheckinCard.questions(status, expanded) }
+            // The queue belongs to the day and the account, not to this card (v5 §13.5): the store holds it, this card only draws it. Leaving
+            // the card (another tab, a spot page) changes nothing in it; a newer status fills in the tracks without an own tap, save or failure.
+            val saver = remember(status) { store.checkinQueue(status) }
+            val view by saver.view.collectAsState()
+            // v5 §13.5 "a held answer is always on screen": a visit that starts while the queue holds anything opens as "Wijzig" does; a spot
+            // held later in the visit (from a pushed spot page) is added at the end with its track open. Nothing goes within a visit.
+            val heldAtStart = remember(visit, status.date) { view.heldKeys }
+            val expanded = CheckinCard.expanded(doneAtStart, collapsed, heldAtStart)
+            val heldInVisit = remember(visit, status.date) { linkedSetOf<String>() }
+            heldInVisit.addAll(view.heldKeys)
+            // The questions of THIS visit, the answers the server already has, and the check-in's state at its start (fixed for the visit).
+            val base = remember(visit, status.date, expanded) { CheckinCard.questions(status, expanded) }
+            val questions = CheckinCard.withHeld(base, status, heldInVisit)
+            val ids = rememberUpdatedState(questions.map { it.key })
             val checkinAtStart = remember(visit, status.date) { StatusText.isCheckin(status) }
             val levelAtStart = remember(visit, status.date) { StatusText.level(status) }
             // D92: the headline just asked "Hoe voel je je vandaag?", so the card is titled "Even checken" and its status line stays empty.
             val askAtStart = checkinAtStart && levelAtStart == null
-            // The queue belongs to the day and the account, not to this card (v5 §13.5): the store holds it, this card only draws it. Leaving
-            // the card (another tab, a spot page) changes nothing in it; a newer status fills in the tracks without an own tap, save or failure.
-            val saver = remember(status) { store.checkinQueue(status) }
-            remember(saver, visit, expanded) { saver.attach("$visit:$expanded", { questions.map { it.key } }, { CheckinCard.mayComplete(checkinAtStart) }) }
-            val view by saver.view.collectAsState()
+            // The ids are the CURRENT list: "Meegenomen" waits for a spot added during the visit.
+            remember(saver, visit, expanded) { saver.attach("$visit:$expanded", { ids.value }, { CheckinCard.mayComplete(checkinAtStart) }) }
             val provisional = CheckinCard.provisional(status)
             // "The due spots stand open from the start" on a CHECKIN call and under "Wijzig"; else they open with the link (all of them).
             var opened by remember(visit, status.date, expanded) { mutableStateOf(checkinAtStart || expanded) }
             var focusSpots by remember(visit, status.date, expanded) { mutableStateOf(false) }
             val firstSpot = remember { FocusRequester() }
             val track = remember { FocusRequester() }
-            val spotsN = CheckinCard.spotsLink(questions, opened)
-            val shown = if (opened) questions.filter { it.spot != null } else emptyList()
+            val spotsShown = CheckinCard.spotsOpen(opened, heldInVisit)
+            val spotsN = CheckinCard.spotsLink(questions, spotsShown)
+            val shown = if (spotsShown) questions.filter { it.isSpot } else emptyList()
             LaunchedEffect(focusSpots) { if (focusSpots) firstSpot.requestFocus() }
             val completeNow = view.complete
             LaunchedEffect(completeNow) { if (completeNow) Haptics.success() }
@@ -1257,7 +1267,7 @@ private fun CheckInPanel(
             }
             Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                 Box(Modifier.height(if (compact) 0.dp else 8.dp))
-                if (questions.any { it.spot == null }) {
+                if (questions.any { !it.isSpot }) {
                     val energy = (view.picked[TodayStore.ENERGY] as? CheckinAnswer.Energy)?.level
                     // R19: the Answer segmented control, ✓ on the chosen word, 56 pt. The title above names it; a screen reader says it once.
                     GcSegmented(
@@ -1290,8 +1300,12 @@ private fun CheckInPanel(
                 shown.forEachIndexed { qi, q ->
                     if (qi > 0) Hairline(Modifier.padding(vertical = 14.dp)) else Box(Modifier.height(8.dp))
                     val spot = q.spot
-                    if (spot != null) {
-                        val l = remember(spot, lang) { StatusText.healLine(spot, lang) }
+                    // A spot the status does not list as open (answered "Weg", rating removed) is drawn name-only: no mark, kind, day or rail,
+                    // but the mark's column stays empty so the name starts where the other names do (v5 §13.5).
+                    if (q.isSpot) {
+                        val l = spot?.let { s -> remember(s, lang) { StatusText.healLine(s, lang) } }
+                        val part = q.key
+                        val name = l?.name ?: BodyParts.label(part, lang)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 // A flow: the state ("stijf · dag 4 · Op schema") goes to the next line when it does not fit beside the
@@ -1299,20 +1313,20 @@ private fun CheckInPanel(
                                 // A-S1: the mark stands beside the whole block (level with the name's first line), so a state that wraps starts
                                 // at the name's left edge, not under the mark.
                                 Row {
-                                MarkGlyph(l.mark, Modifier.padding(top = 15.dp).size(14.dp))
+                                if (l != null) MarkGlyph(l.mark, Modifier.padding(top = 15.dp).size(14.dp)) else Spacer(Modifier.size(14.dp))
                                 FlowRow(Modifier.padding(start = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                                     // The name is the only link in the row (D7); a track never shares a line with a ›.
                                     val nameFocus = if (qi == 0) firstSpot else remember { FocusRequester() }
-                                    Box(Modifier.heightIn(min = 44.dp).testTag(TodayTags.CHECK_SPOT_NAME + spot.part).focusRequester(nameFocus).gcClickable { open(TodaySub.Spot(spot.part)) }, contentAlignment = Alignment.CenterStart) {
+                                    Box(Modifier.heightIn(min = 44.dp).testTag(TodayTags.CHECK_SPOT_NAME + part).focusRequester(nameFocus).gcClickable { open(TodaySub.Spot(part)) }, contentAlignment = Alignment.CenterStart) {
                                         Text(
                                             buildAnnotatedString {
-                                                withStyle(SpanStyle(fontWeight = FontWeight(600), color = c.ink)) { append(l.name) }
+                                                withStyle(SpanStyle(fontWeight = FontWeight(600), color = c.ink)) { append(name) }
                                                 withStyle(SpanStyle(color = c.ink3)) { append(" ›") }
                                             },
                                             style = Gc.type.subhead,
                                         )
                                     }
-                                    Text(
+                                    if (l != null) Text(
                                         buildAnnotatedString {
                                             append("${l.kind} · ${l.day}")
                                             l.word?.let { w -> append(" · "); withStyle(SpanStyle(fontWeight = FontWeight(600), color = c.ink)) { append(w.replace(' ', '\u00A0')) } }
@@ -1325,26 +1339,26 @@ private fun CheckInPanel(
                                 Text(v4.comparedWithYesterday, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(start = 22.dp))
                             }
                             // Day rail (D7): wide only, with a usual range and ≥ 2 days.
-                            if (rail && spot.usual != null && l.cells.size >= 2) DayRail(l.cells, v4.usuallyGone, Modifier.padding(start = 12.dp))
+                            if (rail && spot != null && l != null && spot.usual != null && l.cells.size >= 2) DayRail(l.cells, v4.usuallyGone, Modifier.padding(start = 12.dp))
                         }
-                        val selected = (view.picked[spot.part] as? CheckinAnswer.Spot)?.let { SPOT_ORDER.indexOf(it.answer) }?.takeIf { it >= 0 }
-                        val spotTrack = trackRequesters.getOrPut(spot.part) { FocusRequester() }
+                        val selected = (view.picked[part] as? CheckinAnswer.Spot)?.let { SPOT_ORDER.indexOf(it.answer) }?.takeIf { it >= 0 }
+                        val spotTrack = trackRequesters.getOrPut(part) { FocusRequester() }
                         GcSegmented(
                             t.answerWords,
                             selected,
-                            { i -> saver.tap(spot.part, CheckinAnswer.Spot(SPOT_ORDER[i])) },
-                            modifier = Modifier.padding(top = 8.dp).testTag(TodayTags.CHECK_SPOT + spot.part).focusGroup(),
-                            a11yLabel = "${l.name}: ${v4.comparedWithYesterday}",
+                            { i -> saver.tap(part, CheckinAnswer.Spot(SPOT_ORDER[i])) },
+                            modifier = Modifier.padding(top = 8.dp).testTag(TodayTags.CHECK_SPOT + part).focusGroup(),
+                            a11yLabel = "$name: ${v4.comparedWithYesterday}",
                             style = SegmentStyle.Answer,
                             compact = !ax,
                             selectedFocus = spotTrack,
                         )
-                        val spotWords = checkinLineText(CheckinCard.spotLine(view, spot.part, provisional), lang, taken)
-                        val failedHere = view.tracks[spot.part] as? TrackState.Failed
+                        val spotWords = checkinLineText(CheckinCard.spotLine(view, part, provisional), lang, taken)
+                        val failedHere = view.tracks[part] as? TrackState.Failed
                         CheckinStatusRow(
                             spotWords, retrying = failedHere?.retrying == true,
-                            onRetry = { saver.retry(spot.part) },
-                            onRetryFocus = { onRetryFocus[spot.part] = it }, more = null, tag = TodayTags.CHECK_SPOT_LINE + spot.part, done = false,
+                            onRetry = { saver.retry(part) },
+                            onRetryFocus = { onRetryFocus[part] = it }, more = null, tag = TodayTags.CHECK_SPOT_LINE + part, done = false,
                         )
                     }
                 }

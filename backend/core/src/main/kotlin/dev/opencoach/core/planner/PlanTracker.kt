@@ -2,7 +2,7 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.port.WeekPlanRepository
 import dev.opencoach.core.port.WorkoutQueries
 import java.time.Clock
@@ -12,7 +12,7 @@ import java.time.ZoneId
 class PlanTracker(
     private val plans: WeekPlanRepository,
     private val workouts: WorkoutQueries,
-    private val journal: JournalRepository,
+    private val journal: JournalEntryQueries,
     private val clock: Clock,
     private val zone: ZoneId,
 ) {

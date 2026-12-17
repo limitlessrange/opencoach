@@ -60,19 +60,11 @@ function openQuestions(s: Status, home: Home | null): Question[] {
   return !s.verdict.checkin.done || spots.length > 0 ? [ENERGY, ...spots] : [];
 }
 
-/** Wijzig: the energy question and today's answered spots, with what was saved. */
-function editQuestions(s: Status, home: Home | null): { qs: Question[]; picked: Record<string, Value> } {
-  const picked: Record<string, Value> = {};
-  if (s.verdict.checkin.energy != null) picked.energy = s.verdict.checkin.energy;
-  const qs: Question[] = [ENERGY];
-  for (const a of s.verdict.checkin.spotAnswers) {
-    const spot = s.recovery.spots.find((x) => x.part === a.part);
-    const f = home?.body.followUps.find((x) => x.part === a.part);
-    qs.push({ id: a.part, part: a.part, severity: spot?.severity ?? f?.last.severity ?? null, kind: spot?.kind ?? f?.last.kind ?? null });
-    picked[a.part] = a.answer;
-  }
-  return { qs, picked };
-}
+/** A spot that is no longer open: only its name, track and line (§13.5). Open spots get their mark, kind and day from the status. */
+const nameOnly = (part: string): Question => ({ id: part, part, severity: null, kind: null });
+
+/** Wijzig: the energy question and today's answered spots (the queue holds what was answered). */
+const editQuestions = (s: Status): Question[] => [ENERGY, ...s.verdict.checkin.spotAnswers.map((a) => nameOnly(a.part))];
 
 /** What the server holds as today's answers (§13.5 "A newer served status fills in"): the energy word and every answered spot. */
 function servedAnswers(s: Status): Record<string, Value> {
@@ -108,12 +100,14 @@ export function CheckInPanel({
   const { status: t, v2 } = useT();
   const { n } = useNog();
   // §13.5: the card stays open, with its line, while the day's queue has a save running, waiting or failed, whatever the status says
-  const [busyAtStart] = useState(() => peekCheckinQueue(s.date)?.active() ?? false);
+  const [heldAtStart] = useState(() => peekCheckinQueue(s.date)?.held() ?? []);
+  const busyAtStart = heldAtStart.length > 0;
   const [questions, setQuestions] = useState<Question[]>(() => {
     const open = openQuestions(s, home);
     if (!busyAtStart) return open;
-    const have = new Set(open.map((q) => q.id));
-    return [...open, ...editQuestions(s, home).qs.filter((q) => !have.has(q.id))];
+    // a held spot that neither the follow-ups nor today's answers list any more still gets its row (name, track, line)
+    const all = [...open, ...editQuestions(s), ...heldAtStart.map(nameOnly)];
+    return all.filter((q, i) => all.findIndex((x) => x.id === q.id) === i);
   });
   // ADR 0033 5.2 / D92: a call from the check-in alone has no night to wait for, and the check-in is its first read: the
   // due spots are open from the start and stay open for the visit.
@@ -179,8 +173,7 @@ export function CheckInPanel({
         </div>
       );
     const edit = () => {
-      const e = editQuestions(s, home);
-      setQuestions(e.qs);
+      setQuestions(editQuestions(s));
       // Wijzig opens the tracks and nothing more: the status is already served (every mount and every newer read serves it), the queue is left alone
       setOpened(true);
     };
@@ -312,10 +305,12 @@ export function CheckInPanel({
         const spot = s.recovery.spots.find((x) => x.part === part);
         const name = t.cap(partPhrase(part));
         const answer = typeof value === "string" ? value : null;
+        const severity = spot?.severity ?? q.severity;
         return (
           <div key={q.id} className="v4-q v4-q-row" data-q={part}>
             <p className="v4-q-h">
-              <SeverityMark severity={spot?.severity ?? q.severity} />
+              {/* no mark for a spot that is no longer open: an empty ring would say "licht" */}
+              {severity && <SeverityMark severity={severity} />}
               <Link className="v4-q-name" href={`/body/${part}`}>
                 {name} <span aria-hidden="true">›</span>
               </Link>

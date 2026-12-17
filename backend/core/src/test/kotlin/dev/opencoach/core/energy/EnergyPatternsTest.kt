@@ -8,7 +8,7 @@ import dev.opencoach.core.insights.Valence
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant

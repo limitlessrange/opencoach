@@ -33,7 +33,15 @@ data class SaverView(
     val complete: Boolean,
 ) {
     /** A save is running, waiting or failed: the card stays open with its line, whatever the served status says (v5 section 13.5). */
-    val holds: Boolean get() = tracks.values.any { it is TrackState.Pending || it is TrackState.Failed }
+    val holds: Boolean get() = heldKeys.isNotEmpty()
+
+    /** The tracks whose save runs, waits or failed ("held", v5 section 13.5): every one of them is drawn, on the card and on its page. */
+    val heldKeys: Set<String> get() = tracks.filterValues { it is TrackState.Pending || it is TrackState.Failed }.keys
+
+    companion object {
+        /** What a page sees before the day's queue exists. */
+        val EMPTY = SaverView(emptyMap(), emptyMap(), false)
+    }
 }
 
 /**

@@ -1,9 +1,9 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.HeartRateSample
-import dev.opencoach.core.port.JournalQueries
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.HeartRateSample
+import dev.opencoach.core.journal.port.JournalQueries
+import dev.opencoach.core.journal.port.StoredBbEvent
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.time.Instant

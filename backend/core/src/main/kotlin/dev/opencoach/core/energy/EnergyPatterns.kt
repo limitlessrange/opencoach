@@ -9,7 +9,7 @@ import dev.opencoach.core.insights.Valence
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.MomentRules
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.StoredBbEvent
 import java.time.LocalDate
 import kotlin.math.abs
 

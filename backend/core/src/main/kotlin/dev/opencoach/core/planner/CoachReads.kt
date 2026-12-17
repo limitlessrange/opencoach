@@ -13,7 +13,7 @@ import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.port.JournalRepository
+import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.port.ManualWorkouts
 import dev.opencoach.core.port.MealSlot
 import dev.opencoach.core.port.WorkoutQueries
@@ -92,7 +92,7 @@ class ServiceCoachReads(
     private val checkins: CheckinService,
     private val status: StatusService,
     private val workouts: WorkoutQueries,
-    private val journal: JournalRepository,
+    private val journal: JournalEntryQueries,
     private val body: BodyService,
     private val clock: Clock,
     private val zone: ZoneId,

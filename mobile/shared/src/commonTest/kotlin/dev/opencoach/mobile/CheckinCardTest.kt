@@ -180,6 +180,77 @@ class CheckinCardTest {
         assertTrue(CheckinCard.open(doneAtStart = false, wijzig = false, held = false), "not answered yet")
     }
 
+    // ---- BL-233: a held answer is always on screen ----
+
+    private val failedKnee = TrackState.Failed(CheckinAnswer.Spot(BodyAnswer.WORSE), retrying = false)
+
+    @Test
+    fun `held keys are the tracks that run wait or failed and nothing else`() {
+        val v = view(tracks = mapOf("energy" to TrackState.Saved, "knee" to TrackState.Pending, "calf" to failedKnee))
+        assertEquals(setOf("knee", "calf"), v.heldKeys)
+    }
+
+    @Test
+    fun `a visit that starts with something held asks what Wijzig asks`() {
+        val s = status(listOf(spot("knee", answered = true), spot("ankle")), done = true, energy = 3, answers = listOf(SpotAnswer("knee", BodyAnswer.SAME)))
+        fun asked(held: Set<String>) = CheckinCard.questions(s, CheckinCard.expanded(doneAtStart = false, collapsed = false, heldAtStart = held)).map { it.key }
+        assertEquals(listOf("energy", "ankle"), asked(emptySet()), "nothing held: the normal start")
+        assertEquals(listOf("energy", "knee", "ankle"), asked(setOf("knee")))
+        assertEquals(listOf("energy", "knee", "ankle"), asked(setOf("energy")), "energy held: the same")
+        assertTrue(CheckinCard.expanded(doneAtStart = true, collapsed = false, heldAtStart = emptySet()), "Wijzig")
+        assertFalse(CheckinCard.expanded(doneAtStart = true, collapsed = true, heldAtStart = emptySet()))
+    }
+
+    @Test
+    fun `Wijzig asks a spot answered Weg today that the status no longer lists and a plain start does not`() {
+        val s = status(emptyList(), done = true, energy = 3, answers = listOf(SpotAnswer("knee", BodyAnswer.GONE)))
+        val wijzig = CheckinCard.questions(s, expanded = true)
+        assertEquals(listOf("energy", "knee"), wijzig.map { it.key })
+        assertTrue(wijzig.last().nameOnly)
+        assertNull(wijzig.last().spot)
+        assertEquals(CheckinAnswer.Spot(BodyAnswer.GONE), CheckinCard.stored(s)["knee"], "its answer is selected")
+        assertEquals(emptyList(), CheckinCard.questions(s, expanded = false))
+        assertFalse(wijzig.first().isSpot)
+        assertEquals(1, CheckinCard.spotsLink(wijzig, opened = false), "name-only counts as a spot behind the link")
+    }
+
+    @Test
+    fun `a spot held later is added at the end once and a name only when the status does not list it`() {
+        val s = status(listOf(spot("knee"), spot("ankle")))
+        val base = CheckinCard.questions(s, expanded = false)
+        assertEquals(base, CheckinCard.withHeld(base, s, emptySet()), "nothing held: nothing added")
+        assertEquals(base, CheckinCard.withHeld(base, s, listOf("energy", "knee")), "energy and a spot already asked add nothing")
+        val withGone = CheckinCard.withHeld(base, s, listOf("shoulder", "shoulder"))
+        assertEquals(listOf("energy", "knee", "ankle", "shoulder"), withGone.map { it.key })
+        assertTrue(withGone.last().nameOnly)
+        val listed = status(listOf(spot("knee"), spot("calf", answered = true)), done = true, energy = 3)
+        val plain = CheckinCard.questions(listed, expanded = false)
+        assertEquals(listOf("energy", "knee"), plain.map { it.key })
+        val added = CheckinCard.withHeld(plain, listed, listOf("calf")).last()
+        assertEquals("calf", added.key)
+        assertEquals("calf", added.spot?.part, "a listed spot keeps its row")
+        assertFalse(added.nameOnly)
+    }
+
+    @Test
+    fun `the spots stand open once a spot is held and energy held opens none`() {
+        assertFalse(CheckinCard.spotsOpen(opened = false, heldInVisit = emptyList()))
+        assertFalse(CheckinCard.spotsOpen(opened = false, heldInVisit = listOf("energy")))
+        assertTrue(CheckinCard.spotsOpen(opened = false, heldInVisit = listOf("knee")))
+        assertTrue(CheckinCard.spotsOpen(opened = true, heldInVisit = emptyList()))
+    }
+
+    @Test
+    fun `a page selects the queue word else the served answer and shows a failure only for its own part`() {
+        val v = view(picked = mapOf("knee" to CheckinAnswer.Spot(BodyAnswer.WORSE)), tracks = mapOf("knee" to failedKnee))
+        assertEquals(BodyAnswer.WORSE, CheckinCard.pickedSpot(v, "knee", BodyAnswer.SAME), "the queue's word wins")
+        assertEquals(BodyAnswer.SAME, CheckinCard.pickedSpot(v, "ankle", BodyAnswer.SAME), "no queue word: as served")
+        assertNull(CheckinCard.pickedSpot(v, "ankle", null))
+        assertEquals(failedKnee, CheckinCard.failedSpot(v, "knee"))
+        assertNull(CheckinCard.failedSpot(v, "ankle"))
+        assertNull(CheckinCard.failedSpot(view(tracks = mapOf("knee" to TrackState.Pending)), "knee"))
+    }
+
     @Test
     fun `a CHECKIN call never says Meegenomen`() {
         assertFalse(CheckinCard.mayComplete(checkinAtStart = true))

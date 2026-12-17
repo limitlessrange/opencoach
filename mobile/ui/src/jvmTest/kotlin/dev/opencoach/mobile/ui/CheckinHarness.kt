@@ -32,6 +32,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 /**
@@ -58,6 +59,24 @@ internal object CheckinHarness {
     fun spots(json: String, keep: Int): String {
         val all = Json.parseToJsonElement(json).jsonObject.getValue("recovery").jsonObject.getValue("spots") as JsonArray
         return edit(json, listOf("recovery", "spots"), JsonArray(all.take(keep)))
+    }
+
+    /**
+     * The status fixture with [spots] listed as open (those in [answered], part -> answer code, answered today) and the check-in as the
+     * server holds it. A part in [answered] that is not in [spots] is a spot the server dropped ("Weg") but still keeps the answer of.
+     */
+    fun statusWith(spots: List<String>, answered: Map<String, String> = emptyMap(), energy: Int? = null, done: Boolean = false): String {
+        val all = Json.parseToJsonElement(read("status")).jsonObject.getValue("recovery").jsonObject.getValue("spots") as JsonArray
+        val kept = all.map { it.jsonObject }.filter { it.getValue("part").jsonPrimitive.content in spots }
+            .map { o -> JsonObject(o + ("answeredToday" to JsonPrimitive(o.getValue("part").jsonPrimitive.content in answered))) }
+        val checkin = JsonObject(
+            mapOf(
+                "done" to JsonPrimitive(done),
+                "energy" to (energy?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull),
+                "spotAnswers" to JsonArray(answered.map { (p, a) -> JsonObject(mapOf("part" to JsonPrimitive(p), "answer" to JsonPrimitive(a))) }),
+            ),
+        )
+        return edit(edit(read("status"), listOf("recovery", "spots"), JsonArray(kept)), listOf("verdict", "checkin"), checkin)
     }
 
     private class Shell { val nav = NativeNav({ _, _ -> }, {}) }

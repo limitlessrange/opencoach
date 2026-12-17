@@ -1,9 +1,9 @@
 package dev.opencoach.core.journal
 
 import dev.opencoach.core.dashboard.Rounding
-import dev.opencoach.core.port.HeartRateSample
+import dev.opencoach.core.journal.port.HeartRateSample
 import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.StoredBbEvent
 import dev.opencoach.core.workout.WorkoutRules
 import java.math.BigDecimal
 import java.math.RoundingMode

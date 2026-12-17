@@ -10,7 +10,19 @@ import dev.opencoach.mobile.api.InsightsResponse
 import dev.opencoach.mobile.api.JournalDayKey
 import dev.opencoach.mobile.api.JournalItem
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+
+/**
+ * The day's check-in queue as the body page sees it: its [view] (one flow, also across a new day), the Vandaag [status] and what to serve
+ * of it to the queue ([serve], as the card does), and "Opnieuw" ([retry]).
+ */
+class BodyQueue(
+    val view: StateFlow<SaverView>,
+    val status: StateFlow<LoadState<dev.opencoach.mobile.api.Status>>,
+    val serve: (dev.opencoach.mobile.api.Status) -> Unit,
+    val retry: (key: String) -> Unit,
+)
 
 /**
  * Lichaam (in Dagboek): the body log comes with GET /api/home (`body` + `painPatterns`, ADR 0009). A rating
@@ -24,6 +36,8 @@ class BodyStore(
     private val onChanged: () -> Unit = {},
     /** Where a follow-up answer goes: the day's check-in queue ([TodayStore.answerSpot]), so a save of the same part never crosses another. Null = written here. */
     private val answerVia: ((part: String, answer: BodyAnswer) -> Unit)? = null,
+    /** What the page draws of that queue (v5 section 13.5). Null = no queue: the page draws the served answer only. */
+    val queue: BodyQueue? = null,
 ) {
     val home: Loader<Home> = Loader(scope) { api.home() }
     val action = ActionStatus()

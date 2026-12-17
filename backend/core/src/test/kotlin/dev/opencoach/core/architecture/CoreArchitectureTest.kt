@@ -57,7 +57,7 @@ class CoreArchitectureTest {
         assertThat(core.map { it.name }).describedAs("every exception still exists").containsAll(shared)
         val writing = core.filter { it.isInterface && feature(it) != null && it.packageName == "$ROOT.${feature(it)}.port" }
             .filterNot { it.simpleName.endsWith("Queries") || it.name in shared }.toSet()
-        assertThat(writing.map { it.simpleName }).describedAs("ports that write, in a feature").contains("ManualWeights")
+        assertThat(writing.map { it.simpleName }).describedAs("ports that write, in a feature").contains("ManualWeights", "JournalRepository")
         val strangers = core.flatMap { type ->
             type.directDependenciesFromSelf.map { it.targetClass }.filter { it in writing && feature(it) != feature(type) }.map { "${type.name} -> ${it.simpleName}" }
         }.toSet()

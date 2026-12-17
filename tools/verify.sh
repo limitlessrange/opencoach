@@ -23,7 +23,7 @@ COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
 RECEIPTS="$COMMON/verify-receipts"
 LOGS="$COMMON/verify-logs"
 LOCK="$COMMON/verify.lock"
-AREAS="public words frontend backend mobile"
+AREAS="public words backup frontend backend mobile"
 MIN_DISK_GIB=15
 WAIT_MAX_S=6000
 
@@ -38,6 +38,7 @@ files_of() {
     backend)  echo '^(backend/|docs/adr/([^/]+-fixtures/|[^/]+\.json$)|tools/stub/|deploy/(demo/)?compose\.yml$)' ;;
     frontend) echo '^(frontend/|docs/adr/|docs/design/v4/[^/]+\.md$|docs/design/brand/|mobile/shared/src/commonMain/.*/i18n/|tools/fixtures/)' ;;
     mobile)   echo '^mobile/' ;;
+    backup)   echo '^(deploy/(backup\.sh|compose\.yml)$|tools/backup-test\.sh$)' ;;
     # The tests in core and the app that compare code with files outside their module (word tables, fixtures, the web's
     # texts) or with Swift. Both sides count: a merge can change only the other one, after the full build's receipt.
     words)    echo '^(docs/adr/[^/]+\.(md|json)$|docs/design/v4/[^/]+\.md$|frontend/lib/i18n/|tools/fixtures/|backend/core/|mobile/)' ;;
@@ -78,6 +79,7 @@ run_words() {
   (cd backend && ./gradlew :core:test --rerun --max-workers=2 --console=plain)
   (cd mobile && ./gradlew :shared:jvmTest --rerun :mobile-ui:jvmTest --rerun --tests '*ParityTest*' --max-workers=1 --console=plain -Dorg.gradle.jvmargs=-Xmx6g)
 }
+run_backup() { tools/backup-test.sh; }   # a server with the published images, backed up and restored
 run_frontend() { cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build; }
 run_backend() {
   docker info >/dev/null 2>&1 || { echo "Docker is down: the app tests cannot run"; return 1; }

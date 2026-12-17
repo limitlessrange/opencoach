@@ -47,11 +47,8 @@ FunctionsRepository
 GarminDataSource
 GarminDataSources
 GarminSourceException
-HeartRateSample
 InsightSession
 InsightsQueries
-JournalQueries
-JournalRepository
 ManualWorkouts
 MealPlanWriter
 MealSlot
@@ -85,7 +82,6 @@ RouteDecoder
 SleepDays
 StatusQueries
 StatusSession
-StoredBbEvent
 StoredTarget
 StoredWorkout
 StrengthAdviceStateRepository

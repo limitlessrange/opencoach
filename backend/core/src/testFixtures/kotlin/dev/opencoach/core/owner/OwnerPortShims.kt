@@ -12,12 +12,12 @@ import dev.opencoach.core.port.DailyOverview
 import dev.opencoach.core.port.FitnessAgePoint
 import dev.opencoach.core.port.InsightSession
 import dev.opencoach.core.port.InsightsQueries
-import dev.opencoach.core.port.JournalQueries
+import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.port.OverviewQueries
 import dev.opencoach.core.port.ProgressPoint
 import dev.opencoach.core.port.StatusQueries
 import dev.opencoach.core.port.StatusSession
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.StoredBbEvent
 import dev.opencoach.core.port.Vo2Point
 import dev.opencoach.core.port.WorkoutQueries
 import dev.opencoach.core.workout.HeartRateZoneRow
@@ -26,7 +26,7 @@ import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.workout.WorkoutCursor
 import java.time.Instant
 import java.time.LocalDate
-import dev.opencoach.core.port.HeartRateSample as JournalHeartRateSample
+import dev.opencoach.core.journal.port.HeartRateSample as JournalHeartRateSample
 
 /*
  * Read ports as the owner (the first user), for tests written before ADR 0019 made every read port take a UserId.

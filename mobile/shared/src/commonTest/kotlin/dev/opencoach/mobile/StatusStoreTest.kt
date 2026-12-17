@@ -181,7 +181,7 @@ class StatusStoreTest {
             paths,
         )
         assertEquals(setOf(TodayStore.ENERGY, "gastrocnemius-right"), store.saved.value)
-        assertTrue(store.failed.value.isEmpty())
+        assertTrue(store.checkinView.value.heldKeys.isEmpty())
     }
 
     @Test
@@ -190,7 +190,7 @@ class StatusStoreTest {
         val store = TodayStore(this, api(paths, failCheckin = true)) { kotlinx.coroutines.delay(it) }
         store.answerEnergy(2)
         advanceUntilIdle()
-        assertEquals(setOf(TodayStore.ENERGY), store.failed.value)
+        assertEquals(setOf(TodayStore.ENERGY), store.checkinView.value.heldKeys)
         assertEquals(listOf("PUT /api/checkin/today"), paths)
     }
 
@@ -237,6 +237,48 @@ class StatusStoreTest {
         back.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
         advanceUntilIdle()
         assertTrue(back.view.value.complete, "the spot counts as stored")
+    }
+
+    @Test
+    fun `the queue view is one flow that follows the queue to the next day`() = runTest {
+        val store = TodayStore(this, api(mutableListOf(), failFollowUp = { true })) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        assertTrue(store.checkinView.value.tracks.isEmpty(), "no queue yet")
+        store.answerSpot(part, BodyAnswer.WORSE)
+        advanceUntilIdle()
+        assertEquals(setOf(part), store.checkinView.value.heldKeys, "the failed answer is in the flow")
+        val failed = store.checkinView.value.tracks[part] as dev.opencoach.mobile.state.TrackState.Failed
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.WORSE), failed.value)
+        // A new day: the old queue ends, the flow is the new queue's (nothing held), and its taps show in the same flow.
+        store.checkinQueue(served(date = "2026-11-23"))
+        assertTrue(store.checkinView.value.heldKeys.isEmpty(), "the new day's queue holds nothing")
+        store.checkinQueue(served(date = "2026-11-23")).tap(part, dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.SAME))
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.SAME), store.checkinView.value.picked[part])
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `the body page queue shows a tap at once and its failure and Opnieuw sends the same answer again`() = runTest {
+        val paths = mutableListOf<String>()
+        var down = true
+        val store = TodayStore(this, api(paths, putMs = 3000, failFollowUp = { down })) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val queue = dev.opencoach.mobile.state.BodyQueue(store.checkinView, store.status.state, { store.checkinQueue(it) }, { store.retry(it) })
+        val body = dev.opencoach.mobile.state.BodyStore(this, api(paths), answerVia = store::answerSpot, queue = queue)
+        (store.status.state.value as dev.opencoach.mobile.state.LoadState.Data).value.let { queue.serve(it) }
+        body.answer(part, BodyAnswer.WORSE)
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.WORSE), queue.view.value.picked[part], "shown at once, before it is stored")
+        advanceUntilIdle()
+        assertTrue(queue.view.value.tracks[part] is dev.opencoach.mobile.state.TrackState.Failed, "the failure is in the page's view")
+        down = false
+        paths.clear()
+        queue.retry(part)
+        advanceUntilIdle()
+        assertEquals(listOf("PUT /api/body/today/$part/follow-up"), paths.filter { it.startsWith("PUT") }, "the same answer, once")
+        assertTrue(queue.view.value.heldKeys.isEmpty())
+        assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.WORSE), queue.view.value.picked[part])
     }
 
     @Test
@@ -310,13 +352,13 @@ class StatusStoreTest {
         card.attach("visit 1", { ids }, { true })
         card.tap(part, dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.SAME))
         advanceUntilIdle()
-        assertEquals(setOf(part), store.failed.value, "the card says it failed")
+        assertEquals(setOf(part), store.checkinView.value.heldKeys, "the card says it failed")
         down = false
         // The body page's row (Lichaam › "Vandaag nog te beantwoorden") answers through the same queue.
         val body = dev.opencoach.mobile.state.BodyStore(this, api(paths), answerVia = store::answerSpot)
         body.answer(part, BodyAnswer.BETTER)
         advanceUntilIdle()
-        assertTrue(store.failed.value.isEmpty(), "answered elsewhere: the failure is gone")
+        assertTrue(store.checkinView.value.heldKeys.isEmpty(), "answered elsewhere: the failure is gone")
         card.tap(TodayStore.ENERGY, dev.opencoach.mobile.state.CheckinAnswer.Energy(3))
         advanceUntilIdle()
         assertTrue(card.view.value.complete, "Meegenomen can come")

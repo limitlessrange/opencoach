@@ -93,9 +93,9 @@ export class CheckinSaver {
     this.view = this.snapshot();
   }
 
-  /** Some track is saving, waiting or failed: the card stays open with its line (also when the served status says all is answered). */
-  active(): boolean {
-    return Object.values(this.tracks).some((t) => t.kind === "pending" || t.kind === "failed");
+  /** The tracks that are saving, waiting or failed: the card opens with each of them and its line, whatever the served status says. */
+  held(): string[] {
+    return Object.keys(this.tracks).filter((id) => this.tracks[id].kind !== "saved");
   }
 
   /**

@@ -260,7 +260,7 @@ object TodayLine {
         return when {
             hero == null -> own
             heroKept -> null
-            // The fold took the line out of the hero (§13.4 step 2): the card draws it, movers as "Vooral door ...", a values line as itself.
+            // The fold took the line out of the hero (§13.4 step 3): the card draws it, movers as "Vooral door ...", a values line as itself.
             else -> own ?: hero
         }
     }

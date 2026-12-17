@@ -1,7 +1,8 @@
 # ADR 0046: Less data to leak: safe defaults, short retention, encrypted backups
 
 Status: accepted (owner, 2026-12-17: the four steps, their order and the periods in §2). Built: §1.1, §1.3, §1.7
-(2026-12-17, `ServerComposeTest`); they reach an existing install only when its host takes the new `compose.yml`. Details
+(2026-12-17, `ServerComposeTest`) and §1.2 (`deploy/backup.sh`, `tools/backup-test.sh`); they reach an existing install only
+when its host takes the new `compose.yml` and `backup.sh`. Details
 marked "lead" were filled in while writing and may be changed by the build's ruling; §7 lists what the owner still decides.
 
 Amends ADR 0001 (raw JSON and FIT files are kept for good), ADR 0009 (routes are always stored) and ADR 0018 (§6 and §8:
@@ -18,7 +19,7 @@ What each kind of loss gives away today (read from the code, 2026-12-17):
 |---|---|
 | A database dump or a copy of the volume | Health data, journal, sore spots, food, coach chats, GPS routes (often the home address). Not: passwords (bcrypt), sessions (hashed), links and model keys (AES-GCM) |
 | The `garmin-key` volume as well | Also the Garmin keys (plain text, 0600) and `secrets.key`, which opens every stored link |
-| `backend.env` | The database and first admin password, and every model key, feedback token or secrets key set there (plain text) |
+| `backend.env` | The database passwords, the first admin password, and every model key, feedback token or secrets key set there (plain text) |
 | The running backend | Everything of every user; its environment also holds the database owner's password |
 | One account | That person's data; a password is the only factor |
 | Our images or CI | Every host that follows `:latest` |
@@ -44,7 +45,9 @@ What makes it worse than it has to be:
    `OPENCOACH_SECRETS_KEY` when set, always encrypted; there is no unencrypted option. It encrypts to a public key; the
    recovery key is shown once at setup and is never stored on the server. Plain data never touches the disk on the way. Lose
    the recovery key and the backups are worthless: the setup says so. Existing tooling (`age`), no crypto of our own. The
-   unencrypted recipe leaves the README.
+   unencrypted recipe leaves the README. Build (lead): the host runs `deploy/backup.sh`, so the app needs no access to the
+   dump or to Docker; a restore checks the whole file before it changes anything, first backs up what is there, refuses a
+   backup of a newer OpenCoach, ends every session, and needs no password of the old server.
 3. **Containers.** Backend and frontend get `read_only` with a tmpfs for `/tmp`, `cap_drop: ALL` and `no-new-privileges`.
    Postgres is on a network only the backend shares.
 4. **Database rights.** The app's own login role (ADR 0019 U19.1) becomes the default, not an option. The owner's password

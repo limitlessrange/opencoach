@@ -14,7 +14,7 @@ import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.journal.MomentStatus
 import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.StoredBbEvent
+import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test

@@ -850,6 +850,52 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       expect(within(row()).getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true");
     });
 
+    it("BL-233: 'Wijzig' asks a spot answered 'Weg' today with its name only, also when an older /api/home still lists its follow-up", async () => {
+      setActiveLang("nl");
+      const checkin = { done: true, energy: 2, spotAnswers: [{ part: "gastrocnemius-right", answer: "GONE" as const }] };
+      const s: Status = { ...noSpots(), verdict: { ...f.morning.verdict, checkin } };
+      const open = f.homeFor(f.morning);
+      // answered, and a follow-up of the same part: /api/home and /api/status are two reads, so one can be older
+      const today = [{ ...open.body.followUps[0].last, part: "gastrocnemius-right", answer: "GONE" }];
+      slowPuts(false, (method, path) => (method === "GET" && path === "/api/home" ? json({ ...open, body: { ...open.body, followUps: open.body.followUps.slice(0, 1), today } }) : undefined), s);
+      render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Wijzig" }));
+      const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+      expect(within(row).getByRole("radio", { name: "Weg" })).toHaveAttribute("aria-checked", "true");
+      expect(row.querySelector(".sev")).toBeNull();
+      expect(row.querySelector(".v4-q-d")).toHaveTextContent(/^$/);
+    });
+
+    it("BL-233: a spot that failed and is not listed any more (no follow-up, no answer, not open) keeps its row with Opnieuw; no mark, kind or day", async () => {
+      setActiveLang("nl");
+      let gone = false;
+      const closed: Status = { ...noSpots(), verdict: { ...f.morning.verdict, checkin: { done: true, energy: 2, spotAnswers: [] } } };
+      const home = f.homeFor(closed);
+      const server = slowPuts(true, (method, path) => {
+        if (method !== "GET" || !gone) return undefined;
+        if (path === "/api/status") return json(closed);
+        return path === "/api/home" ? json({ ...home, body: { ...home.body, followUps: [] } }) : undefined;
+      });
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      const row = () => document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+      await userEvent.click(within(row()).getByRole("radio", { name: "Slechter" }));
+      first.unmount();
+      await server.fail(0);
+      gone = true;
+      render(<TodayView />);
+      await ready();
+      expect(row()).toHaveTextContent("‘Slechter’ is niet opgeslagen · Opnieuw");
+      expect(row().querySelector(".sev")).toBeNull();
+      expect(row().querySelector(".v4-q-d")).toHaveTextContent(/^$/);
+      expect(document.querySelectorAll("[data-q]")).toHaveLength(2); // the energy word and this spot; the other one is not asked any more
+      await userEvent.click(within(row()).getByRole("button", { name: "Opnieuw" }));
+      expect(server.sent).toHaveLength(2);
+      expect(server.sent[1]).toEqual(server.sent[0]); // the same answer again
+    });
+
     it("the re-read comes due while the page is still loading: it is not spent there, it runs once when the card is back", async () => {
       setActiveLang("nl");
       vi.useFakeTimers({ shouldAdvanceTime: true });

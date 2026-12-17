@@ -13,12 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +41,7 @@ import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.state.BodyCoachStore
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.TodayStore
+import dev.opencoach.mobile.text.CheckinCard
 import dev.opencoach.mobile.text.HealingText
 import dev.opencoach.mobile.ui.Loaded
 import dev.opencoach.mobile.ui.LocalLang
@@ -196,14 +194,14 @@ private fun Question(store: TodayStore, part: String, question: String, todayAns
     val v4 = lang.v4
     val c = Gc.colors
     val order = SPOT_ANSWERS
-    var choice by remember(part) { mutableStateOf<Int?>(null) }
-    val failed by store.failed.collectAsState()
     val status by store.status.state.collectAsState()
+    // v5 section 13.5: the page keeps no copy of a tap; it draws the day's queue, which it serves the newest status as the card does.
+    (status as? LoadState.Data)?.value?.let { s -> remember(s) { store.checkinQueue(s) } }
+    val view by store.checkinView.collectAsState()
     // The same record as Vandaag's: the check-in's answer for this part, else the spot's own entry of today.
     val fromCheckin = (status as? LoadState.Data)?.value?.verdict?.checkin?.spotAnswers?.firstOrNull { it.part == part }?.answer
-    val stored = (fromCheckin ?: todayAnswer)?.let { order.indexOf(it) }?.takeIf { it >= 0 }
-    LaunchedEffect(failed) { if (part in failed) choice = null }
-    val selected = choice ?: stored
+    val selected = CheckinCard.pickedSpot(view, part, fromCheckin ?: todayAnswer)?.let { order.indexOf(it) }?.takeIf { it >= 0 }
+    val failed = CheckinCard.failedSpot(view, part)
     Panel(modifier.testTag(SpotTags.QUESTION)) {
         Row(verticalAlignment = Alignment.Top) {
             Text(question, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.weight(1f))
@@ -212,12 +210,12 @@ private fun Question(store: TodayStore, part: String, question: String, todayAns
         GcSegmented(
             t.answerWords,
             selected,
-            { i -> choice = i; store.answerSpot(part, order[i]) },
+            { i -> store.answerSpot(part, order[i]) },
             modifier = Modifier.padding(top = 12.dp),
             a11yLabel = question,
             style = SegmentStyle.Answer,
         )
-        if (part in failed) {
+        if (failed != null) {
             ResultLine(v4.notSaved, action = v4.retry, onAction = { store.retry(part) }, rule = false)
         } else {
             Text(t.sameQuestion, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 12.dp))

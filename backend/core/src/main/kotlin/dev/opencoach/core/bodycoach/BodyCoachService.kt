@@ -4,14 +4,11 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodyPart
 import dev.opencoach.core.body.BodySeverity
-import dev.opencoach.core.journal.EntrySource
-import dev.opencoach.core.journal.JournalEntry
-import dev.opencoach.core.journal.JournalItem
+import dev.opencoach.core.journal.StretchingJournal
 import dev.opencoach.core.port.BodyLogRepository
 import dev.opencoach.core.port.ExerciseDone
 import dev.opencoach.core.port.ExerciseDoneRepository
 import dev.opencoach.core.port.ExerciseLibrarySource
-import dev.opencoach.core.port.JournalRepository
 import dev.opencoach.core.port.TransactionRunner
 import dev.opencoach.core.status.HealingRules
 import dev.opencoach.core.status.InvalidPartException
@@ -47,7 +44,7 @@ class BodyCoachService(
     private val source: ExerciseLibrarySource,
     private val coach: BodyCoach,
     private val done: ExerciseDoneRepository,
-    private val journal: JournalRepository,
+    private val journal: StretchingJournal,
     private val strength: StrengthService,
     private val transactions: TransactionRunner,
     private val clock: Clock,
@@ -84,7 +81,7 @@ class BodyCoachService(
         val today = LocalDate.ofInstant(now, zone)
         transactions.run {
             val existing = done.find(userId, today, exercise.id, part.id)
-            val createdNow = exercise.role.writesJournal() && addToJournal(userId, today, part, now)
+            val createdNow = exercise.role.writesJournal() && journal.add(userId, today, part, now)
             // A creating mark carries the entry's created_at: that is how undo recognises its own entry (P10).
             done.upsert(
                 userId,
@@ -113,19 +110,6 @@ class BodyCoachService(
 
     private fun ExerciseRole.writesJournal() = this == ExerciseRole.STRETCH || this == ExerciseRole.MOBILITY
 
-    /** Adds [part] to today's STRETCHING entry, creating it when absent. True when this call created the entry. */
-    private fun addToJournal(userId: UserId, today: LocalDate, part: BodyPart, now: Instant): Boolean {
-        val entry = journal.findForUpdate(userId, today, JournalItem.STRETCHING)
-        if (entry == null) {
-            journal.upsert(userId, JournalEntry(today, JournalItem.STRETCHING, null, listOf(part), EntrySource.USER, null, now, now))
-            return true
-        }
-        if (part !in entry.parts) {
-            journal.upsert(userId, entry.copy(parts = (entry.parts + part).sortedBy { it.ordinal }, updatedAt = now))
-        }
-        return false
-    }
-
     /**
      * ADR 0016 section 4 and P10: the part leaves today's entry when no other STRETCH/MOBILITY done row for it remains.
      * An entry whose parts become empty is deleted only when it is the very entry a done mark created (the mark's
@@ -133,15 +117,15 @@ class BodyCoachService(
      * deleted, stays. When the creator mark is removed while the entry stays, its identity moves to a remaining mark.
      */
     private fun removeFromJournal(userId: UserId, today: LocalDate, part: BodyPart, removed: ExerciseDone, now: Instant) {
-        val entry = journal.findForUpdate(userId, today, JournalItem.STRETCHING) ?: return
+        val entry = journal.findForUpdate(userId, today) ?: return
         val remaining = done.on(userId, today).filter { library.find(it.exerciseId)?.role?.writesJournal() == true }
         val parts = if (remaining.any { it.part == part.id }) entry.parts else entry.parts.filter { it != part }
         fun ExerciseDone.createdThis() = createdJournal && createdAt == entry.createdAt
         if (parts.isEmpty() && (removed.createdThis() || remaining.any { it.createdThis() })) {
-            journal.delete(userId, today, JournalItem.STRETCHING, now)
+            journal.delete(userId, today, now)
             return
         }
-        if (parts != entry.parts) journal.upsert(userId, entry.copy(parts = parts, updatedAt = now))
+        journal.keep(userId, entry, parts, now)
         if (removed.createdThis() && remaining.isNotEmpty() && remaining.none { it.createdThis() }) {
             done.upsert(userId, remaining.minBy { it.createdAt }.copy(createdJournal = true, createdAt = entry.createdAt))
         }

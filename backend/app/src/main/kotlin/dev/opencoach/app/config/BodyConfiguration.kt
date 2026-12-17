@@ -1,8 +1,8 @@
 package dev.opencoach.app.config
 
 import dev.opencoach.core.body.BodyService
+import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.JournalRepository
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock
@@ -12,6 +12,6 @@ import java.time.Clock
 class BodyConfiguration {
 
     @Bean
-    fun bodyService(repository: BodyLogRepository, journal: JournalRepository, clock: Clock, sync: SyncProperties) =
+    fun bodyService(repository: BodyLogRepository, journal: JournalEntryQueries, clock: Clock, sync: SyncProperties) =
         BodyService(repository, clock, sync.zone, journal)
 }
