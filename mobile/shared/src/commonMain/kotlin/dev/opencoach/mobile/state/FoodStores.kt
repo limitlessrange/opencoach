@@ -24,7 +24,10 @@ import dev.opencoach.mobile.scan.BarcodeScanner
 import dev.opencoach.mobile.scan.CameraAccess
 import dev.opencoach.mobile.scan.NoScanner
 import dev.opencoach.mobile.scan.ScanResult
+import dev.opencoach.mobile.text.BurnedLog
 import dev.opencoach.mobile.text.CopyRow
+import dev.opencoach.mobile.text.LogSaving
+import dev.opencoach.mobile.text.LogSend
 import dev.opencoach.mobile.text.FoodText
 import dev.opencoach.mobile.text.Micros
 import dev.opencoach.mobile.text.Nova
@@ -245,8 +248,66 @@ class FoodStore(val env: FoodEnv) {
         }
     }
 
+    private val _logSaving = MutableStateFlow<LogSaving?>(null)
+    /**
+     * "Ik heb alles ingevuld" on Gewicht (design D98 section 8, ADR 0022 F38): the section's one saving. It lives here, not in the page, so it
+     * goes on when the tab changes; a new visit, a log-out and the mode "no Garmin" drop it ([dropLog], [endLog]).
+     */
+    val logSaving: StateFlow<LogSaving?> = _logSaving.asStateFlow()
+    /** Counts the savings: an answer that arrives for an older one (dropped, replaced) changes nothing. */
+    private var logSeq = 0
+    /** The session is over (log-out): nothing of it lands, not even the reads behind a PUT that was already sent. */
+    private var logEnded = false
+
     /** "De laatste 8 weken" (GET /api/food/target/history?weeks=8). */
     val history: Loader<dev.opencoach.mobile.api.TargetHistory> = Loader(scope, env.nowMs, env.dayOf) { api.foodTargetHistory(8) }
+        // A read that lands moves the phase (design 8 "history lands"); one that was sent before the 204 never lands after it (the read after the
+        // 204 replaces it, [Loader.reload] cancels the older one).
+        .also { loader -> loader.onLanded = { h -> _logSaving.value = BurnedLog.afterLanding(_logSaving.value, h) } }
+
+    /**
+     * A tap on the one button of an open day: [sends] is what the button's line offers. Nothing while a save or the read behind it runs (every
+     * button of the section is busy); after a failed save the same PUT; after a failed read the read only.
+     */
+    fun tapLog(date: String, sends: LogSend) {
+        if (logEnded) return
+        val tap = BurnedLog.tap(_logSaving.value, date, sends) ?: return
+        val mine = ++logSeq
+        _logSaving.value = tap.next
+        scope.launch {
+            if (tap.put) {
+                try {
+                    if (tap.next.sends == LogSend.COMPLETE) api.putFoodDayComplete(date, true) else api.putFoodDay(date, true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: ApiException) {
+                    if (mine == logSeq) _logSaving.value = BurnedLog.saveFailed(_logSaving.value, tap.next)
+                    return@launch
+                }
+                if (logEnded) return@launch
+                if (mine == logSeq) _logSaving.value = BurnedLog.stored(_logSaving.value, tap.next)
+                // The kept Eten day of that date says the same fact (its tick): read again, after the 204.
+                loaded()?.takeIf { it.date == date }?.let { day.reload(keepOnError = true) }
+            }
+            // The read after the 204 starts even when another read is running (it cancels that one: sent before the 204, it may not land after it).
+            val before = history.landings
+            history.reload(keepOnError = true)
+            history.awaitRead()
+            if (mine == logSeq && history.landings == before) _logSaving.value = BurnedLog.readFailed(_logSaving.value, tap.next)
+        }
+    }
+
+    /** The day [date] was closed on Gewicht: a failure of it ends; a save that runs goes on. */
+    fun logDayClosed(date: String) { _logSaving.value = BurnedLog.afterClosing(_logSaving.value, date) }
+
+    /** ‹ or ›: a failure ends, a save that runs goes on. */
+    fun logWeekMoved() { _logSaving.value = BurnedLog.afterWeekChange(_logSaving.value) }
+
+    /** A new visit of Gewicht, or the mode became "no Garmin": nothing is shown of it any more; a PUT already sent goes on and its 204 still reads. */
+    fun dropLog() { logSeq++; _logSaving.value = null }
+
+    /** Log-out: as [dropLog], and nothing that answers later does anything. */
+    fun endLog() { logEnded = true; dropLog() }
 
     private val _added = MutableStateFlow<AddedLine?>(null)
     /** The polite line `food.added` / `estimate.saved` for this visit. */

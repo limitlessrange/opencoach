@@ -491,10 +491,10 @@ object EstimatePrompts {
         "in these units: $MICRO_LIST; leave out what you do not know (never 0 when you do not know), an empty list is fine. "
 
     /** `"micros"` in the answer shape, after `count`: the ids spelled out so a connection without structured output still gets them. */
-    private val MICROS_SHAPE: String = """"micros": [{"id": ${Micro.entries.joinToString(" | ") { "\"${it.wire}\"" }}, "amount": number}]"""
+    internal val MICROS_SHAPE: String = """"micros": [{"id": ${Micro.entries.joinToString(" | ") { "\"${it.wire}\"" }}, "amount": number}]"""
 
     /** The schema fragment of `micros` (required per item, an array of known pairs: ruling V6). */
-    private val MICROS_SCHEMA: String = """"micros":{"type":"array","maxItems":${Micro.entries.size},"items":{"type":"object","additionalProperties":false,"required":["id","amount"],""" +
+    internal val MICROS_SCHEMA: String = """"micros":{"type":"array","maxItems":${Micro.entries.size},"items":{"type":"object","additionalProperties":false,"required":["id","amount"],""" +
         """"properties":{"id":{"type":"string","enum":[${Micro.entries.joinToString(",") { "\"${it.wire}\"" }}]},"amount":{"type":"number"}}}}"""
 
     /** ADR 0042 section 4: the one sentence about the NOVA group that joins the four estimate prompts (after the micros sentence; verbatim from the ADR). */
@@ -506,10 +506,10 @@ object EstimatePrompts {
         "salted nuts) or 4 ultra-processed (soft drinks, crisps, biscuits, sweets, sweetened breakfast cereals, ready meals); null when you do not know. "
 
     /** `"nova"` in the answer shape, after `micros`. */
-    private const val NOVA_SHAPE = """"nova": 1 | 2 | 3 | 4 | null"""
+    internal const val NOVA_SHAPE = """"nova": 1 | 2 | 3 | 4 | null"""
 
     /** The schema fragment of `nova` (required per item, nullable integer; the bounds are the parser's: ruling N6). */
-    private const val NOVA_SCHEMA = """"nova":{"type":["integer","null"]}"""
+    internal const val NOVA_SCHEMA = """"nova":{"type":["integer","null"]}"""
 
     private val PHOTO_SHAPE = """{"items":[{"name": string, "amount": number, "unit": "g" | "ml" | "serving", "kcal": number, """ +
         """"protein": number or null, "carbs": number or null, "fat": number or null, "alcohol": number or null, $PORTION_SHAPE, $MICROS_SHAPE, $NOVA_SHAPE, """ +

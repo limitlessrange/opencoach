@@ -36,6 +36,11 @@ class SoftHyphensTest {
     }
 
     @Test
+    fun `the complete-day sentence on Dagdoel breaks its long word at the curated point`() {
+        assertEquals("minstens de helft hebt op${s}geschreven van wat", SoftHyphens.insert("minstens de helft hebt opgeschreven van wat"))
+    }
+
+    @Test
     fun `food names split before the longest head`() {
         assertEquals("Eiwit${s}pannenkoek", SoftHyphens.insert("Eiwitpannenkoek"))
         assertEquals("Oven${s}gebakken kip", SoftHyphens.insert("Ovengebakken kip"))

@@ -267,7 +267,7 @@ export const food = {
     "target.learn.GARMIN": "Na 14 volledig bijgehouden dagen in 4 weken leren we hoeveel je echt verbrandt uit wat je eet en hoe je gewicht verandert. Nu: {n} van 14.",
     "target.learn.ADAPTIVE": "Geleerd uit {n} volledig bijgehouden dagen in de laatste 4 weken. Het past zich elke dag een beetje aan.",
     "target.learn.KEPT": "Geleerd uit eerdere weken. Het blijft zo tot je gewicht weer genoeg houvast geeft.",
-    "target.learn.complete": "Een dag telt als volledig als je minstens de helft van wat je die dag verbrandde hebt bijgehouden, en hem niet als onvolledig hebt gemarkeerd.",
+    "target.learn.complete": "Een dag telt als volledig als je minstens de helft hebt opgeschreven van wat je die dag verbrandde of meestal verbrandt, of als je zelf aangeeft dat alles erin staat. Geef je aan dat er iets ontbreekt, dan telt hij niet mee.",
     "target.learn.weight": "Daarvoor is ook je gewicht nodig: weeg je minstens een keer per week, op je weegschaal of in Garmin Connect. Schommelt je gewicht veel, dan vragen we soms een extra keer.",
     "target.grip.SPARSE": "Nog te weinig wegingen om van te leren. Weeg je een keer per week.",
     "target.grip.NOISY": "Je gewicht schommelt nu te veel om van te leren. Een paar keer extra wegen deze week helpt.",
@@ -398,6 +398,13 @@ export const food = {
     "burned.active": "Verbrand door bewegen",
     "burned.day.noParts": "Hoeveel daarvan in rust was, is voor deze dag niet bekend.",
     "burned.foot": "Wat je verbrandt is een schatting van Garmin. Een dag telt mee als hij voorbij is, je eten volledig is en Garmin een waarde heeft.",
+    "burned.log.low": "Je schreef {kcal} kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.",
+    "burned.log.marked": "Je gaf aan dat je niet alles hebt ingevuld, dus deze dag telt niet mee.",
+    "burned.log.confirmed": "Je gaf aan dat alles erin staat.",
+    "burned.log.confirm": "Ik heb alles ingevuld",
+    "burned.log.missing": "Er ontbreekt nog iets",
+    "burned.log.saveFailed": "Niet opgeslagen.",
+    "burned.log.readFailed": "Opgeslagen, maar de cijfers zijn nog niet bijgewerkt.",
     // END GENERATED words
     // ADR 0022 ruling F15.8 (fixed meals), copied verbatim; words.mjs only reads "## n." sections, so this block is by hand
     // and tests/foodWordsParity.test.tsx checks it against the F15.8 table.

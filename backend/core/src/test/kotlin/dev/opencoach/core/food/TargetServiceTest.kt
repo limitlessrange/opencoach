@@ -46,6 +46,7 @@ private class FakeTargetQueries : TargetQueries {
     val entries = mutableListOf<Pair<UserId, FoodEntry>>()
     val totals = mutableMapOf<Pair<UserId, LocalDate>, GarminTotals>()
     val incomplete = mutableSetOf<Pair<UserId, LocalDate>>()
+    val complete = mutableSetOf<Pair<UserId, LocalDate>>()
     val burned = mutableMapOf<Pair<UserId, LocalDate>, DayBurn>()
     val stored = mutableMapOf<Pair<UserId, LocalDate>, StoredTarget>()
     var saves = 0
@@ -56,11 +57,17 @@ private class FakeTargetQueries : TargetQueries {
     override fun garminTotalsBetween(userId: UserId, from: LocalDate, to: LocalDate) =
         totals.filterKeys { it.first == userId && it.second in from..to }.mapKeys { it.key.second }
 
-    override fun incompleteDays(userId: UserId, from: LocalDate, to: LocalDate) =
-        incomplete.filter { it.first == userId && it.second in from..to }.map { it.second }.toSet()
+    override fun dayStatements(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayStatement> =
+        (incomplete.filter { it.first == userId && it.second in from..to }.associate { it.second to DayStatement.INCOMPLETE } +
+            complete.filter { it.first == userId && it.second in from..to }.associate { it.second to DayStatement.COMPLETE })
 
-    override fun burnedBetween(userId: UserId, from: LocalDate, to: LocalDate) =
-        burned.filterKeys { it.first == userId && it.second in from..to }.mapKeys { it.key.second }
+    /** Every range asked of [burnedBetween], in order. */
+    val burnedReads = mutableListOf<Pair<LocalDate, LocalDate>>()
+
+    override fun burnedBetween(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayBurn> {
+        burnedReads += from to to
+        return burned.filterKeys { it.first == userId && it.second in from..to }.mapKeys { it.key.second }
+    }
 
     override fun storedBetween(userId: UserId, from: LocalDate, to: LocalDate) =
         stored.filterKeys { it.first == userId && it.second in from..to }.values.sortedBy { it.date }
@@ -887,5 +894,176 @@ class TargetServiceTest {
         service.targetOf(TEST_USER, monday)
 
         assertThat(service.weekBalance(TEST_USER, monday)).isEqualTo(WeekBalance(200, 6, monday.minusDays(1)))
+    }
+
+    // ------------------------------------------------------------------------------------------------- ADR 0022 F38
+
+    /** Usual burn 2600 (40 Garmin days of 2600), every day of the ISO week Mon 23 to Sun 29 Nov eaten 2600, except [hardBack] days back: burned 4085, eaten 1760. */
+    private fun hardTrainingWeek(hardBack: Int = 3) {
+        garminDays(40)
+        (1..7).forEach { quickEntry(monday.minusDays(it.toLong()), if (it == hardBack) 1760.0 else 2600.0) }
+        queries.burned[TEST_USER to monday.minusDays(hardBack.toLong())] = DayBurn(4085.0, 1700.0)
+        queries.burned[TEST_USER to monday] = DayBurn(null, null, heartRateMeasured = true) // yesterday is settled
+    }
+
+    @Test
+    fun `a day of 4085 burned and 1760 eaten is complete, gets its difference and counts in the week's mean`() {
+        hardTrainingWeek()
+        val history = service.historyWithWeeks(TEST_USER, 2)
+        val hard = history.days.single { it.date == monday.minusDays(3) }
+
+        assertThat(hard.complete).isTrue()
+        assertThat(hard.logStatus).isEqualTo(LogStatus.ENOUGH)
+        assertThat(hard.burnedKcal).isEqualTo(4085)
+        assertThat(hard.balanceKcal).isEqualTo(1760 - 4085)
+        // six days of 0 and one of -2325: seven counted days, -332.1 rounded to ten
+        assertThat(history.weeks.single { it.from == monday.minusDays(7) }).isEqualTo(BalanceWeek(monday.minusDays(7), 7, -330))
+    }
+
+    @Test
+    fun `the day itself is not in its usual burn, and the usual burn reaches back exactly 28 days`() {
+        val day = monday.minusDays(35)
+        fun statusOfDay() = service.history(TEST_USER, 8).single { it.date == day }.logStatus
+        listOf(1L, 2L, 3L).forEach { queries.burned[TEST_USER to day.minusDays(it)] = DayBurn(2600.0, 1700.0) }
+        queries.burned[TEST_USER to day] = DayBurn(4085.0, 1700.0)
+        quickEntry(day, 1760.0)
+
+        // 3 earlier totals are too few; the day's own 4085 must not count as a 4th (usual burn 2987, half 1493, would make 1760 ENOUGH)
+        assertThat(statusOfDay()).describedAs("3 earlier totals").isEqualTo(LogStatus.LOW)
+
+        queries.burned[TEST_USER to day.minusDays(29)] = DayBurn(2600.0, 1700.0)
+        assertThat(statusOfDay()).describedAs("the 4th total lies 29 days before: out of the window").isEqualTo(LogStatus.LOW)
+
+        queries.burned.remove(TEST_USER to day.minusDays(29))
+        queries.burned[TEST_USER to day.minusDays(28)] = DayBurn(2600.0, 1700.0)
+        assertThat(statusOfDay()).describedAs("the 4th total lies 28 days before: in the window").isEqualTo(LogStatus.ENOUGH)
+    }
+
+    @Test
+    fun `a day with a Garmin total missing keeps 1200 in the history`() {
+        garminDays(40)
+        queries.burned.remove(TEST_USER to monday.minusDays(2))
+        quickEntry(monday.minusDays(2), 1200.0)
+        quickEntry(monday.minusDays(3), 1199.0)
+        queries.burned.remove(TEST_USER to monday.minusDays(3))
+
+        val days = service.history(TEST_USER, 1).associateBy { it.date }
+
+        assertThat(days.getValue(monday.minusDays(2)).logStatus).isEqualTo(LogStatus.ENOUGH)
+        assertThat(days.getValue(monday.minusDays(3)).logStatus).isEqualTo(LogStatus.LOW)
+    }
+
+    @Test
+    fun `a day has the same answer for every range`() {
+        hardTrainingWeek()
+        val hard = monday.minusDays(3)
+
+        val short = service.history(TEST_USER, 1).single { it.date == hard }
+        val long = service.history(TEST_USER, 4).single { it.date == hard }
+
+        assertThat(short.complete).isTrue()
+        assertThat(short.logStatus).isEqualTo(long.logStatus)
+        assertThat(short.complete).isEqualTo(long.complete)
+        // and the learning, which reads another range, agrees
+        assertThat(service.learning(TEST_USER).completeDays).isEqualTo(7)
+    }
+
+    @Test
+    fun `facts ask Garmin's totals once, starting 28 days before the range, and days outside the range are not shown`() {
+        hardTrainingWeek()
+        queries.burnedReads.clear()
+
+        val history = service.history(TEST_USER, 1)
+
+        assertThat(history.map { it.date }).containsExactlyElementsOf((6 downTo 0).map { monday.minusDays(it.toLong()) })
+        // today's row (28 days) and the history (7 days) are two reads of facts: each is ONE burned query, 28 days earlier than its range
+        assertThat(queries.burnedReads).containsExactly(
+            monday.minusDays(56) to monday,
+            monday.minusDays(34) to monday,
+        )
+    }
+
+    @Test
+    fun `the heart-rate flag of today still tells yesterday is settled when the facts read the extra days`() {
+        hardTrainingWeek()
+
+        assertThat(service.history(TEST_USER, 1).single { it.date == monday.minusDays(1) }.balanceKcal).isEqualTo(0)
+
+        queries.burned[TEST_USER to monday] = DayBurn(null, null, heartRateMeasured = false)
+
+        assertThat(service.history(TEST_USER, 1).single { it.date == monday.minusDays(1) }.balanceKcal).isNull()
+    }
+
+    @Test
+    fun `logStatus names the person's word or the guess for every day with an intake, in every mode`() {
+        garminDays(40)
+        quickEntry(monday.minusDays(1), 300.0)
+        queries.complete += TEST_USER to monday.minusDays(1) // CONFIRMED
+        quickEntry(monday.minusDays(2), 5000.0)
+        queries.incomplete += TEST_USER to monday.minusDays(2) // MARKED
+        quickEntry(monday.minusDays(3), 1300.0) // ENOUGH: half of 2600
+        quickEntry(monday.minusDays(4), 1299.0) // LOW
+        quickEntry(monday, 100.0) // today as computed: LOW
+
+        listOf(null, GarminMode.CONNECTED, GarminMode.PENDING, GarminMode.NONE).forEach { mode ->
+            val days = burnedHistoryService(mode).history(TEST_USER, 1).associateBy { it.date }
+
+            assertThat(days.getValue(monday.minusDays(1)).logStatus).describedAs("$mode").isEqualTo(LogStatus.CONFIRMED)
+            assertThat(days.getValue(monday.minusDays(2)).logStatus).isEqualTo(LogStatus.MARKED)
+            assertThat(days.getValue(monday.minusDays(3)).logStatus).isEqualTo(LogStatus.ENOUGH)
+            assertThat(days.getValue(monday.minusDays(4)).logStatus).isEqualTo(LogStatus.LOW)
+            assertThat(days.getValue(monday.minusDays(5)).logStatus).describedAs("no intake").isNull()
+            assertThat(days.getValue(monday).logStatus).isEqualTo(LogStatus.LOW)
+            assertThat(days.getValue(monday.minusDays(1)).complete).isTrue()
+            assertThat(days.getValue(monday.minusDays(2)).complete).isFalse()
+        }
+    }
+
+    @Test
+    fun `a day nobody ate on is never complete even when the person said so`() {
+        garminDays(40)
+        queries.complete += TEST_USER to monday.minusDays(1)
+
+        val day = service.history(TEST_USER, 1).single { it.date == monday.minusDays(1) }
+
+        assertThat(day.complete).isFalse()
+        assertThat(day.logStatus).isNull()
+    }
+
+    @Test
+    fun `the learning follows the person's statement`() {
+        garminDays(40)
+        (1..10).forEach { quickEntry(monday.minusDays(it.toLong()), 1000.0) } // under half of 2600: the guess says LOW
+        assertThat(service.learning(TEST_USER).completeDays).isEqualTo(0)
+
+        (1..5).forEach { queries.complete += TEST_USER to monday.minusDays(it.toLong()) }
+        assertThat(service.learning(TEST_USER).completeDays).isEqualTo(5)
+
+        (1..5).forEach { queries.incomplete += TEST_USER to monday.minusDays(it.toLong()) }
+        queries.complete.clear()
+        quickEntry(monday.minusDays(11), 2600.0)
+        assertThat(service.learning(TEST_USER).completeDays).describedAs("said incomplete, and one day eaten enough").isEqualTo(1)
+    }
+
+    @Test
+    fun `the week line follows the person's statement`() {
+        garminDays(7)
+        weighIn(90.0)
+        profiles.rows[TEST_USER] = CoachProfile(weightDirection = WeightDirection.HOLD)
+        (1..6).forEach { back ->
+            val day = monday.minusDays(back.toLong())
+            queries.stored[TEST_USER to day] = StoredTarget(day, 2600.0, null, 2600.0, 2600, 162, 0.0, 0, false, ExpenditureSource.GARMIN)
+            quickEntry(day, if (back >= 3) 500.0 else 2500.0) // days 3 to 6 are logged too little to count
+        }
+        service.targetOf(TEST_USER, monday)
+        quickEntry(monday, 2900.0)
+        service.targetOf(TEST_USER, monday)
+
+        assertThat(service.weekBalance(TEST_USER, monday)).describedAs("3 counted days").isNull()
+
+        (3..6).forEach { queries.complete += TEST_USER to monday.minusDays(it.toLong()) }
+
+        // 4 days at -2100, two at -100, today +300
+        assertThat(service.weekBalance(TEST_USER, monday)).isEqualTo(WeekBalance(-8300, 7, monday))
     }
 }

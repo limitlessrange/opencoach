@@ -112,6 +112,36 @@ data class AdminUser(
     val mustChangePassword: Boolean = false,
 )
 
+/**
+ * One state of `GET /api/admin/security` (ADR 0046 section 5). A code this app does not know decodes to [UNRECOGNISED]: shown as
+ * "Onbekend" with `security.unknownState` (the UI never fails on a newer server); the server's own `UNKNOWN` is [UNKNOWN].
+ */
+@Serializable(with = SecurityState.S::class)
+enum class SecurityState {
+    OK, ACT, UNKNOWN, NOT_AVAILABLE, UNRECOGNISED;
+    object S : LenientEnumSerializer<SecurityState>("SecurityState", entries, UNRECOGNISED)
+}
+
+@Serializable
+data class SecurityLoginRole(val state: SecurityState = SecurityState.UNRECOGNISED)
+
+/** [lastAt] is an ISO-8601 instant, null exactly when the state is UNKNOWN. */
+@Serializable
+data class SecurityBackup(val state: SecurityState = SecurityState.UNRECOGNISED, val lastAt: String? = null)
+
+/** [admins] = the active (not disabled) admins. */
+@Serializable
+data class SecuritySecondFactor(val state: SecurityState = SecurityState.UNRECOGNISED, val admins: Int = 0)
+
+/** `GET /api/admin/security` (ADMIN): states only, never a password, key, token, role name or path. */
+@Serializable
+data class AdminSecurity(
+    val loginRole: SecurityLoginRole = SecurityLoginRole(),
+    val backup: SecurityBackup = SecurityBackup(),
+    val secondFactor: SecuritySecondFactor = SecuritySecondFactor(),
+    val version: String = "",
+)
+
 /** `POST /api/admin/users`. */
 @Serializable
 data class UserCreateInput(val username: String, val initialPassword: String, val role: UserRole) {

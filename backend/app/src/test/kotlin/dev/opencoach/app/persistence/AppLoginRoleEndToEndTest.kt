@@ -1,6 +1,8 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.OpenCoachApplication
+import dev.opencoach.app.security.CheckState
+import dev.opencoach.app.security.LoginRoleCheck
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.TestPostgres
 import org.assertj.core.api.Assertions.assertThat
@@ -110,6 +112,8 @@ class AppLoginRoleEndToEndTest {
             val jdbc = JdbcTemplate(app)
             assertThat(jdbc.queryForMap("SELECT session_user AS login, current_user AS role"))
                 .isEqualTo(mapOf("login" to LOGIN, "role" to ScopedDataSource.APP_ROLE))
+            // The page's production path (ADR 0046 section 1.5): the real login role on the real pool is fine.
+            assertThat(LoginRoleCheck(JdbcLoginRolePrivileges(JdbcTemplate(app))).state()).isEqualTo(CheckState.OK)
             val (anna, bert) = seedTwoUsers()
 
             // Positive control: anna's own row is readable on the same kind of connection.
@@ -169,6 +173,7 @@ class AppLoginRoleEndToEndTest {
             val jdbc = JdbcTemplate(context.getBean(DataSource::class.java))
             assertThat(jdbc.queryForMap("SELECT session_user AS login, current_user AS role"))
                 .isEqualTo(mapOf("login" to db.user, "role" to ScopedDataSource.APP_ROLE))
+            assertThat(LoginRoleCheck(JdbcLoginRolePrivileges(jdbc)).state()).isEqualTo(CheckState.ACT)
             val (anna, _) = seedTwoUsers()
             assertThat(UserScope.run(anna) { jdbc.queryForList("SELECT user_id FROM daily_summary", Long::class.java) }).containsExactly(anna)
         }

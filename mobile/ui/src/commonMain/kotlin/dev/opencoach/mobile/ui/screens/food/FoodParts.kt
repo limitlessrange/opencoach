@@ -135,14 +135,17 @@ internal fun Polite(text: String, modifier: Modifier = Modifier, style: androidx
 
 /** An ink 600 text verb, at least 44 pt high. [expanded] (null = it opens nothing in place) draws the disclosure chevron after the words. */
 @Composable
-internal fun Verb(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String? = null, expanded: Boolean? = null, onClick: () -> Unit) {
+internal fun Verb(
+    text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String? = null, expanded: Boolean? = null,
+    color: androidx.compose.ui.graphics.Color = Gc.colors.ink, onClick: () -> Unit,
+) {
     Row(
         modifier.heightIn(min = 44.dp).gcClickable(enabled = enabled, onClick = onClick)
             .then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken; role = androidx.compose.ui.semantics.Role.Button } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, modifier = Modifier.weight(1f, fill = false))
-        if (expanded != null) Icon(if (expanded) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.padding(start = 4.dp).size(if (Gc.a11y.accessibilitySize) 28.dp else 18.dp))
+        Text(text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = color, modifier = Modifier.weight(1f, fill = false))
+        if (expanded != null) Icon(if (expanded) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = color, modifier = Modifier.padding(start = 4.dp).size(if (Gc.a11y.accessibilitySize) 28.dp else 18.dp))
     }
 }
 

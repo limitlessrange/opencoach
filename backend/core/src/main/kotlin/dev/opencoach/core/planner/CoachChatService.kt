@@ -13,6 +13,8 @@ import dev.opencoach.core.coach.port.ModelPurpose
 import dev.opencoach.core.coach.port.ModelRequest
 import dev.opencoach.core.coach.port.ModelStatus
 import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.food.EstimatedItem
+import dev.opencoach.core.food.FoodFacts
 import dev.opencoach.core.food.FoodPortions
 import dev.opencoach.core.food.FoodProductService
 import dev.opencoach.core.journal.JournalItem
@@ -95,7 +97,22 @@ class CoachChatService(
     private val products: FoodProductService? = null,
     /** ADR 0030: the person's remembered portion sizes, for the items of `log_food` that count a portion. */
     private val portions: FoodPortions = FoodPortions(),
+    /** ADR 0041 V19: one more model call per food card asks for the vitamins, minerals and NOVA groups the chat left out; false = they stay unknown. */
+    private val completeFacts: Boolean = false,
 ) {
+    /**
+     * [FoodFacts.complete] for the cards of one turn. It never takes the time the turn still needs for its answer ([FACTS_RESERVE]), and after
+     * one failure it is not asked again this turn: the card is worth more than its vitamins.
+     */
+    private fun factsFor(model: LanguageModel, deadline: Long): (List<EstimatedItem>) -> List<EstimatedItem> {
+        var asking = completeFacts
+        return { items ->
+            val budget = minOf(FACTS_TIMEOUT, java.time.Duration.ofNanos(deadline - System.nanoTime()) - FACTS_RESERVE)
+            val complete = if (asking && budget >= FACTS_MINIMUM) FoodFacts.complete(model, items, budget).also { asking = it != null } else null
+            complete ?: items
+        }
+    }
+
     /** The system prompt of a turn at [now], with today's latest READY note when there is one (ADR 0027 section 5). */
     private fun systemPrompt(userId: UserId, profile: CoachProfile, ctx: CoachContext, now: java.time.Instant): String {
         val local = now.atZone(zone)
@@ -149,7 +166,12 @@ class CoachChatService(
 
         val start = language?.let { stored.copy(language = it) } ?: stored
         val ctx = contexts.context(userId, IsoWeeks.mondayOf(today), start, signals.signals(userId), withSessions = true) // the turn's one signals read
-        val tools = ChatTools(userId, plans, contexts, ctx, start, clock, zone, reads, builder = builder, occurrences = occurrences, sessions = sessions, products = products.takeIf { photo != null }, portions = portions) // ADR 0029: the product search is offered in a photo turn only
+        val deadline = System.nanoTime() + turnDeadline.toNanos()
+        val tools = ChatTools(
+            userId, plans, contexts, ctx, start, clock, zone, reads, builder = builder, occurrences = occurrences, sessions = sessions,
+            products = products.takeIf { photo != null }, // ADR 0029: the product search is offered in a photo turn only
+            portions = portions, withFacts = factsFor(model, deadline),
+        )
         // History never carries images: stored messages are text only (a photo turn left its marker).
         val conversation = messages.recent(userId, HISTORY).map {
             if (it.role == ChatRole.USER) ModelMessage.User(it.text) else ModelMessage.Assistant(it.text)
@@ -157,7 +179,7 @@ class CoachChatService(
         conversation += ModelMessage.User(userText, listOfNotNull(photo))
         val system = systemPrompt(userId, start, ctx, now) + (if (photo != null) "\n" + ChatPrompts.PHOTO_RULE else "")
 
-        val (replyText, kind) = converse(model, system, conversation, tools, start.language, System.nanoTime() + turnDeadline.toNanos(), askedOpinion = ChatPrompts.asksOpinion(userText))
+        val (replyText, kind) = converse(model, system, conversation, tools, start.language, deadline, askedOpinion = ChatPrompts.asksOpinion(userText))
 
         // The model has answered: only now does the turn leave a trace, all of it in one transaction (R8, ADR 0025 section 4):
         // the proposals, and the cards and links the model prepared. The profile is not written: update_profile made a card.
@@ -310,6 +332,11 @@ class CoachChatService(
         const val MAX_TOOL_ROUNDS = 6
         const val DEFAULT_DAILY_LIMIT = 40
         val DEFAULT_TURN_DEADLINE: java.time.Duration = java.time.Duration.ofSeconds(110)
+
+        /** ADR 0041 V19: at most this long for the facts of one card, always leaving [FACTS_RESERVE] for the turn's answer; below [FACTS_MINIMUM] it is not asked. */
+        private val FACTS_TIMEOUT: java.time.Duration = java.time.Duration.ofSeconds(20)
+        private val FACTS_RESERVE: java.time.Duration = java.time.Duration.ofSeconds(30)
+        private val FACTS_MINIMUM: java.time.Duration = java.time.Duration.ofSeconds(5)
         private const val HISTORY = 20
         private const val MAX_PAGE = 100
         private const val MAX_CALLS_PER_ROUND = 6

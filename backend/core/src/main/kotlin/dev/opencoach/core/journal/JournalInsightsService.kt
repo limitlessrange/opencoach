@@ -2,15 +2,15 @@ package dev.opencoach.core.journal
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.dashboard.DashboardInputs
-import dev.opencoach.core.dashboard.MetricSeries
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.insights.CardStatus
 import dev.opencoach.core.insights.EffectStats
 import dev.opencoach.core.insights.EffectSeries
 import dev.opencoach.core.insights.Observation
 import dev.opencoach.core.insights.Strength
+import dev.opencoach.core.insights.port.EffectDayQueries
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightsQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.JournalRepository
 import java.time.Clock
@@ -26,6 +26,7 @@ class JournalInsightsService(
     private val repo: JournalRepository,
     private val queries: JournalQueries,
     private val insights: InsightsQueries,
+    private val days: EffectDayQueries,
     private val inputs: DashboardInputs,
     private val clock: Clock,
     private val zone: ZoneId,
@@ -33,15 +34,22 @@ class JournalInsightsService(
     fun insights(userId: UserId): JournalInsights = insights(userId, LocalDate.now(clock.withZone(zone)))
 
     /** For a caller that already fixed its `today` (ADR 0009 B19). */
-    fun insights(userId: UserId, today: LocalDate): JournalInsights {
-        val entries = repo.all(userId)
+    fun insights(userId: UserId, today: LocalDate): JournalInsights = insights(userId, today, entries(userId), null)
+
+    internal fun entries(userId: UserId): List<JournalEntry> = repo.all(userId)
+
+    /**
+     * The cards of [entries], all that the user has. With a [shared] series (the insights' own read) that covers the whole
+     * range `[from, today]` it reads no days and no samples; without one, or with less, the journal reads its own.
+     */
+    internal fun insights(userId: UserId, today: LocalDate, entries: List<JournalEntry>, shared: EffectSeries?): JournalInsights {
         if (entries.isEmpty()) return JournalInsights(MIN_DAYS, null, emptyList())
         val start = entries.minOf { it.date }
         val from = minOf(start, today).minusDays(BASELINE_SPAN_DAYS)
+        val range = DateRange(from, today)
 
-        val days = inputs.days(userId, DateRange(from, today))
-        val effectSeries = EffectSeries.of(days, MetricSeries.bodyBatteryAtWake(days) { inputs.bodyBatterySamples(userId, it) })
-        val stress = MetricSeries.series(days) { it.stressAvg }
+        val effectSeries = shared?.takeIf { it.covers(range) } ?: EffectSeries.load(days, inputs, userId, range)
+        val stress = effectSeries.stress
         val recharge = rechargeSeries(userId, from, today)
         val workoutDates = insights.sessions(userId)
             .filter { it.typeKey != null }

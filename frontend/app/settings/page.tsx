@@ -2,7 +2,7 @@ import { AccountCard } from "@/components/auth/AccountCard";
 import { AdminMealieCard } from "@/components/settings/AdminMealieCard";
 import { UsersCard } from "@/components/settings/UsersCard";
 import { LanguageCard } from "@/components/settings/LanguageCard";
-import { AboutGroup, AdminGroup, CoachGroup, DataGroup, DisplayGroup, FeedbackGroup, FunctionsGroup, LinksGroup, NotifyGroup } from "@/components/settings/SettingsGroups";
+import { AboutGroup, AdminGroup, CoachGroup, DataGroup, DisplayGroup, FeedbackGroup, FunctionsGroup, LinksGroup, NotifyGroup, SecurityRow } from "@/components/settings/SettingsGroups";
 import StatusPanel from "@/components/StatusPanel";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { serverT, titleMeta } from "@/lib/i18n/server";
@@ -30,6 +30,7 @@ export default async function SettingsPage() {
         <LanguageCard />
         <AdminGroup>
           <UsersCard />
+          <SecurityRow />
           <AdminMealieCard />
         </AdminGroup>
         <FeedbackGroup />

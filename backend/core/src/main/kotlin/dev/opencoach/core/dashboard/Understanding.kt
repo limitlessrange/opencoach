@@ -1,6 +1,5 @@
 package dev.opencoach.core.dashboard
 
-import dev.opencoach.core.insights.EffectMetric
 import java.time.LocalDate
 import kotlin.math.max
 import kotlin.math.sqrt

@@ -10,8 +10,8 @@ import dev.opencoach.core.model.RoutePoint
 import dev.opencoach.core.port.ActivityOverview
 import dev.opencoach.core.port.DailyOverview
 import dev.opencoach.core.port.FitnessAgePoint
-import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.insights.port.InsightsQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.port.OverviewQueries
 import dev.opencoach.core.port.ProgressPoint

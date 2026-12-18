@@ -23,7 +23,8 @@ import javax.sql.DataSource
  *
  * U19.1: with `OPENCOACH_DB_APP_USERNAME` (and its password) set, the app pool logs in as that LOGIN role instead of
  * the owner, and [AppLoginRoleCallback] creates or repairs it after every migrate. Unset: as before, with one WARN.
- * Always registered; the flag is the typed `garmincoach.db.app.username` (secrets.md).
+ * Always registered; the flag is the typed `garmincoach.db.app.username` (secrets.md). The image always sets one, and runs
+ * the Flyway part in a process before this one ([DatabaseSetup], ADR 0046 §1.4); unset is a start from the IDE or the bare jar.
  */
 @Configuration(proxyBeanMethods = false)
 class UserScopeConfiguration {

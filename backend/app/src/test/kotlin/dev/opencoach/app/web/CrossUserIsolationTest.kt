@@ -280,6 +280,7 @@ class CrossUserIsolationTest {
         Read("/api/coach/note", "/api/coach/note"), // ADR 0027: the user's own daily note (NONE here: no model is AVAILABLE; the rows are isolated in CoachDailyNoteTableTest)
         Read("/api/setup", "/api/setup"), // the setup checklist of the current user
         Read("/api/admin/setup", "/api/admin/setup"), // global settings: the same for every admin, 403 for B (a USER)
+        Read("/api/admin/security", "/api/admin/security"), // ADR 0046 section 5: server-wide states, no user data; 403 for B (a USER)
         Read("/api/food", "/api/food?date=${CrossUserData.YESTERDAY}"), // ADR 0022: A's and B's own entries, Garmin items, totals and flag
         Read("/api/food", "/api/food?date=2026-11-17"), // A's planned meal, B's "B-soup" must not appear
         Read("/api/food/target/history", "/api/food/target/history?weeks=1"), // ADR 0022 F3: the user's own stored targets, intake and weight averages
@@ -797,7 +798,11 @@ class CrossUserIsolationTest {
             assertThat(rows("food_saved_meal_item", a, "meal_id = ${CrossUserData.A_MEAL_ID}")).isEmpty()
         },
         Mutation("PUT", "/api/food/days/{date}", "/api/food/days/${CrossUserData.YESTERDAY}", """{"incomplete":true}""", 204) {
-            assertThat(rows("food_day", a)).singleElement().asString().contains("\"incomplete\":true")
+            assertThat(rows("food_day", a, "calendar_date = '${CrossUserData.YESTERDAY}'")).singleElement().asString().contains("\"incomplete\":true")
+        },
+        // ADR 0022 F38: A says a day is complete; B's row (YESTERDAY, incomplete) and every other user's day stay as they were.
+        Mutation("PUT", "/api/food/days/{date}", "/api/food/days/2026-11-18", """{"complete":true}""", 204) {
+            assertThat(rows("food_day", a, "calendar_date = '2026-11-18'")).singleElement().asString().contains("\"complete\":true", "\"incomplete\":false")
         },
         // ADR 0022 F35: A skips their own fixed meal of YESTERDAY; one row for A, and B's skip row (another date) is untouched.
         Mutation("PUT", "/api/food/days/{date}/skips", "/api/food/days/${CrossUserData.YESTERDAY}/skips", """{"fixedMealId":"A-fixed","skipped":true}""", 204) {
@@ -1110,10 +1115,14 @@ class CrossUserIsolationTest {
             .describedAs("B's week: every day planned, Monday and Tuesday weighed").containsExactly("DONE", "DONE", "PLANNED", "PLANNED", "PLANNED", "PLANNED", "PLANNED")
         assertThat(ofB.getValue("/api/food?date=${CrossUserData.YESTERDAY}")).describedAs("B's stored target").contains("\"target\":{\"kcal\":2800,\"proteinG\":145").doesNotContain("1700")
         assertThat(ofB.getValue("/api/food/target/history?weeks=1")).describedAs("B's history").contains("\"targetKcal\":2800", "\"burnedKcal\":3400,\"burnedRestingKcal\":1900,\"burnedActiveKcal\":1500").doesNotContain("1700", "2300")
+        // ADR 0022 F38: B said YESTERDAY is incomplete (MARKED); A said nothing, so A's history never shows that statement
+        assertThat(ofB.getValue("/api/food/target/history?weeks=1")).describedAs("B's statement").contains("\"logStatus\":\"MARKED\"")
+        assertThat(alone.getValue("/api/food/target/history?weeks=1")).describedAs("B's statement is not A's").doesNotContain("MARKED", "CONFIRMED")
         assertThat(ofB.getValue("/api/food/recipes")).describedAs("GET /api/food/recipes as B").contains("B-recipe").doesNotContain("A-recipe")
         assertThat(ofB.getValue("/api/food/body")).describedAs("GET /api/food/body as B")
             .endsWith("""{"body":{"heightCm":178,"birthYear":1988,"sex":"UNSAID","activity":"SITTING"}}""")
         assertThat(ofB.getValue("/api/admin/setup")).describedAs("GET /api/admin/setup as B (a USER)").startsWith("403 ").contains("ADMIN_REQUIRED")
+        assertThat(ofB.getValue("/api/admin/security")).describedAs("GET /api/admin/security as B (a USER)").startsWith("403 ").contains("ADMIN_REQUIRED")
         assertThat(ofB.getValue("/api/setup")).describedAs("GET /api/setup as B (a USER)").startsWith("200 ").doesNotContain("MEALIE_SERVER")
         assertThat(ofB.getValue("/api/coach/profile")).describedAs("GET /api/coach/profile as B").contains("\"goalText\":\"B-goal\"", "\"enabled\":true").doesNotContain("A-goal")
         assertThat(ofB.getValue("/api/weight")).describedAs("GET /api/weight as B").contains("\"latestKg\":99.0", "\"goalKg\":66.0", "\"goalSource\":\"PROFILE\"").doesNotContain("84.0", "80.0", "79.0")

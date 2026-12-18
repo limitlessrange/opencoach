@@ -7,6 +7,7 @@ import dev.opencoach.app.persistence.JdbcBodyLogRepository
 import dev.opencoach.app.persistence.JdbcCheckinRepository
 import dev.opencoach.app.persistence.JdbcCoachProfileRepository
 import dev.opencoach.app.persistence.JdbcDashboardInputs
+import dev.opencoach.app.persistence.JdbcEffectDayQueries
 import dev.opencoach.app.persistence.JdbcExerciseDoneRepository
 import dev.opencoach.app.persistence.JdbcInsightsQueries
 import dev.opencoach.app.persistence.JdbcJournalQueries
@@ -68,6 +69,7 @@ class FixedClockConfig {
     JdbcOverviewQueries::class,
     JdbcProgressSnapshotRepository::class,
     JdbcDashboardInputs::class,
+    JdbcEffectDayQueries::class,
     JdbcWorkoutQueries::class,
     JdbcInsightsQueries::class,
     JdbcCheckinRepository::class,

@@ -7,7 +7,12 @@ export const ADR_BURNED = resolve(__dirname, "../../../docs/adr/0022-fixtures/fo
 export const ADR_WAITING = resolve(__dirname, "../../../docs/adr/0022-fixtures/food-target-history-waiting.json");
 export const TOOLS_BURNED = resolve(__dirname, "../../../tools/fixtures/burned-eaten/GET_food_target_history.json");
 
-export const burnedAnswer = (): TargetHistory => JSON.parse(readFileSync(TOOLS_BURNED, "utf8"));
+/** ADR 0022 F38: the server-made answer of the pictures of design section 8 (a LOW and a CONFIRMED day in the running week). */
+export const ADR_SAID = resolve(__dirname, "../../../docs/adr/0022-fixtures/food-target-history-said.json");
+export const TOOLS_SAID = resolve(__dirname, "../../../tools/fixtures/burned-eaten-said/GET_food_target_history.json");
+export const saidAnswer = (): TargetHistory => JSON.parse(readFileSync(TOOLS_SAID, "utf8"));
+
+export const burnedAnswer =(): TargetHistory => JSON.parse(readFileSync(TOOLS_BURNED, "utf8"));
 export const waitingAnswer = (): TargetHistory => JSON.parse(readFileSync(ADR_WAITING, "utf8"));
 
 /** The answer as the server would give it on an earlier day: days after `last` and weeks that start after it are gone. */

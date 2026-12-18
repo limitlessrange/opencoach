@@ -7,7 +7,7 @@ import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.call.ReasonEffect
 import dev.opencoach.core.checkin.Tier
 import dev.opencoach.core.checkin.YouVsGarmin
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 
 /**
  * ADR 0014 S8 (system.md §9.2): the one place the verdict's lead is decided, so the first sentence always uses the lead

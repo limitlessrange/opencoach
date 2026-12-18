@@ -57,7 +57,15 @@ stored there. The unencrypted recipe is gone from the README. `tools/backup-test
 `:latest` and again each night, a signed statement of where it was built, weekly Dependabot pull requests in the private repo.
 The first scan found fixable high or critical vulnerabilities in all four images: Tomcat goes ahead of Spring Boot (11.0.30), the
 runtime images take today's packages, and the site moves from `nginx-unprivileged` (two months behind) to nginx's own image.
-The rest of step 1: BL-248, BL-249.
+Fourth part (BL-248, §1.4): the image prepares the database in a short process of its own and then starts the server without the
+database owner's password, on a login role that may only read and write rows. It comes with the image, so every install gets it
+by itself. Tried for real: from the published image to this one with an old `compose.yml`, back again, and all of
+`tools/backup-test.sh`. Fifth part (BL-249, §1.5), 2026-12-18: a "Veiligheid" page for admins in the web and the app, from
+`GET /api/admin/security`: the connection (judged by the client itself), the database rights, the age of the last encrypted
+backup (`backup.sh` notes its time in the database), the second step at login (not in OpenCoach yet) and the version. Each item
+says "In orde", "Actie nodig" or "Onbekend" and what to do; it names no secret and claims nothing it cannot see. With it step 1
+is done, so nothing in ADR 0046 blocks "live" any more. Open: an overview line, the state on the settings row and links to the
+README (BL-301, BL-302).
 
 ## A UX team, and its first result on Vandaag (BL-206, BL-209; ADR 0014 S29-S32, v5 §13): built 2026-12-16 (retro 051)
 Owner: an agent with a team, responsible for a better design, on the sources of Nielsen Norman Group and Laws of UX. `ux-lead` audits
@@ -86,7 +94,11 @@ and by moving. Web and app; the old chart stays on Dagdoel, and on Gewicht for w
 - The server decides every difference. A day counts when it is over, the food is complete and Garmin has a value. Yesterday waits until the
   watch has uploaded today ("wacht op Garmin"), because last evening's number is too low. The target and what it learns did not change.
 - No judgement in colour or words: eating less than you burn is not "good".
-- [ ] From an incomplete day to its Eten page (BL-236); small ends (BL-242).
+- [x] Same day, after the owner's first look (ADR 0022 F38): a Tuesday with 1,760 eaten and 4,085 burned said "niet volledig" although everything was
+  logged, because half of a very active day is a lot. Now half of what the person usually burns is enough, and an open day that still does not
+  count says why, with one button: "Ik heb alles ingevuld" (and back: "Er ontbreekt nog iets"). What the person says wins from the guess, also
+  for what the target learns. Server (`V61__food_day_complete.sql`), web and app; the app part comes with build 5.
+- [ ] From an incomplete day to its Eten page (BL-236); the same for who has no Garmin (BL-280); small ends (BL-242, BL-292).
 
 ## Mijn maaltijden: save a logged meal and log it again (ADR 0022 F36, design D97): built 2026-12-16 (retro 050)
 GitHub issue 10: what she eats often had to be entered again every time. Now a meal on the day page can be saved under a
@@ -122,9 +134,19 @@ Owner: built very fast, missing guardrails and good choices in the backend, abov
   reads of raw samples: Body Battery read every sample of up to 180 days for one value a day (and went through the user's
   whole history to find them), and the journal had Postgres unpack 17 days of heart rate. Now only the 90 minutes around each
   wake are read, and the heart rate comes as one array a day. Old and new in turns on 130 days of stub data, same answers:
-  home 36 to 22 ms, dashboard 29 to 16, status 28 to 20, week 22 to 18, journal 16 to 6. Not measured on the real server.
-- [x] Eight shards from this work are in Strata (2026-12-17): the separation of users (three), secrets and errors (two), the
-  Host/Origin filter, the budget of statements, and the shrinking list for old violations.
+  home 36 to 22 ms, dashboard 29 to 16, status 28 to 20, week 22 to 18, journal 16 to 6. Not measured on the real server (BL-270). Retro 055.
+- [x] Nine shards from this work are in Strata (2026-12-17): the separation of users (three), secrets and errors (two), the
+  Host/Origin filter, the budget of statements, the shrinking list for old violations, and a read that fetches only the samples it uses.
+- [x] BL-271: more indexes do not help, measured with five years of made-up data (three tried: at most 5 ms, on small pages; the
+  existing ones already start with the user and the date). What grew was "what works for you": it read every column of every
+  day, and Insights read it twice. Now it has its own port with the six values it uses (`EffectDayQueries`), and one read for the
+  insights and the journal together (`InsightsPageService`). Same answers on all 18 pages measured. With five years: insights 96
+  to 47 ms, dashboard 60 to 45, status 66 to 54; with 130 days insights 10 to 6 (on the Mac, the median of 41 requests after a
+  warm-up, one run per version; the pages that did not change moved up to 3 ms between the runs). What is left is the Body Battery around each
+  wake, which the core needs for its rule (BL-270).
+- [x] BL-216, the fourth: `insights` has its own ports, and `insights` and `dashboard` are in no cycle any more (19 packages
+  left, 91 dependencies). The five daily values (`EffectMetric`) and the rule which morning follows an activity (`Mornings`)
+  went to `dashboard`, which measures them. Only moves: no answer, query or rule changed.
 - [ ] BL-216 (the next features, then `planner`), BL-217, BL-218, BL-220, BL-221.
 
 ## A named brand is looked up in Open Food Facts, and you choose the product (ADR 0029 P5, P6): built 2026-12-16 (retro 048)

@@ -126,6 +126,9 @@ now() {
   # shellcheck disable=SC2086  # the list of parts
   tar -C "$part_dir" -cf "$part_dir/backup.tar" $PARTS
   mv "$part_dir/backup.tar" "$target"
+  # The Veiligheid page shows the age of this note (ADR 0046 §1.5); not noting it never fails the backup.
+  sql garmincoach -c "INSERT INTO server_setting (key, value, secret, updated_at) VALUES ('backup.lastEncryptedAt', to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), false, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at" >/dev/null 2>&1 \
+    || echo "backup: made the backup, but OpenCoach could not note it: its Veiligheid page keeps the previous time" >&2
   say "made $target ($(du -h "$target" | cut -f1 | tr -d ' ')). Copy it to another machine: a backup on this disk is lost with it."
 
   if [ -n "$keep" ]; then

@@ -16,7 +16,8 @@
   before the lead's full verification run: `git fetch -q origin`, then `git log --all --since=7.days --name-only
   --format= -- backend/app/src/main/resources/db/migration | grep -o 'V[0-9]*__' | sort -uV | tail -1`. Taken = `git mv`
   to the next free number before the run (retro 041: V56 and V57 were taken mid-verification; three full runs).
-  `user_id` has no column default (V38): every INSERT, seed and test names it. The app pool may log in as the optional
-  LOGIN role (ADR 0019 U19); Flyway always runs as the owner.
+  `user_id` has no column default (V38): every INSERT, seed and test names it. In the image Flyway runs as the
+  owner in a process before the server, which logs in as a LOGIN role without the owner's password (`backend/start.sh`, ADR
+  0046 §1.4): nothing in the application may need the owner. From the IDE it is one process, as the owner.
   App connections run as `garmincoach_app` (set by the pool hook); test setup and inspection SQL uses the owner connection.
   One Garmin key per user, never shared (ToS risk accepted by the user, ADR 0019 section 0).

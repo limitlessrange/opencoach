@@ -4,7 +4,7 @@ import dev.opencoach.core.call.SignVerdict
 import dev.opencoach.core.dashboard.HrvBand
 import dev.opencoach.core.dashboard.RangeSource
 import dev.opencoach.core.dashboard.RangeStatus
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant

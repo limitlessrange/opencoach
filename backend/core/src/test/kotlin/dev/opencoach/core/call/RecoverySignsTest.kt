@@ -1,7 +1,7 @@
 package dev.opencoach.core.call
 
 import dev.opencoach.core.dashboard.HrvBand
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory

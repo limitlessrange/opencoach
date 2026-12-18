@@ -33,7 +33,9 @@
 - The same table for a component that keeps a choice (week, open rows) while reads land. It also names every other reader
   of that store (grep its `reload`) and what can replace the component (error page, other section). An outside cell is
   tested by the event itself (the pull, the other page's failed read, an answer across the week's edge), nothing tapped
-  first; a call on the store does not count (retro 053: 4 of 4 musts stood in the table).
+  first, and by coming back from it: once with the request still open, once on the failure; a call on the store does not count
+  (retros 053, 056: 7 of 7 musts stood in the table). "Cannot happen here" cites the host that ships: for the app `iosApp/`
+  and `ScreenViewController.kt`, never `App.kt` (the snapshot chrome; retro 056: the tab row was ruled on it, wrongly).
 - A test that something fits (fold, one row, width) also asserts what gave way for it: what is still on screen on the
   fullest day. An order of giving way is ruled on measured heights (retro 051: the five words fitted, the advice was gone).
 

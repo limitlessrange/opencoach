@@ -2,7 +2,7 @@ package dev.opencoach.core.energy
 
 import dev.opencoach.core.dashboard.DayInputs
 import dev.opencoach.core.dashboard.MetricSeries
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import java.time.LocalDate
 
 /** ADR 0034 section 10.1: the four signals of the morning outlook, in output order. */

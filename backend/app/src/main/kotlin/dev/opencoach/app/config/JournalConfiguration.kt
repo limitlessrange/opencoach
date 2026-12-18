@@ -1,12 +1,15 @@
 package dev.opencoach.app.config
 
 import dev.opencoach.core.dashboard.DashboardInputs
+import dev.opencoach.core.insights.InsightsService
+import dev.opencoach.core.insights.port.EffectDayQueries
+import dev.opencoach.core.journal.InsightsPageService
 import dev.opencoach.core.journal.JournalInsightsService
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.journal.StretchingJournal
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.JournalRepository
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightsQueries
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock
@@ -33,8 +36,13 @@ class JournalConfiguration {
         repo: JournalRepository,
         queries: JournalQueries,
         insights: InsightsQueries,
+        days: EffectDayQueries,
         inputs: DashboardInputs,
         clock: Clock,
         sync: SyncProperties,
-    ) = JournalInsightsService(repo, queries, insights, inputs, clock, sync.zone)
+    ) = JournalInsightsService(repo, queries, insights, days, inputs, clock, sync.zone)
+
+    /** `GET /api/insights`: the effect cards and the journal cards from one read of the daily series. */
+    @Bean
+    fun insightsPageService(insights: InsightsService, journal: JournalInsightsService) = InsightsPageService(insights, journal)
 }

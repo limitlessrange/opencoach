@@ -1,6 +1,5 @@
 package dev.opencoach.core.dashboard
 
-import dev.opencoach.core.insights.EffectMetric
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.model.BodyBatterySample
 import org.assertj.core.api.Assertions.assertThat

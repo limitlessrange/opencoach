@@ -3,11 +3,12 @@
 import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useF } from "@/components/food/useF";
 import { useWidth } from "@/components/week/useWidth";
-import type { TargetHistory } from "@/lib/api";
-import { barMax, dayView, isStacked, LABEL_SEP, lastDate, meanOf, neighbours, resolveMonday, shortDate, weekDays, weekLabelParts, weekOf, type DayView } from "@/lib/burned";
+import type { TargetHistory, TargetHistoryDay } from "@/lib/api";
+import { barMax, dayView, isStacked, LABEL_SEP, lastDate, meanOf, neighbours, resolveMonday, sendsOf, shortDate, weekDays, weekLabelParts, weekOf, type DayView } from "@/lib/burned";
 import { ifLeft } from "@/lib/leftFocus";
 import { DASH } from "@/lib/format";
-import { nb } from "@/lib/food";
+import { kcalN, nb } from "@/lib/food";
+import type { DayLog } from "./useDayLog";
 import "./burned.css";
 
 function Bar({ pct, open, kind }: { pct: number | null; open: boolean; kind: "eaten" | "burned" }) {
@@ -59,11 +60,55 @@ function Cells({ v, stacked, eatenText, burnedText, chevron }: { v: DayView; sta
 }
 
 /**
+ * Design 8: the reason an open day gives and its one button. The line is a polite live region; the button is the same element
+ * through confirm, busy, "Opnieuw" and missing, so focus never moves (busy = aria-disabled + aria-busy, never `disabled`).
+ */
+function LogBlock({ d, v, log, onFocus, onBlur }: { d: TargetHistoryDay; v: DayView; log: DayLog; onFocus: () => void; onBlur: (e: React.FocusEvent<HTMLButtonElement>) => void }) {
+  const { f } = useF();
+  const kind = v.log;
+  if (kind === null) return null;
+  const mine = log.saving !== null && log.saving.date === v.date ? log.saving : null;
+  const saveFailed = mine?.phase === "SAVE_FAILED";
+  const readFailed = mine?.phase === "READ_FAILED";
+  const reason =
+    kind === "low" ? nb(f("burned.log.low", { kcal: d.intakeKcal === null ? DASH : kcalN(d.intakeKcal) })) : f(kind === "marked" ? "burned.log.marked" : "burned.log.confirmed");
+  const words = saveFailed || readFailed ? f("food.saveRetry") : f(kind === "confirmed" ? "burned.log.missing" : "burned.log.confirm");
+  return (
+    <div className="be-log">
+      <div className="be-logstatus" role="status">
+        {readFailed ? (
+          <p className="be-logline">{f("burned.log.readFailed")}</p>
+        ) : (
+          <>
+            <p className="be-logline">{reason}</p>
+            {saveFailed && <p className="be-logline be-logfail">{f("burned.log.saveFailed")}</p>}
+          </>
+        )}
+      </div>
+      <button
+        type="button"
+        className="wk-textbtn fa-verb be-logbtn"
+        data-log={v.date}
+        aria-disabled={log.busy || undefined}
+        aria-busy={log.busy || undefined}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onClick={() => {
+          if (!log.busy) log.press(v.date, mine !== null ? mine.sends : sendsOf(kind));
+        }}
+      >
+        {words}
+      </button>
+    </div>
+  );
+}
+
+/**
  * "Gegeten en verbrand" (design D98): one ISO week of day rows, eaten above burned, the difference as a word, the week's mean on
  * top, a tap on a day for resting and active. Every decision lives in `lib/burned.ts`; this draws it. State kept here: the picked
  * week (its Monday) and the open days (dates), never an index (design 4).
  */
-export function BurnedEaten({ history, toHeading }: { history: TargetHistory; toHeading: () => void }) {
+export function BurnedEaten({ history, toHeading, log }: { history: TargetHistory; toHeading: () => void; log: DayLog }) {
   const { f, w } = useF();
   const [ref, width] = useWidth();
   // The week is set once, when the section mounts with the first answer; after that only ‹ › moves it (design 4). A re-read
@@ -94,6 +139,7 @@ export function BurnedEaten({ history, toHeading }: { history: TargetHistory; to
   const prevRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const focusedDay = useRef<string | null>(null);
+  const focusedLog = useRef<string | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const idBase = useId();
 
@@ -103,7 +149,7 @@ export function BurnedEaten({ history, toHeading }: { history: TargetHistory; to
   const max = barMax(history);
   const views = weekDays(history, monday).map((d) => ({ d, v: dayView(f, d, d.date === last, max) }));
 
-  // A day that lost its burned value closes (it cannot open any more); it stays closed if the value comes back.
+  // A day that can not open any more (no burned value and no line of design 8) closes; it stays closed if that comes back.
   const stale = [...open].filter((date) => !views.some(({ v }) => v.date === date && v.canOpen));
   if (stale.length > 0) setOpen(new Set([...open].filter((date) => !stale.includes(date))));
 
@@ -114,19 +160,32 @@ export function BurnedEaten({ history, toHeading }: { history: TargetHistory; to
       focusedDay.current = null;
       toHeading();
     }
+    // The button of a day's line goes (the day is today now, its food was deleted): focus goes to the day's row, else the heading.
+    const logDate = focusedLog.current;
+    if (logDate !== null && !listRef.current?.querySelector(`button[data-log="${logDate}"]`)) {
+      focusedLog.current = null;
+      const row = listRef.current?.querySelector<HTMLButtonElement>(`button[data-date="${logDate}"]`);
+      if (row) row.focus();
+      else toHeading();
+    }
   });
 
   const go = (target: string | null, other: React.RefObject<HTMLButtonElement | null>) => {
     if (target === null) return;
     const around = neighbours(history, target);
     focusedDay.current = null;
+    focusedLog.current = null;
+    log.clearFailure();
     setPicked(target);
     setOpen(new Set());
     // at an end that button is gone: focus goes to the other one
     if ((target === prev && around.prev === null) || (target === next && around.next === null)) other.current?.focus();
   };
 
-  const toggle = (date: string) => setOpen((now) => (now.has(date) ? new Set([...now].filter((x) => x !== date)) : new Set([...now, date])));
+  const toggle = (date: string) => {
+    if (open.has(date)) log.clearFailure(date);
+    setOpen((now) => (now.has(date) ? new Set([...now].filter((x) => x !== date)) : new Set([...now, date])));
+  };
 
   const label = weekLabelParts(f, w, history, monday);
   const mean = meanOf(f, weekOf(history, monday));
@@ -215,7 +274,7 @@ export function BurnedEaten({ history, toHeading }: { history: TargetHistory; to
               {isOpen && (
                 <div className="be-open" id={blockId}>
                   {v.first !== null && <p className="be-first">{v.first}</p>}
-                  {v.parts === null ? (
+                  {!v.showParts ? null : v.parts === null ? (
                     <p className="be-noparts">{f("burned.day.noParts")}</p>
                   ) : (
                     <>
@@ -229,6 +288,19 @@ export function BurnedEaten({ history, toHeading }: { history: TargetHistory; to
                       </p>
                     </>
                   )}
+                  <LogBlock
+                    d={d}
+                    v={v}
+                    log={log}
+                    onFocus={() => {
+                      focusedLog.current = v.date;
+                    }}
+                    onBlur={(e) =>
+                      ifLeft(e.currentTarget, () => {
+                        if (focusedLog.current === v.date) focusedLog.current = null;
+                      })
+                    }
+                  />
                 </div>
               )}
             </li>

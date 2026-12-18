@@ -161,6 +161,34 @@ class FoodLogTablesTest @Autowired constructor(
         }.isInstanceOf(DataAccessException::class.java)
     }
 
+    /** V61 (ADR 0022 F38.4): `complete` is NOT NULL DEFAULT false, so a row from before keeps what it was, and the two statements exclude each other. */
+    @Test
+    fun `V61 complete defaults to false, never both statements fit in a row, and the upserts keep them apart`() {
+        val column = postgres.owner.queryForMap(
+            "SELECT column_default, is_nullable FROM information_schema.columns WHERE table_name = 'food_day' AND column_name = 'complete'",
+        )
+        assertThat(column).containsEntry("column_default", "false").containsEntry("is_nullable", "NO")
+        postgres.owner.update("INSERT INTO food_day (user_id, calendar_date, incomplete, updated_at) VALUES (?, ?, true, now())", a, day) // as V22 wrote it
+        assertThat(postgres.owner.queryForMap("SELECT incomplete, complete FROM food_day WHERE user_id = ?", a)).containsEntry("incomplete", true).containsEntry("complete", false)
+        assertThatThrownBy {
+            postgres.owner.update("UPDATE food_day SET complete = true WHERE user_id = ? AND calendar_date = ?", a, day)
+        }.isInstanceOf(DataAccessException::class.java).hasStackTraceContaining("food_day_statement_exclusive")
+        assertThatThrownBy {
+            postgres.owner.update("INSERT INTO food_day (user_id, calendar_date, incomplete, complete, updated_at) VALUES (?, ?, true, true, now())", a, day.plusDays(1))
+        }.isInstanceOf(DataAccessException::class.java)
+
+        UserScope.run(a) {
+            food.setComplete(UserId(a), day, true, now)
+            food.setComplete(UserId(a), day, true, now)
+            assertThat(food.isIncomplete(UserId(a), day)).describedAs("complete clears incomplete").isFalse()
+            food.setIncomplete(UserId(a), day, true, now)
+            assertThat(postgres.owner.queryForObject("SELECT complete FROM food_day WHERE user_id = ?", Boolean::class.java, a)).describedAs("incomplete clears complete").isFalse()
+            food.setComplete(UserId(a), day, false, now)
+            assertThat(food.isIncomplete(UserId(a), day)).describedAs("a false clears only its own").isTrue()
+        }
+        UserScope.run(b) { assertThat(food.isIncomplete(UserId(b), day)).isFalse() }
+    }
+
     // ------------------------------------------------------------------------------------------ food_product (global)
 
     @Test

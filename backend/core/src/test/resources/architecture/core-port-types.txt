@@ -47,8 +47,6 @@ FunctionsRepository
 GarminDataSource
 GarminDataSources
 GarminSourceException
-InsightSession
-InsightsQueries
 ManualWorkouts
 MealPlanWriter
 MealSlot

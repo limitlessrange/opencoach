@@ -1,0 +1,48 @@
+package dev.opencoach.app.web
+
+import dev.opencoach.app.auth.AuthProperties
+import dev.opencoach.app.security.SecurityStatusService
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
+
+data class StateResponse(val state: String)
+
+data class BackupResponse(val state: String, val lastAt: Instant?)
+
+data class SecondFactorResponse(val state: String, val admins: Int)
+
+/** `GET /api/admin/security` (ADR 0046 section 5): states only, never a password, key, token, role name or path. */
+data class SecurityResponse(
+    val loginRole: StateResponse,
+    val backup: BackupResponse,
+    val secondFactor: SecondFactorResponse,
+    val version: String,
+)
+
+/**
+ * The Veiligheid page's read (ADR 0046 sections 1.5 and 5). Admin only, same check order as `/api/admin/users`:
+ * `404 AUTH_DISABLED`, `401 UNAUTHENTICATED`, `403 ADMIN_REQUIRED`. Always registered; a GET, so the demo allows it.
+ */
+@RestController
+@RequestMapping("/api/admin/security")
+class AdminSecurityController(
+    private val service: SecurityStatusService,
+    private val properties: AuthProperties,
+) {
+
+    @GetMapping
+    fun get(http: HttpServletRequest): SecurityResponse {
+        requireAdmin(properties, http)
+        val status = service.status()
+        return SecurityResponse(
+            loginRole = StateResponse(status.loginRole.name),
+            backup = BackupResponse(status.backup.state.name, status.backup.lastAt),
+            // Not in OpenCoach yet (ADR 0046 section 3).
+            secondFactor = SecondFactorResponse("NOT_AVAILABLE", status.admins),
+            version = status.version,
+        )
+    }
+}

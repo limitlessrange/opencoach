@@ -66,7 +66,7 @@ class JdbcJournalQueries(private val jdbc: JdbcClient) : JournalQueries {
             .distinctBy { it.at }
             .sortedBy { it.at }
 
-    /** Rows `[epochMs, bpm|null]` with from <= at < to. A row that is not an array and a cell that is not a number are skipped. */
+    /** Rows `[epochMs, bpm|null]` with from <= at < to; Garmin's epochs are whole milliseconds. A row that is not an array and a cell that is not a number are skipped. */
     private fun samplesOf(cells: String, from: Instant, to: Instant): List<HeartRateSample> {
         val rows = json.readTree(cells)
         if (!rows.isArray) return emptyList()

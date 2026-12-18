@@ -3,7 +3,6 @@ package dev.opencoach.core.dashboard
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.dashboard.FactorEval.Missing
 import dev.opencoach.core.dashboard.FactorEval.Present
-import dev.opencoach.core.insights.EffectMetric
 import dev.opencoach.core.model.DateRange
 import java.time.Instant
 import java.time.LocalDate

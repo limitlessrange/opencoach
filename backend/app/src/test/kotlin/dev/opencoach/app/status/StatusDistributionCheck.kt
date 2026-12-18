@@ -16,6 +16,7 @@ import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.fitness.WeekVerdictService
 import dev.opencoach.core.insights.InsightsService
+import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.status.Phase
 import dev.opencoach.core.status.StatusService
 import dev.opencoach.core.workout.WorkoutResponseService
@@ -93,7 +94,7 @@ object S28Distribution {
             val service = StatusService(
                 inputs, BodyService(bodyLog, clock, zone, journal), bodyLog,
                 CheckinService(checkins, clock, zone, dashboards), WorkoutResponseService(workouts, dashboards, clock, zone),
-                InsightsService(insightsQueries, inputs, clock, zone), statusQueries, WeekVerdictService(dashboards, inputs, statusQueries), clock, zone, Phase.MORNING,
+                InsightsService(insightsQueries, inputs.effectDays(), inputs, clock, zone), statusQueries, WeekVerdictService(dashboards, inputs, statusQueries), clock, zone, Phase.MORNING,
             )
             val s = try {
                 service.status(testUser())

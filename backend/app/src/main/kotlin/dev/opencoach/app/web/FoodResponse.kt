@@ -278,6 +278,8 @@ data class TargetHistoryDayResponse(
     val burnedRestingKcal: Int? = null,
     val burnedActiveKcal: Int? = null,
     val balanceKcal: Int? = null,
+    /** ADR 0022 F38.5: CONFIRMED, MARKED, ENOUGH or LOW; null without an intake. Sent for every mode. */
+    val logStatus: String? = null,
 )
 
 /** ADR 0022 F37.3: one ISO week starting Monday [from]; [meanBalanceKcal] is null under 4 [countedDays]. */
@@ -286,7 +288,7 @@ data class TargetHistoryWeekResponse(val from: LocalDate, val countedDays: Int, 
 data class TargetHistoryResponse(val days: List<TargetHistoryDayResponse>, val weeks: List<TargetHistoryWeekResponse> = emptyList())
 
 internal fun TargetHistoryDay.toResponse() = TargetHistoryDayResponse(
-    date, intakeKcal, complete, weightAvg7Kg, expenditureKcal, source.name, targetKcal, carbTargetG, burnedKcal, burnedRestingKcal, burnedActiveKcal, balanceKcal,
+    date, intakeKcal, complete, weightAvg7Kg, expenditureKcal, source.name, targetKcal, carbTargetG, burnedKcal, burnedRestingKcal, burnedActiveKcal, balanceKcal, logStatus?.name,
 )
 
 internal fun TargetHistory.toResponse() = TargetHistoryResponse(days.map { it.toResponse() }, weeks.map { TargetHistoryWeekResponse(it.from, it.countedDays, it.meanBalanceKcal) })

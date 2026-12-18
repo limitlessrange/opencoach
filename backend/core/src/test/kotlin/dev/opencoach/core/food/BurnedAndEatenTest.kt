@@ -15,6 +15,17 @@ class BurnedAndEatenTest {
     private fun one(f: DayFacts, today: LocalDate = this.today, watch: Boolean = true) = BurnedAndEaten.days(listOf(f), today, watch).single()
 
     @Test
+    fun `a hard training day eaten under half of its burn has a difference once it reaches half of the usual burn (ADR 0022 F38)`() {
+        val hard = DayFacts(monday.minusDays(2), 4085.0, 1700.0, 1760.0, incomplete = false, usualBurnKcal = 2700.0)
+        val withoutUsual = hard.copy(usualBurnKcal = null)
+        val said = withoutUsual.copy(complete = true)
+
+        assertThat(one(hard).balanceKcal).isEqualTo(1760 - 4085)
+        assertThat(one(withoutUsual).balanceKcal).describedAs("no usual burn: the day's own total alone, as before").isNull()
+        assertThat(one(said).balanceKcal).describedAs("the person said it is complete").isEqualTo(1760 - 4085)
+    }
+
+    @Test
     fun `yesterday has no difference until the watch uploaded today`() {
         val waiting = one(facts(monday.minusDays(1)), watch = false)
         val done = one(facts(monday.minusDays(1)), watch = true)

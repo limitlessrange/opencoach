@@ -259,6 +259,7 @@ where they differ. User decisions: U8 (admin password reset), U7 (zone deferred)
      name is configured (the password is set from the env, never logged). When unset, everything works as today and
      one WARN at start says RLS is not an injection boundary. `deploy/compose.yml` passes the vars;
      `deploy/README.md` gets the exact server steps (a user-side step; the deploy must not break before it is done).
+     *Since 2026-12-17 the image always uses a login role and runs Flyway in a process of its own (ADR 0046 §1.4).*
   2. **Drop the staging default (Z3).** A new migration removes the `user_id` column defaults (V13-V22); the stub seeds
      and owner tooling name `user_id`. The U14 source-hygiene test stays.
   3. **Orphan key sweep (Z4).** At start, key directories under the key root without an `app_user` row are removed

@@ -55,8 +55,12 @@ data class BurnedDay(
     val burnedPct: Float?,
     val eatenOpen: Boolean,
     val burnedOpen: Boolean,
-    /** A day without `burnedKcal` cannot open: it is plain text. */
+    /** A day opens with a burned value or with a line of design 8 (`logStatus`); else it is plain text. */
     val canOpen: Boolean,
+    /** The day has `burnedKcal`: its open block holds the resting and active lines (or `burned.day.noParts`); without it only the log. */
+    val hasBurned: Boolean,
+    /** Design 8: the reason line and the one button of the day, null = none. */
+    val log: DayLog?,
     /** The first line of an open day, only with a difference (0 = "Evenveel"). */
     val first: String?,
     /** The resting and active lines of an open day, null = the `burned.day.noParts` line. */
@@ -217,7 +221,7 @@ object Burned {
     /** "ma 7": the date column. */
     fun shortDate(date: String, lang: Lang): String = formatWeekdayShort(date, lang) + " " + (CalendarDate.parse(date)?.day ?: "")
 
-    fun dayView(lang: Lang, d: TargetHistoryDay, isToday: Boolean, max: Double): BurnedDay {
+    fun dayView(lang: Lang, d: TargetHistoryDay, isToday: Boolean, max: Double, saving: LogSaving? = null): BurnedDay {
         val burned = d.burnedKcal
         val balance = d.balanceKcal
         val resting = d.burnedRestingKcal
@@ -254,7 +258,9 @@ object Burned {
             burnedPct = pct(burned, max),
             eatenOpen = kind == BurnedWord.TODAY || kind == BurnedWord.INCOMPLETE,
             burnedOpen = kind == BurnedWord.TODAY || kind == BurnedWord.WAITING,
-            canOpen = burned != null,
+            canOpen = BurnedLog.canOpen(d, isToday),
+            hasBurned = burned != null,
+            log = BurnedLog.view(lang, d, isToday, saving),
             first = first,
             parts = if (resting != null && active != null) FoodText.w(lang, "food.kcal", "n" to FoodText.n(resting, lang)) to FoodText.w(lang, "food.kcal", "n" to FoodText.n(active, lang)) else null,
             eatenText = eatenText,
@@ -330,9 +336,10 @@ data class BurnedState(val week: String? = null, val open: Set<String> = emptySe
     /** A tap on a day: that day toggles; no other day moves. */
     fun toggle(date: String): BurnedState = copy(open = if (date in open) open - date else open + date)
 
-    /** A re-read took `burnedKcal` from a day: it cannot open any more, so it closes (and stays closed if the value comes back). */
+    /** A re-read took what let a day open from it (`burnedKcal` and its line of design 8): it closes (and stays closed if it comes back). Same rule as the row's. */
     fun pruned(h: TargetHistory): BurnedState {
-        val keep = open.filter { date -> h.days.any { it.date == date && it.burnedKcal != null } }.toSet()
+        val last = Burned.lastDate(h)
+        val keep = open.filter { date -> h.days.any { it.date == date && BurnedLog.canOpen(it, it.date == last) } }.toSet()
         return if (keep.size == open.size) this else copy(open = keep)
     }
 

@@ -3,7 +3,7 @@ package dev.opencoach.core.call
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.HrvBand
 import dev.opencoach.core.dashboard.Metric
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import kotlin.math.abs
 
 /**

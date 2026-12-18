@@ -7,6 +7,7 @@ import dev.opencoach.core.coach.ActionPayloads
 import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.FoodLogPayload
 import dev.opencoach.core.coach.port.ModelMessage
+import dev.opencoach.core.coach.port.ModelPurpose
 import dev.opencoach.core.coach.port.ModelReply
 import dev.opencoach.core.coach.port.ModelRequest
 import dev.opencoach.core.coach.port.ModelStop
@@ -120,24 +121,38 @@ class CoachHubToolsTest {
     }
 
     @Test
-    fun `log_food drops items that fail S1 and counts them on the card`() {
-        val f = fixture(
-            call(
-                "log_food",
-                """{"date":"2026-11-29","slot":"LUNCH","items":[$bread,
+    fun `log_food names the items that fail S1 once, then drops them and counts them on the card (ADR 0025 A27)`() {
+        val args = """{"date":"2026-11-29","slot":"LUNCH","items":[$bread,
                     {"name":"Mysterieuze reep","amount":1,"unit":"serving","kcal":100,"proteinG":50,"carbsG":50,"fatG":50},
                     {"name":"Zonder eenheid","amount":1,"kcal":100,"proteinG":5,"carbsG":10,"fatG":4},
                     {"name":"Te veel","amount":1,"unit":"serving","kcal":5000,"proteinG":5,"carbsG":10,"fatG":4},
-                    {"name":"","amount":1,"unit":"g","kcal":100,"proteinG":5,"carbsG":10,"fatG":4}]}""",
-            ),
-        )
+                    {"name":"","amount":1,"unit":"g","kcal":100,"proteinG":5,"carbsG":10,"fatG":4}]}"""
+        val f = fixture(call("log_food", args, "first"), call("log_food", args, "second"))
 
         f.chat.send(TEST_USER, "lunch gisteren", null)
 
+        assertThat(f.results().map { it.isError }).containsExactly(true, false)
+        assertThat(f.results().first().json).contains("UNUSABLE_ITEMS").contains("Mysterieuze reep, Zonder eenheid, Te veel, item 5").contains("ALL 5 items").doesNotContain("Brood met kaas")
         val payload = f.actions.of(TEST_USER).single().payload as FoodLogPayload
         assertThat(payload.items.map { it.name }).containsExactly("Brood met kaas")
         assertThat(payload.dropped).isEqualTo(4)
         assertThat(payload.date.toString()).isEqualTo("2026-11-29")
+    }
+
+    @Test
+    fun `each food card of a turn names its own unusable items, and a third refusal is never given (ADR 0025 A27)`() {
+        fun mixed(slot: String, bad: String) = """{"slot":"$slot","items":[$bread,{"name":"$bad","amount":1,"unit":"serving","kcal":5000,"proteinG":5,"carbsG":10,"fatG":4}]}"""
+        val f = fixture(
+            call("log_food", mixed("LUNCH", "Taart"), "a"), call("log_food", mixed("SNACK", "Reep"), "b"), call("log_food", mixed("DINNER", "Soep"), "c"),
+        )
+
+        f.chat.send(TEST_USER, "lunch, tussendoortje en avondeten", null)
+
+        val results = f.results()
+        assertThat(results.map { it.isError }).containsExactly(true, true, false)
+        assertThat(results[0].json).contains("Taart")
+        assertThat(results[1].json).contains("UNUSABLE_ITEMS").contains("Reep").doesNotContain("Taart")
+        assertThat((f.actions.of(TEST_USER).single().payload as FoodLogPayload)).matches { it.slot == FoodSlot.DINNER && it.dropped == 1 }
     }
 
     @Test
@@ -229,6 +244,86 @@ class CoachHubToolsTest {
             assertThat(tools.getValue(name)).describedAs("optional, never required").doesNotContain("\"required\":[\"name\",\"amount\",\"unit\",\"kcal\",\"micros\"")
         }
         assertThat(tools.getValue("edit_food")).describedAs("V10: edit_food never touches them").doesNotContain("micros")
+    }
+
+    // ------------------------------------------------------------------------------------------------ ADR 0041 V19
+
+    /** A chat that completes the facts: [facts] answers the separate call, the chat itself calls [calls] and then says "ok". */
+    private fun factsFixture(vararg calls: ToolCall, turnDeadline: java.time.Duration = CoachChatService.DEFAULT_TURN_DEADLINE, facts: () -> String): Fixture {
+        var chats = 0
+        val model = FakeLanguageModel { request, _ ->
+            when {
+                request.purpose == ModelPurpose.ESTIMATE_FOOD -> ModelReply(facts(), emptyList(), ModelStop.END)
+                ++chats == 1 -> ModelReply(null, calls.toList(), ModelStop.TOOL_CALLS)
+                else -> ModelReply("Ik heb het klaargezet.", emptyList(), ModelStop.END)
+            }
+        }
+        val world = PlannerWorld(model = model)
+        world.clock.now = instantAt(monday, "08:00")
+        world.sig.current = signals(today = monday)
+        world.enable(CoachProfile())
+        val messages = FakeCoachMessages()
+        val actions = FakeCoachActions()
+        val reads = FakeReads()
+        val store = FakeChatTurnStore(world.plans, world.profiles, messages, actions)
+        val chat = CoachChatService(
+            world.plans, world.profiles, messages, store, actions, world.contexts, world.sig, reads, world.models, world.clock, ZONE, turnDeadline = turnDeadline, completeFacts = true,
+        )
+        return Fixture(world, model, messages, chat, actions, reads)
+    }
+
+    private fun Fixture.factRequests() = model.requests.filter { it.purpose == ModelPurpose.ESTIMATE_FOOD }
+
+    private val spread = """{"name":"Aardbeien fruit spread","amount":20,"unit":"g","kcal":45,"proteinG":0.1,"carbsG":11,"fatG":0}"""
+
+    @Test
+    fun `a lunch the model logs without vitamins and NOVA groups gets both on the card, and the coach sees no value`() {
+        val f = factsFixture(call("log_food", """{"slot":"lunch","items":[$bread,$spread]}""")) {
+            """{"items":[{"n":1,"micros":[{"id":"fibre","amount":5.5}],"nova":3},{"n":2,"micros":[{"id":"vitaminC","amount":1.25}],"nova":4}]}"""
+        }
+
+        f.chat.send(TEST_USER, "log mijn lunch", null)
+
+        val items = (f.actions.of(TEST_USER).single().payload as FoodLogPayload).items
+        assertThat(items.map { it.micros }).containsExactly(Micros(mapOf(Micro.FIBRE to 5.5)), Micros(mapOf(Micro.VITAMIN_C to 1.25)))
+        assertThat(items.map { it.nova }).containsExactly(Nova(3, NovaSource.ESTIMATE), Nova(4, NovaSource.ESTIMATE))
+        assertThat(items.map { it.kcal }).containsExactly(320.0, 45.0)
+        assertThat(f.factRequests()).hasSize(1)
+        assertThat(f.model.requests.last().messages.filterIsInstance<ModelMessage.ToolResult>().single().json).doesNotContain("5.5").doesNotContain("1.25").doesNotContain("nova")
+    }
+
+    @Test
+    fun `when the facts fail the card is still made, and they are not asked again for the next card of the turn`() {
+        val f = factsFixture(call("log_food", """{"slot":"lunch","items":[$bread]}""", "a"), call("log_food", """{"slot":"snack","items":[$spread]}""", "b")) { "geen idee" }
+
+        f.chat.send(TEST_USER, "log mijn lunch", null)
+
+        val cards = f.actions.of(TEST_USER).map { it.payload as FoodLogPayload }
+        assertThat(cards.map { it.items.single().name }).containsExactly("Brood met kaas", "Aardbeien fruit spread")
+        assertThat(cards.map { it.items.single().micros }).containsOnlyNulls()
+        assertThat(f.factRequests()).hasSize(1)
+    }
+
+    @Test
+    fun `the facts are not asked when the turn needs its time for the answer`() {
+        val f = factsFixture(call("log_food", """{"slot":"lunch","items":[$bread]}"""), turnDeadline = java.time.Duration.ofSeconds(30)) { error("not asked") }
+
+        f.chat.send(TEST_USER, "log mijn lunch", null)
+
+        assertThat(f.actions.of(TEST_USER)).hasSize(1)
+        assertThat(f.factRequests()).isEmpty()
+    }
+
+    @Test
+    fun `a fixed meal gets the facts too, and the same tap fills them in on what is logged today`() {
+        val f = factsFixture(call("set_fixed_meal", """{"slot":"breakfast","name":"Ontbijt","items":[$bread]}""")) { """{"items":[{"n":1,"micros":[{"id":"fibre","amount":5.5}],"nova":3}]}""" }
+        f.reads.fillable += TEST_USER to monday
+
+        f.chat.send(TEST_USER, "elke ochtend brood", null)
+
+        val payload = f.actions.of(TEST_USER).single().payload as dev.opencoach.core.coach.FixedMealPayload
+        assertThat(payload.items.single()).matches { it.micros == Micros(mapOf(Micro.FIBRE to 5.5)) && it.nova == Nova(3, NovaSource.ESTIMATE) }
+        assertThat(payload.fillDate).isEqualTo(monday)
     }
 
     // ------------------------------------------------------------------------------------------------ ADR 0042 N9 (rows 14 and 15)

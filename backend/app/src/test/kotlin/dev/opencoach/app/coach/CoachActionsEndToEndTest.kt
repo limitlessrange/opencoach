@@ -108,6 +108,7 @@ class CoachActionsEndToEndTest {
 
     private fun answer(text: String) = ModelReply(text, emptyList(), ModelStop.END)
 
+    /** A food card also asks for its facts (ADR 0041 V19), which gets the closing text here: unreadable, so the card stays as scripted. */
     private fun scripted(vararg calls: ToolCall): FakeLanguageModel {
         val model = FakeLanguageModel { _, n -> if (n == 1) toolCalls(*calls) else answer("Ik heb het klaargezet.") }
         models.model = model
@@ -148,6 +149,10 @@ class CoachActionsEndToEndTest {
         assertThat(JsonPath.read<String>(accepted.contentAsString, "$.action.status")).isEqualTo("DONE")
         assertThat(JsonPath.read<String>(accepted.contentAsString, "$.action.doneText")).isEqualTo("Toegevoegd bij ontbijt.")
         assertThat(entries()).containsExactly("Brood met kaas|ESTIMATE|BREAKFAST|2026-11-29")
+        // ADR 0041 V19: the model logs the bread without vitamins and NOVA group; the app has them completed before the card is made.
+        val day = JsonPath.parse(call("GET", "/api/food?date=2026-11-29").contentAsString)
+        assertThat(day.read<Int>("$.micros.withAny")).isEqualTo(1)
+        assertThat(postgres.owner.queryForObject("SELECT nova_group || ' ' || nova_source FROM food_entry", String::class.java)).isEqualTo("3 ESTIMATE")
 
         val again = call("POST", "/api/coach/actions/$id/accept")
         assertThat(again.status).isEqualTo(409)
@@ -207,12 +212,11 @@ class CoachActionsEndToEndTest {
     }
 
     @Test
-    fun `a food item that fails S1 is dropped from the card and counted, and a card with no valid item is a tool error without a card`() {
+    fun `a food item that fails S1 twice is dropped from the card and counted, and a card with no valid item is a tool error without a card`() {
+        val mixed = """{"slot":"SNACK","items":[$bread,{"name":"Reep","amount":1,"unit":"serving","kcal":100,"proteinG":50,"carbsG":50,"fatG":50}]}"""
         val model = scripted(
-            ToolCall(
-                "a", "log_food",
-                """{"slot":"SNACK","items":[$bread,{"name":"Reep","amount":1,"unit":"serving","kcal":100,"proteinG":50,"carbsG":50,"fatG":50}]}""",
-            ),
+            ToolCall("first", "log_food", mixed), // ADR 0025 A27: refused once, with the name
+            ToolCall("a", "log_food", mixed),
             ToolCall("b", "log_food", """{"slot":"SNACK","items":[{"name":"Reep","amount":1,"unit":"serving","kcal":100,"proteinG":50,"carbsG":50,"fatG":50}]}"""),
         )
 
@@ -220,9 +224,10 @@ class CoachActionsEndToEndTest {
 
         assertThat(JsonPath.read<List<String>>(r.contentAsString, "$.reply.actions[*].kind")).containsExactly("FOOD_LOG")
         assertThat(JsonPath.read<List<String>>(r.contentAsString, "$.reply.actions[0].lines").last()).isEqualTo("1 onderdeel kon de coach niet goed schatten en staat er niet bij.")
-        val results = model.requests[1].messages.filterIsInstance<ModelMessage.ToolResult>()
-        assertThat(results.map { it.isError }).containsExactly(false, true)
-        assertThat(results[1].json).contains("NO_VALID_ITEMS")
+        val results = model.requests.last().messages.filterIsInstance<ModelMessage.ToolResult>()
+        assertThat(results.map { it.isError }).containsExactly(true, false, true)
+        assertThat(results[0].json).contains("UNUSABLE_ITEMS").contains("Reep")
+        assertThat(results[2].json).contains("NO_VALID_ITEMS")
     }
 
     // ------------------------------------------------------------------------------------------------ update_profile

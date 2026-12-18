@@ -28,17 +28,18 @@ import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.FakeDashboardInputs
 import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.home.HomeService
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.model.BodyBatterySample
-import dev.opencoach.core.port.InsightSession
+import dev.opencoach.core.insights.port.InsightSession
 import dev.opencoach.core.port.ProgressPoint
 import dev.opencoach.core.port.Vo2Point
 import dev.opencoach.core.fitness.WeekVerdictService
 import dev.opencoach.core.insights.InsightsService
+import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.model.Vo2MaxSport
 import dev.opencoach.core.workout.FakeWorkoutQueries
 import dev.opencoach.core.workout.WorkoutActivity
@@ -111,7 +112,7 @@ private class StatusWorld {
         val body = BodyService(bodyRepo, clock, zone, journal)
         return StatusService(
             inputs, body, bodyRepo, CheckinService(checkinRepo, clock, zone, dashboards),
-            WorkoutResponseService(workouts, dashboards, clock, zone), InsightsService(insightsQueries, inputs, clock, zone), status,
+            WorkoutResponseService(workouts, dashboards, clock, zone), InsightsService(insightsQueries, inputs.effectDays(), inputs, clock, zone), status,
             WeekVerdictService(dashboards, inputs, status), clock, zone, override,
         )
     }

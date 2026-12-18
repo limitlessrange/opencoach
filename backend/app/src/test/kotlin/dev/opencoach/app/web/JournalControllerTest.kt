@@ -8,12 +8,12 @@ import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.MutableClock
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightsQueries
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.journal.MomentStatus
-import dev.opencoach.core.port.InsightSession
+import dev.opencoach.core.insights.port.InsightSession
 import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

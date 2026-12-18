@@ -434,6 +434,10 @@ data class FoodHiddenInput(val hidden: Boolean)
 @Serializable
 data class FoodDayInput(val incomplete: Boolean)
 
+/** ADR 0022 F38: the other statement of `PUT /api/food/days/{date}`; the body holds exactly one of the two keys, never both, also not as null. */
+@Serializable
+data class FoodDayCompleteInput(val complete: Boolean)
+
 /** ADR 0022 F35: `PUT /api/food/days/{date}/skips` of a plan meal; exactly one id is sent (the other key is absent, not null). */
 @Serializable
 data class FoodPlannedSkipInput(val plannedMealId: Long, val skipped: Boolean)
@@ -524,7 +528,16 @@ data class TargetHistoryDay(
     val burnedRestingKcal: Double? = null,
     val burnedActiveKcal: Double? = null,
     val balanceKcal: Double? = null,
+    /**
+     * ADR 0022 F38 (additive): why the day is or is not complete. null (no intake, or an older server that leaves it out) and UNKNOWN (a code
+     * this app does not know) give no reason line and no button.
+     */
+    val logStatus: LogStatus? = null,
 )
+
+/** ADR 0022 F38: CONFIRMED (said complete), MARKED (said incomplete), ENOUGH or LOW (the server's guess). */
+@Serializable(with = LogStatus.S::class)
+enum class LogStatus { CONFIRMED, MARKED, ENOUGH, LOW, UNKNOWN; object S : LenientEnumSerializer<LogStatus>("LogStatus", entries, UNKNOWN) }
 
 /** ADR 0022 F37: one ISO week of the history; [from] is its Monday, [meanBalanceKcal] null under 4 [countedDays]. */
 @Serializable

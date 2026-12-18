@@ -231,3 +231,8 @@ Added 2026-12-16 (estimate products, design review of issue 9):
 Added 2026-12-17 (retro 053, D98):
 - A scale that moves between pages of one chart: a label column sized to its text (`auto`, `fit-content`) changes the
   bars' width, so one length means two numbers. Label columns have one width on all pages; acceptance measures two pages.
+
+Added 2026-12-17 (ADR 0022 F38, design review of issue 11):
+- A button whose words are a statement ("Er ontbreekt nog iets", "I logged everything") drawn as bold text in the
+  colour of the text above it: it reads as the next sentence, not as a control. A text button that is not a command
+  always carries the text-button colour (`accent-text`).

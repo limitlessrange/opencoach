@@ -2,7 +2,8 @@ package dev.opencoach.app.config
 
 import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.insights.InsightsService
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.EffectDayQueries
+import dev.opencoach.core.insights.port.InsightsQueries
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock
@@ -12,6 +13,6 @@ import java.time.Clock
 class InsightsConfiguration {
 
     @Bean
-    fun insightsService(queries: InsightsQueries, inputs: DashboardInputs, clock: Clock, sync: SyncProperties) =
-        InsightsService(queries, inputs, clock, sync.zone)
+    fun insightsService(queries: InsightsQueries, days: EffectDayQueries, inputs: DashboardInputs, clock: Clock, sync: SyncProperties) =
+        InsightsService(queries, days, inputs, clock, sync.zone)
 }

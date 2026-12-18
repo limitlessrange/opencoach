@@ -1,12 +1,14 @@
 # ADR 0046: Less data to leak: safe defaults, short retention, encrypted backups
 
-Status: accepted (owner, 2026-12-17: the four steps, their order and the periods in §2). Built: §1.1, §1.3, §1.7
-(2026-12-17, `ServerComposeTest`) and §1.2 (`deploy/backup.sh`, `tools/backup-test.sh`), §1.6 (same day, for new images); the first four reach an existing install only
-when its host takes the new `compose.yml` and `backup.sh`. Details
-marked "lead" were filled in while writing and may be changed by the build's ruling; §7 lists what the owner still decides.
+Status: accepted (owner, 2026-12-17: the four steps, their order and the periods in §2). Built, all on
+2026-12-17: §1.1, §1.3 (`ServerComposeTest`), §1.2 (`deploy/backup.sh`, `tools/backup-test.sh`) and §1.7, which reach an existing
+install only when its host takes the new `compose.yml` and `backup.sh`; §1.4 (`StartScriptTest`, `DatabaseSetupTest`) and §1.6,
+which come with the images. §1.5 (contract and words in §5) on 2026-12-18 (`AdminSecurityEndToEndTest`, the words' parity tests), which comes with
+the images and needs the new `backup.sh` for its backup item. So step 1 is done. Details marked "lead" were filled in while writing and may be changed by the build's ruling; §7 lists what the owner still decides.
 
 Amends ADR 0001 (raw JSON and FIT files are kept for good), ADR 0009 (routes are always stored) and ADR 0018 (§6 and §8:
-both ports open on the own network, no variables; "Not doing (here)": no 2FA), each from the moment its step is built.
+both ports open on the own network, no variables; "Not doing (here)": no 2FA) and ADR 0019 (U19.1: the login role is optional),
+each from the moment its step is built.
 
 ## Context
 The owner (2026-12-17): we handle very personal data, leaks happen every day, and "ik voel me verantwoordelijk voor mensen
@@ -52,10 +54,61 @@ What makes it worse than it has to be:
    Postgres is on a network only the backend shares.
 4. **Database rights.** The app's own login role (ADR 0019 U19.1) becomes the default, not an option. The owner's password
    leaves the running backend's environment, so migrations run in a separate short-lived step. How an existing install gets
-   there without hand work is ruled before the build.
+   there without hand work is ruled before the build. Ruling and build (lead, 2026-12-17):
+   - Both steps are in the image, not in `compose.yml`: its entrypoint (`backend/start.sh`) first runs the migrations, the
+     grants and the login role as the owner (`DatabaseSetup`), in a process that ends, and then starts the server without that
+     password and without Flyway. So every install gets it with the next image, also behind a watcher and with an old compose file.
+   - Without a login role in `backend.env` the entrypoint uses `opencoach_login` with a new password at every start, which is
+     stored nowhere. A role the host set keeps working. Two installs in one Postgres must each set their own role.
+   - The jar and the entrypoint belong to root, so a running app cannot change what the next start runs as the owner. A start
+     takes 1 to 2 seconds longer (measured on an M-series Mac; more on a small server). The owner must be allowed to make roles,
+     which `compose.yml`'s is; with a Postgres of your own and a lesser owner the backend does not start. From the IDE or the bare jar it is one process as the owner, as before, with the WARN.
+   - **Not covered:** the container's own settings still hold the password, for the next start. Who can already run commands
+     inside the backend's container can catch it there, for example from the health check, which Docker starts with those
+     settings. A separate `migrate` service would close that, but a watcher that renews only the backend would then leave it on
+     an old schema and down, and no existing install would get it. Such an intruder reads everyone's data without it anyway
+     (ADR 0019 U19.6).
 5. **A "Veiligheid" page for admins**, web and app: the state of each item the server can know (login role, address over
    https, age of the last encrypted backup, admins without a second factor, server version) and what to do about it. It
-   names no secrets and does not claim what it cannot see, such as disk encryption.
+   names no secrets and does not claim what it cannot see, such as disk encryption. Ruling and build (lead, 2026-12-18;
+   contract and words in §5):
+   - One read, `GET /api/admin/security`, for admins; one page, *Instellingen › Beheer › Veiligheid*, in the web
+     (`/settings/veiligheid`) and the app, directly below *Gebruikers*. Read only: nothing on it changes the server, so
+     it needs no demo rule (`DemoReadOnlyFilter` refuses writes only) and the app keeps parity without a form. What must
+     change, changes on the host; each item says where in `deploy/README.md`.
+   - Five items, always in this order, each a state and one or two sentences: **Verbinding** (https), **Rechten in de
+     database**, **Back-up**, **Tweede stap bij inloggen**, **Versie**. States: `OK` (in orde), `ACT` (actie nodig),
+     `UNKNOWN` (onbekend: the server or the client cannot tell, and says why), and for the second factor
+     `NOT_AVAILABLE`. A check that fails gives `UNKNOWN` for that item and one WARN line, never a failed page. Except the count of
+     admins: it reads the users table that the admin check itself has just read, so if it fails the request fails too.
+   - **Verbinding** is judged by the client, not the server: the server cannot see it (`forward-headers-strategy: none`,
+     `application.yml:33`; the TLS ends at the host's proxy, and the app and a same-origin GET send no `Origin`). The web
+     reads the browser's own address (`location.protocol`), the app its configured server address
+     (`AppSettings.serverUrl`). `https` = OK, `http` = ACT, a loopback host (`localhost`, `127.0.0.1`, `[::1]`) = UNKNOWN:
+     the admin is on the server itself and the page cannot see how others reach it. So it is not in the response.
+   - **Rechten in de database**: the app pool's own `session_user` (the pool runs `SET ROLE garmincoach_app` on every
+     checkout, `UserScope.kt:79`, so `session_user` stays the role it logged in with). ACT when that role is a superuser,
+     may create roles, owns the database or owns `flyway_schema_history`: that is a start from the IDE or the bare jar, or
+     a host's own role with too many rights. Else OK (`opencoach_login`, `AppLoginRole.kt:184`). The role's name is not shown.
+   - **Back-up**: `deploy/backup.sh now`, after the file is complete, notes the time in `server_setting` key
+     `backup.lastEncryptedAt` (ISO-8601 UTC, the database's own clock), as the owner, through its `sql()` helper. No
+     migration: `server_setting` (V17) is the global admin table the app role already reads. If the note fails, the
+     backup still succeeds; one line on stderr says the page keeps the previous time. OK when that time is at most 48 hours
+     old (the README advises every night), ACT when older, UNKNOWN when there is no note, it does not parse, it lies more
+     than 5 minutes ahead (a wrong clock would otherwise say OK for ever) or reading it fails: a
+     `backup.sh` from before this build notes nothing, so "never seen" is never "none". The page says the server knows only
+     that `backup.sh` said so: not whether the file still exists, is off the machine, or whether the recovery key is kept.
+     After a restore the restored database holds the time of the backup before it, until the next backup. The demo's
+     nightly wipe (ADR 0044 D5) and the owner's server until BL-256 show UNKNOWN; correct for both. An SQL injection could
+     write this row (the app role may), but such an injection already reads every row (ADR 0019 U19.6).
+   - **Tweede stap bij inloggen**: §3 is not built, so the state is `NOT_AVAILABLE` with the number of active admins, and
+     the text says OpenCoach has no second step yet and what helps until then. §3 adds `OK`/`ACT` and `adminsWithout`;
+     clients that meet a state they do not know show it as UNKNOWN with the word `security.unknownState`.
+   - **Versie**: `AppVersion.serverVersion()` (the version and the first 7 characters of the image's commit), shown as
+     information without a state. The server does not look online for a newer one, so the page does not say "up to date".
+   - Left out: disk encryption, the firewall, open ports, the owner's password in the container's settings (§1.4 "Not
+     covered"), the recovery key, the GitHub organisation's two-factor: the server cannot see them. The intro says so and
+     points at "Encrypt the server's disk".
 6. **The way to the hosts.** Actions pinned to a commit SHA, base images to a digest, Dependabot alerts and updates on, an
    image scan in the nightly gate, build provenance attestations on every published image, and two-factor login required in
    the GitHub organisation. The README shows how to verify an image. Build (lead):
@@ -103,6 +156,48 @@ Coach chats, free text and route points are sealed in the database with the serv
 leaked dump. It does not protect a server that is taken over, or a dump lost together with `secrets.key`. It comes last,
 because §1.2 and §2 take away most of what it would protect; check then whether it is still worth its cost.
 
+### 5. The Veiligheid page: contract and words (§1.5)
+| Method | Path | Response |
+|---|---|---|
+| `GET` | `/api/admin/security` | `200 {loginRole: {state}, backup: {state, lastAt}, secondFactor: {state, admins}, version}`; never a password, key, token, role name or path |
+
+- Checks in the order of `/api/admin/users` (`AdminUsersController.kt`): auth disabled -> `404 AUTH_DISABLED`, no session ->
+  `401 UNAUTHENTICATED`, not an admin -> `403 ADMIN_REQUIRED`. Always registered. Allowed in the demo (a GET).
+- `loginRole.state`: `OK` | `ACT` | `UNKNOWN`. `backup.state`: `OK` | `ACT` | `UNKNOWN`; `backup.lastAt`: ISO-8601
+  instant, `null` exactly when the state is `UNKNOWN`. `secondFactor.state`: `NOT_AVAILABLE` (§3 adds `OK` | `ACT` and a
+  field `adminsWithout`); `secondFactor.admins`: active (not disabled) admins, an integer. `version`: a string, shown as is.
+- Example: `{"loginRole":{"state":"OK"},"backup":{"state":"ACT","lastAt":"2026-12-14T02:15:04Z"},"secondFactor":{"state":"NOT_AVAILABLE","admins":2},"version":"0.1.0 461a6a8"}`
+- Clients ignore fields they do not know, and show a state they do not know as UNKNOWN with `security.unknownState`.
+  `{date}` is `lastAt` in the device's zone, formatted as the users page's "Laatst opgehaald". `{n}` is `admins`. A
+  failed read shows the client's usual load error with a retry; `403` shows `err.ADMIN_REQUIRED` (ADR 0019 words).
+
+### Words (§5; NL / EN; clients copy verbatim)
+| Key | NL | EN |
+|---|---|---|
+| security.title | Veiligheid | Security |
+| security.intro | Wat deze server over zijn eigen veiligheid kan zien, en wat je kunt doen. Wat hij niet kan zien, staat hier niet, zoals of de schijf versleuteld is: zie deploy/README.md, het stuk "Encrypt the server's disk". | What this server can see about its own safety, and what you can do. What it cannot see is not here, such as whether its disk is encrypted: see deploy/README.md, the part "Encrypt the server's disk". |
+| security.state.ok | In orde | OK |
+| security.state.act | Actie nodig | Needs action |
+| security.state.unknown | Onbekend | Unknown |
+| security.state.notAvailable | Nog niet in OpenCoach | Not in OpenCoach yet |
+| security.unknownState | Deze versie van de app kent dit antwoord van de server nog niet. Werk de app bij. | This version of the app does not know this answer from the server yet. Update the app. |
+| security.https.title | Verbinding | Connection |
+| security.https.ok | Je verbinding met deze server is versleuteld (https). | Your connection to this server is encrypted (https). |
+| security.https.act | Je verbinding met deze server is niet versleuteld: wie op hetzelfde netwerk zit, kan je wachtwoord en gegevens meelezen. Zet er een reverse proxy met https voor en gebruik daarna het adres met https://. Zie deploy/README.md, het stuk "One-time setup", stap 2. | Your connection to this server is not encrypted: anyone on the same network can read your password and data. Put a reverse proxy with https in front of it and then use the address with https://. See deploy/README.md, the part "One-time setup", step 2. |
+| security.https.unknown | Je opent OpenCoach op de server zelf. Of anderen het via https bereiken, is hier niet te zien. | You are opening OpenCoach on the server itself. Whether others reach it over https cannot be seen here. |
+| security.loginRole.title | Rechten in de database | Rights in the database |
+| security.loginRole.ok | De server werkt met een eigen databaserol die alleen gegevens mag lezen en schrijven. | The server uses a database role of its own that may only read and write data. |
+| security.loginRole.act | De server werkt met de rechten van de eigenaar van de database. Start hem met het image van OpenCoach, zonder eigen startcommando. Zie deploy/README.md, het stuk "The app's rights in the database". | The server runs with the rights of the database's owner. Start it with the OpenCoach image, without a start command of your own. See deploy/README.md, the part "The app's rights in the database". |
+| security.loginRole.unknown | De server kon zijn eigen rechten in de database niet nagaan. Zie deploy/README.md, het stuk "The app's rights in the database". | The server could not check its own rights in the database. See deploy/README.md, the part "The app's rights in the database". |
+| security.backup.title | Back-up | Backup |
+| security.backup.ok | De laatste versleutelde back-up is van {date}, gemeld door backup.sh. Of dat bestand en je herstelsleutel er nog zijn, kan de server niet zien. | The last encrypted backup is from {date}, as reported by backup.sh. Whether that file and your recovery key still exist, the server cannot see. |
+| security.backup.act | De laatste versleutelde back-up is van {date}, meer dan twee dagen geleden. Kijk of backup.sh nog elke nacht draait. Zie deploy/README.md, het stuk "Backups". | The last encrypted backup is from {date}, more than two days ago. Check that backup.sh still runs every night. See deploy/README.md, the part "Backups". |
+| security.backup.unknown | Deze server heeft nog geen versleutelde back-up gemeld gekregen. Maak je nog geen back-ups, of gebruik je een oudere backup.sh die dit niet meldt? Zie deploy/README.md, het stuk "Backups". | This server has not been told of an encrypted backup yet. Are you not making backups yet, or using an older backup.sh that does not report it? See deploy/README.md, the part "Backups". |
+| security.secondFactor.title | Tweede stap bij inloggen | Second sign-in step |
+| security.secondFactor.notAvailable | OpenCoach kent nog geen tweede stap bij inloggen. Beheerders op deze server: {n}. Zij loggen in met alleen een wachtwoord: geef elk een lang wachtwoord dat nergens anders wordt gebruikt, en maak niet meer beheerders dan nodig. | OpenCoach has no second sign-in step yet. Admins on this server: {n}. They sign in with a password only: give each a long password used nowhere else, and make no more admins than needed. |
+| security.version.title | Versie | Version |
+| security.version.text | {version}. De server kijkt niet zelf of er een nieuwere is. Bijwerken: zie deploy/README.md, het stuk "Day to day". | {version}. The server does not check for a newer one by itself. To update: see deploy/README.md, the part "Day to day". |
+
 ## Not chosen
 - **Data the server itself cannot read** (a key derived from the password, or end to end). Sync, the coach, the daily note
   and push all compute on the server, also when nobody is signed in; those would mostly stop. A forgotten password would
@@ -124,7 +219,7 @@ does rest with the project: safe defaults, and images people can trust.
 - `PRIVACY.md` and the site's privacy page get the periods and the export when those are live.
 - Tests that hold the promises: no port on another address by default (compose file), no plain data in a backup, nothing
   older than its period after a clean-up, no coordinates for a user with routes off, an export without secrets.
-- The owner's server runs its own compose file in the homelab repo. §1.1 to §1.4 do not reach it by themselves, and its
+- The owner's server runs its own compose file in the homelab repo. §1.1 to §1.3 do not reach it by themselves, and its
   nightly updater makes its own `pg_dumpall`: both need a separate change there (BL-256).
 
 ## 7. Open, for the owner

@@ -270,6 +270,7 @@ switch (it is part of Eten, ADR 0033).
 - **N8:** the day share of §7 (kcal of group 4 / counted kcal, round-half-up, clamp 1..99 between the ends, lower bound
   when partial, state server-side).
 - **N9:** `log_food` and `set_fixed_meal` accept an optional `nova` (ESTIMATE); `edit_food_entry` never touches it.
+  An item the chat gives without a group gets it from the separate facts call of ADR 0041 V19 (ESTIMATE as well).
 - **N10:** no NOVA in any coach input in v1.
 - **N11:** neutral look for every group; no warning colour or deficit/moral words.
 - **N12:** PATCH `nova: {group}` sets USER, `{group: null}` clears, absent = unchanged, invalid = 400 INVALID_PARAMETER.

@@ -1,6 +1,7 @@
 package dev.opencoach.core.port
 
 import dev.opencoach.core.food.DayClass
+import dev.opencoach.core.food.DayStatement
 import dev.opencoach.core.food.ExpenditureSource
 import dev.opencoach.core.food.PaceCap
 import dev.opencoach.core.food.RefWeight
@@ -57,8 +58,8 @@ interface TargetQueries {
 
     fun garminTotalsBetween(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, GarminTotals>
 
-    /** The days the user marked "not everything logged". */
-    fun incompleteDays(userId: UserId, from: LocalDate, to: LocalDate): Set<LocalDate>
+    /** What the user said about each day of the range (ADR 0022 F38.2); a day they said nothing about is not in the map. */
+    fun dayStatements(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayStatement>
 
     fun burnedBetween(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayBurn>
 

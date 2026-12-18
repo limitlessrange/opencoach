@@ -3565,6 +3565,11 @@ export interface TargetHistoryDay {
   burnedActiveKcal?: number | null;
   /** Eaten minus burned of a complete day (negative = ate less); the server decides it, a client never subtracts. */
   balanceKcal?: number | null;
+  /**
+   * ADR 0022 F38: why the day counts or not. CONFIRMED = the person said everything is logged, MARKED = said something is missing,
+   * ENOUGH / LOW = the server's guess; null without an intake; absent on an older server = null.
+   */
+  logStatus?: "CONFIRMED" | "MARKED" | "ENOUGH" | "LOW" | null;
 }
 
 /** ADR 0022 F37.3: one ISO week (`from` = its Monday), oldest first; the mean is null under 4 counted days. */
@@ -3714,6 +3719,8 @@ export const patchFoodEntry = (id: number, patch: FoodEntryPatch) => call<FoodEn
 /** 204 | 400 INVALID_SOURCE (GARMIN) | 404 ENTRY_NOT_FOUND. */
 export const deleteFoodEntry = (id: number) => call<void>("DELETE", `/api/food/entries/${id}`);
 export const putFoodDay = (date: string, incomplete: boolean) => call<void>("PUT", `/api/food/days/${date}`, { incomplete });
+/** ADR 0022 F38.5: exactly one of the two statements; 204 | 400 INVALID_PARAMETER (none or both). */
+export const putFoodDayStatement = (date: string, body: { incomplete: boolean } | { complete: boolean }) => call<void>("PUT", `/api/food/days/${date}`, body);
 /** 200 product | 404 PRODUCT_NOT_FOUND | 429 FOOD_RATE_LIMIT | 502 FOOD_SOURCE_UNAVAILABLE. */
 export const getFoodBarcode = (code: string) => call<FoodProduct>("GET", `/api/food/products/barcode/${encodeURIComponent(code)}`);
 /** ADR 0022 F28.3: the person's own products per 100 g or ml, by name. 200 `{products}`. */

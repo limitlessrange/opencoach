@@ -1,6 +1,7 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.food.DayClass
+import dev.opencoach.core.food.DayStatement
 import dev.opencoach.core.food.ExpenditureSource
 import dev.opencoach.core.food.FoodEntry
 import dev.opencoach.core.food.FoodSlot
@@ -66,10 +67,12 @@ class JdbcTargetQueries(private val jdbc: NamedParameterJdbcTemplate) : TargetQu
         )
     }.toMap()
 
-    override fun incompleteDays(userId: UserId, from: LocalDate, to: LocalDate): Set<LocalDate> = jdbc.query(
-        "SELECT calendar_date FROM food_day WHERE user_id = :userId AND incomplete AND calendar_date BETWEEN :from AND :to",
+    override fun dayStatements(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayStatement> = jdbc.query(
+        "SELECT calendar_date, complete FROM food_day WHERE user_id = :userId AND (incomplete OR complete) AND calendar_date BETWEEN :from AND :to",
         range(userId, from, to),
-    ) { rs, _ -> checkNotNull(rs.localDateOrNull("calendar_date")) }.toSet()
+    ) { rs, _ ->
+        checkNotNull(rs.localDateOrNull("calendar_date")) to if (rs.getBoolean("complete")) DayStatement.COMPLETE else DayStatement.INCOMPLETE
+    }.toMap()
 
     override fun burnedBetween(userId: UserId, from: LocalDate, to: LocalDate): Map<LocalDate, DayBurn> = jdbc.query(
         "SELECT calendar_date, total_kcal, bmr_kcal, min_heart_rate IS NOT NULL AS heart_rate_measured FROM daily_summary " +

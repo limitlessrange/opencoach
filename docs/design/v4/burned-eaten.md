@@ -103,7 +103,7 @@ heading that takes focus in the app (`EnergyPages.kt:99`, `SavedMealsAdd.kt:212`
 
 Needed: text 4.5, graphics 3. The two bars differ little in lightness (1.2 in light), so colour never carries it alone: eaten is
 always on top, the key has the same order, speech and large text name both. A difference is ink whatever its sign: **no green,
-red, day colour or accent**. Burned is not `load`: that has the same value as `food`.
+red, day colour or accent** on a difference. Burned is not `load`: that has the same value as `food`.
 
 ## 4. States
 
@@ -211,10 +211,74 @@ starts a spoken sentence gets a capital. A past week also says "Nog geen": its f
 5. Two days can be open together; ‹ › closes all; at the end focus is on the other button, never on the page top.
 6. A re-read that lands keeps week, open days and focus; one that fails changes nothing (app: also after a pull).
 7. An answer of yesterday keeps "vandaag loopt nog" until the new one lands. Mode to no Garmin: the chart at once.
-8. 320 and 360: no horizontal scroll. AX5: nothing cut, no break inside a word. Targets 44 or more. No hue in the section but `food`.
+8. 320 and 360: no horizontal scroll. AX5: nothing cut, no break inside a word. Targets 44 or more. No hue in the section but `food`,
+   and `accent-text` on the text button of §8 and the focus ring.
 9. The bars' column is equally wide in all 8 weeks: in pictures (a), (b) and (d) bar length divided by kcal is the same, 1 px of rounding apart.
 
 **Pictures, both clients** (fixture `burned-eaten`, its today a Wednesday; light and dark unless named):
 (a) last week: less, more, about equal, incomplete, no Garmin, no food, a mean (web 360, 1440; iPhone); (b) the running week, Monday
 open, few days (web 360; iPhone); (c) stacked rows, one day open (web 320; iPhone AX5; light); (d) the week of 9 November: every
 counted day "meer" (846 to 992, mean 910) and a day with neither (web 360; iPhone; light); (e) (a) once more at 3440 and on iPad, light. Other states are tests, not pictures.
+
+## 8. "Is this day complete?": the reason and one button (ADR 0022 F38; lead, 2026-12-17)
+
+**Which days.** `logStatus` of the day decides, on every day but the last one of the answer (today):
+
+| `logStatus` | Row | In the open day, last, under resting and active | Button | Sends |
+|---|---|---|---|---|
+| `LOW` | "niet volledig" | `burned.log.low` | `burned.log.confirm` | `{complete: true}` |
+| `MARKED` | "niet volledig" | `burned.log.marked` | `burned.log.confirm` | `{complete: true}` |
+| `CONFIRMED` | its §2 word | `burned.log.confirmed` | `burned.log.missing` | `{incomplete: true}` |
+| `ENOUGH`, null, absent | its §2 word | nothing | none | – |
+
+**Opening (amends §2).** A day opens when it has `burnedKcal`, or has a line of this table. Without `burnedKcal` the block holds only that
+line and the button: no "Verbrand …" line and no `burned.day.noParts`. Such a row gets the chevron and is a button.
+
+```
+di 15   □□□□ 1.760              niet volledig   ⌃
+        ■■■■■■■■■■■ 4.085
+        Verbrand in rust          2.410 kcal
+        Verbrand door bewegen     1.675 kcal
+        Je schreef 1.760 kcal op. Dat lijkt weinig voor een hele dag, dus     <- 15/21 400 ink, 12 under the lines above
+        deze dag telt niet mee.
+        Ik heb alles ingevuld                                                 <- quiet verb (web `fa-verb`, app `Verb`), 44 high, left edge = text
+```
+
+**Why last:** the button keeps its place when the day changes from "niet volledig" to a difference, so focus and finger stay put.
+**One button, always the same element**; only its words change (confirm, missing, "Opnieuw"). `accent-text` 600 on both
+clients (v5 §2.7: text buttons), the same for all three words, so the colour never says right or wrong (D63): the words are statements, not
+commands, and in ink they read as the next sentence. **Distances, baseline to baseline at normal size:** figures to reason 33, reason to button 33 or 34.
+App, where Compose trims the lines: 8 of the block and 8 above the reason, 4 between the reason and the button's 44; stacked as §5 R10.
+
+**Rules above the table.** (1) The section owns one `saving = {date, sends, phase}`; phases SAVING, READING, SAVE_FAILED, READ_FAILED; none =
+IDLE. It belongs to this visit and this account; log-out, a new visit and "no Garmin" end it for good: when the mode comes back it is IDLE and the button works. (2) The answer of the server wins: nothing
+on the row, the difference or the mean changes before the new history is there. (3) A history read that was sent before the 204
+never applies after it. (4) The same fact is also written by "Niet alles ingevuld" on Eten (`FoodView.tsx` `IncompleteToggle`, `FoodStore.setIncomplete`): Gewicht reads
+when it opens, so it shows that; after a 204 here the app reads its kept Eten day of that date again. (5) No line says "opgeslagen" on
+success: the row itself changes.
+
+| | IDLE | SAVING, READING | SAVE_FAILED | READ_FAILED |
+|---|---|---|---|---|
+| the open day shows | the line and button of `logStatus` | the same line and button; the button busy as §4 R4 (0.6, `aria-disabled` and `aria-busy`, app `disabled()` semantics) | the line, then `burned.log.saveFailed` as a line of its own (15/21 **560** ink, 4 under it; app a gap of 8, stacked 12, AX5 16, because Compose trims the lines; both in the one live region), button "Opnieuw" (`food.saveRetry`) | only `burned.log.readFailed`, button "Opnieuw" |
+| tap the button | SAVING | nothing, focus stays | SAVING, the same PUT | READING, no PUT |
+| tap the button of another open day | – | nothing; that button is busy too | that day SAVING; this failure is gone | that day SAVING; this line is gone |
+| PUT 204 | – | READING: history read again | – | – |
+| PUT fails (network, 4xx, 5xx) | – | SAVE_FAILED | – | – |
+| history lands | numbers change in place | from READING: IDLE, the new row word, line and button; day stays open, focus stays on the button. From SAVING: an older read that lands before the 204 applies as any read and the phase stays; after the 204 it never applies | stays; IDLE when the answer already says what was sent | IDLE, whoever sent that read (a return on a later day, a pull, another page) |
+| history fails | stays | from READING: READ_FAILED | stays | stays |
+| close the day | closed | goes on; opened again it shows the phase then | closed and IDLE | closed and IDLE |
+| ‹ › | all closed | goes on; the result is in the answer, a failure shows when the day is opened | IDLE | IDLE |
+| other tab and back (app: each tab keeps its own stack, so Gewicht stays; `OpenCoachApp.swift`, not the snapshot chrome `App.kt`) | as it was | goes on | as it was | as it was |
+| page left | – | the PUT goes on; nothing is shown any more | dropped | dropped |
+| the day is now "today" or has no line any more (food deleted) | no line, no button; focus on the button goes to the day's row, else to the section heading | as IDLE, when the read lands | IDLE for good: the failure does not come back when the day gets a line again | IDLE (any read ends it) |
+
+**Speech.** The line is a polite live region (web `role="status"`), so "Je gaf aan dat alles erin staat." is heard once after a save, and a failure too. Opening a
+day does not announce it (the region comes in together with its text, which a screen reader leaves alone; accepted, to hear once with real VoiceOver, BL-242). The button's name is its words. Order in the open day: first line, resting, active, line, button.
+
+**Large text and stacked rows:** line and button under each other at full width; the button wraps, 44 or higher.
+
+**Acceptance.** 10. A day of 1,760 eaten, `LOW`, without `burnedKcal` too, opens and has the button. 11. After the save the row shows the server's
+difference, the week's mean and its count follow, focus is still on the button, and the button says "Er ontbreekt nog iets". 12. A failed PUT changes nothing
+but the line and "Opnieuw". 13. A 204 with a failed read never says "Niet opgeslagen". 14. Today has no line and no button. 15. An answer without `logStatus` gives
+the section of before this change. **Pictures:** (f) the running week with one `LOW` day and one `CONFIRMED` day open, web 360 and iPhone, light and dark; (g) SAVE_FAILED, web 360,
+iPhone and iPhone AX5, light.

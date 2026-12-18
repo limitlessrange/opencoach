@@ -11,6 +11,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
@@ -124,7 +125,7 @@ class JdbcJournalQueriesTest @Autowired constructor(
     @Test
     fun `bounds between two milliseconds are not rounded`() {
         heartRate(day, "[[${ms("10:00:00")},60],[${ms("10:02:00")},61]]")
-        val halfMilli = java.time.Duration.ofNanos(500_000)
+        val halfMilli = Duration.ofNanos(500_000)
 
         val samples = queries.heartRateSamples(testUser(), at("10:00:00").plus(halfMilli), at("10:02:00").plus(halfMilli))
 

@@ -6,13 +6,15 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.dashboard.DayInputs
 import dev.opencoach.core.insights.InsightsService
+import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
+import dev.opencoach.core.journal.InsightsPageService
 import dev.opencoach.core.journal.JournalInsightsService
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.insights.port.InsightsQueries
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -45,12 +47,14 @@ class InsightsControllerTest {
             override fun lastSyncedAt(userId: UserId): Instant? = null
         }
 
-        @Bean fun insightsService(clock: Clock) = InsightsService(queries, inputs, clock, ZoneId.of("Pacific/Auckland"))
+        @Bean fun insightsService(clock: Clock) = InsightsService(queries, inputs.effectDays(), inputs, clock, ZoneId.of("Pacific/Auckland"))
 
         @Bean fun journalRepo() = FakeJournalRepository()
 
         @Bean fun journalInsightsService(repo: FakeJournalRepository, clock: Clock) =
-            JournalInsightsService(repo, FakeJournalQueries(), queries, inputs, clock, ZoneId.of("Pacific/Auckland"))
+            JournalInsightsService(repo, FakeJournalQueries(), queries, inputs.effectDays(), inputs, clock, ZoneId.of("Pacific/Auckland"))
+
+        @Bean fun insightsPageService(insights: InsightsService, journal: JournalInsightsService) = InsightsPageService(insights, journal)
     }
 
     @Autowired lateinit var mvc: MockMvc

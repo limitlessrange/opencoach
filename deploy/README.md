@@ -128,6 +128,8 @@ can open a backup, you neither; with it anybody can. (A key you made yourself wi
 # crontab -e, every night at 03:15:
 # 15 3 * * * /home/you/opencoach/backup.sh now --keep 14 >/dev/null
 ```
+Each backup notes its time in the database, so the admins' Veiligheid page can show how old the last one is. It only knows
+that `backup.sh` made one, not whether the file is still there or the recovery key is kept.
 With `>/dev/null` cron only reports what goes wrong, and only if this server can send mail: look now and then whether last
 night's file is there.
 
@@ -171,39 +173,28 @@ package's page on GitHub lists them; not every commit on `main` has an image), t
 There is one limit: Flyway migrates the database on startup, and an older backend refuses to start on a schema that a
 newer one has already migrated. If the bad version contained a new migration, wait for a fix instead.
 
-## Database login role for the app (once, recommended)
+## The app's rights in the database
 
-Every user's rows are guarded by row-level security (ADR 0019). As long as the backend logs in to Postgres as the
-owner (`garmincoach`), injected SQL (if a bug ever allowed it) would have the owner's full rights: change or drop
-tables, run server commands, rewrite the migration history. With its own login role it has none of those rights
-(ADR 0019 U19.1). It does not make row-level security a complete wall: injected SQL could still change its own user
-setting and read another user's rows (the accepted residual, U19.6). The real protection against that is that every
-query is parameterised, which a test enforces. The backend creates the role, gives it only the app's rights and sets
-its password on every start; you only choose the name and the password. Until you do this, everything keeps working,
-and the backend log says once per start `OPENCOACH_DB_APP_USERNAME is not set`.
+You do not have to do anything for this. At every start the backend container first prepares the database in a short step of
+its own, with the database's own password (`POSTGRES_PASSWORD`). Then the server starts without that password. It logs in as
+`opencoach_login`, a role that may read and write rows and nothing else, with a password that is new at every start and
+written to no file. So if a bug ever let someone slip SQL into the app, they could not drop tables, run commands on the database
+server or change the migration history (ADR 0046 §1.4).
 
-On the server, in the folder with `compose.yml`:
-```bash
-# 1. Two lines in backend.env, once (the grep must print nothing first). The name: lowercase letters, digits and _,
-#    not garmincoach and not garmincoach_app. The password is generated here; you never need to type it.
-grep -E '(OPENCOACH|GARMINCOACH)_DB_APP' backend.env
-printf '\nOPENCOACH_DB_APP_USERNAME=opencoach_login\nOPENCOACH_DB_APP_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> backend.env
-# 2. Restart.
-docker compose --env-file backend.env up -d
-# 3. Check: the backend says it connects as the login role, and Postgres sees it.
-docker logs garmincoach-server-backend-1 2>&1 | grep -i "login role"
-docker compose --env-file backend.env exec -T postgres psql -U garmincoach -d garmincoach \
-  -c "SELECT DISTINCT usename FROM pg_stat_activity WHERE datname = 'garmincoach' AND backend_type = 'client backend'"
-```
-Step 3 shows `The app pool connects as the database login role opencoach_login`, and `psql` lists `opencoach_login`
-(and `garmincoach` for your own `psql` session). `docker compose ... ps` shows the backend `healthy` again after about
-a minute.
+Two limits. Such SQL could still read another user's rows (ADR 0019 U19.6); against that every query is parameterised, which
+a test enforces. And someone who already runs commands inside the backend's container can still find the database's password
+there.
 
-- **New password:** change `OPENCOACH_DB_APP_PASSWORD` in `backend.env` and run `up -d`; the backend sets it at start.
-- **Back to the old way:** remove the two lines and run `up -d`. The role stays in Postgres unused; to remove it too:
+- **Check:** `docker logs garmincoach-server-backend-1 2>&1 | grep "app pool connects"` names `opencoach_login`, or your own role.
+- **You set a role yourself before** (`OPENCOACH_DB_APP_USERNAME` and `_PASSWORD` in `backend.env`): it keeps working. You may
+  remove both lines and run `up -d`.
+- **Two installs in one Postgres:** give each its own `OPENCOACH_DB_APP_USERNAME` and `OPENCOACH_DB_APP_PASSWORD` (generate it with
+  `openssl rand -hex 24`). Otherwise the start of one locks the other out. The name: lowercase letters, digits and `_`.
+- **A Postgres of your own** instead of the one in `compose.yml`: the user in `SPRING_DATASOURCE_USERNAME` must be allowed to
+  make roles (`CREATEROLE`), or the backend does not start.
+- **If the backend does not start** and its log says the login role's membership is not exactly the app role: someone gave
+  it extra rights by hand. The log names the grant. Removing the role is enough, the next start makes it again:
   `docker compose --env-file backend.env exec -T postgres psql -U garmincoach -d garmincoach -c 'DROP OWNED BY opencoach_login' -c 'DROP ROLE opencoach_login'`.
-- **If the backend does not start** and its log says the login role's membership is not exactly the app role: someone
-  granted it extra rights by hand. Fix it as the owner (the log names the grant), or use "Back to the old way" above.
 
 ## Feedback as a GitHub issue (optional)
 

@@ -8,7 +8,7 @@ import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.fitness.WeekCall
 import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.fitness.WeekVerdict
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

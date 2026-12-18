@@ -5,7 +5,7 @@ import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.Metric
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.dashboard.TrendDirection
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.Valence
 import dev.opencoach.core.status.Availability
 import dev.opencoach.core.status.AvailabilityUnit

@@ -586,3 +586,10 @@ Settings › Coach form shows (ADR 0021 §10 `profile.*` keys); numbers in the c
   2. Every word of the answer is in the profile's language, also an apology or exclamation.
   3. What was asked then is possible now: a FIXED_MEAL card can also fill in the vitamins and minerals of what is logged
      of that meal today (`action.FIXED_MEAL.fill`, payload `fillDate`, ADR 0041 V18).
+- **A27 (lead, 2026-12-17; screenshot of the chat): `log_food` says which items it could not use.** A lunch card held
+  only the turkey and said that one item was left out; the model was told a number (`dropped`), not which item or that
+  it could correct it. Now a call in which some items fail S1 is refused with `UNUSABLE_ITEMS`: the names (`item <n>`
+  without a name), what an item needs, to send ALL items again and to tell the person which one it leaves out. The same
+  item is named once and a turn gives at most two such refusals (two cards), which with the two of A14.2 leaves room for
+  the card and the answer. After that such items are left off and counted on the card as before. Whether the model does
+  send all items again is not checked. No valid item at all stays `NO_VALID_ITEMS`.

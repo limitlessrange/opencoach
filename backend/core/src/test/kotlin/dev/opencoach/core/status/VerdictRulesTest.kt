@@ -13,7 +13,7 @@ import dev.opencoach.core.call.CallStatus
 import dev.opencoach.core.call.ReasonEffect
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.fitness.WeekSignal
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate

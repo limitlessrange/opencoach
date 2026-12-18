@@ -130,9 +130,9 @@ three-lead roles). Implementers follow their agent file (incl. Hand-back).
 **Machine resources (owner, 2026-12-06: "you're burning my mac"; every session and every agent).** One Mac, limited RAM
 and CPU; overload rebooted it.
 - At most ONE heavy job on the machine at a time: a full Gradle build (backend or mobile), `xcodebuild`, a
-  Testcontainers run, a Docker stack, `npm run build`. Check first, alone in its own call
-  (a chained command can match itself): `tools/verify.sh --machine` (any session's heavy job, load, ≥ 15 GiB free; exit 75
-  prints why). When: the first call of every task AND every resumed round, before any edit, and before each heavy job; the
+  Testcontainers run, a Docker stack, `npm run build`. Check first, alone in its own call,
+  never behind `|`, `;` or `&&` (a chained command can match itself, and loses exit 75: retro 057, two runs on a busy Mac):
+  `tools/verify.sh --machine` (any session's heavy job, load, ≥ 15 GiB free; exit 75 prints why); start the job in the next call. When: the first call of every task AND every resumed round, before any edit, and before each heavy job; the
   lead before it sends either (retro 050: two fix rounds written at 11 GiB, nothing compiled for 55 min). Busy: wait or do
   something light; the hand-back names the minutes and the job. Short of disk: prune your own build output; a builder then
   hands back "disk <n> GiB" before writing code; the lead clears the K/N `$TMPDIR` leftovers (verification.md "Mobile")
@@ -170,7 +170,7 @@ and CPU; overload rebooted it.
 - Level or plan batch: all tasks done; `tools/verify.sh` green on the merged tree and main pushed (`delegation.md` "To
   main"; publishing follows at night, the next deliverable checks that run); `docker compose --profile app
   up` smoke test; README/ADR/`docs/next-levels.md` updated; deferred should-fixes and OUT items are `BL-n` rows in `docs/backlog.md`; retro applied and
-  committed. An app change: after main, install and launch the build on the owner's paired iPhones (retro 029). The
+  committed. An app change reaches the owner's phone with the normal builds; install it there by hand only to test a real hotfix (owner, 2026-12-17). The
   "done" report lists every user instruction given during the level with its status; any open item
   means not done. Internal codes (B12, one-voice, U9) are explained in plain words.
 

@@ -162,10 +162,22 @@ class JdbcFoodRepository(private val jdbc: NamedParameterJdbcTemplate) : FoodRep
     override fun setIncomplete(userId: UserId, date: LocalDate, incomplete: Boolean, now: Instant) {
         jdbc.update(
             """
-            INSERT INTO food_day (user_id, calendar_date, incomplete, updated_at) VALUES (:userId, :date, :incomplete, :now)
-            ON CONFLICT (user_id, calendar_date) DO UPDATE SET incomplete = EXCLUDED.incomplete, updated_at = EXCLUDED.updated_at
+            INSERT INTO food_day (user_id, calendar_date, incomplete, complete, updated_at) VALUES (:userId, :date, :incomplete, false, :now)
+            ON CONFLICT (user_id, calendar_date) DO UPDATE SET incomplete = EXCLUDED.incomplete,
+                complete = food_day.complete AND NOT EXCLUDED.incomplete, updated_at = EXCLUDED.updated_at
             """.trimIndent(),
             mapOf("userId" to userId.value, "date" to date, "incomplete" to incomplete, "now" to now.toUtc()),
+        )
+    }
+
+    override fun setComplete(userId: UserId, date: LocalDate, complete: Boolean, now: Instant) {
+        jdbc.update(
+            """
+            INSERT INTO food_day (user_id, calendar_date, incomplete, complete, updated_at) VALUES (:userId, :date, false, :complete, :now)
+            ON CONFLICT (user_id, calendar_date) DO UPDATE SET complete = EXCLUDED.complete,
+                incomplete = food_day.incomplete AND NOT EXCLUDED.complete, updated_at = EXCLUDED.updated_at
+            """.trimIndent(),
+            mapOf("userId" to userId.value, "date" to date, "complete" to complete, "now" to now.toUtc()),
         )
     }
 

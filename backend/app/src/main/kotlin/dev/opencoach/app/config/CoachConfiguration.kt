@@ -197,7 +197,7 @@ class CoachConfiguration {
         portions: FoodPortions,
     ) = CoachChatService(
         plans, profiles, messages, store, actions, contexts, signals, reads, models, clock, sync.zone, properties.dailyChatLimit, properties.turnDeadline, builder, notes,
-        sessions, occurrences, products, portions,
+        sessions, occurrences, products, portions, completeFacts = true,
     )
 
     /** ADR 0025 A15: the week's items as Vandaag shows them (plan items or fixed sessions, with the one-day overrides), for the coach's context and tools. */

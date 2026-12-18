@@ -1,5 +1,6 @@
 package dev.opencoach.mobile.state
 
+import dev.opencoach.mobile.api.AdminSecurity
 import dev.opencoach.mobile.api.AdminSetup
 import dev.opencoach.mobile.api.AdminUser
 import dev.opencoach.mobile.api.ApiException
@@ -697,6 +698,8 @@ data class AdminNote(val kind: Kind, val name: String? = null, val code: String?
 class AdminStore(private val scope: CoroutineScope, private val api: OpenCoachApi) {
     val users: Loader<List<AdminUser>> = Loader(scope) { api.adminUsers() }
     val setup: Loader<AdminSetup> = Loader(scope) { api.adminSetup() }
+    /** The Veiligheid page (ADR 0046 section 5); read only. */
+    val security: Loader<AdminSecurity> = Loader(scope) { api.adminSecurity() }
     private val _note = MutableStateFlow<AdminNote?>(null)
     val note: StateFlow<AdminNote?> = _note.asStateFlow()
     private val _busy = MutableStateFlow(false)

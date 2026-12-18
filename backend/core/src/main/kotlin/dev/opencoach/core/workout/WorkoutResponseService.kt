@@ -3,6 +3,7 @@ package dev.opencoach.core.workout
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.DashboardService
+import dev.opencoach.core.dashboard.Mornings
 import dev.opencoach.core.model.HeartRateSample
 import dev.opencoach.core.port.WorkoutQueries
 import dev.opencoach.core.route.Route
@@ -47,7 +48,7 @@ class WorkoutResponseService(
     fun endTime(userId: UserId, id: Long): Instant? {
         val activity = queries.activity(userId, id) ?: return null
         val lastHeartRate = if (activity.durationSeconds != null) null else queries.lastHeartRateTimestamps(userId, listOf(id))[id]
-        return WorkoutRules.activityEnd(activity.startTime, activity.durationSeconds, lastHeartRate)
+        return Mornings.activityEnd(activity.startTime, activity.durationSeconds, lastHeartRate)
     }
 
     fun detail(userId: UserId, id: Long): WorkoutDetail? = detail(userId, id, HashMap())
@@ -59,20 +60,20 @@ class WorkoutResponseService(
     internal fun detail(userId: UserId, id: Long, known: MutableMap<LocalDate, Dashboard>): WorkoutDetail? {
         val activity = queries.activity(userId, id) ?: return null
         val samples = queries.heartRate(userId, id)
-        val end = WorkoutRules.activityEnd(activity.startTime, activity.durationSeconds, samples.lastOrNull()?.timestamp)
+        val end = Mornings.activityEnd(activity.startTime, activity.durationSeconds, samples.lastOrNull()?.timestamp)
         val zones = zoneRow(userId, activity)
         val comparisonRows = comparisonRows(userId, activity)
         val ends = entryEnds(userId, comparisonRows, activity, end)
         val sleepEnds = sleepEndsFor(userId, ends.values)
 
-        val morning1 = WorkoutRules.firstMorning(end, zone, sleepEnds[localDate(end)])
+        val morning1 = Mornings.firstMorning(end, zone, sleepEnds[localDate(end)])
         val morning2 = morning1.plusDays(1)
-        val wake1 = WorkoutRules.wake(morning1, sleepEnds[morning1], zone)
-        val wake2 = WorkoutRules.wake(morning2, sleepEnds[morning2], zone)
+        val wake1 = Mornings.wake(morning1, sleepEnds[morning1], zone)
+        val wake2 = Mornings.wake(morning2, sleepEnds[morning2], zone)
         val overlaps = queries.startingBetween(userId, end, wake2).filter { it.id != id }
         val today = LocalDate.now(clock.withZone(zone))
         val beforeDate = morning1.minusDays(1)
-        val nextMornings = ends.mapValues { (_, sessionEnd) -> WorkoutRules.firstMorning(sessionEnd, zone, sleepEnds[localDate(sessionEnd)]) }
+        val nextMornings = ends.mapValues { (_, sessionEnd) -> Mornings.firstMorning(sessionEnd, zone, sleepEnds[localDate(sessionEnd)]) }
         val batch = (listOf(beforeDate, morning1, morning2) + nextMornings.values).filter { !it.isAfter(today) && it !in known }
         if (batch.isNotEmpty()) known += dashboards.dashboards(userId, batch)
         val dashboardOf = { date: LocalDate -> known.getValue(date) }
@@ -143,7 +144,7 @@ class WorkoutResponseService(
     private fun entryEnds(userId: UserId, rows: List<WorkoutActivity>, current: WorkoutActivity, currentEnd: Instant): Map<Long, Instant> {
         val needLastHr = rows.filter { it.durationSeconds == null }.map { it.id }
         val lastHr = if (needLastHr.isEmpty()) emptyMap() else queries.lastHeartRateTimestamps(userId, needLastHr)
-        val earlier = rows.associate { it.id to WorkoutRules.activityEnd(it.startTime, it.durationSeconds, lastHr[it.id]) }
+        val earlier = rows.associate { it.id to Mornings.activityEnd(it.startTime, it.durationSeconds, lastHr[it.id]) }
         return earlier + (current.id to currentEnd)
     }
 

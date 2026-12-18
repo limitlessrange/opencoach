@@ -6,7 +6,8 @@
   it, because client tests stub `fetch` above the proxy (retro 019: Retry-After was dropped).
 - `lib/api.ts` holds the fetch helpers and TypeScript types that mirror the ADR's REST contract exactly; change them
   together with the backend controller. Every field the ADR marks nullable is `| null` (never narrowed), every enum
-  value is in its union. A key added to an existing response is optional, `key?: T | null` with "Absent on an older
+  value is in its union, and a value the client does not know decodes to its own case (`unrecognised`), never to a
+  server value such as `UNKNOWN`: their words differ (retro 057: a brief said "becomes UNKNOWN"; both clients split it). A key added to an existing response is optional, `key?: T | null` with "Absent on an older
   server = <default>" in its comment, and the code treats `undefined` like `null` (`== null`) with one test where the
   key is missing: web and backend deploy separately (retro 033: `garminGoalKg` required -> "NaN kg" on an old backend).
   The app's DTO gives it a default (`= null`). The contract fixtures have one payload per null or enum branch the ADR names (e.g.

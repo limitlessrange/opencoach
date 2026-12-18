@@ -2,7 +2,7 @@ package dev.opencoach.core.journal
 
 import dev.opencoach.core.body.BodyPart
 import dev.opencoach.core.insights.CardStatus
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.MetricEffect
 import dev.opencoach.core.insights.Strength
 import dev.opencoach.core.insights.Valence

@@ -5,8 +5,9 @@ import dev.opencoach.core.insights.CardStatus
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.insights.InsightsWorld
 import dev.opencoach.core.insights.Strength
+import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.insights.Valence
-import dev.opencoach.core.port.InsightSession
+import dev.opencoach.core.insights.port.InsightSession
 import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -37,7 +38,7 @@ class JournalInsightsServiceTest {
 
     private fun service(): JournalInsightsService {
         world.service() // fills the Body Battery samples
-        return JournalInsightsService(repo, queries, world.queries, world.inputs, world.clock, world.zone)
+        return JournalInsightsService(repo, queries, world.queries, world.inputs.effectDays(), world.inputs, world.clock, world.zone)
     }
 
     private fun card(item: JournalItem) = service().insights(TEST_USER).cards.single { it.item == item }

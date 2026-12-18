@@ -6,7 +6,7 @@ import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightsQueries
 import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import java.time.Clock

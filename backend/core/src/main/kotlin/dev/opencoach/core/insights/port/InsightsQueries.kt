@@ -1,4 +1,4 @@
-package dev.opencoach.core.port
+package dev.opencoach.core.insights.port
 
 import dev.opencoach.core.model.UserId
 import java.time.Instant

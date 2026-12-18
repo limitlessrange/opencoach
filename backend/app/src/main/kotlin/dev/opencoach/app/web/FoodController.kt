@@ -101,7 +101,8 @@ data class FoodCopyResponse(val entries: List<FoodEntryResponse>)
 /** `PUT /api/food/days/{date}/skips` (ADR 0022 F35.3): exactly one of the two ids, and `skipped`. */
 data class FoodSkipBody(val plannedMealId: Long? = null, val fixedMealId: String? = null, val skipped: Boolean? = null)
 
-data class FoodDayBody(val incomplete: Boolean? = null)
+/** `PUT /api/food/days/{date}` (ADR 0022 F38.5): exactly one of the two statements. */
+data class FoodDayBody(val incomplete: Boolean? = null, val complete: Boolean? = null)
 
 /** ADR 0022 section 7 and rulings F1 to F3: the food log, the product lookups and the user's recent items and recipes. */
 @RestController
@@ -190,8 +191,15 @@ class FoodController(
     }
 
     @PutMapping("/days/{date}")
-    fun incomplete(@PathVariable date: String, @RequestBody body: FoodDayBody, http: HttpServletRequest): ResponseEntity<Void> {
-        food.setIncomplete(http.userId(), parseDate(date), body.incomplete ?: throw InvalidParameterException("incomplete is required"))
+    fun setDayStatement(@PathVariable date: String, @RequestBody body: FoodDayBody, http: HttpServletRequest): ResponseEntity<Void> {
+        val day = parseDate(date)
+        val incomplete = body.incomplete
+        val complete = body.complete
+        when {
+            incomplete != null && complete == null -> food.setIncomplete(http.userId(), day, incomplete)
+            complete != null && incomplete == null -> food.setComplete(http.userId(), day, complete)
+            else -> throw InvalidParameterException("exactly one of incomplete and complete is required")
+        }
         return ResponseEntity.noContent().build()
     }
 

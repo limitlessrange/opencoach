@@ -267,7 +267,7 @@ export const food: Dict["food"] = {
     "target.learn.GARMIN": "After 14 fully logged days in 4 weeks we learn how much you really burn from what you eat and how your weight changes. Now: {n} of 14.",
     "target.learn.ADAPTIVE": "Learned from {n} fully logged days in the last 4 weeks. It adjusts a little every day.",
     "target.learn.KEPT": "Learned from earlier weeks. It stays put until your weight gives enough to go on again.",
-    "target.learn.complete": "A day counts as complete when you logged at least half of what you burned that day and didn't mark it as incomplete.",
+    "target.learn.complete": "A day counts as complete when you logged at least half of what you burned that day or usually burn, or when you say everything is in it. When you say something is missing, it doesn't count.",
     "target.learn.weight": "Your weight is needed too: weigh yourself at least once a week, on your scale or in Garmin Connect. If your weight moves around a lot, we sometimes ask for an extra weigh-in.",
     "target.grip.SPARSE": "Not enough weigh-ins to learn from yet. Weigh yourself once a week.",
     "target.grip.NOISY": "Your weight moves around too much to learn from right now. Weighing a few extra times this week helps.",
@@ -398,6 +398,13 @@ export const food: Dict["food"] = {
     "burned.active": "Burned by moving",
     "burned.day.noParts": "How much of that was at rest isn't known for this day.",
     "burned.foot": "What you burn is Garmin's estimate. A day counts when it's over, your food is complete and Garmin has a value.",
+    "burned.log.low": "You logged {kcal} kcal. That looks low for a whole day, so this day doesn't count.",
+    "burned.log.marked": "You said not everything is logged, so this day doesn't count.",
+    "burned.log.confirmed": "You said everything is logged.",
+    "burned.log.confirm": "I logged everything",
+    "burned.log.missing": "Something is missing",
+    "burned.log.saveFailed": "Not saved.",
+    "burned.log.readFailed": "Saved, but the numbers aren't updated yet.",
     // END GENERATED words
     // ADR 0022 ruling F15.8 (fixed meals), copied verbatim; words.mjs only reads "## n." sections, so this block is by hand
     // and tests/foodWordsParity.test.tsx checks it against the F15.8 table.

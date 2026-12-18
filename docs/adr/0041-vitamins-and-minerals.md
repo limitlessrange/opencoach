@@ -332,6 +332,15 @@ coach advice on micros; sugars and saturated fat; a "micros" switch in Functies 
   amounts and NOVA stay; OFF, OWN, MEALIE, QUICK and GARMIN entries, entries that already have micros and other days are
   never touched. The card payload keeps the day (`fillDate`, absent = none); the tap reads each entry again under its row
   lock. The coach learns only THAT something is filled in (`fillsToday`), never a value: V11 stands.
+- **V19 (lead, 2026-12-17; the owner's lunch logged by the coach had no vitamins and no NOVA group on any of its five
+  items):** asking for them in the chat prompt (V16) is not enough, an optional tool field is left out. Before a
+  `log_food` or `set_fixed_meal` card is made the server asks for what is missing in ONE separate call to the person's own
+  model (`core/food/FoodFacts.kt`, purpose `ESTIMATE_FOOD`): the items without micros or without a NOVA group, as number,
+  name, amount, unit and kcal, with a strict schema that requires both (as the estimate does). Only the gaps are filled,
+  through `MicroBounds.clean` and `Nova.of`; what the chat gave, calories, macros and amounts stay. It is never a refusal:
+  a failed or unreadable answer leaves the card without them, and it is then not asked again in that turn. At most 20 s,
+  always leaving 30 s of the turn's deadline for the answer. It does not count for the daily estimate limit (the turn has
+  its own). No value goes to the coach: V11 and 0042 N10 stand. Food logged before this change does not change.
 
 ## Verification
 - Backend (`./gradlew build test --rerun`): `MicroBoundsTest` (unknown id, duplicate, negative, NaN, above max → unknown,

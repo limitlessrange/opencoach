@@ -54,6 +54,42 @@ class BurnedEatenSnapshotTest {
     @Test
     fun `e last week on the iPad`() = shoot("e-ipad", BurnedState(week = "2026-11-30"), listOf(ipad))
 
+    /** (f) and (g) of design 8: from `food-history-said.json`; a failed state is reached by the section's own PUT, as a person gets there. */
+    private fun shootSaid(name: String, vs: List<Variant>, open: Set<String>, put: String? = null, history: String? = null, phase: dev.opencoach.mobile.text.LogPhase? = null) {
+        BurnedSeed.start = BurnedState(week = "2026-12-07", open = open)
+        try {
+            val routes = mutableMapOf(this.history to fx("food-history-said"), "PUT /api/food/days/2026-12-07" to (put ?: "204 "))
+            var tapped = false
+            val ready: ((dev.opencoach.mobile.ui.AppHost) -> Boolean)? = if (phase == null) null else { h ->
+                val food = h.stores.food
+                if (!tapped && food.history.state.value is dev.opencoach.mobile.state.LoadState.Data) {
+                    tapped = true
+                    history?.let { routes[this.history] = it }
+                    food.tapLog("2026-12-07", dev.opencoach.mobile.text.LogSend.COMPLETE)
+                }
+                food.logSaving.value?.phase == phase
+            }
+            val files = Snapshots.render("burned/$name", "weight", vs, routes = routes, today = "2026-12-09", onScreenTag = BurnedTags.LABEL, ready = ready)
+            assertTrue(files.all { it.length() > 10_000 }, "every snapshot has content: ${files.map { "${it.name}=${it.length()}" }}")
+        } finally {
+            BurnedSeed.start = BurnedState()
+        }
+    }
+
+    @Test
+    fun `f a low day and a confirmed day open light and dark`() = shootSaid("f-said-open", listOf(light, dark), setOf("2026-12-07", "2026-12-08"))
+
+    @Test
+    fun `g a failed save at AX5 light`() = shootSaid("g-save-failed-ax5", listOf(ax5), setOf("2026-12-07"), put = "500 {\"code\":\"INTERNAL\"}", phase = dev.opencoach.mobile.text.LogPhase.SAVE_FAILED)
+
+    @Test
+    fun `g a failed save at the default size light`() = shootSaid("g-save-failed", listOf(light), setOf("2026-12-07"), put = "500 {\"code\":\"INTERNAL\"}", phase = dev.opencoach.mobile.text.LogPhase.SAVE_FAILED)
+
+    @Test
+    fun `h a failed read at the default size light`() = shootSaid(
+        "h-read-failed", listOf(light), setOf("2026-12-07"), history = "500 {\"code\":\"INTERNAL\"}", phase = dev.opencoach.mobile.text.LogPhase.READ_FAILED,
+    )
+
     @Test
     fun `a last week in English`() = shoot("a-last-week-en", BurnedState(week = "2026-11-30", open = setOf("2026-11-30")), listOf(light), lang = "en")
 }

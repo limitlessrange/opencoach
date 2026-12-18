@@ -1047,6 +1047,55 @@ class FoodEndToEndTest {
         }
     }
 
+    @Test
+    fun `logStatus names why a day does or does not count, for all five cases, and a hard training day of 4085 with 1760 eaten is complete (ADR 0022 F38)`() {
+        (1L..7L).forEach { burned(it, if (it == 3L) 4085.0 else 2600.0) }
+        assertThat(post("/api/food/entries", quick("1760", date = "2026-11-27")).status()).describedAs("hard day, ENOUGH").isEqualTo(201)
+        assertThat(post("/api/food/entries", quick("300", date = "2026-11-28")).status()).isEqualTo(201)
+        assertThat(put("/api/food/days/2026-11-28", """{"complete":true}""").status()).describedAs("said complete").isEqualTo(204)
+        assertThat(post("/api/food/entries", quick("3000", date = "2026-11-29")).status()).isEqualTo(201)
+        assertThat(put("/api/food/days/2026-11-29", """{"incomplete":true}""").status()).isEqualTo(204)
+        assertThat(post("/api/food/entries", quick("1299", date = "2026-11-26")).status()).describedAs("LOW: under half of 2600").isEqualTo(201)
+        assertThat(put("/api/food/days/2026-11-25", """{"complete":true}""").status()).describedAs("said, but no food").isEqualTo(204)
+        assertThat(post("/api/food/entries", quick("100")).status()).isEqualTo(201)
+
+        val history = getJson("/api/food/target/history?weeks=1")
+
+        assertThat(history.json<List<String?>>("$.days[*].logStatus")).containsExactly(null, null, "LOW", "ENOUGH", "CONFIRMED", "MARKED", "LOW")
+        assertThat(history.json<List<Boolean>>("$.days[*].complete")).containsExactly(false, false, false, true, true, false, false)
+        assertThat(history.json<Any?>("$.days[3].burnedKcal")).describedAs("this person has no Garmin: no burned numbers, but the reason is sent").isNull()
+        val day = getJson("/api/food?date=2026-11-28")
+        assertThat(day.json<Map<String, Any?>>("$").keys).describedAs("the day answer does not change").doesNotContain("complete", "logStatus")
+        assertThat(day.json<Boolean>("$.incomplete")).isFalse()
+    }
+
+    @Test
+    fun `a second statement for a day wins over the first, and none or both is a 400 (ADR 0022 F38)`() {
+        fun columns() = db.owner.queryForMap("SELECT incomplete, complete FROM food_day WHERE user_id = ? AND calendar_date = '2026-11-28'", owner)
+        assertThat(post("/api/food/entries", quick("300", date = "2026-11-28")).status()).isEqualTo(201)
+
+        assertThat(put("/api/food/days/2026-11-28", """{"incomplete":true}""").status()).isEqualTo(204)
+        assertThat(columns()).containsEntry("incomplete", true).containsEntry("complete", false)
+        assertThat(put("/api/food/days/2026-11-28", """{"complete":true}""").status()).isEqualTo(204)
+        assertThat(columns()).containsEntry("incomplete", false).containsEntry("complete", true)
+        assertThat(put("/api/food/days/2026-11-28", """{"incomplete":true}""").status()).describedAs("the later statement wins").isEqualTo(204)
+        assertThat(columns()).containsEntry("incomplete", true).containsEntry("complete", false)
+        assertThat(put("/api/food/days/2026-11-28", """{"complete":true}""").status()).isEqualTo(204)
+        assertThat(put("/api/food/days/2026-11-28", """{"incomplete":false}""").status()).isEqualTo(204)
+        assertThat(columns()).describedAs("a false clears only its own").containsEntry("complete", true)
+        assertThat(put("/api/food/days/2026-11-28", """{"complete":false}""").status()).isEqualTo(204)
+        assertThat(columns()).containsEntry("incomplete", false).containsEntry("complete", false)
+        assertThat(getJson("/api/food/target/history?weeks=1").json<String>("$.days[4].logStatus")).isEqualTo("LOW")
+
+        for (body in listOf("{}", """{"incomplete":true,"complete":true}""", """{"incomplete":false,"complete":false}""", """{"complete":null}""")) {
+            val result = put("/api/food/days/2026-11-28", body)
+            assertThat(result.status()).describedAs(body).isEqualTo(400)
+            assertThat(result.code()).describedAs(body).isEqualTo("INVALID_PARAMETER")
+        }
+        assertThat(put("/api/food/days/nonsense", "{}").body()).describedAs("the date is checked first, then the body").contains("date must be")
+        assertThat(columns()).describedAs("a refused body changes nothing").containsEntry("complete", false)
+    }
+
     // ------------------------------------------------------------------------------------------------- carb target (ADR 0022 F22)
 
     private fun profile(carbGuide: Boolean, fixed: String = "[]") = db.owner.update(

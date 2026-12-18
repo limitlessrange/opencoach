@@ -24,7 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -85,6 +87,8 @@ class BurnedEatenUiTest {
 
     private class Run(
         val routes: MutableMap<String, String>, val seen: MutableList<String> = mutableListOf(), var device: String = "2026-12-09",
+        /** Every write as `METHOD path body` (the JSON the app sent). */
+        val writes: MutableList<String> = mutableListOf(),
         val lang: androidx.compose.runtime.MutableState<Lang> = mutableStateOf(Lang.NL),
         /** The page is on screen; false = left (the stores live on: the next `true` is a new visit with the app still alive). */
         val show: androidx.compose.runtime.MutableState<Boolean> = mutableStateOf(true),
@@ -121,7 +125,7 @@ class BurnedEatenUiTest {
         val scope = rememberCoroutineScope()
         val host = remember {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
-            val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", seen = run.seen, routes = run.routes, gates = gates))
+            val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", seen = run.seen, routes = run.routes, writes = run.writes, gates = gates))
             AppHost(settings, { api }, scope, todayDate = { run.device }, minuteOfDay = { 12 * 60 }).also { run.host = it }
         }
         val env = remember(host) { NoGarminEnv(host.stores.functions, host.stores.manual) { _, _ -> } }
@@ -1241,6 +1245,12 @@ class BurnedEatenUiTest {
         return out.firstOrNull()?.layoutInput?.style?.let { it.lineHeight.value / it.fontSize.value }
     }
 
+    private fun ComposeUiTest.fontWeightOf(tag: String): FontWeight? {
+        val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+        return out.firstOrNull()?.layoutInput?.style?.fontWeight
+    }
+
     private fun ComposeUiTest.openStackedLastWeek(a11y: PlatformA11y) {
         open(newRun(mapOf(history to ok)), a11y)
         onNodeWithTag(BurnedTags.PREV).performClick()
@@ -1407,5 +1417,446 @@ class BurnedEatenUiTest {
     fun `an answer without the new fields shows the chart when the mode is connected`() = runDesktopComposeUiTest(393, 2800) {
         open(newRun(mapOf(history to read("food-history"), "/api/functions" to connected)), wait = null)
         assertChartNotSection()
+    }
+
+    // ---- "Ik heb alles ingevuld" (design 8, ADR 0022 F38) ----
+
+    private val d07 = "2026-12-07"
+    private val d08 = "2026-12-08"
+    private val put07 = "PUT /api/food/days/$d07"
+    private val put07path = "/api/food/days/$d07"
+    private fun said() = read("food-history-said")
+
+    /** The answer after 12-07 was confirmed: the day complete with the server's difference, and the week's count one higher. */
+    private fun confirmed07() = variant(said()) { h ->
+        h.copy(
+            days = h.days.map { if (it.date == d07) it.copy(complete = true, logStatus = dev.opencoach.mobile.api.LogStatus.CONFIRMED, balanceKcal = -2785.0) else it },
+            weeks = h.weeks.map { if (it.from == "2026-12-07") it.copy(countedDays = 2) else it },
+        )
+    }
+
+    private fun ComposeUiTest.btn(date: String) = BurnedTags.logButton(date)
+    private fun ComposeUiTest.isDisabled(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)
+    private fun ComposeUiTest.openDay(date: String) { onNodeWithTag(BurnedTags.row(date)).performClick(); waitForIdle() }
+    private fun ComposeUiTest.saidRun(extra: Map<String, String> = emptyMap()) = newRun(mapOf(history to said(), put07 to "204 ") + extra)
+
+    @Test
+    fun `a low day with a burned value shows its figures then the reason then the button`() = runDesktopComposeUiTest(393, 2800) {
+        open(saidRun())
+        openDay(d07)
+        assertEquals("Je schreef 1.300${NB}kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee.", text(BurnedTags.logLine(d07, 0)))
+        assertEquals(nl["burned.log.confirm"], text(btn(d07)))
+        val x = density.density
+        val active = bounds(BurnedTags.pair(d07, 1, false))
+        val log = bounds(BurnedTags.log(d07))
+        val button = bounds(btn(d07))
+        assertEquals(16f * x, log.top - active.bottom, 1f, "16 under the lines above: 8 of the block and 8 more")
+        assertEquals(4f * x, button.top - log.bottom, 1f, "4 between the reason and the button")
+        assertTrue(button.top >= log.bottom - 0.5f, "the button is last")
+        assertTrue(button.height >= 44f * x, "44 high")
+        assertEquals(bounds(BurnedTags.bars(d07)).left, button.left, 1f, "its left edge is the text's")
+        assertTrue(bounds(BurnedTags.row(d08)).top >= button.bottom - 0.5f, "the next row stands under the block")
+        assertEquals(1, count(btn(d07)))
+    }
+
+    @Test
+    fun `a low day without a burned value opens and holds only the reason and the button`() = runDesktopComposeUiTest(393, 2800) {
+        open(saidRun())
+        onNodeWithTag(BurnedTags.PREV).performClick()
+        waitForIdle()
+        val d = "2026-12-04"
+        assertTrue(clickable(BurnedTags.row(d)), "a button now")
+        assertEquals(Lang.NL.redesign["disclosure.collapsed"], stateOf(BurnedTags.row(d)))
+        openDay(d)
+        assertEquals(Lang.NL.redesign["disclosure.expanded"], stateOf(BurnedTags.row(d)))
+        assertEquals(0, count(BurnedTags.noParts(d)))
+        assertEquals(0, count(BurnedTags.pair(d, 0, true)))
+        assertEquals(0, count(BurnedTags.first(d)))
+        assertEquals(1, count(btn(d)))
+        assertTrue(text(BurnedTags.logLine(d, 0)).startsWith("Je schreef 1.100${NB}kcal op."))
+        assertEquals(bounds(BurnedTags.row(d)).bottom, bounds(BurnedTags.log(d)).top, 1f, "the block starts under its row")
+    }
+
+    @Test
+    fun `today has no reason and no button and a confirmed day offers to take it back`() = runDesktopComposeUiTest(393, 2800) {
+        open(saidRun())
+        openDay("2026-12-09")
+        assertEquals(0, count(BurnedTags.log("2026-12-09")))
+        assertEquals(0, count(btn("2026-12-09")))
+        openDay(d08)
+        assertEquals(nl["burned.log.confirmed"], text(BurnedTags.logLine(d08, 0)))
+        assertEquals(nl["burned.log.missing"], text(btn(d08)))
+    }
+
+    @Test
+    fun `an answer without logStatus gives the section of before this change`() = runDesktopComposeUiTest(393, 2800) {
+        val old = variant(said()) { h -> h.copy(days = h.days.map { it.copy(logStatus = null) }) }
+        open(newRun(mapOf(history to old)))
+        openDay(d07)
+        assertEquals(1, count(BurnedTags.open(d07)))
+        assertEquals(0, count(BurnedTags.log(d07)))
+        assertEquals(0, count(btn(d07)))
+        onNodeWithTag(BurnedTags.PREV).performClick()
+        waitForIdle()
+        assertFalse(clickable(BurnedTags.row("2026-12-04")), "no burned value and no line: plain text")
+    }
+
+    /** Confirming 12-07: busy (same words, same place) while it saves and while it reads, then the server's numbers with focus still on the button. */
+    private fun ComposeUiTest.confirmFlow(a11y: PlatformA11y?) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val run = saidRun()
+        open(run, a11y, gates = gates)
+        if (a11y != null) onNodeWithTag(BurnedTags.row(d07)).performClick() else openDay(d07)
+        waitForIdle()
+        onNodeWithTag(btn(d07)).requestFocus()
+        val top = bounds(btn(d07)).top
+        val putGate = CompletableDeferred<Unit>()
+        gates[put07path] = putGate
+        onNodeWithTag(btn(d07)).performClick()
+        waitForIdle()
+        assertTrue(isDisabled(btn(d07)), "SAVING: busy")
+        assertEquals(top, bounds(btn(d07)).top, 0.5f)
+        assertEquals(nl["burned.log.confirm"], text(btn(d07)), "the same words")
+        onNodeWithTag(btn(d07)).performClick()
+        waitForIdle()
+        run.routes[history] = confirmed07()
+        val readGate = CompletableDeferred<Unit>()
+        gates[history] = readGate
+        putGate.complete(Unit)
+        waitFor { run.writes.size == 1 }
+        waitForIdle()
+        assertTrue(isDisabled(btn(d07)), "READING: busy")
+        assertEquals(top, bounds(btn(d07)).top, 0.5f, "READING: the same place")
+        readGate.complete(Unit)
+        waitFor { text(btn(d07)) == nl["burned.log.missing"] }
+        waitForIdle()
+        assertEquals(listOf("PUT $put07path {\"complete\":true}"), run.writes, "one PUT, one key")
+        assertFalse(isDisabled(btn(d07)))
+        assertEquals(1, count(btn(d07)))
+        onNodeWithTag(btn(d07)).assertIsFocused()
+        assertTrue(spoken(BurnedTags.row(d07)).contains("minder gegeten dan verbrand"), "the server's difference is on the row")
+        assertTrue(text(BurnedTags.MEAN).contains("2${NB}van${NB}de${NB}4"), "the week's count follows the answer")
+    }
+
+    @Test
+    fun `confirming a day keeps the button busy in one place and ends with the server numbers and focus on the button`() = runDesktopComposeUiTest(393, 2800) { confirmFlow(null) }
+
+    @Test
+    fun `confirming a day at AX5 keeps the button in one place too`() = runDesktopComposeUiTest(393, 12000) { confirmFlow(PlatformA11y.Ax5) }
+
+    private fun ComposeUiTest.failedSave(failure: String) {
+        val run = saidRun(mapOf(put07 to failure))
+        open(run)
+        openDay(d07)
+        onNodeWithTag(btn(d07)).requestFocus()
+        onNodeWithTag(btn(d07)).performClick()
+        waitFor { count(BurnedTags.logLine(d07, 1)) == 1 }
+        waitForIdle()
+        assertEquals(nl["burned.log.saveFailed"], text(BurnedTags.logLine(d07, 1)))
+        assertTrue(text(BurnedTags.logLine(d07, 0)).startsWith("Je schreef"), "the reason stays")
+        assertEquals(8f * density.density, bounds(BurnedTags.logLine(d07, 1)).top - bounds(BurnedTags.logLine(d07, 0)).bottom, 1f, "a line of its own, the block's 8 under the reason")
+        assertEquals(FontWeight(560), fontWeightOf(BurnedTags.logLine(d07, 1)), "the failure is 560")
+        assertTrue(fontWeightOf(BurnedTags.logLine(d07, 0)) != FontWeight(560), "the reason keeps its own weight")
+        assertEquals(1, count(BurnedTags.log(d07)), "both in the one live region")
+        assertEquals(nl["food.saveRetry"], text(btn(d07)))
+        assertEquals(1, run.reads(), "nothing was read again")
+        assertEquals(1, count(btn(d07)))
+        onNodeWithTag(btn(d07)).assertIsFocused()
+        run.routes[put07] = "204 "
+        run.routes[history] = confirmed07()
+        onNodeWithTag(btn(d07)).performClick()
+        waitFor { text(btn(d07)) == nl["burned.log.missing"] }
+        assertEquals(2, run.writes.size)
+        assertEquals(run.writes[0], run.writes[1], "the same PUT")
+    }
+
+    @Test
+    fun `a save that fails on the network says so and Opnieuw sends the same PUT`() = runDesktopComposeUiTest(393, 2800) { failedSave("NETWORK") }
+
+    @Test
+    fun `a save that is refused with 400 says so and Opnieuw sends the same PUT`() = runDesktopComposeUiTest(393, 2800) { failedSave("400 {\"code\":\"INVALID_PARAMETER\"}") }
+
+    @Test
+    fun `a save that fails with 502 says so and Opnieuw sends the same PUT`() = runDesktopComposeUiTest(393, 2800) { failedSave("502 {\"code\":\"BAD_GATEWAY\"}") }
+
+    @Test
+    fun `a 204 with a failed read never says Niet opgeslagen and Opnieuw reads without a PUT`() = runDesktopComposeUiTest(393, 2800) {
+        val run = saidRun()
+        open(run)
+        openDay(d07)
+        run.routes[history] = down
+        onNodeWithTag(btn(d07)).performClick()
+        waitFor { count(BurnedTags.logLine(d07, 0)) == 1 && text(BurnedTags.logLine(d07, 0)) == nl["burned.log.readFailed"] }
+        assertEquals(0, count(BurnedTags.logLine(d07, 1)))
+        assertFalse(hasText(nl["burned.log.saveFailed"]))
+        assertEquals(nl["food.saveRetry"], text(btn(d07)))
+        run.routes[history] = confirmed07()
+        onNodeWithTag(btn(d07)).performClick()
+        waitFor { text(btn(d07)) == nl["burned.log.missing"] }
+        assertEquals(1, run.writes.size, "no second PUT")
+    }
+
+    @Test
+    fun `a failed read ends when a pull lands`() = runDesktopComposeUiTest(393, 2800) {
+        val run = saidRun()
+        open(run)
+        openDay(d07)
+        run.routes[history] = down
+        onNodeWithTag(btn(d07)).performClick()
+        waitFor { count(BurnedTags.logLine(d07, 0)) == 1 && text(BurnedTags.logLine(d07, 0)) == nl["burned.log.readFailed"] }
+        run.routes[history] = confirmed07()
+        runOnUiThread { run.host.stores.food.history.reload(keepOnError = true) }
+        waitFor { text(btn(d07)) == nl["burned.log.missing"] }
+        assertEquals(nl["burned.log.confirmed"], text(BurnedTags.logLine(d07, 0)))
+    }
+
+    @Test
+    fun `while one day saves the button of a second open day is busy and does nothing`() = runDesktopComposeUiTest(393, 2800) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val run = saidRun()
+        open(run, gates = gates)
+        openDay(d07)
+        openDay(d08)
+        val gate = CompletableDeferred<Unit>()
+        gates[put07path] = gate
+        onNodeWithTag(btn(d07)).performClick()
+        waitForIdle()
+        assertTrue(isDisabled(btn(d08)), "that button is busy too")
+        onNodeWithTag(btn(d08)).performClick()
+        waitForIdle()
+        assertEquals(0, run.writes.size, "nothing was sent for the other day (the first PUT waits at the gate)")
+        gate.complete(Unit)
+        waitFor { run.writes.size == 1 }
+        assertEquals(1, run.writes.size)
+    }
+
+    @Test
+    fun `closing the day and changing the week while it saves goes on and shows the phase when opened again`() = runDesktopComposeUiTest(393, 2800) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val run = saidRun()
+        open(run, gates = gates)
+        openDay(d07)
+        val gate = CompletableDeferred<Unit>()
+        gates[put07path] = gate
+        onNodeWithTag(btn(d07)).performClick()
+        waitForIdle()
+        openDay(d07)
+        assertEquals(0, count(btn(d07)), "closed")
+        openDay(d07)
+        assertTrue(isDisabled(btn(d07)), "opened again: still saving")
+        onNodeWithTag(BurnedTags.PREV).performClick()
+        waitForIdle()
+        onNodeWithTag(BurnedTags.NEXT).performClick()
+        waitForIdle()
+        openDay(d07)
+        assertTrue(isDisabled(btn(d07)), "after the week changed: still saving")
+        gate.complete(Unit)
+        waitFor { run.writes.size == 1 }
+    }
+
+    @Test
+    fun `leaving the page while it saves shows nothing of it on the next visit`() = runDesktopComposeUiTest(393, 2800) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val run = saidRun()
+        open(run, gates = gates)
+        openDay(d07)
+        val gate = CompletableDeferred<Unit>()
+        gates[put07path] = gate
+        onNodeWithTag(btn(d07)).performClick()
+        waitForIdle()
+        run.show.value = false
+        waitForIdle()
+        run.routes[history] = confirmed07()
+        gate.complete(Unit)
+        waitFor { run.writes.size == 1 }
+        run.show.value = true
+        waitFor { count(BurnedTags.LABEL) == 1 }
+        openDay(d07)
+        waitFor { count(btn(d07)) == 1 && text(btn(d07)) == nl["burned.log.missing"] }
+        assertFalse(isDisabled(btn(d07)))
+    }
+
+    @Test
+    fun `the mode becomes no Garmin while saving and when it comes back the button works`() = runDesktopComposeUiTest(393, 2800) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val run = saidRun(mapOf("/api/functions" to connected))
+        open(run, gates = gates)
+        openDay(d07)
+        val gate = CompletableDeferred<Unit>()
+        gates[put07path] = gate
+        onNodeWithTag(btn(d07)).performClick()
+        waitForIdle()
+        run.routes["/api/functions"] = none
+        runOnUiThread { run.host.stores.functions.view.reload() }
+        waitFor { count(BurnedTags.LIST) == 0 }
+        run.routes["/api/functions"] = connected
+        gate.complete(Unit)
+        waitFor { run.writes.size == 1 }
+        runOnUiThread { run.host.stores.functions.view.reload() }
+        waitFor { count(BurnedTags.LABEL) == 1 }
+        openDay(d07)
+        waitFor { count(btn(d07)) == 1 }
+        assertFalse(isDisabled(btn(d07)), "IDLE: the button works")
+    }
+
+    @Test
+    fun `focus on a button whose line a re-read took goes to its row and without a row to the heading`() = runDesktopComposeUiTest(393, 2800) {
+        val run = saidRun()
+        open(run)
+        openDay(d07)
+        onNodeWithTag(btn(d07)).requestFocus()
+        run.routes[history] = variant(said()) { h -> h.copy(days = h.days.map { if (it.date == d07) it.copy(logStatus = dev.opencoach.mobile.api.LogStatus.ENOUGH, complete = true) else it }) }
+        runOnUiThread { run.host.stores.food.history.reload(keepOnError = true) }
+        waitFor { count(btn(d07)) == 0 }
+        waitForIdle()
+        onNodeWithTag(BurnedTags.row(d07)).assertIsFocused()
+        // A day without a burned value has no row to go to: its block closes and focus goes to the heading.
+        onNodeWithTag(BurnedTags.PREV).performClick()
+        waitForIdle()
+        openDay("2026-12-04")
+        onNodeWithTag(btn("2026-12-04")).requestFocus()
+        run.routes[history] = variant(said()) { h -> h.copy(days = h.days.map { if (it.date == "2026-12-04") it.copy(logStatus = dev.opencoach.mobile.api.LogStatus.ENOUGH, complete = true) else it }) }
+        runOnUiThread { run.host.stores.food.history.reload(keepOnError = true) }
+        waitFor { count(btn("2026-12-04")) == 0 }
+        waitForIdle()
+        onNodeWithTag(BurnedTags.HEADING).assertIsFocused()
+    }
+
+    @Test
+    fun `the focus ring of the button shows for keyboard focus only`() = runDesktopComposeUiTest(393, 2800) {
+        val run = saidRun()
+        open(run)
+        openDay(d07)
+        onNodeWithTag(btn(d07)).requestFocus()
+        waitForIdle()
+        assertEquals(true, onNodeWithTag(btn(d07)).fetchSemanticsNode().config.getOrNull(BurnedFocusRing))
+    }
+
+    @Test
+    fun `at AX5 the reason and the button stand under each other and nothing is cut`() = runDesktopComposeUiTest(393, 12000) {
+        val run = saidRun(mapOf(put07 to "500 {\"code\":\"INTERNAL\"}"))
+        open(run, PlatformA11y.Ax5)
+        onNodeWithTag(BurnedTags.row(d07)).performClick()
+        waitForIdle()
+        onNodeWithTag(btn(d07)).performClick()
+        waitFor { count(BurnedTags.logLine(d07, 1)) == 1 }
+        waitForIdle()
+        val log = bounds(BurnedTags.log(d07))
+        val button = bounds(btn(d07))
+        assertTrue(button.top >= log.bottom - 0.5f)
+        assertEquals(log.left, button.left, 1f)
+        assertTrue(button.height >= 44f * density.density)
+        assertTrue(button.right <= bounds(BurnedTags.LIST).right + 0.5f)
+        assertTrue(bounds(BurnedTags.logLine(d07, 1)).top >= bounds(BurnedTags.logLine(d07, 0)).bottom - 0.5f)
+        assertEquals(16f * density.density, bounds(BurnedTags.logLine(d07, 1)).top - bounds(BurnedTags.logLine(d07, 0)).bottom, 1f, "AX5: 16 between the reason and the failure")
+    }
+
+    // ---- fix round: leaving the page and the mode, speech, a re-read that takes the line ----
+
+    /**
+     * [failure] = "SAVE" (the PUT fails), "READ" (the read after the 204 fails) or null (the PUT is held at a gate); then the page is left (or the mode
+     * becomes "no Garmin") and comes back: no failure line, the normal button that works, and a held PUT does not keep it busy.
+     */
+    private fun ComposeUiTest.leaveAndBack(failure: String?, noGarmin: Boolean) {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val extra = buildMap {
+            if (noGarmin) put("/api/functions", connected)
+            if (failure == "SAVE") put(put07, "500 {\"code\":\"INTERNAL\"}")
+        }
+        val run = saidRun(extra)
+        open(run, gates = gates)
+        openDay(d07)
+        val gate = CompletableDeferred<Unit>()
+        if (failure == null) gates[put07path] = gate
+        if (failure == "READ") run.routes[history] = down
+        onNodeWithTag(btn(d07)).performClick()
+        when (failure) {
+            "SAVE" -> waitFor { count(BurnedTags.logLine(d07, 1)) == 1 }
+            "READ" -> waitFor { count(BurnedTags.logLine(d07, 0)) == 1 && text(BurnedTags.logLine(d07, 0)) == nl["burned.log.readFailed"] }
+            else -> { waitForIdle(); assertTrue(isDisabled(btn(d07)), "held: busy") }
+        }
+        run.routes[history] = said()
+        if (noGarmin) {
+            run.routes["/api/functions"] = none
+            runOnUiThread { run.host.stores.functions.view.reload() }
+            waitFor { count(BurnedTags.LIST) == 0 }
+            run.routes["/api/functions"] = connected
+            runOnUiThread { run.host.stores.functions.view.reload() }
+        } else {
+            run.show.value = false
+            waitForIdle()
+            run.show.value = true
+        }
+        waitFor { count(BurnedTags.LABEL) == 1 }
+        openDay(d07)
+        waitFor { count(btn(d07)) == 1 }
+        assertEquals(0, count(BurnedTags.logLine(d07, 1)), "no failure line")
+        assertTrue(text(BurnedTags.logLine(d07, 0)).startsWith("Je schreef"), "the reason, not the read failure")
+        assertEquals(nl["burned.log.confirm"], text(btn(d07)), "the normal button")
+        assertFalse(isDisabled(btn(d07)), "not busy")
+        if (failure == null) {
+            onNodeWithTag(btn(d07)).performClick()
+            gate.complete(Unit)
+            waitFor { run.writes.size == 2 }
+        }
+    }
+
+    @Test
+    fun `after a failed save leaving the page and coming back shows the normal button`() = runDesktopComposeUiTest(393, 2800) { leaveAndBack("SAVE", noGarmin = false) }
+
+    @Test
+    fun `after a failed read leaving the page and coming back shows the normal button`() = runDesktopComposeUiTest(393, 2800) { leaveAndBack("READ", noGarmin = false) }
+
+    @Test
+    fun `while the PUT is held leaving the page and coming back shows a button that works`() = runDesktopComposeUiTest(393, 2800) { leaveAndBack(null, noGarmin = false) }
+
+    @Test
+    fun `after a failed save no Garmin and back shows the normal button`() = runDesktopComposeUiTest(393, 2800) { leaveAndBack("SAVE", noGarmin = true) }
+
+    @Test
+    fun `after a failed read no Garmin and back shows the normal button`() = runDesktopComposeUiTest(393, 2800) { leaveAndBack("READ", noGarmin = true) }
+
+    @Test
+    fun `while the PUT is held no Garmin and back shows a button that works`() = runDesktopComposeUiTest(393, 2800) { leaveAndBack(null, noGarmin = true) }
+
+    @Test
+    fun `the reason is a polite live region and the button is a node of its own with its words and a click`() = runDesktopComposeUiTest(393, 2800) {
+        open(saidRun())
+        openDay(d07)
+        val log = onNodeWithTag(BurnedTags.log(d07)).fetchSemanticsNode()
+        assertEquals(LiveRegionMode.Polite, log.config.getOrNull(SemanticsProperties.LiveRegion), "polite")
+        val spokenLog = log.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        assertTrue(spokenLog.startsWith("Je schreef"), "the live region holds the reason: $spokenLog")
+        assertFalse(spokenLog.contains(nl["burned.log.confirm"]), "and not the button")
+        val button = onNodeWithTag(btn(d07)).fetchSemanticsNode()
+        assertTrue(button.config.contains(SemanticsActions.OnClick), "a click action")
+        assertEquals(nl["burned.log.confirm"], button.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }, "its words")
+        assertTrue(button.config.getOrNull(SemanticsProperties.LiveRegion) == null, "not live")
+        val block = onNodeWithTag(BurnedTags.open(d07)).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        assertFalse(block.contains("Je schreef"), "the figures' node does not hold the reason: $block")
+        assertFalse(block.contains(nl["burned.log.confirm"]), "nor the button")
+    }
+
+    @Test
+    fun `a re-read that takes the line of an open day without a burned value closes it and it stays closed when the line comes back`() = runDesktopComposeUiTest(393, 2800) {
+        val run = saidRun()
+        open(run)
+        onNodeWithTag(BurnedTags.PREV).performClick()
+        waitForIdle()
+        val d = "2026-12-04"
+        openDay(d)
+        assertEquals(1, count(btn(d)))
+        run.routes[history] = variant(said()) { h -> h.copy(days = h.days.map { if (it.date == d) it.copy(logStatus = dev.opencoach.mobile.api.LogStatus.ENOUGH, complete = true) else it }) }
+        runOnUiThread { run.host.stores.food.history.reload(keepOnError = true) }
+        waitFor { count(btn(d)) == 0 }
+        waitForIdle()
+        assertEquals(0, count(BurnedTags.open(d)), "the block is gone")
+        assertFalse(clickable(BurnedTags.row(d)), "no burned value and no line: plain text")
+        run.routes[history] = said()
+        runOnUiThread { run.host.stores.food.history.reload(keepOnError = true) }
+        waitFor { clickable(BurnedTags.row(d)) }
+        waitForIdle()
+        assertEquals(0, count(BurnedTags.open(d)), "the day does not open by itself when its line comes back")
+        assertEquals(0, count(btn(d)))
     }
 }

@@ -87,6 +87,19 @@ sleep 1
 ./backup.sh now --keep 1 2>"$TMP/err" >/dev/null
 check "nothing for cron to mail when it goes well" test -z "$(grep -v "does not match the detected host platform" "$TMP/err")"   # that line: only on an arm machine
 check "--keep 1 leaves the newest" test "$(count_backups)" = 1 -a "$(only_backup)" != "$file"
+noted() { db "SELECT value FROM server_setting WHERE key = 'backup.lastEncryptedAt'"; }
+is_time() { grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' <<<"$1"; }
+first_note=$(noted)
+check "the backup notes its time for the Veiligheid page" is_time "$first_note"
+db "ALTER TABLE server_setting RENAME TO server_setting_away" >/dev/null
+sleep 1
+check "a backup it cannot note still succeeds" ./backup.sh now --keep 1 2>"$TMP/err" >/dev/null
+db "ALTER TABLE server_setting_away RENAME TO server_setting" >/dev/null
+check "and says so once" test "$(grep -c "could not note it" "$TMP/err")" = 1
+# The restores below need a dump that has the table again.
+sleep 1
+./backup.sh now --keep 1 >/dev/null
+check "the next backup notes its own time" test "$(noted)" != "$first_note"
 file=$(only_backup)
 
 # --- what must not change anything ---
@@ -109,6 +122,7 @@ rm backup.pub
 ./backup.sh restore "$TMP/moved.age.tar" --yes < <(grep SECRET "$TMP/key")
 check "the database is back" test "$(db 'SELECT text FROM coach_message')" = "$MARK"
 check "the key files are back" test "$(keys 'cat made/up/made-up-key')" = "$MARK"
+check "and the time of the backup before it" is_time "$(noted)"
 # shellcheck disable=SC2016  # expands in the container
 check "and belong to the app's user, for it alone" test "$(keys 'find . -type f ! -perm 600; find . ! -user "$(id -u)"' | wc -l | tr -d ' ')" = 0
 check "nobody is still logged in" test "$(db 'SELECT count(*) FROM auth_session')" = 0

@@ -80,6 +80,16 @@ class FakeFoodRepository : FoodRepository {
 
     override fun setIncomplete(userId: UserId, date: LocalDate, incomplete: Boolean, now: Instant) {
         this.incomplete[userId to date] = incomplete
+        if (incomplete) complete[userId to date] = false
+    }
+
+    private val complete = mutableMapOf<Pair<UserId, LocalDate>, Boolean>()
+
+    fun isComplete(userId: UserId, date: LocalDate) = complete[userId to date] ?: false
+
+    override fun setComplete(userId: UserId, date: LocalDate, complete: Boolean, now: Instant) {
+        this.complete[userId to date] = complete
+        if (complete) incomplete[userId to date] = false
     }
 
     override fun loggedPlannedMealIds(userId: UserId, date: LocalDate) =

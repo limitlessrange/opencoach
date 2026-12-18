@@ -5,7 +5,7 @@ import dev.opencoach.core.fitness.EvidenceRow
 import dev.opencoach.core.fitness.WeekAnswer
 import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.fitness.WeekVerdict
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.status.Availability
 import dev.opencoach.core.status.Healing
 import dev.opencoach.core.status.Spot

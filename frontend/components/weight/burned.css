@@ -64,8 +64,22 @@ button.be-row:focus-visible { outline: 2px solid var(--accent-text); outline-off
 .be-noparts { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
 .be-first + .be-noparts { margin-top: var(--sp-1); }
 .be-part { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin: var(--sp-1) 0 0; font-size: var(--fs-sub); line-height: 1.4; }
+/* a day without a difference line starts with its figures: no second gap under the row (section 5 R10) */
+.be-open > .be-part:first-child { margin-top: 0; }
 .be-part span { font-weight: 400; color: var(--ink2); }
 .be-part b { font-weight: 640; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* design 8: the reason (15/21 400 ink, 12 under the lines above) and the one quiet verb under it (44 high, left edge = the text).
+   A busy button keeps focus (aria-disabled, never `disabled`): 0.6 and no pointer, as the other busy verbs. */
+.be-log { margin-top: var(--sp-3); }
+.be-open > .be-log:first-child { margin-top: 0; }
+.be-logline { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink); }
+/* "Niet opgeslagen." is a line of its own, 4 under the reason and heavier, as the other failure lines, in the same live region */
+.be-logline + .be-logfail { margin-top: 4px; font-weight: 560; }
+.wk-textbtn.fa-verb.be-logbtn { display: block; max-width: 100%; height: auto; }
+.be-logbtn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.wk-textbtn.be-logbtn[aria-disabled="true"]:hover { text-decoration: none; }
+.be-stacked .be-logbtn { width: 100%; }
 
 .be-foot { margin: var(--sp-3) 0 0; font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink3); }
 

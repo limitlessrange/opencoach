@@ -10,7 +10,9 @@ failure names (retro 018: an unnamed web failure could not be classified). Write
 `(set -x; <cmd>) > <scratch>/<name>.log 2>&1; rc=$?; echo exit=$rc; exit $rc` (the log starts with the exact command, filters
 included; retro 028) as the call's LAST command; read the exit and the file before any commit or next step (retro 042:
 a commit chained after a typecheck that exited 2). Never end on the echo: its 0 becomes the
-result of a background task (retros 047, 048: a failed app build reported as "exit code 0"). Use a new `<name>` per run so a
+result of a background task (retros 047, 048: a failed app build reported as "exit code 0"). `<scratch>` is the scratchpad's folder named after your agent type
+(`<scratchpad>/backend-implementer/`, the lead `lead/`): parallel builders share one scratchpad (retro 057: two wrote
+`revert-security-1.log`). Use a new `<name>` per run so a
 failure's log survives the re-run (retro 023: 13 GarminClientDataSourceTest failures, messages lost). Before your
 hand-back, stop every server you started, by its port; one you cannot stop goes under Open issues with its port.
 

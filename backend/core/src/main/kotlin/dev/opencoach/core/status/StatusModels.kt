@@ -17,7 +17,7 @@ import dev.opencoach.core.dashboard.Readiness
 import dev.opencoach.core.dashboard.TrendDirection
 import dev.opencoach.core.fitness.WeekAnswer
 import dev.opencoach.core.fitness.WeekVerdict
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.EffectPoint
 import dev.opencoach.core.insights.InsightCard
 import dev.opencoach.core.insights.Valence

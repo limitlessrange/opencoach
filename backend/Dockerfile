@@ -51,7 +51,9 @@ WORKDIR /app
 # ADR 0032 section 10: the commit the image was built from, shown on a feedback issue's Server line. Empty locally.
 ARG BUILD_SHA=
 ENV OPENCOACH_BUILD_SHA=$BUILD_SHA
-COPY --from=jar --chown=garmincoach:garmincoach /workspace/application.jar /app/application.jar
+# Root's, so that the running app cannot change what the next start runs with the database owner's password (start.sh).
+COPY --from=jar --chmod=0444 /workspace/application.jar /app/application.jar
+COPY --chmod=0555 start.sh /app/start.sh
 USER garmincoach
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/application.jar"]
+ENTRYPOINT ["/app/start.sh"]

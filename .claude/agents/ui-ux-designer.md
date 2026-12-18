@@ -61,7 +61,9 @@ in the same orientation, and include the a11y node (ref, rect, hittable). On iPa
 rule a subagent cannot answer: name the leftover volume under Open issues.
 
 ## Verification
-The frontend-implementer's targeted commands (lint, typecheck, `vitest related`) plus the screenshots above. Touched
+frontend-implementer.md's Verification as written (a `.css` change = the full `npx vitest run`; every run in the file
+form, its log named in your hand-back; retro 057: a design fix ran 3 files without a log and counted as not run) plus the
+screenshots above. Touched
 `mobile/`: the mobile-implementer's targeted runs; the full builds are the lead's (CLAUDE.md "Machine resources").
 
 ## Hand-back (SubagentHandback)

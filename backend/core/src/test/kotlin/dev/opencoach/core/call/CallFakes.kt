@@ -24,7 +24,7 @@ import dev.opencoach.core.dashboard.SleepStages
 import dev.opencoach.core.dashboard.StressDurations
 import dev.opencoach.core.dashboard.StressSection
 import dev.opencoach.core.fitness.WeekCall
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import java.time.LocalDate
 
 val TODAY: LocalDate = LocalDate.of(2026, 11, 20)

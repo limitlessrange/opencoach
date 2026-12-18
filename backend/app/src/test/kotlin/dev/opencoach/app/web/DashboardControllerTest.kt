@@ -20,9 +20,10 @@ import dev.opencoach.core.dashboard.DayInputs
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.insights.InsightsService
+import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.insights.port.InsightsQueries
 import dev.opencoach.core.workout.WorkoutResponseService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -81,7 +82,7 @@ class DashboardControllerTest {
     class Wiring {
         @Bean fun insightsQueries() = FakeInsightsQueries()
         @Bean fun insightsService(queries: FakeInsightsQueries, inputs: FakeInputs, clock: Clock) =
-            InsightsService(queries, inputs, clock, ZoneId.of("Pacific/Auckland"))
+            InsightsService(queries, inputs.effectDays(), inputs, clock, ZoneId.of("Pacific/Auckland"))
         @Bean fun inputs() = FakeInputs()
         @Bean fun dashboardService(inputs: FakeInputs) = DashboardService(inputs)
         @Bean fun workoutQueries() = FakeWorkoutQueries()

@@ -11,6 +11,7 @@ import dev.opencoach.core.coach.port.ModelStop
 import dev.opencoach.core.coach.port.ModelUsage
 import dev.opencoach.core.coach.port.ToolCall
 import dev.opencoach.core.food.EstimatePrompts
+import dev.opencoach.core.food.FoodFacts
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.planner.ChatPrompts
 import dev.opencoach.core.planner.DailyNotePrompts
@@ -37,7 +38,7 @@ class FakeLanguageModel : LanguageModel {
             ModelPurpose.DRAFT_WEEK, ModelPurpose.REPAIR_WEEK -> text(week(request))
             ModelPurpose.ADJUST -> text(adjust(request))
             ModelPurpose.CHAT -> chat(request)
-            ModelPurpose.ESTIMATE_FOOD -> text(estimate(request))
+            ModelPurpose.ESTIMATE_FOOD -> text(if (request.system == FoodFacts.SYSTEM) facts() else estimate(request))
             ModelPurpose.DAILY_NOTE -> text(dailyNote(request))
         }
         return reply.copy(usage = usage(request, reply))
@@ -73,6 +74,15 @@ class FakeLanguageModel : LanguageModel {
                 else "Vandaag vraagt om een rustige start. Doe de geplande training op een makkelijk tempo en let op hoe je lijf aanvoelt."
         }
     }
+
+    /** ADR 0041 V19: the facts of the first item of a food card, so the stub stack shows vitamins and a NOVA group on what the coach logs. */
+    private fun facts(): String = MiniJson.write(
+        mapOf(
+            "items" to listOf(
+                mapOf("n" to 1, "micros" to listOf(mapOf("id" to "fibre", "amount" to 4.5), mapOf("id" to "calcium", "amount" to 320)), "nova" to 3),
+            ),
+        ),
+    )
 
     /**
      * ADR 0022 section 9: a fixed answer for the stub stack, whatever the description says: two sound items and one that S1

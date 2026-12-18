@@ -80,6 +80,8 @@ class AppHost(
             val existing = current
             if (existing != null && url == now && generation == gen) return existing
             // (v5 §13.5: the old stores' check-in queue sees its `sessionAlive` turn false and sends nothing that waits.)
+            // D98 section 8: a save of "Ik heb alles ingevuld" that is still on its way lands nowhere once the session or the server is another one.
+            existing?.food?.endLog()
             existing?.api?.close()
             return AppStores(
                 scope, build(now), todayDate ?: ::deviceToday, { settings.lang.value.code }, scanner, minuteOfDay ?: ::deviceMinuteOfDay,

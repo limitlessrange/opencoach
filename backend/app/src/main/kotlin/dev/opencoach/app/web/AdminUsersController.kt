@@ -122,12 +122,7 @@ class AdminUsersController(
         return ResponseEntity.status(e.status).body(ProblemDetail.forStatus(e.status).also { it.setProperty("code", e.code) })
     }
 
-    private fun requireAdmin(http: HttpServletRequest): CurrentUser {
-        if (!properties.enabled) throw AuthException.authDisabled()
-        val user = SessionRequests.session(http)?.user ?: throw AuthException.unauthenticated()
-        if (user.role != Role.ADMIN) throw AuthException.adminRequired()
-        return user
-    }
+    private fun requireAdmin(http: HttpServletRequest): CurrentUser = requireAdmin(properties, http)
 
     /** The raw `{id}` of the matched mapping, or null on a path without one (`POST /api/admin/users`). */
     private fun pathId(http: HttpServletRequest): String? =

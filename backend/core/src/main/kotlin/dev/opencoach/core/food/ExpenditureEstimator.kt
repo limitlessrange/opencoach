@@ -7,9 +7,29 @@ import java.time.LocalDate
 
 /**
  * What the estimator knows of one past day: Garmin's burned calories (null = not reported), the day's intake (the day
- * intake rule's kcal; null when [IntakeSource.NONE]) and the user's "not everything logged" flag.
+ * intake rule's kcal; null when [IntakeSource.NONE]) and the user's statements about it: "not everything logged" ([incomplete])
+ * or, ADR 0022 F38, "everything logged" ([complete]); they exclude each other. [usualBurnKcal] (F38.1) is the mean of Garmin's
+ * totals above 0 of the 28 days before this day, null under 4 such days.
  */
-data class DayFacts(val date: LocalDate, val garminTotalKcal: Double?, val garminBmrKcal: Double?, val intakeKcal: Double?, val incomplete: Boolean)
+data class DayFacts(
+    val date: LocalDate,
+    val garminTotalKcal: Double?,
+    val garminBmrKcal: Double?,
+    val intakeKcal: Double?,
+    val incomplete: Boolean,
+    val complete: Boolean = false,
+    val usualBurnKcal: Double? = null,
+) {
+    init {
+        require(!(incomplete && complete)) { "a day is not both complete and incomplete" }
+    }
+}
+
+/** What the person says about a day's log (ADR 0022 F38.2); stored in `food_day`, at most one at a time. */
+enum class DayStatement { INCOMPLETE, COMPLETE }
+
+/** ADR 0022 F38.5: why a day with an intake does or does not count. [CONFIRMED] and [ENOUGH] are complete. */
+enum class LogStatus { CONFIRMED, MARKED, ENOUGH, LOW }
 
 /** The estimate of one day. [expenditureKcal] is `E`; [garminKcal] is `E_g`; [adaptiveKcal] is the smoothed `E_a`. */
 data class ExpenditureEstimate(
@@ -31,7 +51,8 @@ data class ExpenditureEstimate(
  * Expenditure estimate (ADR 0022 section 3 with F24), pure. [estimate] looks only at days BEFORE `today`: today is not over.
  *
  * `E_g` = mean Garmin total of the last 7 days before today (at least 4 days report one). A day is a complete log day
- * when it is not marked incomplete and its intake reaches half of that day's Garmin total (1200 kcal without one).
+ * when the person said so, or did not say otherwise and its intake reaches half of the lower of that day's Garmin total and the usual
+ * burn (1200 kcal without a total; F38).
  * `E_a` needs 14 complete days in the 28 days before today and a weight slope of those 28 days with grip OK (F24): mean
  * intake of the complete days minus `7700 * slope` (kg/day), clamped to 0.75..1.25 of `E_g` when that exists, then smoothed
  * 0.8 / 0.2 with the previous stored `E_a`. F24.3: with the 14 days but a SPARSE or NOISY grip nothing is learned: `E_a`
@@ -61,13 +82,31 @@ object ExpenditureEstimator {
     /** How far back [estimate] needs weigh-ins: the window of the oldest day [lastOkDay] looks at. */
     const val WEIGH_IN_LOOKBACK_DAYS = WINDOW_DAYS + KEEP_DAYS
 
-    /** Whether [day] counts when learning the expenditure. */
-    fun isComplete(day: DayFacts): Boolean {
-        if (day.incomplete) return false
-        val intake = day.intakeKcal ?: return false
-        val threshold = day.garminTotalKcal?.takeIf { it > 0.0 }?.let { COMPLETE_FRACTION * it } ?: COMPLETE_MIN_KCAL_WITHOUT_GARMIN
-        return intake >= threshold
+    /** Days with a Garmin total (above 0) the usual burn is the mean of; known from [MIN_USUAL_BURN_DAYS] of the [USUAL_BURN_DAYS] days before a day (F38.1). */
+    const val USUAL_BURN_DAYS = 28
+    const val MIN_USUAL_BURN_DAYS = 4
+
+    /** Whether [day] counts when learning the expenditure (ADR 0022 F38: the one rule, [logStatus] decides). */
+    fun isComplete(day: DayFacts): Boolean = logStatus(day).let { it == LogStatus.CONFIRMED || it == LogStatus.ENOUGH }
+
+    /**
+     * F38.2: null without an intake (never complete, whatever was said); else the person's word ([LogStatus.CONFIRMED] before
+     * [LogStatus.MARKED]), else the guess (F38.1): the intake reaches half of the LOWER of the day's own Garmin total and the usual burn;
+     * without a usual burn the day's total alone; without a total 1200.
+     */
+    fun logStatus(day: DayFacts): LogStatus? {
+        val intake = day.intakeKcal ?: return null
+        if (day.complete) return LogStatus.CONFIRMED
+        if (day.incomplete) return LogStatus.MARKED
+        val own = day.garminTotalKcal?.takeIf { it > 0.0 }
+        val reference = if (own == null) null else day.usualBurnKcal?.let { minOf(own, it) } ?: own
+        val threshold = reference?.let { COMPLETE_FRACTION * it } ?: COMPLETE_MIN_KCAL_WITHOUT_GARMIN
+        return if (intake >= threshold) LogStatus.ENOUGH else LogStatus.LOW
     }
+
+    /** F38.1: the mean of the Garmin totals above 0 among [totals] (the 28 days before a day), null under 4 of them. */
+    fun usualBurn(totals: List<Double?>): Double? =
+        totals.filterNotNull().filter { it > 0.0 }.takeIf { it.size >= MIN_USUAL_BURN_DAYS }?.average()
 
     /** The complete log days of the 28 days before [today] (the adaptive window; ADR 0031 A5 reads it too). */
     fun completeDays(today: LocalDate, days: Map<LocalDate, DayFacts>): List<DayFacts> =

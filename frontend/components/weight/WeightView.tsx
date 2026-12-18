@@ -17,6 +17,7 @@ import { useV } from "@/components/week/useV";
 import { hasWeighDays, weighDaysOf, weighDaysText } from "@/lib/weigh";
 import { getCoachProfile, getGarminMode, getWeight, type Weight } from "@/lib/api";
 import { BurnedEaten } from "@/components/weight/BurnedEaten";
+import { useDayLog } from "@/components/weight/useDayLog";
 import { useHistory } from "@/components/weight/useHistory";
 import { showsBurned } from "@/lib/burned";
 import { ifLeft } from "@/lib/leftFocus";
@@ -185,6 +186,8 @@ export function WeightView() {
   const modeNoGarmin = useNoGarmin(weight);
   const noGarmin = fresh ? canEnter : modeNoGarmin;
   // D98 section 1: "Gegeten en verbrand" or the existing chart, never both. Mode not known yet: the answer decides.
+  // D98 section 8: the saving state of a day's "alles ingevuld" belongs to this visit, so it lives here and not in the section
+  const dayLog = useDayLog(history.reread, history.state === "ready" ? history.data : null, noGarmin === true);
   const burned = history.state === "ready" && showsBurned(history.data, noGarmin);
   const nothingKnown = history.state === "loading" && noGarmin !== true;
   let histBody: ReactNode;
@@ -214,7 +217,7 @@ export function WeightView() {
       </>
     );
   } else if (history.state === "ready" && burned) {
-    histBody = <BurnedEaten history={history.data} toHeading={() => headingRef.current?.focus()} />;
+    histBody = <BurnedEaten history={history.data} toHeading={() => headingRef.current?.focus()} log={dayLog} />;
   } else if (history.state === "ready" && noGarmin !== null) {
     histBody = <HistoryChart days={chartDays(history.data.days, localToday())} noGarmin={noGarmin} />;
   } else {

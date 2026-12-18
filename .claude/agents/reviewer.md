@@ -29,7 +29,7 @@ Verify every suspicion before reporting it.
 Review at the committed SHA the lead names: in a detached worktree, or in the shared tree when
 `git diff --quiet <sha> -- <reviewed paths>` passes (other builders only write other modules). Run no Gradle there: two
 Gradle runs in one project dir wipe each other's `build/` (retro 023, 026). Run no Gradle, Xcode or full
-npm build. Audit the run instead: in the builder worktree named in the brief, every new or changed test class has a
+npm build. Audit the run instead: in the builder worktree named in the brief, every new or changed test class, and `*ArchitectureTest` of each module with a new main class (retro 057), has a
 result (`*/build/test-results/**/TEST-*.xml`, or the vitest log the brief names) newer than the newest mtime of the diff's
 files, with the builder tree clean at the reviewed SHA (builders commit after their run), failures=0 and errors=0; missing or older = must-fix "not shown to run", listed under Must fix ("taken as stated" counts as missing; retro 029, both web reviews). A brief that names no log or XML dir: take them from the Verification lines of the implementer hand-backs (`.claude/handbacks/`) before concluding that (retro 040: B1 and W1a briefs named none; W1a's hand-back named its log, and the gap was reported outside Must fix). You may run `npx vitest run <changed test
 files>` in the builder worktree only when the brief says no build runs there. A finding on a look cites the ADR/design

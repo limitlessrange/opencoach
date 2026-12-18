@@ -80,6 +80,8 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.adr42", rootProject.file("../docs/adr/0042-nova-processing.md").absolutePath)
     // The ADR 0043 section 6 words (the coach's cost per month) are read by CostWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr43", rootProject.file("../docs/adr/0043-coach-cost-estimate.md").absolutePath)
+    // The ADR 0046 section 5 words (the Veiligheid page) are read by SecurityWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr46", rootProject.file("../docs/adr/0046-less-data-to-leak.md").absolutePath)
     // The ADR 0032 section 8.1 words (feedback as a GitHub issue) are read by FeedbackWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr32", rootProject.file("../docs/adr/0032-feedback-to-github.md").absolutePath)
     // The ADR 0033 section 13 words (without a Garmin) are read by NoGarminWordsParityTest; it fails when the file is missing.

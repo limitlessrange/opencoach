@@ -4,7 +4,7 @@ import dev.opencoach.core.insights.CardKind
 import dev.opencoach.core.insights.CardSession
 import dev.opencoach.core.insights.CardStatus
 import dev.opencoach.core.insights.EffectGroup
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.GroupKey
 import dev.opencoach.core.insights.Headline
 import dev.opencoach.core.insights.InsightCard

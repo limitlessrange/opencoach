@@ -461,6 +461,40 @@ class SettingsFormsTest {
     }
 
     @Test
+    fun `the security read loads the states then reports a failure and a 403 and a retry loads again`() = runTest {
+        var answer = Answer(200, """{"loginRole":{"state":"OK"},"backup":{"state":"ACT","lastAt":"2026-12-14T02:15:04Z"},"secondFactor":{"state":"NOT_AVAILABLE","admins":2},"version":"0.1.0 461a6a8"}""")
+        val (server, api, _) = setup { m, p, _ -> if (m == "GET" && p == "/api/admin/security") answer else Answer(204, "") }
+        val admin = AdminStore(this, api)
+        admin.security.reload()
+        advanceUntilIdle()
+        val loaded = (admin.security.state.value as? dev.opencoach.mobile.state.LoadState.Data)?.value
+        assertNotNull(loaded, "the page's data")
+        assertEquals(dev.opencoach.mobile.api.SecurityState.ACT, loaded.backup.state)
+        assertEquals(2, loaded.secondFactor.admins)
+        assertEquals(1, server.count("GET /api/admin/security"))
+
+        answer = Answer(500, "")
+        admin.security.reload()
+        advanceUntilIdle()
+        val failed = admin.security.state.value as? dev.opencoach.mobile.state.LoadState.Error
+        assertNotNull(failed, "a failed read is an error state with a retry")
+        assertFalse(dev.opencoach.mobile.text.SecurityText.forbidden(failed.error))
+
+        answer = fail(403, "ADMIN_REQUIRED")
+        admin.security.reload()
+        advanceUntilIdle()
+        val forbidden = admin.security.state.value as? dev.opencoach.mobile.state.LoadState.Error
+        assertNotNull(forbidden)
+        assertTrue(dev.opencoach.mobile.text.SecurityText.forbidden(forbidden.error))
+        assertEquals("Alleen een beheerder kan dit.", NlForms["err.ADMIN_REQUIRED"])
+
+        answer = Answer(200, """{"loginRole":{"state":"UNKNOWN"},"backup":{"state":"UNKNOWN"},"secondFactor":{"state":"NOT_AVAILABLE","admins":1},"version":"1"}""")
+        admin.security.reload()
+        advanceUntilIdle()
+        assertTrue(admin.security.state.value is dev.opencoach.mobile.state.LoadState.Data)
+    }
+
+    @Test
     fun `every write of the settings forms carries the app Origin`() = runTest {
         val (server, api, coach) = setup { m, p, _ ->
             when {

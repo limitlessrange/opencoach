@@ -37,6 +37,8 @@ object SoftHyphens {
         "gezondheids·raad",
         // ADR 0042 design review A1: the NOVA option labels and the explain text broke inside their words at AX5.
         "onbe·werkt", "ultra·bewerkt", "ultra·bewerkte", "keuken·ingrediënt", "keuken·ingrediënten",
+        // ADR 0022 F38: the new sentence on Dagdoel ("target.learn.complete") broke inside this word at AX5 on 320 pt.
+        "op·geschreven",
     )
 
     /** Food heads (polish-b1.md §4, "Ovengebakken" is in the estimate fixture). */

@@ -26,6 +26,8 @@ verification commands, out of scope.
   hand-back. A revert that does not compile, or a test task that did not run, is no evidence (retro 020: a vacuous
   VO2-tail test; a stale "0 failed"). Focus targets, availability (unknown/off) and late answers (item removed,
   editor closed or unmounted) are behaviour: each gets its revert line (retro 027).
+  With a state table, the hand-back lists every cell (row × column, never a whole row or column) with its test and revert line, or
+  "not built" / "not reverted: why"; every effect or clean-up you add is in that list (retro 056: both musts were in cells counted as covered).
 - Revert ONE mutation per run, right after each fix: copy the file to `<scratch>/` before the mutation, undo it with Edit and check `cmp -s <file> <scratch>/<copy>` (never `cp` over a repo file, never stage or `git checkout`; retros 039, 050), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; a check
   not in that file did not happen (retros 025, 030, 050: a shared log lost the web's rows). A
   mocked answer that follows another must be one the server can give after it, from the ADR fixture of that state

@@ -1,6 +1,7 @@
 package dev.opencoach.mobile.ui.snapshot
 
 import dev.opencoach.mobile.state.AuthState
+import dev.opencoach.mobile.ui.screens.settings.SecurityTags
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -167,6 +168,26 @@ class SettingsFormsSnapshotTest {
             shoot("user-add-empty", "users-add"),
             shoot("user-add-error", "users-add!error"),
             shoot("user-password", "user-password:2"),
+        ).flatten()
+        check(files)
+    }
+
+    /** ADR 0046 section 5: Veiligheid with Actie nodig (Verbinding on an http address, Back-up), Onbekend (a backup never reported) and Nog niet in OpenCoach. */
+    @Test
+    fun `Veiligheid renders with an item that needs action and an unknown one and one not available`() {
+        val act = """{"loginRole":{"state":"OK"},"backup":{"state":"ACT","lastAt":"2026-12-14T02:15:04Z"},"secondFactor":{"state":"NOT_AVAILABLE","admins":2},"version":"0.1.0 461a6a8"}"""
+        val unknown = """{"loginRole":{"state":"UNKNOWN"},"backup":{"state":"UNKNOWN","lastAt":null},"secondFactor":{"state":"NOT_AVAILABLE","admins":1},"version":"0.1.0 461a6a8"}"""
+        val ax5 = listOf(Variant("iphone-ax5", 393, 5200, ax5 = true))
+        fun security(name: String, body: String, vs: List<Variant> = tall, lang: String = "nl") = Snapshots.render(
+            "settings-forms/$name", "settings", vs, detail = "security", lang = lang, auth = AuthState.Ready, session = true,
+            onScreenTag = SecurityTags.ROOT,
+            routes = mapOf("/api/auth/session" to session, "/api/admin/security" to body),
+        )
+        val files = listOf(
+            security("security-act", act),
+            security("security-unknown", unknown),
+            security("security-en", act, lang = "en"),
+            security("security-ax5", act, ax5),
         ).flatten()
         check(files)
     }

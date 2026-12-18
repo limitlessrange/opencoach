@@ -42,6 +42,7 @@ class AdminAuthDisabledTest {
         assertThat(postgres.owner.queryForObject("SELECT role FROM app_user WHERE id = ?", String::class.java, owner)).isEqualTo("ADMIN")
         val results = listOf(
             mvc.get("/api/admin/users").andReturn(),
+            mvc.get("/api/admin/security").andReturn(),
             mvc.post("/api/admin/users") {
                 contentType = MediaType.APPLICATION_JSON
                 header("Origin", ALLOWED_ORIGIN)

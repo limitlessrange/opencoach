@@ -62,6 +62,7 @@ import dev.opencoach.mobile.state.SyncStore
 import dev.opencoach.mobile.text.SettingsText
 import dev.opencoach.mobile.text.PlanText
 import dev.opencoach.mobile.i18n.plan
+import dev.opencoach.mobile.i18n.security
 import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.LocalLang
@@ -263,6 +264,7 @@ private fun ColumnScope.AdminGroup(coach: CoachStore?, admin: AdminStore, open: 
     val env = adminSetup?.mealie?.managedBy == "ENV"
     GcListSection(header = lang.redesign["settings.adminGroup"], footer = if (env) lang.plan["model.env"] else null) {
         GcListItem(lang.forms["users.title"], onClick = { open("users", "") })
+        GcListItem(lang.security["security.title"], onClick = { open("security", "") })
         if (coach != null) {
             val shown = adminSetup?.mealie?.defaultUrl?.takeIf { it.isNotBlank() } ?: "—"
             // Read-only under the server's configuration (ENV): no form, no ›.

@@ -8,8 +8,8 @@ import dev.opencoach.core.dashboard.FakeDashboardInputs
 import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.insights.port.InsightsQueries
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -112,7 +112,7 @@ class InsightsWorld(val zone: ZoneId = ZoneId.of("Europe/Amsterdam")) {
     fun service(): InsightsService {
         fake.samples.clear()
         bb.forEach { (d, level) -> fake.samples += BodyBatterySample(wake(d), level) }
-        return InsightsService(queries, inputs, clock, zone)
+        return InsightsService(queries, inputs.effectDays(), inputs, clock, zone)
     }
 
     fun cards() = service().insights().cards

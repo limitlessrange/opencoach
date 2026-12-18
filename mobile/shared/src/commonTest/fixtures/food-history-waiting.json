@@ -11,7 +11,8 @@
     "burnedKcal" : 3299,
     "burnedRestingKcal" : 1828,
     "burnedActiveKcal" : 1471,
-    "balanceKcal" : -1382
+    "balanceKcal" : -1382,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-11-27",
     "intakeKcal" : 2548.0,
@@ -24,7 +25,8 @@
     "burnedKcal" : 2459,
     "burnedRestingKcal" : 1857,
     "burnedActiveKcal" : 602,
-    "balanceKcal" : 89
+    "balanceKcal" : 89,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-11-28",
     "intakeKcal" : 3179.0,
@@ -37,7 +39,8 @@
     "burnedKcal" : 2916,
     "burnedRestingKcal" : 1886,
     "burnedActiveKcal" : 1030,
-    "balanceKcal" : 263
+    "balanceKcal" : 263,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-11-29",
     "intakeKcal" : 2419.0,
@@ -50,7 +53,8 @@
     "burnedKcal" : 3373,
     "burnedRestingKcal" : 1655,
     "burnedActiveKcal" : 1718,
-    "balanceKcal" : -954
+    "balanceKcal" : -954,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-11-30",
     "intakeKcal" : 2150.0,
@@ -63,7 +67,8 @@
     "burnedKcal" : 2840,
     "burnedRestingKcal" : 1712,
     "burnedActiveKcal" : 1128,
-    "balanceKcal" : -690
+    "balanceKcal" : -690,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-12-01",
     "intakeKcal" : 3120.0,
@@ -76,7 +81,8 @@
     "burnedKcal" : 2480,
     "burnedRestingKcal" : 1689,
     "burnedActiveKcal" : 791,
-    "balanceKcal" : 640
+    "balanceKcal" : 640,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-12-02",
     "intakeKcal" : 2610.0,
@@ -89,7 +95,8 @@
     "burnedKcal" : 2655,
     "burnedRestingKcal" : 1731,
     "burnedActiveKcal" : 924,
-    "balanceKcal" : -45
+    "balanceKcal" : -45,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-12-03",
     "intakeKcal" : 2330.0,
@@ -102,7 +109,8 @@
     "burnedKcal" : 2710,
     "burnedRestingKcal" : 1704,
     "burnedActiveKcal" : 1006,
-    "balanceKcal" : null
+    "balanceKcal" : null,
+    "logStatus" : "MARKED"
   }, {
     "date" : "2026-12-04",
     "intakeKcal" : 2290.0,
@@ -115,7 +123,8 @@
     "burnedKcal" : null,
     "burnedRestingKcal" : null,
     "burnedActiveKcal" : null,
-    "balanceKcal" : null
+    "balanceKcal" : null,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-12-05",
     "intakeKcal" : null,
@@ -128,7 +137,8 @@
     "burnedKcal" : 2530,
     "burnedRestingKcal" : 1698,
     "burnedActiveKcal" : 832,
-    "balanceKcal" : null
+    "balanceKcal" : null,
+    "logStatus" : null
   }, {
     "date" : "2026-12-06",
     "intakeKcal" : 1990.0,
@@ -141,7 +151,8 @@
     "burnedKcal" : 3010,
     "burnedRestingKcal" : 1725,
     "burnedActiveKcal" : 1285,
-    "balanceKcal" : -1020
+    "balanceKcal" : -1020,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-12-07",
     "intakeKcal" : 2460.0,
@@ -154,7 +165,8 @@
     "burnedKcal" : 2790,
     "burnedRestingKcal" : 1741,
     "burnedActiveKcal" : 1049,
-    "balanceKcal" : -330
+    "balanceKcal" : -330,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-12-08",
     "intakeKcal" : 2870.0,
@@ -167,7 +179,8 @@
     "burnedKcal" : 2640,
     "burnedRestingKcal" : 1694,
     "burnedActiveKcal" : 946,
-    "balanceKcal" : null
+    "balanceKcal" : null,
+    "logStatus" : "ENOUGH"
   }, {
     "date" : "2026-12-09",
     "intakeKcal" : 1180.0,
@@ -180,7 +193,8 @@
     "burnedKcal" : 2290,
     "burnedRestingKcal" : 1683,
     "burnedActiveKcal" : 607,
-    "balanceKcal" : null
+    "balanceKcal" : null,
+    "logStatus" : "ENOUGH"
   } ],
   "weeks" : [ {
     "from" : "2026-11-30",

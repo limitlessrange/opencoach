@@ -1,8 +1,8 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.insights.port.InsightsQueries
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 

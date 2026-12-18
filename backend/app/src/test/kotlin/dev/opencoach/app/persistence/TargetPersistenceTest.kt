@@ -4,6 +4,7 @@ import dev.opencoach.app.config.UserScopeConfiguration
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.food.DayClass
+import dev.opencoach.core.food.DayStatement
 import dev.opencoach.core.food.ExpenditureSource
 import dev.opencoach.core.food.FoodSlot
 import dev.opencoach.core.food.FoodSource
@@ -123,7 +124,12 @@ class TargetPersistenceTest @Autowired constructor(
             val from = day.minusDays(28)
             assertThat(queries.storedBetween(UserId(a), from, day).map { it.targetKcal }).containsExactly(2000)
             assertThat(queries.entriesBetween(UserId(a), from, day).map { it.kcal }).containsExactly(200.0)
-            assertThat(queries.incompleteDays(UserId(a), from, day)).containsExactly(day)
+            assertThat(queries.dayStatements(UserId(a), from, day)).containsExactlyEntriesOf(mapOf(day to DayStatement.INCOMPLETE))
+            food.setComplete(UserId(a), day.minusDays(5), true, now)
+            food.setIncomplete(UserId(a), day.minusDays(6), false, now)
+            assertThat(queries.dayStatements(UserId(a), from, day)).describedAs("a row that says neither is no statement")
+                .containsExactlyInAnyOrderEntriesOf(mapOf(day to DayStatement.INCOMPLETE, day.minusDays(5) to DayStatement.COMPLETE))
+            assertThat(queries.dayStatements(UserId(a), day.minusDays(2), day)).containsOnlyKeys(day)
             assertThat(queries.garminTotalsBetween(UserId(a), from, day)).containsExactlyEntriesOf(mapOf(day to GarminTotals(1800.0, null, null, null)))
             assertThat(queries.burnedBetween(UserId(a), from, day)).containsExactlyInAnyOrderEntriesOf(
                 mapOf(

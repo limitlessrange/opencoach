@@ -199,6 +199,7 @@ class ReadEndpointQueriesTest {
         /** Endpoints without a line, each with the reason. */
         private val NOT_MEASURED: Map<String, String> = mapOf(
             "/api/admin/feedback/{userId}/{id}/screenshot" to "no feedback with a screenshot in the stub data",
+            "/api/admin/security" to "exists only with the login on",
             "/api/admin/users" to "exists only with the login on",
             "/api/food/products/barcode/{code}" to "asks Open Food Facts",
             "/api/food/products" to "asks Open Food Facts",

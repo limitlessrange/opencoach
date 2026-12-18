@@ -158,6 +158,16 @@ export function AdminGroup({ children }: { children: ReactNode }) {
   return <SettingsGroup title={settings.groups.admin}>{children}</SettingsGroup>;
 }
 
+/** Veiligheid (ADR 0046 section 1.5): one navigating row in Beheer, directly below the users card (it sits inside AdminGroup, so admin only). */
+export function SecurityRow() {
+  const { admin } = useT();
+  return (
+    <Section title={admin.security.title} flush>
+      <Row first href="/settings/veiligheid" label={admin.security.title} value={null} />
+    </Section>
+  );
+}
+
 /**
  * Feedback (ADR 0032 section 1, D88): one navigating row, directly above Over. Nothing is drawn while the read loads,
  * when it fails, or when the server says `available: false` (quiet: no error line here).

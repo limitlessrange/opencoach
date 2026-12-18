@@ -48,7 +48,11 @@ interface FoodRepository {
 
     fun isIncomplete(userId: UserId, date: LocalDate): Boolean
 
+    /** One upsert: true also clears "complete", false clears only "incomplete" (ADR 0022 F38.5). */
     fun setIncomplete(userId: UserId, date: LocalDate, incomplete: Boolean, now: Instant)
+
+    /** One upsert: true also clears "incomplete", false clears only "complete" (ADR 0022 F38.5). */
+    fun setComplete(userId: UserId, date: LocalDate, complete: Boolean, now: Instant)
 
     /** The planned meals of the user that an entry of [date] points at. */
     fun loggedPlannedMealIds(userId: UserId, date: LocalDate): Set<Long>

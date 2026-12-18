@@ -204,7 +204,7 @@ class JdbcDashboardInputsTest @Autowired constructor(
         wellness.upsertBodyBattery(
             testUser(),
             listOf(
-                bodyBattery(d1, samples = listOf(BodyBatterySample(at("01T06:00"), 11), BodyBatterySample(at("01T06:30"), 12), BodyBatterySample(at("01T12:00"), 13))),
+                bodyBattery(d1, samples = listOf(BodyBatterySample(at("01T06:00"), 11), BodyBatterySample(at("01T06:30"), 12), BodyBatterySample(at("01T06:40"), 14), BodyBatterySample(at("01T12:00"), 13))),
                 bodyBattery(d2, samples = listOf(BodyBatterySample(at("02T06:00"), 21), BodyBatterySample(at("02T12:00"), 22))),
                 bodyBattery(d4, samples = listOf(BodyBatterySample(at("04T06:00"), 41))),
             ),
@@ -212,11 +212,11 @@ class JdbcDashboardInputsTest @Autowired constructor(
 
         val samples = inputs.bodyBatterySamples(
             testUser(),
-            // Not in order, and the last two overlap on 06:30.
+            // Not in order, and the last two both hold 06:30 and 06:40.
             listOf(at("04T05:00")..at("04T07:00"), at("02T05:00")..at("02T07:00"), at("01T06:15")..at("01T06:45"), at("01T06:30")..at("01T07:00")),
         )
 
-        assertThat(samples.map { it.level }).containsExactly(12, 21, 41)
+        assertThat(samples.map { it.level }).containsExactly(12, 14, 21, 41)
         assertThat(inputs.bodyBatterySamples(testUser(), emptyList())).isEmpty()
     }
 

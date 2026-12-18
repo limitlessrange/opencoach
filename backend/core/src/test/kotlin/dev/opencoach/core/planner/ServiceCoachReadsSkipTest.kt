@@ -16,6 +16,7 @@ import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.food.TargetService
 import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.insights.InsightsService
+import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.notify.FakeWeighIns
 import dev.opencoach.core.port.TargetQueries
@@ -63,7 +64,7 @@ class ServiceCoachReadsSkipTest {
             checkins = checkins,
             status = StatusService(
                 inputs, body, FakeBodyLogRepository(), checkins, WorkoutResponseService(workouts, dashboards, clock, zone),
-                InsightsService(FakeInsightsQueries(), inputs, clock, zone), statusQueries, WeekVerdictService(dashboards, inputs, statusQueries), clock, zone,
+                InsightsService(FakeInsightsQueries(), inputs.effectDays(), inputs, clock, zone), statusQueries, WeekVerdictService(dashboards, inputs, statusQueries), clock, zone,
             ),
             workouts = workouts,
             journal = journal,

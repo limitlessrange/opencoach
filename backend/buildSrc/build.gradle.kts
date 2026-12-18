@@ -9,7 +9,7 @@ repositories { mavenCentral() }
 
 dependencies {
     // Jackson 2 (com.fasterxml), as the zjsonpatch classpath of garmin-client/build.gradle.kts already is.
-    implementation("com.fasterxml.jackson.core:jackson-databind:2.22.1")
+    implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
 }
 
 kotlin.sourceSets.named("main") { kotlin.srcDir("../garmin-client/src/buildTools/kotlin") }

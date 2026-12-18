@@ -199,6 +199,13 @@ class DemoEndToEndTest {
     }
 
     @Test
+    fun `the admin security read is allowed in the demo`() {
+        val response = send("GET", "/api/admin/security", demoCookie()).response
+        assertThat(response.status).describedAs(response.contentAsString).isEqualTo(200)
+        assertThat(response.contentAsString).contains(""""secondFactor":{"state":"NOT_AVAILABLE","admins":1}""")
+    }
+
+    @Test
     fun `the demo user exists with the normalized name`() {
         assertThat(jdbc.queryForList("SELECT username FROM app_user", String::class.java)).containsExactly("demo")
     }
@@ -235,6 +242,7 @@ class DemoEndToEndTest {
         @JvmStatic
         fun open(): Stream<Arguments> = Stream.of(
             "GET" to "/api/admin/users",
+            "GET" to "/api/admin/security",
             "DELETE" to "/api/integrations/calendar/feeds/1",
             "PATCH" to "/api/notifications/devices/1",
             "DELETE" to "/api/energy/moments/1",

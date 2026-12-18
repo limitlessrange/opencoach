@@ -1,16 +1,8 @@
 package dev.opencoach.core.insights
 
+import dev.opencoach.core.dashboard.EffectMetric
 import java.time.LocalDate
 import java.time.LocalDateTime
-
-/** The five effect metrics, in output order (ADR 0008 §1). [fallbackMargin] is the ADR 0004 R22 fixed margin. */
-enum class EffectMetric(val betterWhenUp: Boolean, val fallbackMargin: Double) {
-    HRV(true, 3.0),
-    RESTING_HR(false, 2.0),
-    SLEEP_SCORE(true, 2.0),
-    SLEEP_DURATION(true, 1200.0),
-    BODY_BATTERY_AT_WAKE(true, 5.0),
-}
 
 enum class CardKind { TYPE, RECOVERY, TIME_OF_DAY, BACK_TO_BACK }
 enum class CardStatus { OK, NOT_ENOUGH_DATA }
@@ -66,7 +58,12 @@ data class EffectPoint(
 )
 
 /** The ranked cards plus the per-session points of any of them (ADR 0014 S12a). */
-class InsightsEvaluation(val result: InsightsResult, private val pointsOf: (InsightCard) -> List<EffectPoint>) {
+class InsightsEvaluation internal constructor(
+    val result: InsightsResult,
+    private val pointsOf: (InsightCard) -> List<EffectPoint>,
+    /** The series the cards were computed from; null when there were no typed sessions and nothing was read. */
+    internal val series: EffectSeries? = null,
+) {
     /** Oldest first; empty for a card kind without points (RECOVERY, BACK_TO_BACK) or without a headline. */
     fun sessionPoints(card: InsightCard): List<EffectPoint> = pointsOf(card)
 }

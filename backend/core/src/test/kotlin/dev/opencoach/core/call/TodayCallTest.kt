@@ -4,7 +4,7 @@ import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.dashboard.ReadinessBand
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

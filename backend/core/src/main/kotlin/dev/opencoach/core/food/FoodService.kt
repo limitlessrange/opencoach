@@ -192,6 +192,9 @@ class FoodService(
 
     fun setIncomplete(userId: UserId, date: LocalDate, incomplete: Boolean) = repository.setIncomplete(userId, date, incomplete, clock.instant())
 
+    /** ADR 0022 F38.2: "everything is logged"; wins over the guess, and a later change of the day's food leaves it as it is. */
+    fun setComplete(userId: UserId, date: LocalDate, complete: Boolean) = repository.setComplete(userId, date, complete, clock.instant())
+
     /**
      * ADR 0022 F35: marks the meal [ref] of [date] "Niet gegeten" or puts it back; idempotent. The meal must be among that date's
      * planned meals of this user (also when it is logged: the stored skip is then ignored). @throws MealNotFoundException

@@ -427,8 +427,10 @@ class PhotoEndToEndTest {
     @Test
     fun `a jar on a photo is looked up in Open Food Facts by the coach and ends in a FOOD_LOG card with macros in that turn`() {
         stubPeanutButter()
-        val model = FakeLanguageModel { _, n ->
-            when (n) {
+        var chats = 0
+        val model = FakeLanguageModel { request, _ ->
+            when (if (request.purpose == ModelPurpose.ESTIMATE_FOOD) 0 else ++chats) {
+                0 -> answer("""{"items":[{"n":1,"micros":[{"id":"fibre","amount":1}],"nova":4}]}""") // ADR 0041 V19: the separate facts call
                 1 -> tool("search_food_products", """{"query":"Calvé pindakaas"}""")
                 2 -> tool(
                     "log_food",
@@ -451,6 +453,9 @@ class PhotoEndToEndTest {
         assertThat(model.requests[0].tools.map { it.name }).contains("search_food_products", "log_food")
         val result = model.requests[1].messages.filterIsInstance<ModelMessage.ToolResult>().single()
         assertThat(result.json).contains("8710000000017").contains("Calvé")
+        val facts = model.requests.single { it.purpose == ModelPurpose.ESTIMATE_FOOD }.messages.single() as ModelMessage.User
+        assertThat(facts.text).isEqualTo("""[{"n":1,"name":"Calvé Pindakaas","amount":15,"unit":"g","kcal":90}]""")
+        assertThat(facts.images).describedAs("the photo goes to the chat only").isEmpty()
     }
 
     @Test

@@ -23,8 +23,12 @@ internal object MetricSeries {
         days.mapNotNull { d -> select(d)?.let { d.date to it } }.toMap()
 
     /** Nearest sample to the wake time within `[wake-30m, wake+60m]`, the later one on a tie (R9). One query for all days. */
-    fun bodyBatteryAtWake(days: Collection<DayInputs>, samplesIn: (List<ClosedRange<Instant>>) -> List<BodyBatterySample>): Map<LocalDate, Int> {
-        val wakes = days.mapNotNull { d -> d.sleepEnd?.let { d.date to it } }
+    fun bodyBatteryAtWake(days: Collection<DayInputs>, samplesIn: (List<ClosedRange<Instant>>) -> List<BodyBatterySample>): Map<LocalDate, Int> =
+        bodyBatteryAtWake(days.mapNotNull { d -> d.sleepEnd?.let { d.date to it } }.toMap(), samplesIn)
+
+    /** The same rule from the wake times alone. */
+    fun bodyBatteryAtWake(wakeTimes: Map<LocalDate, Instant>, samplesIn: (List<ClosedRange<Instant>>) -> List<BodyBatterySample>): Map<LocalDate, Int> {
+        val wakes = wakeTimes.entries.map { it.key to it.value }
         if (wakes.isEmpty()) return emptyMap()
         val samples = samplesIn(wakes.map { (_, wake) -> wakeWindow(wake) }).sortedBy { it.timestamp }
         val timestamps = samples.map { it.timestamp }

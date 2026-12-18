@@ -40,7 +40,9 @@ You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build
   hand-back. A revert that does not compile, or a test task that did not run, is no evidence (retro 020: a vacuous
   VO2-tail test; a stale "0 failed"). Focus targets, availability (unknown/off) and late answers (item removed,
   editor closed or unmounted) are behaviour: each gets its revert line (retro 027: the app asserted focus going nowhere).
-- Revert right after each fix: copy the file to `<scratch>/` before the mutation, undo it with Edit and check `cmp -s <file> <scratch>/<copy>` before the next one (never `cp` over a repo file, never stage or `git checkout`; retros 029, 039, 050), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; a check
+  With a state table, the hand-back lists every cell (row × column, never a whole row or column) with its test and revert line, or
+  "not built" / "not reverted: why"; every effect or dispose call you add is in that list (retro 056: two such calls had tests that stayed green without them).
+- Revert ONE mutation per run, right after each fix and before the final run (retro 057): copy the file to `<scratch>/` before the mutation, undo it with Edit and check `cmp -s <file> <scratch>/<copy>` before the next one (never `cp` over a repo file, never stage or `git checkout`; retros 029, 039, 050), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; a check
   not in that file did not happen (retros 025, 030, 050). A mocked answer that follows another must be one the server can give
   after it, from the ADR fixture of that state (after a 409 GARMIN_CONNECTED the re-read is CONNECTED) (retro 025).
 
@@ -50,7 +52,8 @@ First the fast gates: `cd mobile && (set -x; ./gradlew :shared:jvmTest --tests '
 a 9-minute build, retro 023). Then the changed classes per task (`:shared:jvmTest --rerun --tests X :mobile-ui:jvmTest
 --rerun --tests Y --max-workers=2`); `iosMain` changed: `:shared:compileKotlinIosSimulatorArm64`; `ui/components/` or `ui/theme/` changed: the final run
 includes all of `:mobile-ui:jvmTest --rerun` (callers' tests rarely name the control; retro 032: GcSegmented broke
-NoGarminFix2UiTest). The full build
+NoGarminFix2UiTest); a changed string in `i18n/`: `TodayFoldTest` too (a new long word breaks anywhere at AX5 until it stands in `SoftHyphens`;
+retro 056: "opgeschreven" made the full check red after 14 minutes). The full build
 (`verification.md` row "Mobile") is the lead's, once, serially (retro 024). Order: fixes, revert checks (logged), then
 ONE final run naming every test class changed since the ADR SHA in your brief (an earlier task's in this tree too: `git diff --name-only <sha> -- mobile/shared/src mobile/ui/src | grep Test`) plus the gates, and, as the very last command (after every revert restore), the `:mobile-ui:snapshots` run; the hand-back quotes `find mobile/ui/build/snapshots/<dir> -name '*.png' ! -newer <newest edited source>` (empty = fresh) (retro 040: A1a's PNGs predated FoodDay.kt; retro 041: PNGs 13:36, FoodAdd.kt 13:39), `--rerun` after EACH task (a trailing `--rerun` binds only
 to the last task; retro 034: `:shared:jvmTest` stayed UP-TO-DATE): `./gradlew :shared:jvmTest --rerun --tests

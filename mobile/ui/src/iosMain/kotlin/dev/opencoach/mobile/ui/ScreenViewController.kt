@@ -59,6 +59,7 @@ import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.i18n.food
 import dev.opencoach.mobile.i18n.fixedMeal
 import dev.opencoach.mobile.i18n.plan
+import dev.opencoach.mobile.i18n.security
 import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.i18n.auth
 import dev.opencoach.mobile.ui.screens.plan.CoachChatScreen
@@ -1043,6 +1044,7 @@ fun ShellWords(): Map<String, String> {
         "model.other" to lang.plan["model.other"], "model.fallbackNone" to lang.plan["model.fallbackNone"], "model.search" to lang.plan["model.search"],
         "settings-links-feed" to lang.plan["settings.calendarAdd"], "settings-links-device" to lang.deviceCalendar["calendar.device.pick"], "settings-links-mealie" to lang.plan["settings.mealieConnect"],
         "settings-mealie-server" to lang.plan["setup.step.MEALIE_SERVER"], "settings-password" to lang.forms["account.changeTitle"],
+        "settings-security" to lang.security["security.title"],
         "settings-users" to lang.forms["users.title"], "settings-users-add" to lang.forms["users.add.title"],
         "settings-user" to lang.forms["users.title"], "settings-user-password" to lang.forms["users.resetPassword"],
         // ADR 0032: Feedback geven: the page's title, the ⚙ long-press item, Versturen (the form's confirming item) and its spoken "Versturen…".

@@ -1,10 +1,10 @@
 package dev.opencoach.core.journal
 
+import dev.opencoach.core.dashboard.Mornings
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.journal.port.HeartRateSample
-import dev.opencoach.core.port.InsightSession
+import dev.opencoach.core.insights.port.InsightSession
 import dev.opencoach.core.journal.port.StoredBbEvent
-import dev.opencoach.core.workout.WorkoutRules
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Instant
@@ -31,7 +31,7 @@ internal data class Window(val start: Instant, val end: Instant) {
 /** Pure functions of ADR 0010 section 5. */
 internal object MomentDetector {
     fun activityWindows(sessions: List<InsightSession>): List<Window> =
-        sessions.map { Window(it.startTime, WorkoutRules.activityEnd(it.startTime, it.durationSeconds, it.lastHeartRate)) }
+        sessions.map { Window(it.startTime, Mornings.activityEnd(it.startTime, it.durationSeconds, it.lastHeartRate)) }
 
     /** The rules table; null for "not a moment" (other types, null duration, null impact where required). */
     fun classify(e: StoredBbEvent): MomentCandidate? {

@@ -461,6 +461,8 @@ class OpenCoachApi(
 
     /** ADR 0019 section 6 (ADMIN): users, ordered by id. */
     suspend fun adminUsers(): List<AdminUser> = get("/api/admin/users")
+    /** ADR 0046 section 5 (ADMIN): the Veiligheid page's states; 403 ADMIN_REQUIRED for a USER. */
+    suspend fun adminSecurity(): AdminSecurity = get("/api/admin/security")
     suspend fun createUser(username: String, initialPassword: String, role: UserRole): AdminUser = post("/api/admin/users", UserCreateInput(username, initialPassword, role))
     suspend fun setUserDisabled(id: Long, disabled: Boolean) { sendJson(HttpMethod.Put, "/api/admin/users/$id/disabled", DisabledInput(disabled)) }
     suspend fun resetUserPassword(id: Long, initialPassword: String) { sendJson(HttpMethod.Put, "/api/admin/users/$id/password", InitialPasswordInput(initialPassword)) }
@@ -595,6 +597,8 @@ class OpenCoachApi(
     suspend fun deleteFoodEntry(id: Long) { send(HttpMethod.Delete, "/api/food/entries/$id") { header(HttpHeaders.Origin, APP_ORIGIN) } }
     /** 204. */
     suspend fun putFoodDay(date: String, incomplete: Boolean) { sendJson(HttpMethod.Put, "/api/food/days/${date.encodeURLPathPart()}", FoodDayInput(incomplete)) }
+    /** ADR 0022 F38: `{"complete": …}` only. */
+    suspend fun putFoodDayComplete(date: String, complete: Boolean) { sendJson(HttpMethod.Put, "/api/food/days/${date.encodeURLPathPart()}", FoodDayCompleteInput(complete)) }
     /** ADR 0022 F35: marks a plan or fixed meal of [date] "Niet gegeten" (or puts it back). 204 | 400 INVALID_PARAMETER/INVALID_DATE | 404 MEAL_NOT_FOUND. */
     suspend fun setFoodMealSkipped(date: String, meal: PlannedMealItem, skipped: Boolean) {
         val path = "/api/food/days/${date.encodeURLPathPart()}/skips"

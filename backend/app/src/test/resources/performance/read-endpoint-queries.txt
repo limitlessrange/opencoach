@@ -38,7 +38,7 @@
 /api/healing/{part} 9
 /api/history 6
 /api/home 43
-/api/insights 10
+/api/insights 8
 /api/integrations 7
 /api/journal 6
 /api/notifications/devices 2

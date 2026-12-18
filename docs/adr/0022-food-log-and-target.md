@@ -83,7 +83,7 @@ Property test (independent oracle): target ≥ floor; deficit ≤ each cap; targ
 ## 3. Expenditure estimate (core `ExpenditureEstimator`, pure)
 - **Garmin estimate** `E_g` = mean `totalKilocalories` of the last 7 complete Garmin days before today (≥ 4 days, else
   null).
-- **Complete log day:** not marked incomplete by the user, and intake ≥ 0.5 · that day's Garmin total kcal (or
+- **Complete log day** (amended by F38: the person can also say it is complete, and a day that burned more than usual is held to the usual burn): not marked incomplete by the user, and intake ≥ 0.5 · that day's Garmin total kcal (or
   ≥ 1200 when Garmin kcal is missing). GARMIN-sourced days count when their totals meet the same rule.
 - **Adaptive estimate** `E_a` (needs ≥ 14 complete days in the last 28 and a weight slope with grip `OK`, F24; the
   avg7-difference below is the original rule): `mean intake over complete days − 7700 · (avg7(end) − avg7(start)) / days(window)`, clamped to
@@ -154,7 +154,7 @@ GARMIN items are listed with `hidden: true` and not counted.
   (GARMIN never via POST). For `PLANNED`/`MEALIE` the server computes nutrition from the recipe × servings (client
   values ignored). `PATCH /api/food/entries/{id}` (same fields; GARMIN only `hidden`) → 200 | 400 | 404
   `ENTRY_NOT_FOUND`. `DELETE` → 204.
-- `PUT /api/food/days/{date} {incomplete}` → 204.
+- `PUT /api/food/days/{date} {incomplete | complete}` → 204 (`complete`: F38).
 - `PUT /api/food/days/{date}/skips {plannedMealId | fixedMealId, skipped}` → 204 | 400 `INVALID_PARAMETER` | 400
   `INVALID_DATE` | 404 `MEAL_NOT_FOUND`; each `plannedMeals` item carries `skipped` (F35).
 - `POST /api/food/days/{date}/copy {from, slot}` → 201 `{ "entries": [entry…] }` | 409 `COPY_STALE` | 400 `INVALID_DATE` /
@@ -478,7 +478,7 @@ in" cannot be done there); everything else F34 shows reuses existing rows (F34.6
 | target.learn.GARMIN | Na 14 volledig bijgehouden dagen in 4 weken leren we hoeveel je echt verbrandt uit wat je eet en hoe je gewicht verandert. Nu: {n} van 14. | After 14 fully logged days in 4 weeks we learn how much you really burn from what you eat and how your weight changes. Now: {n} of 14. |
 | target.learn.ADAPTIVE | Geleerd uit {n} volledig bijgehouden dagen in de laatste 4 weken. Het past zich elke dag een beetje aan. | Learned from {n} fully logged days in the last 4 weeks. It adjusts a little every day. |
 | target.learn.KEPT | Geleerd uit eerdere weken. Het blijft zo tot je gewicht weer genoeg houvast geeft. | Learned from earlier weeks. It stays put until your weight gives enough to go on again. |
-| target.learn.complete | Een dag telt als volledig als je minstens de helft van wat je die dag verbrandde hebt bijgehouden, en hem niet als onvolledig hebt gemarkeerd. | A day counts as complete when you logged at least half of what you burned that day and didn't mark it as incomplete. |
+| target.learn.complete | Een dag telt als volledig als je minstens de helft hebt opgeschreven van wat je die dag verbrandde of meestal verbrandt, of als je zelf aangeeft dat alles erin staat. Geef je aan dat er iets ontbreekt, dan telt hij niet mee. | A day counts as complete when you logged at least half of what you burned that day or usually burn, or when you say everything is in it. When you say something is missing, it doesn't count. |
 | target.learn.weight | Daarvoor is ook je gewicht nodig: weeg je minstens een keer per week, op je weegschaal of in Garmin Connect. Schommelt je gewicht veel, dan vragen we soms een extra keer. | Your weight is needed too: weigh yourself at least once a week, on your scale or in Garmin Connect. If your weight moves around a lot, we sometimes ask for an extra weigh-in. |
 | target.grip.SPARSE | Nog te weinig wegingen om van te leren. Weeg je een keer per week. | Not enough weigh-ins to learn from yet. Weigh yourself once a week. |
 | target.grip.NOISY | Je gewicht schommelt nu te veel om van te leren. Een paar keer extra wegen deze week helpt. | Your weight moves around too much to learn from right now. Weighing a few extra times this week helps. |
@@ -609,6 +609,13 @@ in" cannot be done there); everything else F34 shows reuses existing rows (F34.6
 | burned.active | Verbrand door bewegen | Burned by moving |
 | burned.day.noParts | Hoeveel daarvan in rust was, is voor deze dag niet bekend. | How much of that was at rest isn't known for this day. |
 | burned.foot | Wat je verbrandt is een schatting van Garmin. Een dag telt mee als hij voorbij is, je eten volledig is en Garmin een waarde heeft. | What you burn is Garmin's estimate. A day counts when it's over, your food is complete and Garmin has a value. |
+| burned.log.low | Je schreef {kcal} kcal op. Dat lijkt weinig voor een hele dag, dus deze dag telt niet mee. | You logged {kcal} kcal. That looks low for a whole day, so this day doesn't count. |
+| burned.log.marked | Je gaf aan dat je niet alles hebt ingevuld, dus deze dag telt niet mee. | You said not everything is logged, so this day doesn't count. |
+| burned.log.confirmed | Je gaf aan dat alles erin staat. | You said everything is logged. |
+| burned.log.confirm | Ik heb alles ingevuld | I logged everything |
+| burned.log.missing | Er ontbreekt nog iets | Something is missing |
+| burned.log.saveFailed | Niet opgeslagen. | Not saved. |
+| burned.log.readFailed | Opgeslagen, maar de cijfers zijn nog niet bijgewerkt. | Saved, but the numbers aren't updated yet. |
 
 ## 11. Order
 F0 tools (retro 022 P11; in progress) · F1 Garmin: daily-summary kcal + FOOD_LOG stream · F2 food log core +
@@ -1870,3 +1877,34 @@ the server's card text; `{kcal}` in the client's number format.
      `resting above burned leaves both out`; `three counted days give no mean`; `four counted days give a mean rounded to ten, half away from
      zero`; `a week that starts before the range is left out`; `without a Garmin nothing burned is sent`; `the target and the learning stay
      the same`. app: the end-to-end test of the history (values, mode without a Garmin, another user's days), the read-endpoint query list.
+- **F38 (lead, 2026-12-17; GitHub issue 11, found by the owner on a phone; owner agreed both points the same day): when a logged day is
+  complete. Amends §3 "Complete log day".** An active day burned 4,085 kcal, so §3 asked for 2,043 eaten; a fully logged day of 1,760 read
+  "niet volledig" and nothing could correct it. The check is a guess, and a hard training made it stricter.
+  1. **The guess.** A day's intake is enough when it reaches half of the LOWER of: that day's Garmin total, and the usual burn. Usual
+     burn of a day = the mean of the Garmin totals above 0 of the 28 days before it (not the day itself), known from 4 such days. Usual
+     burn unknown: that day's total alone, as before. That day's total missing: 1200, as before. So every day that was complete
+     stays complete; only days that burned more than usual can become complete.
+  2. **The person's word wins.** `food_day` keeps two statements that exclude each other: "not everything logged" (`incomplete`, exists) and
+     "everything logged" (`complete`, new). Complete = there is an intake, and (said complete, or not said incomplete and rule 1 holds).
+     A day without any intake is never complete, whatever was said. A later change of the day's food leaves the statement as it is.
+  3. **One place.** `ExpenditureEstimator.isComplete(DayFacts)` stays the only rule; `DayFacts` gains the usual burn and the statement,
+     filled in `TargetService.factsRead`, which reads Garmin's totals from 28 days before its range. So a day has the same answer on every page
+     and for every range. The learning (§3), the week line (F23), the coach's 7-day means (§5) and F37 all follow it.
+  4. **Schema.** A new Flyway file: `food_day.complete boolean NOT NULL DEFAULT false`, with a check that `complete` and `incomplete` are not both true.
+  5. **REST.** `PUT /api/food/days/{date}` takes exactly one of `incomplete` or `complete` (boolean) → 204; none or both → 400
+     `INVALID_PARAMETER`. A true clears the other statement; a false clears only its own. `GET /api/food/target/history`: every day gains
+     `logStatus`: `CONFIRMED` (said complete), `MARKED` (said incomplete), `ENOUGH` or `LOW` (the guess), null without an intake. `complete` stays
+     and is true for `CONFIRMED` and `ENOUGH`. An absent field (older server) = null: no reason and no button.
+  6. **Clients (both), in "Gegeten en verbrand" on Gewicht.** A day that says "niet volledig" opens, also without a Garmin value, and
+     says why (`LOW`, `MARKED`) with one quiet button "Ik heb alles ingevuld" → `{complete: true}`. A `CONFIRMED` day before today opens too, and
+     says so with "Er ontbreekt nog iets" → `{incomplete: true}`. Never on today. After the 204 the history is read again: the server
+     decides the difference and the mean. A failed save and a failed read after a stored answer are two states with their own words.
+     Other pages read when they open, as now; in the app a kept Eten day of that date is read again too. The tick on Eten stays as it
+     is. Placement, states and focus: `docs/design/v4/burned-eaten.md` §8.
+  7. **Words:** seven new `burned.log.*` rows and a new `target.learn.complete` in §10.
+  8. **Tests (behaviour names).** core: `a hard training day does not ask for more food than a usual day`; `every day that was complete
+     before stays complete` (property); `under four days with a Garmin total the day's own total counts`; `the day itself is not in its
+     usual burn`; `said complete wins over the guess`; `said incomplete wins over the guess`; `a day without food is never complete`; `a day has the
+     same answer for every range`. app: migration (default, check), both statements over HTTP, none or both 400, `logStatus` for
+     all five cases, another user's day untouched.
+  9. **Not built:** the same reason and button for a person without a Garmin, who does not see this section (a backlog row from BL-280).

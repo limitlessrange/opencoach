@@ -23,8 +23,6 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 
 | ID | Area | What | Source |
 |---|---|---|---|
-| BL-248 | be | **Blocks live.** Login role by default and the database owner's password out of the running backend (migrations in a separate step); ruling first: how an existing install moves | ADR 0046 §1.4 |
-| BL-249 | both | **Blocks live.** "Veiligheid" page for admins: what is not safe yet and what to do; after BL-244 and BL-248 | ADR 0046 §1.5 |
 | BL-256 | ops | Owner's server (homelab repo): take over the closed ports, read-only containers and database network in its own compose file; encrypt the updater's nightly `pg_dumpall` or say how long it stays | ADR 0046 Consequences |
 | BL-001 | ops | TestFlight: invite testers (e-mail, or the public link, open since 2026-12-15; consider a tester limit on it) | ADR 0044 §9 B0 |
 | BL-002 | app | Household phones move from the old `dev.garmincoach.app` install to the TestFlight app; delete the old app | ADR 0044 §9 B0 |
@@ -46,6 +44,9 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | BL-186 | be | Two whole-line log-absence checks can match the log prefix: `DeviceCalendarEndToEndTest.kt:506` ("10:00"/"09:00" match the timestamp in that minute), `BodyTargetEndToEndTest.kt:226` (short digits over raw output); test-writer, message only as in `test-levels.md` | retro 043 |
 | BL-250 | be | Keep less: FIT file gone once decoded, raw Garmin JSON after 90 days (first move the three values still read from `raw`); `CLAUDE.md` and `raw-plus-parsed.md` change with it; after BL-244, so people can make a backup first | ADR 0046 §2.1, §2.2 |
 | BL-251 | both | Routes: off for new users, a setting, start and end cut off every stored route; check Garmin's activity JSON for coordinates | ADR 0046 §2.3, §2.4 |
+| BL-301 | both | Veiligheid page: one overview line under the intro ("{n} punten vragen actie" / all OK), and the state on the "Veiligheid ›" row in Beheer (one more read on settings, admins only); new words in ADR 0046 §5 | design review BL-249 |
+| BL-303 | app | With the login off (404 `AUTH_DISABLED`) the app still shows Beheer's Gebruikers and Veiligheid rows (through the Mealie setup step), and their pages show a load error whose retry never works; the web hides them. Hide them on `AUTH_DISABLED` | review BL-249 |
+| BL-302 | both | Veiligheid page: the "zie deploy/README.md, het stuk …" pointers as links to the public README section (web and app; ADR 0046 §5 now says nothing links) | design review BL-249 |
 | BL-252 | both | Export your own data and delete your own account, both after the password | ADR 0046 §2.6 |
 | BL-253 | both | A period per person for history and for coach chats, default keep everything | ADR 0046 §2.5 |
 | BL-254 | both | Second factor at login (TOTP or passkeys, ruling first) and a list of signed-in devices | ADR 0046 §3 |
@@ -92,7 +93,7 @@ Areas: `be` backend, `web`, `app`, `both` both clients, `ops` CI/tooling/fixture
 | BL-260 | app | Spot page at the largest text size (AX5): today's question stands one letter per line with "vergeleken met gisteren" printed over it, the answers three screens lower; the caption belongs under the question at every size, as on the card (`SpotPage.kt`, `Question`) | design review BL-233, `ui-ux-designer-a43fb72aa928af6a6.md` B1 |
 | BL-261 | app | Spot page and body page: "Opnieuw" does not show that it sends and the focus does not move to the stored word (the card does both); on the body page the failed line pushes the next question down | design review BL-233, A1, A2; built with BL-263 |
 | BL-262 | web | A new sore spot comes pre-filled: after "Er doet iets pijn" and a muscle, "Spierpijn" and "Licht" are selected and "Opslaan" works, so quick hands store a wrong health entry that changes the advice; start empty as the app does (`BodyMap.tsx:179`) | UX audit T2 plan 1 |
-| BL-263 | both | Spot page and body page after an answer: the question goes ("Weg" cannot be corrected there), the web then says "Je meldde hier vandaag niets"; a failed line there does not name the lost answer; "Zelfde" and "Hetzelfde" are one word. Reproduce once, state table first | UX audit T2 plan 3 |
+| BL-263 | both | Spot page and body page after an answer: the question goes ("Weg" cannot be corrected there), the web then says "Je meldde hier vandaag niets"; a failed line there does not name the lost answer; "Zelfde" and "Hetzelfde" are one word. Reproduce once, state table first | UX audit T2 plan 3; retro experiments AE2, AG1 (051, 056) measured when it is built |
 | BL-227 | web | "Net bijgewerkt" appears about 9 s after a tap on refresh, also when the server's own sync with Garmin failed: the line must say what happened | build BL-206 |
 | BL-228 | web | A failed refresh ("Ophalen lukte niet") is forgotten when you go from Vandaag to Verloop and back: the page then shows the old time as if nothing failed | build BL-206 |
 
@@ -102,9 +103,10 @@ Backend structure and speed (measured 2026-12-16; the tests that guard the numbe
 
 | ID | Area | What | Source |
 |---|---|---|---|
-| BL-216 | be | `core`: 21 packages form one cycle (`weight` and `feedback` are out, ADR 0045; `journal` has its ports and stays in through `workout`, `insights` and `body`). Ports to their own feature (out of `core/port`), one feature at a time, then split `planner`, the hub, with its own ADR | `core-package-cycles.txt`, `core-port-types.txt` |
+| BL-216 | be | `core`: 19 packages form one cycle (`weight`, `feedback`, `insights` and `dashboard` are out, ADR 0045; `journal` has its ports and stays in only because it uses `BodyPart` of `body`: that one first, once the check-in on sore spots is on main). Ports to their own feature (out of `core/port`), one feature at a time, then split `planner`, the hub, with its own ADR | `core-package-cycles.txt`, `core-port-types.txt` |
 | BL-217 | be | `app`: 12 of 14 packages form one cycle; five classes use a `Jdbc*` class directly, one repository outside `persistence`, one controller on a repository port | `AppArchitectureTest`, `app-package-cycles.txt` |
 | BL-218 | ops | `ReadEndpointQueriesTest` measures Energie without consent, chat, own products and own workouts without data: seed them | `read-endpoint-queries.txt` |
+| BL-270 | ops | The faster reads of BL-215 and BL-271 are only measured on stub data on the Mac: time home, dashboard, status, insights and journal on the owner's server. Too slow there with years of data: let the core store the Body Battery at wake per day, about half of what is left of the growth on insights: 21 of 41 ms (a migration, and once over the old days) | retro 055, BL-271 |
 | BL-220 | be | Features share their models and controllers read `*Queries` ports directly; decide per feature that moves (BL-216) whether others get a small record of their own instead | Strata `spi-ports-return-info-classes`, `inbound-adapters-only-call-use-cases` |
 | BL-221 | be | Small end of the architecture rules: `SyncScheduler` makes its own system clock as a default (take the bean, then let `ClockRule` refuse it outside `config`) | review of 90da3db8 and 860f371e, retro 049 |
 | BL-237 | ops | The nightly publish starts too late: GitHub began it at 11:13 and 04:18 Amsterdam time in the first two nights, the servers update at 04:00. Start it from the home server, or let the servers update later | retro 052 (048 asked for this at a second late night) |
@@ -118,6 +120,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | ID | Area | What | Source |
 |---|---|---|---|
 | BL-069 | app | Real photo tests on the iPhone with the real model: a plate with a can of cola (NOVA share), a plate (vitamins) | NL66, NL84 |
+| BL-290 | app | Real run with the real model: log a lunch of five items through the coach; every item has vitamins and a NOVA group, and how many seconds the answer takes longer (the separate call, at most 20 s) | ADR 0041 V19 |
 | BL-070 | app | Real run: a dish and a jar by photo, kalkoenfilet as "4 plakjes", then 1 plakje with remembered grams | NL598 |
 | BL-071 | be | Perplexity real-key test with the new pair (`google/gemini-3.5-flash-lite`, `perplexity/glm-5.3-flash`): link, week draft, chat with a tool round, `reasoning_effort` and `prompt_cache_key` accepted, `cached_tokens` > 0 on the second chat turn, empty balance (402?), a photo with a Gemini model in Eten and in a chat turn with a tool round (data URL accepted? a 400 in the log = withdraw ADR 0029 P4) | NL96-99, ADR 0021 R49, ADR 0029 P4 |
 | BL-072 | be | Coach cost C14: after 30 days compare the measured month with the estimate (mid January 2027); refresh prices and `USD_TO_EUR` when providers change them (Gemini 2027-01-01 is in) | NL36, NL37 |
@@ -230,10 +233,14 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-211 | web | Vandaag: "Training, herstel en slaap" opens its numbers below the screen; the reason in the hero is now a door to the same numbers (BL-206), so decide whether this row can go | UX audit Vandaag F9 |
 | BL-232 | both | The why card of web and app differs in the evening, after a session and without last night's sleep (which sentence it keeps): rule it once | build BL-206 |
 | BL-238 | web | 18 test files wait for a heading that the loading state can draw too (`ready = () => screen.findByRole("heading"`): two such tests gave three red runs. Run them once with every answer 50 ms late and repair what fails | retro 053, AF2 |
-| BL-239 | app | Gewicht at large text: at the largest normal size "Streefgewi/cht" and "aanko/men" break inside the word and the week label wraps as "6 / dec"; at AX5 the "›" of the goal rows stands loose (near BL-047) | design review issue 11 |
+| BL-239 | app | Gewicht at large text: at the largest normal size "Streefgewi/cht" and "aanko/men" break inside the word and the week label wraps as "6 / dec"; at AX5 the "›" of the goal rows stands loose (near BL-047); at AX5 on 320 pt no test looks at the words of an open day, where "Opgeslagen," fits by about 3 pt | design and code review issue 11 |
 | BL-240 | web | At 200 % text the sidebar cuts "OpenCoach" and "Instellingen" | design review issue 11 |
 | BL-241 | app | Controls built on `gcClickable` show no keyboard focus (iPad with a keyboard); only "Gegeten en verbrand" draws its own ring | design review issue 11 |
-| BL-242 | both | "Gegeten en verbrand", small ends: web, a history read that hangs blocks the later ones of that visit; app, no test that another login starts with an empty week; server, `TargetService.history()` is used by tests only | reviews issue 11 |
+| BL-242 | both | "Gegeten en verbrand", small ends: web, a history read that hangs blocks the later ones of that visit; app, no test that another login starts with an empty week; server, `TargetService.history()` is used by tests only; app, at large text the left edge of the keyboard ring of "Ik heb alles ingevuld" may be cut while the day opens (seen in the code, check once on an iPad with a keyboard); both, with real VoiceOver: opening such a day may not announce its reason, a save must | reviews issue 11 |
+| BL-299 | web | `next dev` (since 16.5) writes a block into `frontend/AGENTS.md` that tells agents to follow its upgrade reminders. Nobody asked for that: remove it from every diff, and set `experimental.agentUpgrade: false` in `next.config.ts` | build ADR 0022 F38 |
+| BL-300 | app | Text buttons (`Verb`, about 50 places) are ink in the app and `accent-text` on the web; v5 §2.7 says `accent-text`. One decision for the whole app | design review issue 11 |
+| BL-280 | both | Why a day is "niet volledig", and "Ik heb alles ingevuld", for a person without a Garmin (they do not see "Gegeten en verbrand"); fits the day page of Eten, with BL-236 | ADR 0022 F38.9 |
+| BL-292 | be | The first learned expenditure can jump: without a stored one of the last 14 days it starts unsmoothed, up to 25 % from Garmin's average, so the 14th complete day (also by one tap on "Ik heb alles ingevuld") can move the day target at once; start it from Garmin's average instead | review ADR 0022 F38 |
 | BL-212 | both | Vandaag, small words: "0,9 SD", "Gereedheid 57" without "van 100", "+1 plek", "Doe maar"; web: one line of text during a long load | UX audit Vandaag, severity 1 |
 
 ## P6: Later ideas (need shaping first)
@@ -256,6 +263,7 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-236 | both | "Gegeten en verbrand": from a day that is "niet volledig" or has "niets opgeschreven" to that day's Eten page | design issue 11 (D98) |
 | BL-150 | both | NOVA v2: week view, coach naming it, NOVA on search results | NL76 |
 | BL-151 | both | Vitamins v2: Mealie recipes and own products, weekly view, the coach reading micros | NL91 |
+| BL-291 | both | Fill in the vitamins and NOVA group of food that is already logged as an estimate without them (a button on the day, or once for the last weeks) | ADR 0041 V19 |
 | BL-152 | both | Energie: week report (PDF/print), family view, share link | NL322 |
 | BL-153 | app | Energie: wheel time picker | NL325 |
 | BL-154 | both | Weight: day-level hint for short-term jumps; fat and muscle lines in the chart | NL269, NL271 |
@@ -271,6 +279,8 @@ BL-064 to BL-068 and BL-182; BL-063 passed its one observation run and moved to 
 | BL-164 | be | Strength: recovery-aware hold/deload, plateau and planned-heavier advice | NL738 |
 | BL-165 | app | Watch app (Connect IQ) | NL608 |
 | BL-166 | be | Quality waves 2 (structure) and 3 (tests) | NL608 |
+| BL-281 | both | Frameworks to their next minor, one at a time: Spring Boot 4.2 (`JsonAssert` deprecated in 10 test places; does it bring Tomcat ≥ 11.0.29, then drop our constraint), Kotlin 2.5 with Compose 1.13 (new warning on unused return values, in main and test code; app snapshots). Dependabot ignores these minors | Dependabot 19, 20 (2026-12-17) |
+| BL-282 | web | Majors of the web's tools: TypeScript 7, ESLint 10, jest-dom 8. Dependabot ignores majors there | Dependabot 15, 17, 18 (closed 2026-12-17, owner) |
 | BL-167 | ops | A mobile CI job (a Mac runner costs money; since ADR 0017 D3 `tools/verify.sh` is the app's only gate) | NL324, NL610 |
 | BL-168 | ops | Stub compose auth switch; `screenshot.mjs` login/scenario support and overflow culprit; heavy-job lock only if overlaps recur | NL288, NL700, NL716, NL855 |
 | BL-169 | app | Custom cairn SF Symbol; iPad Compose hover; Cijfers range control; key remove/replace in the app | NL748, NL750, NL752, NL762 |

@@ -120,6 +120,30 @@ export function barMax(history: TargetHistory): number {
 }
 const pct = (v: number | null, max: number): number | null => (v === null ? null : max <= 0 ? 0 : Math.min(100, (v / max) * 100));
 
+/** Design 8: the reason an open day gives (and the button under it); only on a day before today. */
+export type LogKind = "low" | "marked" | "confirmed";
+
+/** "Which days": `logStatus` decides, on every day but the last one of the answer. ENOUGH, null and an absent field have no line. */
+export function logLine(d: TargetHistoryDay, isToday: boolean): LogKind | null {
+  if (isToday) return null;
+  switch (d.logStatus) {
+    case "LOW":
+      return "low";
+    case "MARKED":
+      return "marked";
+    case "CONFIRMED":
+      return "confirmed";
+    default:
+      return null;
+  }
+}
+
+/** What the button of a line sends: "niet volledig" days say complete, a confirmed day takes it back. */
+export const sendsOf = (log: LogKind): "complete" | "incomplete" => (log === "confirmed" ? "incomplete" : "complete");
+
+/** Whether the server's answer already says what a failed save tried to send (a later read then ends the failure). */
+export const saysSent = (d: TargetHistoryDay, sends: "complete" | "incomplete"): boolean => d.logStatus === (sends === "complete" ? "CONFIRMED" : "MARKED");
+
 export interface DayView {
   date: string;
   kind: WordKind;
@@ -132,8 +156,11 @@ export interface DayView {
   burnedPct: number | null;
   eatenOpen: boolean;
   burnedOpen: boolean;
-  /** A day without `burnedKcal` cannot open: it is plain text. */
+  /** A day opens with a `burnedKcal` or with a line of design 8; else it is plain text. */
   canOpen: boolean;
+  /** The "Verbrand ..." lines (or noParts) only exist with a `burnedKcal`. */
+  showParts: boolean;
+  log: LogKind | null;
   /** The first line of an open day: only with a difference (0 = "Evenveel"). */
   first: string | null;
   /** The two lines of an open day, or null = the noParts line. */
@@ -156,6 +183,7 @@ export function dayView(f: F, d: TargetHistoryDay, isToday: boolean, max: number
   const resting = known(d.burnedRestingKcal);
   const active = known(d.burnedActiveKcal);
   const kind = wordKind(d, isToday);
+  const log = logLine(d, isToday);
   const kcal = (v: number) => nb(f("food.kcal", { n: kcalN(v) }));
   const word =
     kind === "under" || kind === "over"
@@ -182,7 +210,9 @@ export function dayView(f: F, d: TargetHistoryDay, isToday: boolean, max: number
     burnedPct: pct(burned, max),
     eatenOpen: kind === "today" || kind === "incomplete",
     burnedOpen: kind === "today" || kind === "waiting",
-    canOpen: burned !== null,
+    canOpen: burned !== null || log !== null,
+    showParts: burned !== null,
+    log,
     first,
     parts: resting !== null && active !== null ? { resting: kcal(resting), active: kcal(active) } : null,
     spoken: [`${longDate(d.date)}.`, figures ? `${figures}.` : "", tail].filter(Boolean).join(" "),

@@ -17,6 +17,7 @@ import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.food.TargetService
 import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.insights.InsightsService
+import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.manual.FakeManualWorkouts
@@ -133,7 +134,7 @@ class ManualWorkoutCoachFeedsTest {
             checkins = checkins,
             status = StatusService(
                 inputs, body, FakeBodyLogRepository(), checkins, WorkoutResponseService(world.workouts, dashboards, world.clock, ZONE),
-                InsightsService(FakeInsightsQueries(), inputs, world.clock, ZONE), statusQueries, WeekVerdictService(dashboards, inputs, statusQueries), world.clock, ZONE,
+                InsightsService(FakeInsightsQueries(), inputs.effectDays(), inputs, world.clock, ZONE), statusQueries, WeekVerdictService(dashboards, inputs, statusQueries), world.clock, ZONE,
             ),
             workouts = world.workouts,
             journal = journal,

@@ -202,7 +202,9 @@ server inside the home network call the home network.
   `OPENCOACH_DEMO_ENABLED=1`, `yes` or `on` must give the whole demo mode (guard, refusals, wipe, restart) or none of
   it. D4 gains the two rows marked D15. The reset also needs scheduling and Flyway on: the demo compose passes only
   an allowlist of backend environment keys (`DemoComposeTest`), so a key such as `GARMINCOACH_SCHEDULING_ENABLED` or
-  `SPRING_FLYWAY_ENABLED` cannot reach the demo backend unnoticed.
+  `SPRING_FLYWAY_ENABLED` cannot reach the demo backend unnoticed. *Since 2026-12-17 (ADR 0046 §1.4) the guard (D2) and
+  the wipe (D5a) run in the image's database step, before the server at every start; the image then sets
+  `SPRING_FLYWAY_ENABLED=false` for the server alone.*
 - **D14. App Review note** (App Store Connect › App Review Information, not the repo): "OpenCoach is a client for a
   server the user runs. To review without a server, tap *Probeer de demo* on the first screen, or enter server
   https://demo.opencoach.nl, username demo and the password in the Sign-in fields above. The demo uses made-up

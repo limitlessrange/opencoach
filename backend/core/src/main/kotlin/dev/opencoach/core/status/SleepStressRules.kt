@@ -5,7 +5,7 @@ import dev.opencoach.core.call.SignVerdict
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.FactorKey
 import dev.opencoach.core.dashboard.RangeStatus
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate

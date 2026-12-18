@@ -231,7 +231,7 @@ describe("Dagdoel: the ledger (food.md 8.1)", () => {
     expect(container.querySelector(".ft-ledger")).toBeNull();
     await learned();
     expect(screen.getByText("Na 14 volledig bijgehouden dagen in 4 weken leren we hoeveel je echt verbrandt uit wat je eet en hoe je gewicht verandert. Nu: 5 van 14.")).toBeInTheDocument();
-    expect(screen.getByText(/^Een dag telt als volledig als je minstens de helft/)).toBeInTheDocument();
+    expect(screen.getByText(/^Een dag telt als volledig als je minstens de helft hebt opgeschreven van wat je die dag verbrandde of meestal verbrandt, of als je zelf aangeeft dat alles erin staat\. Geef je aan dat er iets ontbreekt, dan telt hij niet mee\.$/)).toBeInTheDocument();
     expect(screen.queryByText(WEIGHT_LINE)).toBeNull();
     expect(screen.queryByText(/^Lager dan je ondergrens/)).toBeNull();
     expect(container.querySelector(".ft-dot")).not.toBeNull();

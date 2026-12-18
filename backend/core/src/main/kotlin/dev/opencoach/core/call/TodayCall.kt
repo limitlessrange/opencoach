@@ -6,7 +6,7 @@ import dev.opencoach.core.body.OpenPart
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.dashboard.ReadinessStatus
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 
 /** ADR 0009 section 5 (3, 4): today's call. Pure and deterministic; caps only lower the level (B6). */
 object TodayCall {

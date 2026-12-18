@@ -44,6 +44,23 @@ class BodyBatteryAtWakeTest {
     }
 
     @Test
+    fun `the form that takes wake times gives the same result as the form that takes days, and asks for the same windows`() {
+        val (days, samples) = daysAndSamples(120)
+        val askedByDays = mutableListOf<List<ClosedRange<Instant>>>()
+        val askedByWakes = mutableListOf<List<ClosedRange<Instant>>>()
+
+        val byDays = MetricSeries.bodyBatteryAtWake(days) { windows -> askedByDays += windows; samples.inside(windows) }
+        val byWakes = MetricSeries.bodyBatteryAtWake(days.mapNotNull { d -> d.sleepEnd?.let { d.date to it } }.toMap()) { windows ->
+            askedByWakes += windows
+            samples.inside(windows)
+        }
+
+        assertThat(byWakes).isEqualTo(byDays).isEqualTo(reference(days, samples))
+        assertThat(byWakes).hasSizeGreaterThan(100)
+        assertThat(askedByWakes).isEqualTo(askedByDays)
+    }
+
+    @Test
     fun `a later sample wins a tie at equal distance`() {
         val d = start
         val wake = wakeOf(d)

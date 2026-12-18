@@ -429,6 +429,26 @@ class FoodServiceTest {
     }
 
     @Test
+    fun `saying a day is complete clears incomplete and the other way round, per user and day (ADR 0022 F38)`() {
+        service.setIncomplete(TEST_USER, day, true)
+        service.setComplete(TEST_USER, day, true)
+
+        assertThat(repository.isComplete(TEST_USER, day)).isTrue()
+        assertThat(service.day(TEST_USER, day).incomplete).describedAs("complete clears incomplete").isFalse()
+
+        service.setIncomplete(TEST_USER, day, true)
+
+        assertThat(repository.isComplete(TEST_USER, day)).describedAs("incomplete clears complete").isFalse()
+        assertThat(service.day(TEST_USER, day).incomplete).isTrue()
+
+        service.setComplete(TEST_USER, day, false)
+
+        assertThat(service.day(TEST_USER, day).incomplete).describedAs("a false clears only its own").isTrue()
+        assertThat(repository.isComplete(OTHER_USER, day)).isFalse()
+        assertThat(repository.isComplete(TEST_USER, day.plusDays(1))).isFalse()
+    }
+
+    @Test
     fun `today is judged in the sync zone`() {
         assertThat(service.today()).isEqualTo(day)
     }

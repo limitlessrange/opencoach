@@ -7,7 +7,7 @@ import dev.opencoach.core.energy.EnergyPatternsService
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.port.EnergyQueries
 import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.InsightsQueries
+import dev.opencoach.core.insights.port.InsightsQueries
 import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import org.springframework.context.annotation.Bean

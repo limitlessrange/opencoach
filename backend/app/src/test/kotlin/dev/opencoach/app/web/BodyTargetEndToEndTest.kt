@@ -264,6 +264,26 @@ class BodyTargetEndToEndTest : OnboardingWebTestBase() {
     }
 
     @Test
+    fun `a hard training day eaten 1760 of 4085 burned is complete, has its difference and counts in the week's mean (ADR 0022 F38)`() {
+        storeKey()
+        seedBurnedAndEaten()
+        // a usual burn of 2600 from the 28 days before 11-25 (11-22 to 11-24 are seeded; these are the days before them)
+        (1..21).forEach { burnedBy("2026-11-%02d".format(it), 2600.0, 1700.0) }
+        db.update("UPDATE daily_summary SET total_kcal = 4085 WHERE calendar_date = '2026-11-25'")
+        db.update("DELETE FROM food_entry WHERE calendar_date = '2026-11-25'")
+        ate("2026-11-25", 1760)
+
+        val json = body(get("/api/food/target/history?weeks=2").andExpect { status { isOk() } })
+        val read = com.jayway.jsonpath.JsonPath.parse(json)
+        fun day(date: String, field: String): Any? = read.read<List<Any?>>("$.days[?(@.date=='$date')].$field").single()
+
+        assertThat(listOf("complete", "logStatus", "burnedKcal", "balanceKcal").map { day("2026-11-25", it) }).containsExactly(true, "ENOUGH", 4085, 1760 - 4085)
+        assertThat(day("2026-11-27", "logStatus")).describedAs("900 of 2600 burned: under half").isEqualTo("LOW")
+        // 23, 24, 26: -200 each, 25: -2325 -> 4 counted days, -2925 / 4 = -731.25 -> -730
+        assertThat(read.read<List<Map<String, Any?>>>("$.weeks")[0]).isEqualTo(mapOf("from" to "2026-11-23", "countedDays" to 4, "meanBalanceKcal" to -730))
+    }
+
+    @Test
     fun `a person without a Garmin gets no burned numbers and no weeks, and the rest of the history as before`() {
         put("/api/functions/garmin", """{"answer":"NO"}""").andExpect { status { isOk() } }
         seedBurnedAndEaten()
@@ -276,6 +296,9 @@ class BodyTargetEndToEndTest : OnboardingWebTestBase() {
         assertThat(read.read<List<Any?>>("$.days[*].burnedActiveKcal")).containsOnlyNulls()
         assertThat(read.read<List<Any?>>("$.days[*].balanceKcal")).containsOnlyNulls()
         assertThat(read.read<List<Any?>>("$.weeks")).isEmpty()
+        // ADR 0022 F38.5: the reason is sent in every mode
+        assertThat(read.read<List<String>>("$.days[?(@.date=='2026-11-27')].logStatus")).containsExactly("LOW")
+        assertThat(read.read<List<String>>("$.days[?(@.date=='2026-11-24')].logStatus")).containsExactly("ENOUGH")
         assertThat(json).contains("\"burnedKcal\":null", "\"weeks\":[]")
         assertThat(read.read<List<Double>>("$.days[?(@.date=='2026-11-24')].intakeKcal")).containsExactly(2400.0)
     }

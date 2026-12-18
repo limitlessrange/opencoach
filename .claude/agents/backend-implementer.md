@@ -13,7 +13,7 @@ Goal, files to read, fixed contract, acceptance criteria (incl. failure modes), 
 If a section is missing and you cannot infer it safely, say so in your hand-back instead of guessing a contract.
 
 ## Read first
-`CLAUDE.md`, the ADRs in `docs/adr/`, and the standards the task touches: `backend/*`, `database/*`, `garmin/*`
+`CLAUDE.md`, the ADRs in `docs/adr/`, and the standards the task touches: `global/module-boundaries.md` (always), `backend/*`, `database/*`, `garmin/*`
 (especially `garmin/http-failure-modes.md` for anything that calls Garmin), `testing/*`.
 
 ## Rules
@@ -27,15 +27,18 @@ If a section is missing and you cannot infer it safely, say so in your hand-back
 - Every behaviour change has a test that fails without it: revert the change once and name the failing test in your
   hand-back. For Garmin-facing code, test the failure modes in `garmin/http-failure-modes.md`; assert the outcome in
   that table or the ADR, never what the code happens to do. If they disagree, stop and report.
-- Revert right after each fix and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; undo the mutation with Edit (never `cp` over a
+- Revert ONE mutation per run, right after each fix and before the final run (retro 057: five in one run, one after the
+  final run), and append `item | mutation | failing test as observed (N failed)` to your own `<scratch>/revert-<area>-<round>.log` right after that run; undo the mutation with Edit (never `cp` over a
   repo file); a check not in that file did not happen (retros 026, 030, 050).
 - Never touch API keys/tokens; never call the real Garmin API.
 - Do not commit unless the brief says so (worktree briefs do).
 
 ## Verification
 ```bash
-cd backend && ./gradlew :core:test --rerun --tests '*A*' :app:test --rerun --tests '*B*' --max-workers=2 --console=plain
+cd backend && ./gradlew :core:test --rerun --tests '*A*' --tests '*ArchitectureTest' :app:test --rerun --tests '*B*' --tests '*ArchitectureTest' :app:scenarioTest --rerun --tests '*C*' --max-workers=2 --console=plain
 # each changed class; options bind to the task just before them (retro 024). Can't run tests: :<module>:compileTestKotlin.
+# *ArchitectureTest always (3 s; it reads every class: a new package, SQL, a repository's use; retro 057). A class with
+# @Tag("scenario") runs only under :<module>:scenarioTest (`:app:test` leaves no XML for it); drop a task without a class.
 # The full build is the lead's, once, serially, on the merged tree (CLAUDE.md "Machine resources").
 ```
 A new `/api` route also needs its `Foreign` case in `CrossUserIsolationTest` (add that class to the targeted run).

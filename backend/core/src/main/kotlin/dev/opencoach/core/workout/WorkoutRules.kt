@@ -6,35 +6,13 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
-import kotlin.math.roundToLong
 
-/** The pure definitions of ADR 0007 §1. All dates are local to the zone the caller passes in. */
+/** The pure definitions of ADR 0007 §1; which morning follows an activity is in `Mornings`. */
 object WorkoutRules {
     const val MAX_POINTS = 300
     const val MIN_TYPICAL_VALUES = 3
     const val COMPARISON_SIZE = 10
     val RECOVERY_TOLERANCE: Duration = Duration.ofSeconds(15)
-    private val WAKE_FALLBACK: LocalTime = LocalTime.NOON
-
-    /** `start + duration`; without a duration the last HR sample, without samples the start. */
-    fun activityEnd(start: Instant, durationSeconds: Double?, lastHeartRate: Instant?): Instant =
-        if (durationSeconds != null) start.plusMillis((durationSeconds * 1000).roundToLong()) else lastHeartRate ?: start
-
-    /**
-     * Morning 1: the end's local date `E` when that date's sleep ended after the activity (it ended before the
-     * wake, e.g. after midnight), else the day after. [sleepEndOnEndDate] is `sleep_end` of the row for `E`.
-     */
-    fun firstMorning(end: Instant, zone: ZoneId, sleepEndOnEndDate: Instant?): LocalDate {
-        val endDate = end.atZone(zone).toLocalDate()
-        return if (sleepEndOnEndDate != null && sleepEndOnEndDate.isAfter(end)) endDate else endDate.plusDays(1)
-    }
-
-    /** `sleep_end` of the morning, or 12:00 local when there is no row or no value. */
-    fun wake(morning: LocalDate, sleepEnd: Instant?, zone: ZoneId): Instant =
-        sleepEnd ?: morning.atTime(WAKE_FALLBACK).atZone(zone).toInstant()
 
     /** Positive = HR fell; each drop is null when the series has no usable sample (15 s tolerance after the target). */
     fun recoveryDrops(samples: List<HeartRateSample>, end: Instant): Pair<Int?, Int?> {

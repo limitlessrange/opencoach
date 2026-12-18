@@ -5,7 +5,7 @@ After every deliverable: a level, a spec from `/shape-spec`, or a plan's batches
 the retro is applied. Main starts a fresh session per deliverable (retro 023: 6 batches without a retro, main at 965k).
 
 1. **Retro pack** (lead): scope + ADRs; `git log --oneline` + diffstat; each brief and hand-back (summarised);
-   reviewer findings and their resolution; rework loops and why; verification history incl. false greens and every
+   reviewer findings and their resolution, per fix commit its re-check hand-back path or "none"; rework loops and why; verification history incl. false greens and every
    "Not verified" item, this deliverable's and the previous retro's open ones, with the event that will close it; every
    agent's `Self-assessment`; user corrections; a usage table from
    `python3 -I tools/usage-report.py ~/.claude/projects/<slug>/<session-id> --since <deliverable start>` (main session id; in T3 Code the last

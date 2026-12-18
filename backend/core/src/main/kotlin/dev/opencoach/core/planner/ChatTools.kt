@@ -86,6 +86,8 @@ internal class ChatTools(
     private val products: FoodProductService? = null,
     /** ADR 0030 section 2: the person's remembered portion sizes, for the items of `log_food` that count a portion. */
     private val portions: FoodPortions = FoodPortions(),
+    /** ADR 0041 V19: fills in the micros and NOVA group the model left out of the items of a card (one call to the model); the default leaves them unknown. */
+    private val withFacts: (List<EstimatedItem>) -> List<EstimatedItem> = { it },
 ) {
     private val builderTools: BuilderTools? = builder?.let {
         BuilderTools(
@@ -120,6 +122,10 @@ internal class ChatTools(
 
     /** ADR 0025 A14.2: how often `log_food` was refused this turn for missing macros. */
     private var macroRefusals = 0
+
+    /** ADR 0025 A27: the items `log_food` named this turn because it could not use them (in at most [MAX_UNUSABLE_REFUSALS] refusals); after that they are left off the card and counted. */
+    private val unusableNamed = mutableSetOf<String>()
+    private var unusableRefusals = 0
 
     /** ADR 0025 A10: what `fill_checkin` prepared this turn; ONE CHECKIN card for all calls (the last energy wins, one answer per part). */
     private var checkinEnergy: Int? = null
@@ -470,8 +476,9 @@ internal class ChatTools(
     // ------------------------------------------------------------------------------------------------ log_food and show_link
 
     /**
-     * Prepares a FOOD_LOG card (ADR 0025 section 2): every item passes S1 (entered mode) or is dropped and counted; no valid item
-     * is an error and no card. Nothing is stored in the food log until the person taps.
+     * Prepares a FOOD_LOG card (ADR 0025 section 2): every item passes S1 (entered mode), or the call is refused once with the names of those
+     * that do not (A27) and after that they are dropped and counted; no valid item is an error and no card. Nothing is stored in the food log
+     * until the person taps.
      */
     private fun logFood(args: Map<String, Any?>): Result {
         val date = optionalDate(args)
@@ -482,9 +489,20 @@ internal class ChatTools(
         // ADR 0025 A14.2: every item carries estimated macros, except an item of about 0 kcal. The error names the items so the model retries.
         // After the second refusal in one turn the items are accepted with kcal only, so that the person still gets a card.
         refusedItems(raw.take(MAX_FOOD_ITEMS), LOG_FOOD)?.let { return it }
-        val items = raw.take(MAX_FOOD_ITEMS).mapNotNull { (it as? Map<*, *>)?.let(::foodItem) }
+        val read = raw.take(MAX_FOOD_ITEMS).map { it to (it as? Map<*, *>)?.let(::foodItem) }
+        val items = read.mapNotNull { it.second }
         val dropped = raw.size - items.size
         if (items.isEmpty()) return error("NO_VALID_ITEMS", "None of the items could be used (name, amount, unit g/ml/serving and kcal are needed, and the numbers must add up); nothing is prepared")
+        // ADR 0025 A27: a person who ate five things must not get a card with one of them because the model made a slip in the others.
+        val unusable = read.mapIndexedNotNull { i, (given, item) -> if (item == null) itemName(given) ?: "item ${i + 1}" else null }
+        if (unusableRefusals < MAX_UNUSABLE_REFUSALS && unusableNamed.addAll(unusable)) {
+            unusableRefusals++
+            return error(
+                "UNUSABLE_ITEMS",
+                "These items could not be used: ${unusable.joinToString(", ")}. Each item needs name, amount, unit g/ml/serving and kcal, and proteinG, carbsG and fatG must match kcal (4/4/9) and fit in the amount. " +
+                    "Correct them and call $LOG_FOOD again with ALL ${read.size} items, also the ones that were fine; when you leave one out, tell the person which. Nothing is prepared",
+            )
+        }
         // ADR 0025 A21.2: an item that is already in the food log of that date (any meal) is left off the card, unless the person confirmed another portion.
         val again = args["again"] == true
         val existing = if (again) emptyList() else entriesOf(date)
@@ -502,7 +520,7 @@ internal class ChatTools(
             )
         }
         val fresh = checked.filter { it.second == null }.map { it.first }
-        foodCards += FoodLogPayload(date, slot, fresh, dropped)
+        foodCards += FoodLogPayload(date, slot, withFacts(fresh), dropped)
         val result = linkedMapOf<String, Any?>("ok" to true, "prepared" to true, "dropped" to dropped)
         if (alreadyLogged.isNotEmpty()) result["alreadyLogged"] = alreadyLogged
         result["message"] = if (alreadyLogged.isEmpty()) PREPARED else "$PREPARED Items in alreadyLogged were left off the card because they are already in the food log: tell the person."
@@ -523,9 +541,12 @@ internal class ChatTools(
         val withoutMacros = if (macroRefusals >= MAX_MACRO_REFUSALS) emptyList() else maps.filter(::lacksMacros)
         if (withoutMacros.isEmpty()) return null
         macroRefusals++
-        val names = withoutMacros.joinToString(", ") { (it["name"] as? String)?.let(PlanParser::clean)?.take(40).orEmpty() }
+        val names = withoutMacros.joinToString(", ") { itemName(it).orEmpty() }
         return error("MACROS_REQUIRED", "Every item needs an estimated proteinG, carbsG and fatG (grams for exactly that amount, matching kcal at 4/4/9); only items of at most ${ZERO_KCAL.toInt()} kcal may leave them out. Missing for: $names. Call $tool again with all items filled in; nothing is prepared")
     }
+
+    /** The name the model gave an item, to name it back in an error; null when it has none. */
+    private fun itemName(item: Any?): String? = ((item as? Map<*, *>)?.get("name") as? String)?.let(PlanParser::clean)?.take(40)?.takeIf { it.isNotEmpty() }
 
     /** The visible entries of the food log of [date] as [CoachReads.foodDay] lists them (name, slot, kcal), read once per date and turn. */
     private fun entriesOf(date: LocalDate): List<Map<String, Any?>> = foodEntriesByDate.getOrPut(date) {
@@ -596,8 +617,9 @@ internal class ChatTools(
             return error("INVALID_FIXED_MEAL", "A fixed meal has a name of at most ${FixedMeals.MAX_NAME} characters, 1 to 7 weekdays and at most ${FixedMeals.MAX_MEALS} fixed meals exist; nothing is prepared")
         }
         profile = profile.copy(fixedMeals = next)
-        val fillDate = today().takeIf { reads.canFillMicros(userId, it, slot, items) } // ADR 0041 V18
-        fixedMealCards += FixedMealPayload(slot, name, weekdays, items, fillDate)
+        val complete = withFacts(items)
+        val fillDate = today().takeIf { reads.canFillMicros(userId, it, slot, complete) } // ADR 0041 V18
+        fixedMealCards += FixedMealPayload(slot, name, weekdays, complete, fillDate)
         return ok(mapOf("ok" to true, "prepared" to true, "fillsToday" to (fillDate != null), "message" to if (fillDate == null) PREPARED else "$PREPARED $FILLS_TODAY"))
     }
 
@@ -707,6 +729,9 @@ internal class ChatTools(
         /** ADR 0025 A14.2: an item of at most this many kcal (black coffee, tea, water) may leave its macros out. */
         const val ZERO_KCAL = 5.0
         private const val MAX_MACRO_REFUSALS = 2
+
+        /** ADR 0025 A27: with the macro refusals this leaves room in the turn's tool rounds for the card and the answer. */
+        private const val MAX_UNUSABLE_REFUSALS = 2
         private const val SPLIT_MARK = " + "
         const val LOG_FOOD = "log_food"
         const val SEARCH_FOOD_PRODUCTS = "search_food_products"
@@ -836,7 +861,7 @@ internal class ChatTools(
                 "Prepare a card that adds food the person ate to their food log. It is shown to the person, who taps it; nothing is logged by this call. " +
                     "Use this, never update_profile or notes, for anything the person ate or drank. No date = today. Each item needs name, amount, unit (g, ml or serving) and kcal for exactly that amount; " +
                     "proteinG, carbsG and fatG are REQUIRED for every item above ${ZERO_KCAL.toInt()} kcal: estimate them for exactly that amount, matching kcal (4/4/9); the call is refused without them. " +
-                    "Items that do not add up are left out. One item per food: a name that joins foods (\"kwark + banaan\") is refused with SPLIT_ITEMS. " +
+                    "When an item does not add up the call is refused once with its name: correct it and send ALL items again. One item per food: a name that joins foods (\"kwark + banaan\") is refused with SPLIT_ITEMS. " +
                     "Food the person counts in pieces (plakjes, boterhammen, eetlepels, glazen, kopjes) gets portion {name, grams} (ml for a drink) of ONE such portion and count (how many); " +
                     "amount and unit then are the total (count x grams of one portion) and kcal and macros are for that total. " +
                     "A packaged product is ONE usual portion (2 plakjes kalkoenfilet, 1 boterham, 1 eetlepel), never the whole pack, unless the person said how much. " +

@@ -1,16 +1,16 @@
 [versions]
 kotlin = "2.4.21"
-spring-boot = "4.1.2"
+spring-boot = "4.1.3"
 # Ahead of Spring Boot (4.1.x and 4.2.0 still bring 11.0.27, with two critical vulnerabilities; tools/image-scan.sh).
 # Remove this and the constraint in app/build.gradle.kts once Spring Boot brings 11.0.29 or newer.
 tomcat = "11.0.30"
-garmin-fit = "21.222.0"
+garmin-fit = "21.223.0"
 wiremock = "3.13.2"
-mockk = "1.14.12"
+mockk = "1.14.13"
 swagger-request-validator = "3.0.0"
-openapi-generator = "7.27.0"
+openapi-generator = "7.28.0"
 # ADR 0021 section 6.2: ICS parsing and RRULE/EXDATE expansion (app/calendar only).
-ical4j = "4.2.5"
+ical4j = "4.5.0"
 # Tests only: the architecture rules (agent-os/standards/global/module-boundaries.md).
 archunit = "1.5.1"
 

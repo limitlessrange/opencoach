@@ -2,13 +2,15 @@ package dev.opencoach.core.insights
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.dashboard.DashboardInputs
-import dev.opencoach.core.dashboard.DayInputs
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.dashboard.MetricSeries
+import dev.opencoach.core.dashboard.Mornings
+import dev.opencoach.core.insights.port.EffectDay
+import dev.opencoach.core.insights.port.EffectDayQueries
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.InsightSession
-import dev.opencoach.core.port.InsightsQueries
-import dev.opencoach.core.workout.WorkoutRules
+import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.insights.port.InsightsQueries
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -17,28 +19,39 @@ import java.time.ZoneId
 import kotlin.math.abs
 
 /**
- * The effect cards of ADR 0008 §1. Pure computation: one read of the sessions, one of the daily series and one of
- * the Body Battery samples per call (I9), then arithmetic in memory with the same baselines as the dashboard.
+ * The effect cards of ADR 0008 §1. Pure computation: one read of the sessions, one of the daily values (only the
+ * ones the cards use, [EffectDayQueries]) and one of the Body Battery samples per call (I9), then arithmetic in memory
+ * with the same baselines as the dashboard.
  */
 class InsightsService(
     private val queries: InsightsQueries,
+    private val days: EffectDayQueries,
     private val inputs: DashboardInputs,
     private val clock: Clock,
     private val zone: ZoneId,
 ) {
-    fun insights(userId: UserId): InsightsResult = evaluate(userId, LocalDate.now(clock.withZone(zone))).result
+    fun insights(userId: UserId): InsightsResult = evaluateReadingFrom(userId, null).result
+
+    /**
+     * [evaluate] for today in the sync zone. The series is read from [start] when that is before the first session, so
+     * that a caller with older dates of its own can use it too; the cards stay the same.
+     */
+    internal fun evaluateReadingFrom(userId: UserId, start: LocalDate?): InsightsEvaluation =
+        evaluate(userId, LocalDate.now(clock.withZone(zone)), start)
 
     /**
      * The ranked cards of [today] (the caller's one request date, ADR 0009 B19) together with the per-session points
      * behind them (ADR 0014 S12a), from the same reads and the same observations the card means come from.
      */
-    fun evaluate(userId: UserId, today: LocalDate): InsightsEvaluation {
+    fun evaluate(userId: UserId, today: LocalDate): InsightsEvaluation = evaluate(userId, today, null)
+
+    private fun evaluate(userId: UserId, today: LocalDate, start: LocalDate?): InsightsEvaluation {
         val sessions = queries.sessions(userId).sortedWith(compareBy({ it.startTime }, { it.id }))
-        if (sessions.none { it.typeKey != null }) return InsightsEvaluation(InsightsResult(today, MIN_SESSIONS, emptyList())) { emptyList() }
+        if (sessions.none { it.typeKey != null }) return InsightsEvaluation(InsightsResult(today, MIN_SESSIONS, emptyList()), { emptyList() })
         val earliest = sessions.minOf { it.startTime.atZone(zone).toLocalDate() }
-        val series = loadSeries(userId, minOf(earliest, today).minusDays(BASELINE_SPAN_DAYS), today)
+        val series = loadSeries(userId, minOf(earliest, today, start ?: today).minusDays(BASELINE_SPAN_DAYS), today)
         val computation = Computation(sessions, series, today)
-        return InsightsEvaluation(InsightsResult(today, MIN_SESSIONS, InsightRanking.rank(computation.cards())), computation::points)
+        return InsightsEvaluation(InsightsResult(today, MIN_SESSIONS, InsightRanking.rank(computation.cards())), computation::points, series)
     }
 
     /** The dashboard strip: ranked OK+CLEAR cards, distinct type first (I4). */
@@ -46,9 +59,8 @@ class InsightsService(
 
     fun dashboardCards(userId: UserId): List<InsightCard> = topCards(insights(userId))
 
-    internal fun loadSeries(userId: UserId, from: LocalDate, to: LocalDate): EffectSeries {
-        return EffectSeries.load(inputs, userId, from, to)
-    }
+    internal fun loadSeries(userId: UserId, from: LocalDate, to: LocalDate): EffectSeries =
+        EffectSeries.load(days, inputs, userId, DateRange(from, to))
 
     private class Fact(
         val session: InsightSession,
@@ -95,14 +107,14 @@ class InsightsService(
         }
 
         private fun fact(s: InsightSession): Fact {
-            val end = WorkoutRules.activityEnd(s.startTime, s.durationSeconds, s.lastHeartRate)
+            val end = Mornings.activityEnd(s.startTime, s.durationSeconds, s.lastHeartRate)
             val local = s.startTime.atZone(zone)
             val endDate = end.atZone(zone).toLocalDate()
-            val m1 = WorkoutRules.firstMorning(end, zone, sleepEnds[endDate])
+            val m1 = Mornings.firstMorning(end, zone, sleepEnds[endDate])
             val m2 = m1.plusDays(1)
             return Fact(
                 s, s.typeKey, end, local.toLocalDate(), local.toLocalTime(),
-                m1, WorkoutRules.wake(m1, sleepEnds[m1], zone), m2, WorkoutRules.wake(m2, sleepEnds[m2], zone),
+                m1, Mornings.wake(m1, sleepEnds[m1], zone), m2, Mornings.wake(m2, sleepEnds[m2], zone),
             )
         }
 
@@ -318,11 +330,19 @@ internal class Observation(val delta: Double, val margin: Double) {
     val z: Double get() = delta / margin
 }
 
-/** The five daily series, read once; computes observations with the dashboard's baselines. */
+/**
+ * The five daily series and the stress series, read once for [range]; computes observations with the dashboard's
+ * baselines. The insights and the journal cards both load it here.
+ */
 internal class EffectSeries private constructor(
     private val series: Map<EffectMetric, Map<LocalDate, Int>>,
+    val stress: Map<LocalDate, Int>,
     val sleepEnds: Map<LocalDate, Instant>,
+    val range: DateRange,
 ) {
+    /** True when this series was read for all of [other]; a series read for less cannot stand in for it. */
+    fun covers(other: DateRange): Boolean = !range.start.isAfter(other.start) && !range.end.isBefore(other.end)
+
     fun observation(metric: EffectMetric, morning: LocalDate): Observation? =
         observationOf(series.getValue(metric), morning, metric.fallbackMargin)
 
@@ -336,21 +356,27 @@ internal class EffectSeries private constructor(
             return Observation(delta, margin)
         }
 
-        /** Reads the days and Body Battery samples of `[from, to]` once and builds the five series. */
-        fun load(inputs: DashboardInputs, userId: UserId, from: LocalDate, to: LocalDate): EffectSeries {
-            val days = inputs.days(userId, DateRange(from, to))
-            return of(days, MetricSeries.bodyBatteryAtWake(days) { inputs.bodyBatterySamples(userId, it) })
+        /** Reads the days and the Body Battery samples of [range] once and builds the series. */
+        fun load(days: EffectDayQueries, inputs: DashboardInputs, userId: UserId, range: DateRange): EffectSeries {
+            val rows = days.days(userId, range)
+            val sleepEnds = rows.mapNotNull { d -> d.sleepEnd?.let { d.date to it } }.toMap()
+            return of(rows, MetricSeries.bodyBatteryAtWake(sleepEnds) { inputs.bodyBatterySamples(userId, it) }, range)
         }
 
-        fun of(days: List<DayInputs>, bodyBatteryAtWake: Map<LocalDate, Int>): EffectSeries = EffectSeries(
+        fun of(days: List<EffectDay>, bodyBatteryAtWake: Map<LocalDate, Int>, range: DateRange): EffectSeries = EffectSeries(
             mapOf(
-                EffectMetric.HRV to MetricSeries.series(days) { it.hrvLastNight },
-                EffectMetric.RESTING_HR to MetricSeries.series(days) { it.restingHeartRate },
-                EffectMetric.SLEEP_SCORE to MetricSeries.series(days) { it.sleepScore },
-                EffectMetric.SLEEP_DURATION to MetricSeries.series(days) { it.sleepSeconds },
+                EffectMetric.HRV to values(days) { it.hrvLastNight },
+                EffectMetric.RESTING_HR to values(days) { it.restingHeartRate },
+                EffectMetric.SLEEP_SCORE to values(days) { it.sleepScore },
+                EffectMetric.SLEEP_DURATION to values(days) { it.sleepSeconds },
                 EffectMetric.BODY_BATTERY_AT_WAKE to bodyBatteryAtWake,
             ),
+            values(days) { it.stressAvg },
             days.mapNotNull { d -> d.sleepEnd?.let { d.date to it } }.toMap(),
+            range,
         )
+
+        private fun values(days: List<EffectDay>, select: (EffectDay) -> Int?): Map<LocalDate, Int> =
+            days.mapNotNull { d -> select(d)?.let { d.date to it } }.toMap()
     }
 }

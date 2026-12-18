@@ -104,6 +104,10 @@ Calculated the same way: moving every port to its feature brings the cycle from 
 2. `planner` by subject (the profile, the meals, the coach context), with its own ADR;
 3. `app`: by layer or by feature.
 
+Step 1 so far, measured by `CoreArchitectureTest`: after `weight`, `feedback`, `journal` and `insights` (2026-12-17) 19
+packages and 91 dependencies are left. With `insights` also `dashboard` left the cycle: `EffectMetric` and the rule which
+morning follows an activity (`Mornings`, ADR 0007 §1) are words of `dashboard` (§2 rule 2a), and the others use them there.
+
 ## Alternatives
 - **Leave it.** The tests stop it from getting worse, but the 23 stay one lump.
 - **Everything at once.** Every open branch breaks and no one can review it.

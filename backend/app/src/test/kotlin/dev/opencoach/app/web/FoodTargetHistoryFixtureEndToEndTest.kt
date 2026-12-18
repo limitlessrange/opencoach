@@ -28,7 +28,7 @@ class FoodTargetHistoryFixtureEndToEndTest : OnboardingWebTestBase() {
     private val wednesday = LocalDate.parse("2026-12-09")
     private val firstDay = wednesday.minusDays(55)
 
-    private class Day(val eaten: Int?, val burned: Int?, val resting: Int?, val incomplete: Boolean = false)
+    private class Day(val eaten: Int?, val burned: Int?, val resting: Int?, val incomplete: Boolean = false, val complete: Boolean = false)
 
     @BeforeEach
     fun clean() {
@@ -72,9 +72,23 @@ class FoodTargetHistoryFixtureEndToEndTest : OnboardingWebTestBase() {
         return all
     }
 
-    private fun seed(heartRateToday: Boolean) {
+    /**
+     * ADR 0022 F38 (`food-target-history-said.json`): the five reasons of `logStatus` in one answer. The usual burn of these days is about 2900.
+     * Running week: 12-07 LOW with a burned value (1300 of 4085 burned, under half of the usual burn), 12-08 CONFIRMED (said complete, 1250 eaten
+     * is LOW by the guess; yesterday, settled), today 12-09 as in the other fixtures. Week before: 11-30, 12-01, 12-02 and 12-06 ENOUGH (4 counted
+     * days), 12-03 MARKED, 12-04 LOW without a burned value (1100 under 1200), 12-05 no intake.
+     */
+    private fun saidDays(): Map<LocalDate, Day> {
+        val all = days().toMutableMap()
+        all[d("2026-12-07")] = Day(1300, 4085, 2410)
+        all[d("2026-12-08")] = Day(1250, 2640, 1694, complete = true)
+        all[d("2026-12-04")] = Day(1100, null, null)
+        return all
+    }
+
+    private fun seed(heartRateToday: Boolean, plan: Map<LocalDate, Day> = days()) {
         storeKey()
-        for ((date, day) in days()) {
+        for ((date, day) in plan) {
             if (day.burned != null) {
                 db.update(
                     "INSERT INTO daily_summary (user_id, calendar_date, raw, synced_at, total_kcal, bmr_kcal, min_heart_rate) VALUES (?, ?, '{}', now(), ?, ?, ?)",
@@ -89,7 +103,9 @@ class FoodTargetHistoryFixtureEndToEndTest : OnboardingWebTestBase() {
                     owner, date, day.eaten,
                 )
             }
-            if (day.incomplete) db.update("INSERT INTO food_day (user_id, calendar_date, incomplete, updated_at) VALUES (?, ?, true, now())", owner, date)
+            if (day.incomplete || day.complete) {
+                db.update("INSERT INTO food_day (user_id, calendar_date, incomplete, complete, updated_at) VALUES (?, ?, ?, ?, now())", owner, date, day.incomplete, day.complete)
+            }
             if (date != wednesday) {
                 val i = (date.toEpochDay() - firstDay.toEpochDay()).toInt()
                 val expenditure = (day.burned ?: 2600).toDouble()
@@ -169,6 +185,26 @@ class FoodTargetHistoryFixtureEndToEndTest : OnboardingWebTestBase() {
                 mapOf("from" to "2026-12-07", "countedDays" to 1, "meanBalanceKcal" to null),
             ),
         )
+    }
+
+    @Test
+    fun `all five reasons of logStatus in one answer match the contract fixture (ADR 0022 F38)`() {
+        seed(heartRateToday = true, plan = saidDays())
+
+        val json = history(8)
+        val read = com.jayway.jsonpath.JsonPath.parse(json)
+
+        assertFixture0022("food-target-history-said.json", json)
+        fun status(date: String) = read.day(date, "logStatus")
+        assertThat(listOf("2026-12-07", "2026-12-08", "2026-11-30", "2026-12-03", "2026-12-04", "2026-12-05").map { status(it) })
+            .containsExactly("LOW", "CONFIRMED", "ENOUGH", "MARKED", "LOW", null)
+        assertThat(listOf("2026-12-01", "2026-12-02", "2026-12-06").map { status(it) }).containsOnly("ENOUGH")
+        assertThat(listOf("burnedKcal", "burnedRestingKcal", "burnedActiveKcal", "balanceKcal").map { read.day("2026-12-07", it) })
+            .describedAs("LOW with a burned value: no difference").containsExactly(4085, 2410, 1675, null)
+        assertThat(listOf("burnedKcal", "balanceKcal").map { read.day("2026-12-08", it) }).describedAs("CONFIRMED: burned and a difference").containsExactly(2640, 1250 - 2640)
+        assertThat(listOf("burnedKcal", "balanceKcal").map { read.day("2026-12-04", it) }).describedAs("LOW without a burned value").containsExactly(null, null)
+        assertThat(read.read<Int>("$.weeks[6].countedDays")).isEqualTo(4)
+        assertThat(read.read<Any?>("$.weeks[6].meanBalanceKcal")).isNotNull()
     }
 
     private companion object {

@@ -8,7 +8,7 @@ import dev.opencoach.core.dashboard.FactorRange
 import dev.opencoach.core.dashboard.Metric
 import dev.opencoach.core.dashboard.RangeSource
 import dev.opencoach.core.dashboard.RangeStatus
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 
 /**
  * ADR 0014 S4 (Herstel) over HRV, resting HR and Body Battery at wake. A metric is off on the bad side of its ADR 0011

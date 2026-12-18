@@ -52,6 +52,13 @@ class Loader<T>(
     /** When the data on show was answered ([nowMs]); null = nothing answered yet. */
     private var answeredAtMs: Long? = null
 
+    /** How many reads have landed (an answer, never a failure that kept the old data): a caller tells "my read landed" from "my read failed" by this number. */
+    var landings: Int = 0
+        private set
+
+    /** Called right after a read landed, in the same step as the state; a cancelled or failed read never calls it. */
+    var onLanded: ((T) -> Unit)? = null
+
     /** The hard read: after a write, on pull to refresh, on Retry. A newer load cancels an older one. */
     fun reload(keepOnError: Boolean = false) {
         job?.cancel()
@@ -59,14 +66,16 @@ class Loader<T>(
         _state.value = if (current is LoadState.Data) current.copy(refreshing = true) else LoadState.Loading
         val started = stamp()
         job = scope.launch {
+            var landed: T? = null
             _state.value = try {
-                LoadState.Data(fetch()).also { answeredAtMs = nowMs(); startedAt = started }
+                LoadState.Data(fetch().also { landed = it }).also { answeredAtMs = nowMs(); startedAt = started; landings++ }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
                 // [keepOnError]: a read behind a write (the data on show is right, only its refresh failed) keeps what it had.
                 if (keepOnError && current is LoadState.Data) current.copy(refreshing = false) else LoadState.Error(e)
             }
+            landed?.let { onLanded?.invoke(it) }
         }
     }
 

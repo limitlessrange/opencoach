@@ -86,6 +86,7 @@ internal fun SettingsPage(token: String, ctx: PageCtx) {
         "garmin-key" -> GarminKeyPage(ctx.garmin, ctx.api, ctx.back, debug)
         "password" -> ctx.auth?.let { PasswordPage(it, ctx.api, ctx.back, debug) }
         "users" -> UsersPage(ctx.admin, ctx.auth, ctx.open, ctx.back)
+        "security" -> SecurityPage(ctx.admin, ctx.settings.serverUrl.collectAsState().value, ctx.back)
         "users-add" -> UserAddPage(ctx.admin, ctx.api, ctx.back, debug)
         "user" -> arg.toLongOrNull()?.let { UserPage(ctx.admin, ctx.auth, it, ctx.open, ctx.back) }
         "user-password" -> arg.toLongOrNull()?.let { UserResetPage(ctx.admin, ctx.api, it, ctx.back) }

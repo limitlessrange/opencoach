@@ -60,6 +60,8 @@ data class TargetHistoryDay(
     val burnedRestingKcal: Int? = null,
     val burnedActiveKcal: Int? = null,
     val balanceKcal: Int? = null,
+    /** ADR 0022 F38.5: why the day does or does not count as complete; null without an intake. Every mode. */
+    val logStatus: LogStatus? = null,
 )
 
 /** `GET /api/food/target/history`: the days, oldest first, and the ISO weeks whose Monday is among them (ADR 0022 F37.3). */
@@ -186,6 +188,7 @@ class TargetService(
             TargetHistoryDay(
                 day, f.intakeKcal, ExpenditureEstimator.isComplete(f), avg7(day), row?.expenditureKcal, row?.source ?: ExpenditureSource.NONE, row?.targetKcal,
                 row?.carbTargetG.takeIf { guideOn },
+                logStatus = ExpenditureEstimator.logStatus(f),
                 burnedKcal = b?.burned?.kcal, burnedRestingKcal = b?.burned?.restingKcal, burnedActiveKcal = b?.burned?.activeKcal, balanceKcal = b?.balanceKcal,
             )
         }
@@ -329,16 +332,22 @@ class TargetService(
     private fun factsRead(userId: UserId, from: LocalDate, to: LocalDate): FactsRead {
         val entries = queries.entriesBetween(userId, from, to).groupBy { it.date }
         val totals = queries.garminTotalsBetween(userId, from, to)
-        val incomplete = queries.incompleteDays(userId, from, to)
-        val burned = queries.burnedBetween(userId, from, to)
+        val statements = queries.dayStatements(userId, from, to)
+        // ADR 0022 F38.3: the ONE range read of Garmin's totals starts 28 days early, for the usual burn of the first days; those days are not returned.
+        val burnedWithLookback = queries.burnedBetween(userId, from.minusDays(ExpenditureEstimator.USUAL_BURN_DAYS.toLong()), to)
         val days = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.toList()
         val intakes = days.associateWith { DayIntakeRule.of(entries[it].orEmpty().map { e -> e.asIntake() }, totals[it]) }
         val facts = days.associateWith { day ->
-            val burn: DayBurn? = burned[day]
+            val burn: DayBurn? = burnedWithLookback[day]
             val intake = intakes.getValue(day)
-            DayFacts(day, burn?.totalKcal, burn?.bmrKcal, intake.kcal.takeIf { intake.source != IntakeSource.NONE }, day in incomplete)
+            val usual = ExpenditureEstimator.usualBurn((1..ExpenditureEstimator.USUAL_BURN_DAYS).map { burnedWithLookback[day.minusDays(it.toLong())]?.totalKcal })
+            val statement = statements[day]
+            DayFacts(
+                day, burn?.totalKcal, burn?.bmrKcal, intake.kcal.takeIf { intake.source != IntakeSource.NONE },
+                incomplete = statement == DayStatement.INCOMPLETE, complete = statement == DayStatement.COMPLETE, usualBurnKcal = usual,
+            )
         }
-        return FactsRead(facts, intakes, burned)
+        return FactsRead(facts, intakes, burnedWithLookback.filterKeys { it in facts })
     }
 
     /** An earlier day: what was stored; the carb number shows only while the person has the guide on (F22: stored always, shown only when on). */

@@ -52,7 +52,7 @@ import dev.opencoach.core.dashboard.StressSection
 import dev.opencoach.core.home.Home
 import dev.opencoach.core.home.HomeService
 import dev.opencoach.core.home.LastWorkout
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.Journal
 import dev.opencoach.core.journal.JournalDay

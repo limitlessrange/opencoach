@@ -505,8 +505,7 @@ De laatste 8 weken                                         <- section title 17 6
 (history chart, §9)
 Zo leert het                                               <- section title
 Geleerd uit 22 volledig bijgehouden dagen in de laatste 4 weken. Het past zich elke dag een beetje aan.
-Een dag telt als volledig als je minstens de helft van wat je die dag verbruikte hebt bijgehouden, en hem niet als
-onvolledig hebt gemarkeerd.
+(the line `target.learn.complete`, ADR 0022 §10; new words since F38)
 Lager dan je ondergrens gaat je dagdoel nooit: niet onder je rustverbruik in Garmin en nooit onder 1.200 kcal.
 ──────────────────────────────
 Tempo aanpassen                         0,5 kg per week ›   <- door row → Settings › Coach

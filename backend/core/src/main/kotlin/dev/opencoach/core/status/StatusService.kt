@@ -9,6 +9,7 @@ import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.dashboard.FactorKey
+import dev.opencoach.core.dashboard.Mornings
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.dashboard.TrendDirection
 import dev.opencoach.core.fitness.WeekInputs
@@ -23,7 +24,6 @@ import dev.opencoach.core.port.ManualWorkouts
 import dev.opencoach.core.port.StatusQueries
 import dev.opencoach.core.port.StatusSession
 import dev.opencoach.core.workout.WorkoutResponseService
-import dev.opencoach.core.workout.WorkoutRules
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Duration
@@ -179,7 +179,7 @@ class StatusService(
         )
     }
 
-    private fun end(s: StatusSession): Instant = WorkoutRules.activityEnd(s.startTime, s.durationSeconds, s.lastHeartRate)
+    private fun end(s: StatusSession): Instant = Mornings.activityEnd(s.startTime, s.durationSeconds, s.lastHeartRate)
 
     private fun sleepStress(
         userId: UserId,

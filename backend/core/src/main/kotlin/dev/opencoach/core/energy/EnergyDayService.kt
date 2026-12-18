@@ -8,7 +8,7 @@ import dev.opencoach.core.dashboard.MetricSeries
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.journal.JournalMetric
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.EnergyQueries

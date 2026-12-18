@@ -310,7 +310,7 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
 - Every code change gets a `reviewer` pass before it is accepted, the lead's own fixes too; prefer an implementer
   over fixing code yourself. Resume an implementer for the fix rounds of its own task (`autoCompactWindow` caps it at
   ~270k; revert.log keeps the evidence, retro 025); another task (A2 -> A3) goes to a fresh agent briefed by reference
-  (retro 022: one agent ran A3 and the A2 fixes, 759k). A lead fix is limited to ≤ 10 lines from a review finding, with its revert line in `revert.log`; its SHA goes into the next review brief of that module before any push to main (retro 019: d11d880; retro 026: `45027261` reached main unreviewed). Spawn the reviewer with `model: opus` only when
+  (retro 022: one agent ran A3 and the A2 fixes, 759k). A lead fix is limited to ≤ 10 lines from a review finding, with its revert line in `revert.log`; its re-check: "A fix after the review" below. Spawn the reviewer with `model: opus` only when
   the diff touches an ADR/REST contract, a migration, key/secret handling, sync scheduling, or > 400 changed lines
   of main code (`git diff --shortstat <range> -- . ':!*[Tt]est*' ':!*fixtures*'`); otherwise sonnet, always passed as
   `model:` explicitly (retro 040: four client reviews of 219-337 main lines, 644-1106 with tests, ran on the unnamed
@@ -364,8 +364,11 @@ Self-assessment:   what slowed me down; what the brief lacked; what I'd change
   only on the owner's words in its own thread: send it the request and give the owner the one line to approve there;
   never relay "the owner approved" (retro 038: refused twice, correctly). A command in which the owner chooses (`strata
   lookup`) goes with your advice per item, every time you ask (retro 049).
-- Must fix: fixed, then re-reviewed. The lead's own tests are enough only for a fix of ≤ 10 lines that adds no rule or
-  condition; anything else gets a re-check of that diff only, before main (retro 048: a fix commit brought a new must,
-  and the two after it went to main unreviewed with another one). A lead that builds itself also runs the greps of "Out of scope" above
-  before its targeted run (retro 048: `options`, NaturalPortionsEndToEndTest). Should fix: fixed or deferred as a
+- A fix after the review, must or should and however small, gets a re-check of that diff only, before main. The brief names
+  every finding of the review, so that none stays half open (retros 019, 026, 048, 054, 055: a fix went to main unseen, in
+  048 with a new must in it). A lead that builds itself follows that module's agent file, reverts and final
+  run included (a `.css` file = the full vitest run; retro 056: one line made the full check red; `tools/`, `deploy/`,
+  `.github/`: its verification.md row, run before the review brief, which names the log; retro 057: a backup-test case
+  sent to review unrun would have broken every later restore check), and first runs the greps of "Out of scope" above
+  (retro 048: `options`, NaturalPortionsEndToEndTest). Should fix: fixed or deferred as a
   `BL-n` row in `docs/backlog.md` (source: the hand-back path or ADR line).

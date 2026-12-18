@@ -9,7 +9,7 @@ import dev.opencoach.core.fitness.WeekCall
 import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.body.OpenPart
-import dev.opencoach.core.insights.EffectMetric
+import dev.opencoach.core.dashboard.EffectMetric
 import java.time.LocalDate
 
 /** Low to high (ADR 0009 section 5.3); the call is the minimum of the base and every cap. */

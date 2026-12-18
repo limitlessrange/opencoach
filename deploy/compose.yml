@@ -34,10 +34,10 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    # Every OPENCOACH_* line in backend.env reaches the backend as is (first login, coach model, feedback, database login
-    # role, food contact, Mealie, secrets key: see server.env.example). Older GARMINCOACH_* lines still work (one WARN
-    # line at start; ADR 0039 phase 2). The other lines (POSTGRES_PASSWORD, PUBLIC_HOST, EXTRA_HOST) also reach the
-    # container; the backend ignores them and never logs its environment.
+    # Every OPENCOACH_* line in backend.env reaches the backend as is (first login, coach model, feedback, food contact,
+    # Mealie, secrets key: see server.env.example). Older GARMINCOACH_* lines still work (one WARN line at start; ADR 0039
+    # phase 2). The other lines (POSTGRES_PASSWORD, PUBLIC_HOST, EXTRA_HOST) also reach the container; the backend never logs
+    # its environment. The database password is for the short step before the server: the image drops it after that (ADR 0046 §1.4).
     env_file: backend.env
     environment:
       # Computed or fixed values only.

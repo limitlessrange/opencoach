@@ -416,3 +416,10 @@ Scenario `burned-eaten`: `GET_food_target_history.json` is `docs/adr/0022-fixtur
 test holds them equal), the rest is `_base`. Its today is Wednesday 2026-12-09 and the section takes the last day of the answer as today, so keep `now`
 on 2026-12-01 (no shift) and pin the BROWSER clock to 2026-12-09. Route `/gewicht`. The running week opens; ‹ goes to the week of 30 November (every day
 word), four times ‹ to the week of 9 November (the largest differences and a day with nothing).
+
+"Is this day complete?" (F38, design section 8): scenario `burned-eaten-said` is `burned-eaten` with `GET_food_target_history.json` =
+`docs/adr/0022-fixtures/food-target-history-said.json` byte for byte (a vitest test holds them equal). Running week (today Wed 9 Dec): Mon 7 Dec `LOW` with a
+burned value (1.300 eaten, 4.085 burned, so the open day has resting, active, the reason and the button), Tue 8 Dec `CONFIRMED` ("Er ontbreekt nog iets").
+The week before: Thu 3 Dec `MARKED`, Fri 4 Dec `LOW` without a burned value (it opens with only the reason and the button), Sat 5 Dec burned and no intake (no line).
+Start: `node tools/fixture-server.mjs --scenario burned-eaten-said` (no `now`), open `/gewicht` with the browser clock pinned to 2026-12-09.
+The PUT answers the echo default (200 with the body), so a tap shows the saving and then a read of the same answer: the stateless server cannot show the result, and the picture of SAVE_FAILED needs a scenario whose `PUT_food_days_D.json` answers an error.
