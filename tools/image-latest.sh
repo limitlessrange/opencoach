@@ -1,14 +1,23 @@
 #!/usr/bin/env bash
-# The last step of a publish job (ADR 0046 §1.6): an image that was pushed as :<sha>, scanned and attested becomes :latest.
-# It must be the very same image: the signed statement belongs to its digest.
+# The last step of a publish job (ADR 0046 §1.6): an image that was pushed as :<sha>, scanned and attested gets its moving
+# tags, :latest unless others are named (ADR 0044 §3: main also gets :edge). It must be the very same image: the signed
+# statement belongs to its digest.
 #
-#   tools/image-latest.sh <image> <sha>      e.g. ghcr.io/limitlessrange/opencoach-backend 1a2b3c...
+#   tools/image-latest.sh <image> <sha> [tag...]   e.g. ghcr.io/limitlessrange/opencoach-backend 1a2b3c... latest edge
 set -euo pipefail
 
-[ $# -eq 2 ] || { echo "usage: tools/image-latest.sh <image> <sha>" >&2; exit 2; }
+[ $# -ge 2 ] || { echo "usage: tools/image-latest.sh <image> <sha> [tag...]" >&2; exit 2; }
+image=$1 sha=$2
+shift 2
+[ $# -ge 1 ] || set -- latest
 digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
 
-docker buildx imagetools create --prefer-index=false -t "$1:latest" "$1:$2"
-new=$(digest "$1:latest") checked=$(digest "$1:$2")
-[ -n "$new" ] && [ "$new" = "$checked" ] || { echo "image-latest: $1:latest is $new, not the checked $checked" >&2; exit 1; }
-echo "image-latest: $1:latest is $new"
+args=()
+for tag in "$@"; do args+=(-t "$image:$tag"); done
+docker buildx imagetools create --prefer-index=false "${args[@]}" "$image:$sha"
+checked=$(digest "$image:$sha")
+for tag in "$@"; do
+  new=$(digest "$image:$tag")
+  [ -n "$new" ] && [ "$new" = "$checked" ] || { echo "image-latest: $image:$tag is $new, not the checked $checked" >&2; exit 1; }
+  echo "image-latest: $image:$tag is $new"
+done

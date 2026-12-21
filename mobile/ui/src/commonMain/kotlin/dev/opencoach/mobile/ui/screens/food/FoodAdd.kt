@@ -972,7 +972,7 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
                 // ADR 0030: a counted item edits the portion (kind, grams or ml per portion) instead of an amount; the count is on the row.
                 if (counted != null) PortionFields(d, words, errors, enabled = !saving)
                 else AmountRow {
-                    FoodInput(lang.food["food.amount.title"], d.fields.amount, { d.fields.amount.value = it; d.errors.value -= FoodField.AMOUNT }, FoodField.AMOUNT, errors, KeyboardType.Decimal, enabled = !saving, modifier = Modifier.widthIn(min = 140.dp).weight(1f))
+                    FoodInput(lang.food["food.amount.title"], d.fields.amount, { d.setAmount(it) }, FoodField.AMOUNT, errors, KeyboardType.Decimal, enabled = !saving, modifier = Modifier.widthIn(min = 140.dp).weight(1f))
                     Box((if (Gc.a11y.accessibilitySize) Modifier.fillMaxWidth() else Modifier.width(170.dp)).padding(top = if (Gc.a11y.accessibilitySize) 0.dp else 24.dp)) {
                         val units = listOf(FoodUnit.G, FoodUnit.ML, FoodUnit.SERVING)
                         Segmented(units.map { FoodText.unitWord(it, lang) }, units.indexOf(unit).coerceAtLeast(0), { d.fields.unit.value = units[it]; d.errors.value -= FoodField.AMOUNT }, minHeight = 44.dp, wrapAt = 1, a11yLabel = lang.food["food.amount.title"])

@@ -152,6 +152,9 @@ data class HeartRateZones(
     val raw: RawJson,
 )
 
+/** A `heart_rate_zones` row, floors for zones 1..5. */
+data class HeartRateZoneRow(val sport: String, val floors: List<Int?>)
+
 /** One Body Battery reading from a report's `bodyBatteryValuesArray`: `[epochMs, level]` (ADR 0004 §3). */
 data class BodyBatterySample(
     val timestamp: Instant,

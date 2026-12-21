@@ -238,7 +238,7 @@ Settings › Coach form shows (ADR 0021 §10 `profile.*` keys); numbers in the c
 | checkin.energy.4 | Fris | Fresh |
 | checkin.energy.5 | Vol | Full |
 | checkin.answer.BETTER | Beter | Better |
-| checkin.answer.SAME | Hetzelfde | Same |
+| checkin.answer.SAME | Zelfde | Same |
 | checkin.answer.WORSE | Slechter | Worse |
 | checkin.answer.GONE | Weg | Gone |
 | body.kind.STIFF | stijf | stiff |

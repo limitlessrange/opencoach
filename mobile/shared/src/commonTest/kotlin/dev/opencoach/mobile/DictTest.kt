@@ -8,6 +8,7 @@ import dev.opencoach.mobile.api.EffectMetric
 import dev.opencoach.mobile.api.ExerciseRole
 import dev.opencoach.mobile.api.SuggestionMode
 import dev.opencoach.mobile.i18n.body
+import dev.opencoach.mobile.i18n.v3
 import dev.opencoach.mobile.api.FactorKey
 import dev.opencoach.mobile.api.InsightGroupKey
 import dev.opencoach.mobile.api.InsightKind
@@ -52,6 +53,13 @@ class DictTest {
             assertEquals(known(BodySeverity.entries), d.home.severity.keys, "$lang severities")
             assertEquals(known(BodyAnswer.entries), d.home.answer.keys, "$lang answers")
         }
+    }
+
+    @Test
+    fun `the four answers of a sore spot read Beter Zelfde Slechter Weg in Dutch`() {
+        val a = Lang.NL.dict.home.answer
+        assertEquals(listOf("Beter", "Zelfde", "Slechter", "Weg"), listOf(a[BodyAnswer.BETTER], a[BodyAnswer.SAME], a[BodyAnswer.WORSE], a[BodyAnswer.GONE]))
+        assertEquals(listOf("Beter", "Zelfde", "Slechter", "Weg"), Lang.NL.v3.answerWords, "the spot page's own words are the same four")
     }
 
     @Test

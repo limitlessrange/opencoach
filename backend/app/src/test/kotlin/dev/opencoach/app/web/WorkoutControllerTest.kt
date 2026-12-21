@@ -10,10 +10,10 @@ import dev.opencoach.core.dashboard.DayInputs
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.HeartRateSample
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.notify.ActivityFeel
 import dev.opencoach.core.notify.Feel
 import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.workout.HeartRateZoneRow
 import dev.opencoach.core.workout.WorkoutResponseService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

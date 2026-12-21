@@ -5,9 +5,9 @@ import { JournalView } from "@/components/journal/JournalView";
 import type { Home } from "@/lib/api";
 import { setActiveLang } from "@/lib/i18n";
 import { JOURNAL_GROUPS, itemInfo } from "@/lib/journal";
-import { heartRateClause, journalRow, momentDetail, momentQuestion, momentTitleParts } from "@/lib/journalText";
+import { heartRateClause, momentDetail, momentQuestion, momentTitleParts } from "@/lib/journalText";
 import { home } from "../fixtures/home";
-import { entry, journalEmpty, journalFull, momentRelaxed, momentStress } from "../fixtures/journal";
+import { entry, journalEmpty, momentRelaxed, momentStress } from "../fixtures/journal";
 
 const nav = vi.hoisted(() => ({ query: "" }));
 vi.mock("next/navigation", () => ({
@@ -25,10 +25,8 @@ describe("journal in Dutch", () => {
     expect(JOURNAL_GROUPS.map((g) => g.name)).toEqual(["Herstelzorg", "Leefstijl", "Stress en stemming"]);
   });
 
-  it("the journal row and the moment sentences are natural Dutch with Intl numbers", () => {
+  it("the moment sentences are natural Dutch with Intl numbers", () => {
     setActiveLang("nl");
-    expect(journalRow(journalEmpty)).toBe("Vandaag nog niets genoteerd");
-    expect(journalRow(journalFull)).toBe("Vandaag: Sauna · Gisteren: Sportmassage, Alcohol");
     expect(momentQuestion(momentStress)).toBe("Een stressvol moment om 09:30 (−6 Body Battery). Wat was het?");
     expect(momentTitleParts(momentRelaxed)[0]).toBe("Heel ontspannen");
     expect(momentQuestion(momentRelaxed)).toBe("Heel ontspannen 15:10–16:00 (+12 Body Battery). Hartslag 12 bpm onder normaal voor dat moment. Wat was het?");
@@ -39,10 +37,8 @@ describe("journal in Dutch", () => {
 
   it("the check-in prompts speak Dutch", () => {
     setActiveLang("nl");
-    render(<JournalPrompts moments={[momentRelaxed]} onJournal={() => Promise.resolve(true)} yesterdayLink log={journalFull} />);
+    render(<JournalPrompts moments={[momentRelaxed]} onJournal={() => Promise.resolve(true)} />);
     expect(screen.getByText("Wat was het?")).toBeInTheDocument();
-    expect(screen.getByText("Gisteren: nog iets toe te voegen?")).toBeInTheDocument();
-    expect(screen.getByText("Dagboek")).toBeInTheDocument();
   });
 
   it("the sheet speaks Dutch: header, hint, chips, Done", async () => {

@@ -16,8 +16,6 @@ import dev.opencoach.core.port.ActivityRepository
 import dev.opencoach.core.port.EnergySettingsRepository
 import dev.opencoach.core.port.GarminDataSources
 import dev.opencoach.core.port.ProgressSnapshotRepository
-import dev.opencoach.core.port.RouteBackfillRepository
-import dev.opencoach.core.port.RouteDecoder
 import dev.opencoach.core.port.StrengthBackfillRepository
 import dev.opencoach.core.port.StrengthDecoder
 import dev.opencoach.core.port.SyncRunRepository
@@ -28,6 +26,8 @@ import dev.opencoach.core.sync.SyncAvailability
 import dev.opencoach.core.sync.StartupSkipCheck
 import dev.opencoach.core.sync.StartupSkipRule
 import dev.opencoach.core.sync.SyncService
+import dev.opencoach.core.sync.port.RouteBackfillRepository
+import dev.opencoach.core.sync.port.RouteDecoder
 import dev.opencoach.garmin.ApiKeyStore
 import dev.opencoach.garmin.ApiKeySupplier
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier

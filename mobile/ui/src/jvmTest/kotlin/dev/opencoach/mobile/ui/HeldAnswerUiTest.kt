@@ -1,5 +1,8 @@
 package dev.opencoach.mobile.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -8,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasAnyAncestor
@@ -40,6 +44,7 @@ import dev.opencoach.mobile.ui.screens.journal.SpotPage
 import dev.opencoach.mobile.ui.screens.journal.SpotTags
 import dev.opencoach.mobile.ui.screens.today.TodayTags
 import dev.opencoach.mobile.ui.snapshot.Snapshots
+import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.Json
@@ -69,7 +74,8 @@ internal fun PageHost(
     GcTheme(regular = false, darkOverride = dark, a11yOverride = a11y) {
         CompositionLocalProvider(LocalLang provides lang, LocalNativeNav provides NativeNav({ _, _ -> }, {})) {
             LaunchedEffect(host) { host.stores.today.status.reload() }
-            page(host)
+            // The page's own ground (as the app's shell gives it): light cards and dark heads are judged against it, not against the harness' white.
+            Box(Modifier.fillMaxSize().background(Gc.colors.bg)) { page(host) }
         }
     }
 }
@@ -268,7 +274,7 @@ class HeldAnswerUiTest {
         setContent { CheckinHarness.Today(status(listOf(ankle, knee)), mutableMapOf(), mutableListOf()) }
         ready()
         assertEquals(1, tagged(TodayTags.CHECK_SPOTS).size)
-        assertTrue(seen("Nog 2 plekken"), "Nog 2 plekken")
+        assertTrue(seen("Nog 2 zere plekken"), "Nog 2 zere plekken")
         assertTrue(tagged(TodayTags.CHECK_SPOT + knee).isEmpty() && tagged(TodayTags.CHECK_SPOT + ankle).isEmpty())
     }
 
@@ -293,14 +299,14 @@ class HeldAnswerUiTest {
         assertEquals(1, onAllNodes(segment("Slechter") and selectedNode).fetchSemanticsNodes().size, "the tapped word is selected on the page")
         routes[followUp] = failed
         gate.complete(Unit)
-        waitUntil(timeoutMillis = 10_000) { seen("Niet opgeslagen") }
+        waitUntil(timeoutMillis = 10_000) { seen("niet opgeslagen") }
         assertTrue(seen("Opnieuw"), "Opnieuw under the track")
         assertTrue(host?.stores?.today?.checkinView?.value?.tracks?.get(ankle) is TrackState.Failed, "and the card's queue holds the failure")
         assertTrue(onAllNodes(selectedNode and hasAnyAncestor(hasTestTag(SpotTags.QUESTION))).fetchSemanticsNodes().isEmpty(), "back to no stored answer")
         routes[followUp] = stored(ankle, "WORSE")
         onAllNodes(hasText("Opnieuw") and hasClickAction()).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { writes.count(followUp) == 2 }
-        waitUntil(timeoutMillis = 10_000) { !seen("Niet opgeslagen") }
+        waitUntil(timeoutMillis = 10_000) { !seen("niet opgeslagen") }
         assertEquals(1, onAllNodes(segment("Slechter") and selectedNode).fetchSemanticsNodes().size, "the answer that was sent again is selected")
     }
 
@@ -324,13 +330,13 @@ class HeldAnswerUiTest {
         assertEquals(1, onAllNodes(selectedNode and hasText("Slechter") and hasAnyAncestor(hasTestTag(BodyTags.FOLLOW + knee))).fetchSemanticsNodes().size)
         routes[followUp] = failed
         gate.complete(Unit)
-        waitUntil(timeoutMillis = 10_000) { tagged(BodyTags.FOLLOW_FAILED + knee).isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { textOf(BodyTags.FOLLOW_LINE + knee)?.contains("niet opgeslagen") == true }
         assertTrue(seen("Opnieuw"), "Opnieuw under that question")
         assertEquals(0, picked(), "back to the stored answer: none")
         routes[followUp] = stored(knee, "WORSE")
         onAllNodes(hasText("Opnieuw") and hasClickAction()).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { writes.count(followUp) == 2 }
         assertTrue(synchronized(writes) { writes.filter { it.startsWith(followUp) } }.all { it.contains("WORSE") }, "the same answer again: $writes")
-        waitUntil(timeoutMillis = 10_000) { tagged(BodyTags.FOLLOW_FAILED + knee).isEmpty() }
+        waitUntil(timeoutMillis = 10_000) { textOf(BodyTags.FOLLOW_LINE + knee)?.contains("niet opgeslagen") != true }
     }
 }

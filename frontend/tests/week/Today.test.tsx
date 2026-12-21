@@ -148,7 +148,7 @@ describe("Vandaag: proposals and the draft door", () => {
     expect(await screen.findByText("Je plan is aangepast.")).toBeInTheDocument();
   });
 
-  it("while a DRAFT waits next week, the door list starts with 'Je weekvoorstel staat klaar · 7 – 13 dec'", async () => {
+  it("while a DRAFT waits next week, the door list has 'Je weekvoorstel staat klaar · 7 – 13 dec' right after 'Vraag je coach' (BL-265: that one is first)", async () => {
     serve(today({ "GET /api/week?week=2026-W50": json(nextWeek({ view: "DRAFT", draft: plan({ id: 20, status: "DRAFT" }) })) }));
     render(<TodayView />);
     await ready();
@@ -156,7 +156,8 @@ describe("Vandaag: proposals and the draft door", () => {
     expect(plain(door.textContent)).toBe("Je weekvoorstel staat klaar · 7 – 13 dec");
     expect(door).toHaveAttribute("href", "/week?week=2026-W50");
     const doors = within(door.closest("nav") as HTMLElement).getAllByRole("link");
-    expect(doors[0]).toBe(door);
+    expect(doors[0]).toHaveTextContent("Vraag je coach");
+    expect(doors[1]).toBe(door);
   });
 
   it("no draft, no door", async () => {

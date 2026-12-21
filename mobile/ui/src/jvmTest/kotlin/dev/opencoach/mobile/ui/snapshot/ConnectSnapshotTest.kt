@@ -11,6 +11,7 @@ import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.screens.login.AuthIntro
 import dev.opencoach.mobile.ui.screens.login.CheckingFrame
 import dev.opencoach.mobile.ui.screens.login.LocalAuthIntro
+import dev.opencoach.mobile.ui.screens.login.SERVER_OLD_TITLE_TAG
 import dev.opencoach.mobile.ui.theme.GcTheme
 import dev.opencoach.mobile.ui.theme.PlatformA11y
 import org.jetbrains.skia.EncodedImageFormat
@@ -37,6 +38,23 @@ class ConnectSnapshotTest {
     fun `the unreachable state renders in light dark and AX5`() {
         val files = listOf("nl", "en").flatMap { lang -> Snapshots.render("connect/unreachable-$lang", "today", variants, lang = lang, auth = AuthState.Unreachable()) }
         assertTrue(files.all { it.length() > 5_000 }, "every snapshot has content: ${files.map { "${it.name}=${it.length()}" }}")
+    }
+
+    @Test
+    fun `the update your server screen renders in light dark and AX5`() {
+        val old = AuthState.ServerTooOld("0.2.0", "0.3.0")
+        val files = listOf("nl", "en").flatMap { lang ->
+            Snapshots.render("connect/server-old-$lang", "today", variants, lang = lang, auth = old, onScreenTag = SERVER_OLD_TITLE_TAG)
+        } + Snapshots.render("connect/server-old-unknown-nl", "today", listOf(variants[0], variants[4]), lang = "nl", auth = AuthState.ServerTooOld(null, "0.3.0"), onScreenTag = SERVER_OLD_TITLE_TAG)
+        assertTrue(files.all { it.length() > 5_000 }, "every snapshot has content: ${files.map { "${it.name}=${it.length()}" }}")
+    }
+
+    @Test
+    fun `the update your server screen with the address field open renders`() {
+        val files = frame("connect/server-old-address-nl", "nl") {
+            CheckingFrame(unreachable = false, invalidUrl = false, settings = it, onRetry = {}, onSave = {}, startEditing = true, tooOld = AuthState.ServerTooOld("0.2.0", "0.3.0"))
+        }.filter { it.parentFile.name == "server-old-address-nl" && it.nameWithoutExtension in setOf("iphone-light", "iphone-ax5") }
+        assertTrue(files.size == 2 && files.all { it.length() > 5_000 }, "every snapshot has content: ${files.map { "${it.name}=${it.length()}" }}")
     }
 
     @Test

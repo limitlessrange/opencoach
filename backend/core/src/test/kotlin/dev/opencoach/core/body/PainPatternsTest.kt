@@ -5,6 +5,7 @@ import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
+import dev.opencoach.core.model.BodyPart
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock

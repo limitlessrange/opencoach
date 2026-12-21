@@ -38,17 +38,20 @@ class RedesignWordsParityTest {
     }
 
     @Test
-    fun `the words tables of ADR 0024 sections 6 and 4-3 and 4-5 are found and have their twenty-two rows`() {
+    fun `the words tables of ADR 0024 sections 6 and 4-3 and 4-5 are found and have their thirty rows`() {
         val rows = adrRows()
-        // 9 of section 6, 9 of section 4.3 (amended 2026-12-16: the compact card's checkin.self went, 8 words came), 4 of section 4.5.
-        assertEquals(22, rows.size, "rows read: ${rows.keys}")
+        // 9 of section 6, 17 of section 4.3 (amended 2026-12-17: BL-263 and BL-264 added the all-spots, refused and hint words), 4 of section 4.5.
+        assertEquals(30, rows.size, "rows read: ${rows.keys}")
         assertTrue(rows.containsKey("settings.adminGroup") && rows.containsKey("disclosure.collapsed"), "the first and the last row of section 6 must be read")
         assertTrue(rows.containsKey("disclosure.expanded"), "both disclosure rows of section 6 must be read")
         assertTrue(
             rows.keys.containsAll(
-                listOf("checkin.askCoach", "checkin.counts", "checkin.provisional", "checkin.saved", "checkin.savedProvisional", "checkin.savedShort", "checkin.moreSpot", "checkin.moreSpots", "checkin.failed"),
+                listOf(
+                    "checkin.askCoach", "checkin.counts", "checkin.provisional", "checkin.saved", "checkin.savedProvisional", "checkin.savedShort", "checkin.moreSpot", "checkin.moreSpots",
+                    "checkin.allSpots", "checkin.allOnce", "checkin.allSaved", "checkin.allFailedOne", "checkin.allFailed", "checkin.failed", "checkin.refused", "checkin.alsoToday", "checkin.tapOther",
+                ),
             ),
-            "all nine rows of section 4.3 must be read",
+            "all seventeen rows of section 4.3 must be read",
         )
         assertFalse(rows.containsKey("checkin.self"), "the compact card and its word are gone")
         assertTrue(rows.keys.containsAll(listOf("today.goal.toGo", "today.goal.reached", "today.more", "today.more.sub")), "all four rows of section 4.5 must be read")

@@ -4,20 +4,11 @@
 .jr-prompts { grid-column: 1 / -1; display: grid; gap: var(--sp-2); }
 .ui-flush > .jr-prompts { padding: 0 var(--sp-4); }
 .ui-flush > .jr-prompts .jr-status:empty { display: none; }
-.ui-ci .jr-prompts .ui-spots { grid-area: auto; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--hair); }
 .jr-answers { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .jr-answers .ui-btn2[aria-disabled="true"] { color: var(--ink2); cursor: default; }
 .jr-nowrap { white-space: nowrap; }
-.jr-log { text-decoration: none; }
-.jr-log .ui-chev { flex: none; color: var(--ink2); }
-.jr-log .ui-sub { overflow-wrap: anywhere; }
 .jr-status:empty { display: none; }
 .jr-status:focus { outline: none; }
-@media (min-width: 64rem) {
-  /* Wide check-in: spots, then the journal, in the right column (CheckInPanel renders them in .ui-ci-side). */
-  .ui-ci-side { grid-area: spots; display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
-  .ui-ci-side > .ui-spots { grid-area: auto; }
-}
 
 /* The Dagboek page (v2 §3, §7 JournalRow, FrequencyStrip; mock `journal`) */
 .jr-sheet { gap: var(--sp-4); }

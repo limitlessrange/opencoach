@@ -164,7 +164,7 @@ val Nl = Dict(
         noDataLink = "Instellingen",
         kind = mapOf(BodyKind.STIFF to "stijf", BodyKind.SORE to "spierpijn", BodyKind.PAIN to "pijn"),
         severity = mapOf(BodySeverity.MILD to "licht", BodySeverity.MODERATE to "matig", BodySeverity.BAD to "ernstig"),
-        answer = mapOf(BodyAnswer.BETTER to "Beter", BodyAnswer.SAME to "Hetzelfde", BodyAnswer.WORSE to "Slechter", BodyAnswer.GONE to "Weg"),
+        answer = mapOf(BodyAnswer.BETTER to "Beter", BodyAnswer.SAME to "Zelfde", BodyAnswer.WORSE to "Slechter", BodyAnswer.GONE to "Weg"),
         parts = PartsDict(
             muscles = mapOf(
                 "neck-front" to MuscleName("Voorkant nek"),

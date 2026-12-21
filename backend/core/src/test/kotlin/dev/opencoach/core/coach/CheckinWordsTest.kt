@@ -2,7 +2,7 @@ package dev.opencoach.core.coach
 
 import dev.opencoach.core.body.BodyAnswer
 import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

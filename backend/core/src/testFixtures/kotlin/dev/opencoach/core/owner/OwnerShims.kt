@@ -25,7 +25,7 @@ import dev.opencoach.core.journal.JournalInsights
 import dev.opencoach.core.journal.JournalInsightsService
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.JournalService
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.status.Status
 import dev.opencoach.core.status.StatusService
 import dev.opencoach.core.strength.AdviceDecision

@@ -214,12 +214,15 @@ class AuthEndToEndTest {
     fun `the session check and the health endpoint stay open`() {
         val anonymous = mvc.get("/api/auth/session").andReturn()
         assertThat(anonymous.status()).isEqualTo(200)
-        assertThat(anonymous.response.contentAsString).isEqualTo("""{"authEnabled":true,"authenticated":false,"user":null}""")
+        val version = System.getProperty("garmincoach.expected-app-version")
+        assertThat(version).isNotBlank()
+        val server = """"server":{"version":"$version","api":${dev.opencoach.app.web.ServerApi.LEVEL}}"""
+        assertThat(anonymous.response.contentAsString).isEqualTo("""{"authEnabled":true,"authenticated":false,"user":null,$server}""")
         assertThat(mvc.get("/actuator/health").andReturn().status()).isEqualTo(200)
 
         val signedIn = mvc.get("/api/auth/session") { cookie(Cookie("gc_session", webToken())) }.andReturn()
         assertThat(signedIn.response.contentAsString)
-            .isEqualTo("""{"authEnabled":true,"authenticated":true,"user":{"username":"alex","role":"ADMIN","mustChangePassword":false}}""")
+            .isEqualTo("""{"authEnabled":true,"authenticated":true,"user":{"username":"alex","role":"ADMIN","mustChangePassword":false},$server}""")
     }
 
     @Test

@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.journal.DismissReason
 import dev.opencoach.core.journal.InvalidJournalEntryException
 import dev.opencoach.core.journal.JournalDayRef

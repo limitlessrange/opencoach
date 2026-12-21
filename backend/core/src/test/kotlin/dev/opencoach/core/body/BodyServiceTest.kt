@@ -2,6 +2,7 @@ package dev.opencoach.core.body
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.journal.FakeJournalRepository
+import dev.opencoach.core.model.BodyPart
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

@@ -68,6 +68,17 @@ xcrun simctl launch <udid> com.limitlessrange.opencoach -serverUrl http://localh
    With a free Apple ID the app must be re-run from Xcode every 7 days; a paid developer account lifts that.
 The Garmin key is entered in the app: Instellingen > Garmin-sleutel (ADR 0021 R32, below).
 
+## Archive and upload (TestFlight, ADR 0044 §2-3)
+
+The build number (`CFBundleVersion`) is set at build time to the number of commits of the checkout
+(`scripts/build-number.sh`, the "Set build number" phase); the `5` in `OpenCoach/Info.plist` is only the fallback and
+is never raised by hand again. It only goes up when you archive from a **full clone at the tip of `main`**:
+- not from a branch or worktree that lacks main's newest commits (fewer commits, a lower number than the last upload);
+- not from a shallow clone (a Release build refuses one; `git fetch --unshallow`);
+- a new upload needs a new commit: the same commit gives the same number, which App Store Connect refuses.
+
+Xcode → Product → Archive; in the Organizer, the build column shows the number before you upload.
+
 ## Snapshots on the JVM (no simulator, no Kotlin/Native link)
 
 ```bash
@@ -87,8 +98,9 @@ are not part of `jvmTest`/`build`. Without `-Dgc.server` the data is the stub fi
 `./gradlew build -Dorg.gradle.jvmargs=-Xmx6g`.
 
 JVM vs iOS (compared on Today with the iPhone 17 / iPad simulator shots): the same font files and Skia text shaping,
-so glyphs, line breaks and layout match. Differences: no status bar, safe areas or home indicator (content starts at
-the top edge); 2× instead of 3× pixels; AX3 uses the design mock's scale table (`PlatformA11y.Ax3`), not iOS's own
+so glyphs, line breaks and layout match. Differences: no status bar, safe areas, home indicator or floating tab bar (content starts at
+the top edge; "clear of the tab bar" or "comes to the top" is measured in the scrolling page, never the window, and the native
+clearance in `ScreenViewController` only on a simulator: retro 060, BL-310); 2× instead of 3× pixels; AX3 uses the design mock's scale table (`PlatformA11y.Ax3`), not iOS's own
 UIFontMetrics values, so AX line breaks can differ slightly; times are shown in the JVM's time zone; Increase Contrast
 is not a default variant (pass `PlatformA11y(increaseContrast = true)` in a Variant-specific test if needed); no
 touch, so a snapshot shows the first state only (use a start tab, or `-initialScroll`, on the simulator for more).
@@ -180,13 +192,13 @@ Vandaag (`screens/today/TodayScreen.kt`, parts in `TodayParts.kt`): date · verd
 "Gegeten" that posts it through `FoodStore.eatPlanned`; the row then becomes a `ResultLine` with "Aanpassen", which opens that entry's
 editor sheet, found by its planned meal id) · Eten | Gewicht `Readout`s (stacked at AX; Eten switches to the Eten tab root, Gewicht pushes
 `weight`) · ONE prompt slot: blocked Garmin key (drawn in the verdict's place, "Instellen" opens the key form sheet) → the check-in (while
-open; collapsed it is one line with Wijzig, and both forms keep "Dagboek ›", which pushes `journal`; a new spot has one entry, the last spot row "Er doet iets pijn")
+open; collapsed it is one line with Wijzig, and both forms keep "Dagboek ›", which pushes `journal`; a new spot has one entry, the row "Er doet iets pijn" of the card itself (BL-265, in every state of it); "Vraag je coach" is the first row of the doors card, and at large text the card stands directly under the advice)
 → one coach proposal (+ "Nog N voorstellen" to the Week root) → the Sunday draft (pushes the week) → Aan de slag (pushes `settings-setup`;
 "Niet meer tonen" dismisses). Below the fold: the because line, the answers ledger, Past / Liever niet, Bij jou gezien and the doors
 (Kracht, Fitter of voorzichtig, Alle cijfers, Dagboek). On a short screen (< 620 pt between the bar and the tab bar, `DECK_FOLD`) the
 deck sentence moves under the prompt slot and the readouts drop their charts. Gewicht (`WeightPage.kt`, route `weight`): the wide weight
 row, Streefgewicht and the "Afvallen of aankomen" row (both open the profile form as a contextual form sheet), "De laatste 8 weken" and "Je dagdoel ›".
-Backlog batch 1 (D81 §3, B17): the open spots under Past end in "Er doet iets pijn" (also without a spot), which opens the body editor as a
+Backlog batch 1 (D81 §3, B17): "Er doet iets pijn" (a row of the check-in card since BL-265, also without a spot) opens the body editor as a
 contextual form sheet at the region picker (shell route `spot-add`, `screens/journal/SpotAddPage.kt`, `state/SpotAddForm.kt`; the bar's
 Opslaan saves the rating for today and Vandaag reads its spots again). The spot page's question is the Vandaag track: a tap saves through
 `TodayStore.answerSpot`, a failure reverts with "Niet opgeslagen · Opnieuw", today's answer stays selected. Behaviour: `SpotFlowTest`.

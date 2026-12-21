@@ -46,7 +46,7 @@ import kotlin.test.assertTrue
 /**
  * D81 B17 (docs/design/v4/polish-b1.md §3) under the native shell: the spot page's question is the Vandaag track (a tap saves through
  * the follow-up PUT, no Opslaan; a failure reverts the segment and says "Niet opgeslagen · Opnieuw"; today's answer stays selected),
- * and Vandaag's last spot row "Er doet iets pijn" opens the body editor sheet at the region picker, whose Opslaan saves the rating.
+ * and the check-in card's row "Er doet iets pijn" opens the body editor sheet at the region picker, whose Opslaan saves the rating.
  * Synthetic fixtures of :shared only. Part of `jvmTest`.
  */
 @OptIn(ExperimentalTestApi::class)
@@ -96,7 +96,8 @@ class SpotFlowTest {
         setContent { Spot(Shell(), writes) }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(SpotTags.QUESTION, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(onAllNodes(hasText("Opslaan") and hasAnyAncestor(hasTestTag(SpotTags.QUESTION))).fetchSemanticsNodes().isEmpty(), "no Opslaan under the question")
-        assertTrue(seen("Dit antwoord geldt ook op Vandaag. Tik een ander om het te wijzigen."), "P3's line says the answer is shared")
+        assertTrue(seen("Je antwoord geldt ook op Vandaag."), "the closing sentence says the answer is shared")
+        assertTrue(!seen("Tik een ander om het te wijzigen."), "no answer is selected yet: the second sentence is not there")
         onAllNodes(segment("Beter")).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { synchronized(writes) { writes.any { it.startsWith(followUp) } } }
         assertTrue(synchronized(writes) { writes.first { it.startsWith(followUp) } }.contains("BETTER"), "the tap's answer went out: $writes")
@@ -113,7 +114,7 @@ class SpotFlowTest {
         setContent { Spot(Shell(), writes, routes = mapOf(followUp to """500 {"code":"INTERNAL"}""")) }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(SpotTags.QUESTION, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(segment("Beter")).onFirst().performScrollTo().performClick()
-        waitUntil(timeoutMillis = 10_000) { seen("Niet opgeslagen") }
+        waitUntil(timeoutMillis = 10_000) { seen("niet opgeslagen") }
         assertTrue(seen("Opnieuw"), "the retry verb is there")
         assertTrue(onAllNodes(selected and hasAnyAncestor(hasTestTag(SpotTags.QUESTION))).fetchSemanticsNodes().isEmpty(), "the segment went back to no answer")
     }
@@ -136,13 +137,13 @@ class SpotFlowTest {
         setContent { Spot(Shell(), writes, routes = routes) }
         waitUntil(timeoutMillis = 10_000) { onAllNodes(segment("Zelfde") and selected).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(segment("Slechter")).onFirst().performScrollTo().performClick()
-        waitUntil(timeoutMillis = 10_000) { seen("Niet opgeslagen") }
+        waitUntil(timeoutMillis = 10_000) { seen("niet opgeslagen") }
         routes.remove(followUp)
         onAllNodes(opnieuw).onFirst().performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { synchronized(writes) { writes.count { it.startsWith(followUp) } == 2 } }
         val puts = synchronized(writes) { writes.filter { it.startsWith(followUp) } }
         assertTrue(puts.all { it.contains("WORSE") }, "both the tap and the retry carry the tapped answer, never the stored SAME: $puts")
-        waitUntil(timeoutMillis = 10_000) { !seen("Niet opgeslagen") }
+        waitUntil(timeoutMillis = 10_000) { !seen("niet opgeslagen") }
     }
 
     @Test
@@ -203,9 +204,9 @@ class SpotFlowTest {
             }
         }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.ENERGY, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        assertTrue(!seen("Plek toevoegen"), "one entry for a new spot: the last spot row")
+        assertTrue(!seen("Plek toevoegen"), "one entry for a new spot: the row of the check-in card")
         assertTrue(!seen("+1 plek"), "no \"+1 plek\" any more (v5 section 13.5)")
-        assertTrue(onAllNodesWithTag(TodayTags.SPOT_NEW, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "the last spot row is there")
+        assertTrue(onAllNodesWithTag(TodayTags.SPOT_NEW, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "the pain row of the check-in card is there")
     }
 
     @Test
@@ -254,7 +255,7 @@ class SpotFlowTest {
     }
 
     @Test
-    fun `Er doet iets pijn is the last spot row and opens the body editor sheet`() = runDesktopComposeUiTest(393, 3000) {
+    fun `Er doet iets pijn is a row of the check-in card and opens the body editor sheet`() = runDesktopComposeUiTest(393, 3000) {
         val shell = Shell()
         setContent {
             Native(shell, "adr-t4-morning-healing", emptyMap(), mutableListOf()) { h ->
@@ -263,12 +264,14 @@ class SpotFlowTest {
             }
         }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.SPOT_NEW, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        val spots = onAllNodesWithTag(TodayTags.SPOTS, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val card = onAllNodesWithTag(TodayTags.CHECKIN_CARD, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
         val row = onAllNodesWithTag(TodayTags.SPOT_NEW, useUnmergedTree = true).onFirst().fetchSemanticsNode()
-        assertTrue(row.boundsInRoot.bottom <= spots.bottom + 1f && row.boundsInRoot.top > spots.top, "the row sits inside the spot rows")
+        assertTrue(row.boundsInRoot.bottom <= card.bottom + 1f && row.boundsInRoot.top > card.top, "the row sits inside the check-in card")
         assertTrue(row.boundsInRoot.height >= 44f, "a 44 pt target: ${row.boundsInRoot}")
+        // The fixture has a spot on day 1 (it began today): the line under the label says so, with its name (P5).
+        val name = dev.opencoach.mobile.text.BodyParts.phrase("gastrocnemius-left", Lang.NL)
         assertEquals(
-            "Er doet iets pijn. Ook als iets stijf is of spierpijn heeft. Kies waar, dan vragen we elke dag hoe het gaat.",
+            "Er doet iets pijn. Vandaag gemeld: $name. Morgen vragen we hoe het gaat.",
             row.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(""),
         )
         onAllNodesWithTag(TodayTags.SPOT_NEW).onFirst().performScrollTo().performClick()
@@ -276,7 +279,7 @@ class SpotFlowTest {
     }
 
     @Test
-    fun `without a spot Er doet iets pijn is the only spot row`() = runDesktopComposeUiTest(393, 3000) {
+    fun `without a spot there is no Je lijf card and Er doet iets pijn is still in the check-in card`() = runDesktopComposeUiTest(393, 3000) {
         val status = Json.parseToJsonElement(read("adr-t4-morning-healing")).jsonObject
         val recovery = status.getValue("recovery").jsonObject
         val none = JsonObject(status + ("recovery" to JsonObject(recovery + ("spots" to JsonArray(emptyList()))))).toString()
@@ -288,8 +291,13 @@ class SpotFlowTest {
             }
         }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.SPOT_NEW, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        val inSpots = onAllNodes(hasAnyAncestor(hasTestTag(TodayTags.SPOTS)) and hasClickAction()).fetchSemanticsNodes()
-        assertEquals(1, inSpots.size, "only the new-spot row is a target there")
+        waitForIdle()
+        // BL-265 (v5 §13.1 row 8): without an open spot the Je lijf card is not drawn at all; the one entry is the check-in card's row.
+        assertTrue(onAllNodesWithTag(TodayTags.SPOTS, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "no Je lijf card without a spot")
+        val prompt = onAllNodesWithTag(TodayTags.CHECKIN_CARD, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        val row = onAllNodesWithTag(TodayTags.SPOT_NEW, useUnmergedTree = true).onFirst().fetchSemanticsNode().boundsInRoot
+        assertTrue(row.top > prompt.top && row.bottom <= prompt.bottom + 1f, "the row stands in the check-in card")
+        assertEquals("Een nieuwe plek, ook stijf of met spierpijn", onAllNodesWithTag(TodayTags.SPOT_NEW_SUB, useUnmergedTree = true).onFirst().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text })
     }
 
     @Test

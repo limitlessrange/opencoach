@@ -8,7 +8,7 @@ import dev.opencoach.app.support.OwnerScopeExtension
 import dev.opencoach.app.support.TestDatabase
 import org.junit.jupiter.api.extension.ExtendWith
 import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.OnsetSource

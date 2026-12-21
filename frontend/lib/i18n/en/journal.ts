@@ -57,8 +57,6 @@ export const journal: Dict["journal"] = {
     whatWasIt: "What was it?",
     nap: "Nap",
     other: "Something else",
-    yesterdayAdd: "Yesterday: anything to add?",
-    rowTitle: "Journal",
     couldNotSave: "Could not save that.",
     notSaved: (base) => `${base} Your answer was not saved; try again.`,
     logged: (name, addWhere) => `Logged ${name}.${addWhere ? " Add where in the journal if you like." : ""}`,
@@ -66,9 +64,6 @@ export const journal: Dict["journal"] = {
     otherNoted: "Noted. We will not ask about that one again.",
   },
   text: {
-    nothingToday: "Nothing logged yet today",
-    todayLine: (list) => `Today: ${list}`,
-    yesterdayLine: (list) => `Yesterday: ${list}`,
     heartRateGap: (size, below) => `${size} bpm ${below ? "below" : "above"}`,
     heartRateClause: (gap) => `Heart rate ${gap} your usual for that time.`,
     detailWithHr: (impact, gap) => `${impact}, heart rate ${gap} your usual`,

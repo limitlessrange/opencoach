@@ -46,10 +46,10 @@ class CheckinWordsTest {
 
     @Test
     fun `the spots link names one spot or the count and each answer has its word`() {
-        assertEquals("Nog 1 plek", checkinSpotsLinkText(1, Lang.NL))
-        assertEquals("Nog 3 plekken", checkinSpotsLinkText(3, Lang.NL))
-        assertEquals("1 more spot", checkinSpotsLinkText(1, Lang.EN))
-        assertEquals("3 more spots", checkinSpotsLinkText(3, Lang.EN))
+        assertEquals("Nog 1 zere plek", checkinSpotsLinkText(1, Lang.NL))
+        assertEquals("Nog 3 zere plekken", checkinSpotsLinkText(3, Lang.NL))
+        assertEquals("1 more sore spot", checkinSpotsLinkText(1, Lang.EN))
+        assertEquals("3 more sore spots", checkinSpotsLinkText(3, Lang.EN))
         assertEquals("Vol", checkinAnswerWord(CheckinAnswer.Energy(5), Lang.NL))
         assertEquals("Beter", checkinAnswerWord(CheckinAnswer.Spot(BodyAnswer.BETTER), Lang.NL))
     }

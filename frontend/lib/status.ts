@@ -20,6 +20,7 @@ import { partLabel, partPhrase } from "@/lib/bodyParts";
 import { addDays } from "@/lib/dates";
 import { DASH, formatNumber } from "@/lib/format";
 import { activeLocale, type Dict } from "@/lib/i18n";
+import { openBeforeToday } from "@/lib/spotAsk";
 import type { MetricId } from "@/lib/v2";
 import { formatTypeKey } from "@/lib/workouts";
 
@@ -678,8 +679,10 @@ export function stripQuestions(s: Status, home: Pick<Home, "body"> | null): Stri
   if (!home) return [];
   const answered = new Set(home.body.today.filter((e) => e.answer !== null).map((e) => e.part));
   const order = new Map(s.recovery.spots.map((x, i) => [x.part, i]));
+  // the server's follow-ups are already "open before today" (BodyEpisodes.openBeforeToday); the shared rule is checked here as well, so an
+  // older /api/home that still lists a day-1 spot never asks it (BL-295)
   return home.body.followUps
-    .filter((f) => !answered.has(f.part))
+    .filter((f) => !answered.has(f.part) && openBeforeToday(f.since, s.date))
     .sort((a, b) => (order.get(a.part) ?? 99) - (order.get(b.part) ?? 99))
     .map((f) => ({ part: f.part, severity: f.last.severity, kind: f.last.kind }));
 }

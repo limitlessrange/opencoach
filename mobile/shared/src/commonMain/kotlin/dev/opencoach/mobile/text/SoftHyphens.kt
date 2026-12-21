@@ -16,7 +16,7 @@ object SoftHyphens {
 
     /** The split table (polish-b1.md §4): each word with its break points as "·"; inflected forms listed. Matched case-insensitively. */
     private val TABLE: List<String> = listOf(
-        "binnen·gekomen", "trainings·cijfers", "kracht·training", "kracht·trainingen",
+        "binnen·gekomen", "mee·genomen", "trainings·cijfers", "kracht·training", "kracht·trainingen",
         "trainings·effect", "trainings·belasting", "trainings·dag", "trainings·dagen",
         "kool·hydraten", "kool·hydraten·doel", "onder·grens", "streef·gewicht",
         "dag·gemiddelde", "rust·hartslag", "hartslag·zones", "slaap·behoefte", "milli·seconden",

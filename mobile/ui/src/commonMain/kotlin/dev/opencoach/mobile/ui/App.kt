@@ -371,7 +371,7 @@ fun App(
                 // ADR 0018: a server with logins and no accepted session shows the login screen instead of the app.
                 if (authState is AuthState.LoginRequired) LoginScreen(h.auth, settings)
                 else if (authState is AuthState.PasswordChangeRequired) FirstLoginScreen(h.auth, stores.api)
-                else if (authState is AuthState.Checking || authState is AuthState.Unreachable) CheckingScreen(h.auth, settings)
+                else if (authState is AuthState.Checking || authState is AuthState.Unreachable || authState is AuthState.ServerTooOld) CheckingScreen(h.auth, settings)
                 else if (onboardingShow) dev.opencoach.mobile.ui.screens.onboarding.OnboardingChrome(stores)
                 else GcScaffold(
                     regular = regular,

@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,7 +47,15 @@ import dev.opencoach.mobile.state.message
 import dev.opencoach.mobile.text.BodyParts
 import dev.opencoach.mobile.text.CheckinCard
 import androidx.compose.ui.platform.testTag
-import dev.opencoach.mobile.ui.components.ResultLine
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.key
+import androidx.compose.ui.focus.FocusRequester
+import dev.opencoach.mobile.i18n.askTitle
+import dev.opencoach.mobile.i18n.v3
+import dev.opencoach.mobile.text.BodyAsk
+import dev.opencoach.mobile.ui.screens.today.CheckinStatusRow
+import dev.opencoach.mobile.ui.screens.today.checkinLineText
+import dev.opencoach.mobile.ui.screens.today.rememberRetryFocus
 import kotlinx.coroutines.flow.MutableStateFlow
 import dev.opencoach.mobile.text.DagboekText
 import dev.opencoach.mobile.ui.LocalLang
@@ -55,6 +67,8 @@ import dev.opencoach.mobile.ui.components.ChipFlow
 import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.SectionHeader
+import dev.opencoach.mobile.ui.components.GcSegmented
+import dev.opencoach.mobile.ui.components.SegmentStyle
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.Severity
 import dev.opencoach.mobile.ui.components.SeverityMark
@@ -66,7 +80,10 @@ import dev.opencoach.mobile.ui.theme.Gc
 /** Test tags of the body page's follow-up questions. */
 object BodyTags {
     const val FOLLOW = "body.follow."
-    const val FOLLOW_FAILED = "body.follow.failed."
+    /** The line under a question (`CheckinStatusRow`'s text node; ".row" its row, ".retry" its button), there from the start. */
+    const val FOLLOW_LINE = "body.follow.line."
+    const val ANSWERS = "body.follow.answers."
+    const val LEGEND = "body.legend."
 }
 
 internal val KINDS = listOf(BodyKind.PAIN, BodyKind.SORE, BodyKind.STIFF)
@@ -183,16 +200,32 @@ private fun FigurePanel(home: Home, zoom: ZoomRegion?, selected: String?, onZoom
     }
 }
 
+/**
+ * The severity legend: the three entries side by side (wrapping to the next row only between entries), at an accessibility size one entry a
+ * row; a word never breaks inside itself ("er/ns/tig" at AX5, where the entries were measured one after the other and the last got the rest).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Legend() {
     val lang = LocalLang.current
     val sev = lang.dict.home.severity
-    Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s12), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        listOf(Severity.MILD to BodySeverity.MILD, Severity.MODERATE to BodySeverity.MODERATE, Severity.BAD to BodySeverity.BAD).forEachIndexed { i, (mark, s) ->
-            if (i > 0) Box(Modifier.size(14.dp, 1.dp))
+    val entries = listOf(Severity.MILD to BodySeverity.MILD, Severity.MODERATE to BodySeverity.MODERATE, Severity.BAD to BodySeverity.BAD)
+    val entry: @Composable (Int, Severity, BodySeverity) -> Unit = { i, mark, s ->
+        Row(Modifier.testTag(BodyTags.LEGEND + i), verticalAlignment = Alignment.CenterVertically) {
             SeverityMark(mark)
             Text(" ${sev[s]}", style = Gc.type.footnote, color = Gc.colors.ink)
         }
+    }
+    if (Gc.a11y.accessibilitySize) {
+        Column(Modifier.fillMaxWidth().padding(top = Gc.spacing.s12), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+            entries.forEachIndexed { i, (mark, s) -> entry(i, mark, s) }
+        }
+    } else {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(top = Gc.spacing.s12),
+            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4),
+        ) { entries.forEachIndexed { i, (mark, s) -> entry(i, mark, s) } }
     }
 }
 
@@ -275,38 +308,66 @@ private fun Editor(body: BodyStore, home: Home, part: String, onClose: () -> Uni
 
 private fun cap(s: String) = s.replaceFirstChar { it.uppercaseChar() }
 
-/** "Vandaag nog te beantwoorden": one question per follow-up; one tap saves the answer. */
+/**
+ * "Vergeleken met gisteren" (v5 section 13.5, "The body page"): one question per due spot and per held one ([BodyAsk]); one tap saves the
+ * answer. A spot answered in this visit stays, with its word and the card's line, until the person leaves the page: [latched] lives as long
+ * as this composition, so a new visit starts without it.
+ */
 @Composable
 private fun ColumnScope.FollowUps(body: BodyStore, home: Home) {
     val lang = LocalLang.current
-    val t = lang.dagboek
-    val follow = home.body.followUps.filter { it.last.kind != BodyKind.UNKNOWN }
-    // v5 section 13.5: the day's queue draws the question (a tap shows at once, a failed save shows "Niet opgeslagen" + "Opnieuw"); without a
+    // v5 section 13.5: the day's queue draws the question (a tap shows at once, a failed save shows its line with "Opnieuw"); without a
     // queue the page draws the served answer only. The newest status is served to the queue as the card does.
     val queue = body.queue
+    var provisional = false
     if (queue != null) {
         val status by queue.status.collectAsState()
-        (status as? LoadState.Data)?.value?.let { s -> remember(s) { queue.serve(s) } }
+        (status as? LoadState.Data)?.value?.let { s ->
+            remember(s) { queue.serve(s) }
+            provisional = CheckinCard.provisional(s)
+        }
     }
+    // A visit of this page starts here: the refusal of the last visit is gone (v5 section 13.5, "Refused for good"). Before the view is
+    // collected, so the first frame does not draw the old refusal.
+    remember(queue) { queue?.endRefusals?.invoke() }
     val view by (queue?.view ?: remember { MutableStateFlow(SaverView.EMPTY) }).collectAsState()
-    if (follow.isEmpty()) return
+    // The latch is state, written after composition (a plain list written during it is a side effect of a recomposition that may be dropped).
+    val latched = remember { mutableStateListOf<String>() }
+    val rows = BodyAsk.rows(latched.toList(), BodyAsk.due(home.body.followUps, home.date), view.heldKeys)
+    SideEffect { if (latched.toList() != rows) { latched.clear(); latched.addAll(rows) } }
+    if (rows.isEmpty()) return
     Block {
-        SectionHeader(t.followTitle)
+        SectionHeader(lang.v3.askTitle)
         Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
-            follow.forEach { f ->
-                val answered = home.body.today.firstOrNull { it.part == f.part }?.answer
-                val failed = CheckinCard.failedSpot(view, f.part)
-                Panel(Modifier.testTag(BodyTags.FOLLOW + f.part)) {
-                    val q = DagboekText.followQuestion(f.part, lang)
-                    Text(q, style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.padding(bottom = Gc.spacing.s12))
-                    Segmented(
-                        ANSWERS.map { lang.dict.home.answer[it] ?: "" },
-                        ANSWERS.indexOf(CheckinCard.pickedSpot(view, f.part, answered)).takeIf { it >= 0 },
-                        { body.answer(f.part, ANSWERS[it]) },
-                        wrapAt = 2,
-                        a11yLabel = q,
-                    )
-                    if (failed != null) ResultLine(lang.v4.notSaved, Modifier.testTag(BodyTags.FOLLOW_FAILED + f.part), action = lang.v4.retry, onAction = { queue?.retry?.invoke(f.part) }, rule = false)
+            rows.forEach { part ->
+                key(part) {
+                    val answered = home.body.today.firstOrNull { it.part == part }?.answer
+                    val selected = ANSWERS.indexOf(CheckinCard.pickedSpot(view, part, answered)).takeIf { it >= 0 }
+                    val line = CheckinCard.pageSpotLine(view, part, provisional, hasAnswer = selected != null)
+                    val failed = CheckinCard.failedSpot(view, part)
+                    val track = remember { FocusRequester() }
+                    val onRetryFocus = rememberRetryFocus(view, part, track)
+                    Panel(Modifier.testTag(BodyTags.FOLLOW + part)) {
+                        val q = DagboekText.followQuestion(part, lang)
+                        // subheadRegular at weight 600: `subhead` stops growing at AX3 and would be smaller than the answers under it.
+                        Text(q, style = Gc.type.subheadRegular.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, modifier = Modifier.padding(bottom = Gc.spacing.s12))
+                        // The call of the spot page's question (and the card's): the Answer control, one row at the default size and one whole answer a
+                        // row with lines between them at an accessibility size.
+                        GcSegmented(
+                            ANSWERS.map { lang.dict.home.answer[it] ?: "" },
+                            selected,
+                            { body.answer(part, ANSWERS[it]) },
+                            modifier = Modifier.testTag(BodyTags.ANSWERS + part).focusGroup(),
+                            a11yLabel = q,
+                            style = SegmentStyle.Answer,
+                            compact = !Gc.a11y.accessibilitySize,
+                            selectedFocus = track,
+                        )
+                        CheckinStatusRow(
+                            checkinLineText(line, lang, ""), retrying = failed?.retrying == true,
+                            onRetry = { queue?.retry?.invoke(part) }, onRetryFocus = onRetryFocus, more = null, tag = BodyTags.FOLLOW_LINE + part, done = false, reserve = CheckinCard.spotReserve(provisional),
+                        )
+                    }
                 }
             }
         }

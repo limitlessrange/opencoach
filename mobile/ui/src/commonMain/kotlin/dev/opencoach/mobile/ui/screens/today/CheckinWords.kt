@@ -13,7 +13,7 @@ import dev.opencoach.mobile.ui.i18n.redesign
  */
 internal data class CheckinLineText(val text: String, val retry: Boolean = false, val tick: Boolean = false)
 
-/** The spot answers in the order of the card's track (Beter, Hetzelfde, Slechter, Weg). */
+/** The spot answers in the order of the card's track (Beter, Zelfde, Slechter, Weg). */
 internal val SPOT_ORDER = listOf(BodyAnswer.BETTER, BodyAnswer.SAME, BodyAnswer.WORSE, BodyAnswer.GONE)
 
 /** The word of an answer the way the track shows it ("Moe", "Slechter"). */
@@ -33,8 +33,20 @@ internal fun checkinLineText(line: CheckinLine, lang: Lang, taken: String): Chec
         CheckinLine.SavedShort -> CheckinLineText(r["checkin.savedShort"], tick = true)
         is CheckinLine.Taken -> CheckinLineText(taken, tick = true)
         is CheckinLine.Failed -> CheckinLineText(r.w("checkin.failed", "answer" to checkinAnswerWord(line.answer, lang)), retry = true)
+        CheckinLine.Refused -> CheckinLineText(r["checkin.refused"])
+        is CheckinLine.AllOnce -> CheckinLineText(bindNumber(r.w("checkin.allOnce", "n" to line.n.toString()), line.n))
+        is CheckinLine.AllSaved -> CheckinLineText(bindNumber(r.w("checkin.allSaved", "n" to line.n.toString()), line.n), tick = true)
+        is CheckinLine.AllFailed -> CheckinLineText(if (line.n == 1) r["checkin.allFailedOne"] else bindNumber(r.w("checkin.allFailed", "n" to line.n.toString()), line.n))
     }
 }
 
-/** "Nog 3 plekken" / "Nog 1 plek": the link that opens the due spots. */
+/**
+ * The number of the all-spots row's line stays with ONE neighbour, never both (a no-break space on each side made "opgeslag/en" break inside
+ * the word at the largest text): the word before it ("alle 3"), or the word after it when the number starts the line ("3 spots were ...").
+ */
+internal fun bindNumber(text: String, n: Int): String =
+    if (text.startsWith("$n ")) n.toString() + Char(0xA0) + text.removePrefix("$n ")
+    else text.replaceFirst(" $n", Char(0xA0).toString() + n)
+
+/** "Nog 3 zere plekken" / "Nog 1 zere plek": the link that opens the due spots. */
 internal fun checkinSpotsLinkText(n: Int, lang: Lang): String = lang.redesign.let { if (n == 1) it["checkin.moreSpot"] else it.w("checkin.moreSpots", "n" to n.toString()) }

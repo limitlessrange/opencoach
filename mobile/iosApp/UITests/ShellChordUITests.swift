@@ -79,9 +79,14 @@ final class ShellChordUITests: XCTestCase {
         }
         waitForToday()
         let line = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Vraag je coach")).firstMatch
-        let inView = line.waitForExistence(timeout: 20) && line.isHittable
+        // Compose exposes only what is on screen: swipe up until the line is there and hittable (at most 6 swipes), then fail, never skip.
+        _ = line.waitForExistence(timeout: 20)
+        for _ in 0..<6 where !(line.exists && line.isHittable) {
+            app.swipeUp()
+            sleep(1)
+        }
         shot("coach-line-start")
-        try XCTSkipUnless(inView, "the line is not in view at this scroll (set GC_COACH_LINE_SCROLL)")
+        XCTAssertTrue(line.exists && line.isHittable, "the line is in view after scrolling (GC_COACH_LINE_SCROLL sets the start offset)")
         func composerFocused(_ round: String) {
             let composer = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
             XCTAssertTrue(composer.waitForExistence(timeout: 10), "the composer (\(round))")

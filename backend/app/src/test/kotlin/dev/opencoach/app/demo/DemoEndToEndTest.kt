@@ -105,8 +105,10 @@ class DemoEndToEndTest {
     @Test
     fun `the session answer announces the demo account, also without a session, and the user stays a null key`() {
         val body = mvc.get("/api/auth/session") { fromIp(freshIp()) }.andReturn().response.contentAsString
+        val version = System.getProperty("garmincoach.expected-app-version")
+        assertThat(version).isNotBlank()
         assertThat(body).isEqualTo(
-            """{"authEnabled":true,"authenticated":false,"user":null,"demo":{"username":"demo","password":"$DEMO_PASSWORD"}}""",
+            """{"authEnabled":true,"authenticated":false,"user":null,"server":{"version":"$version","api":${dev.opencoach.app.web.ServerApi.LEVEL}},"demo":{"username":"demo","password":"$DEMO_PASSWORD"}}""",
         )
     }
 

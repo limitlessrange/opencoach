@@ -8,6 +8,7 @@ import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.dashboard.wakeOf
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.HeartRateSample
+import dev.opencoach.core.model.HeartRateZoneRow
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock

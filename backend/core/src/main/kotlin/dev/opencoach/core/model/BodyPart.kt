@@ -1,4 +1,4 @@
-package dev.opencoach.core.body
+package dev.opencoach.core.model
 
 enum class BodyView { FRONT, BACK }
 

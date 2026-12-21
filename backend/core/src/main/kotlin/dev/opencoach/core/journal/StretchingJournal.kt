@@ -1,6 +1,6 @@
 package dev.opencoach.core.journal
 
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.journal.port.JournalRepository
 import dev.opencoach.core.model.UserId
 import java.time.Instant

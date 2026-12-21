@@ -7,7 +7,7 @@ import dev.opencoach.app.support.activityDetail
 import dev.opencoach.app.support.activityFile
 import dev.opencoach.app.support.activitySummary
 import dev.opencoach.app.support.sleepRecord
-import dev.opencoach.core.workout.HeartRateZoneRow
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.workout.TypeCount
 import dev.opencoach.core.workout.WorkoutCursor
 import org.assertj.core.api.Assertions.assertThat

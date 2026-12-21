@@ -11,7 +11,7 @@ import dev.opencoach.core.body.BodyFlag
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodyLogRow
 import dev.opencoach.core.body.BodyService
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.BodySource
 import dev.opencoach.core.body.PainPatterns

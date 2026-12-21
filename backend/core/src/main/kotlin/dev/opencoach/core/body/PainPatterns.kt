@@ -3,6 +3,7 @@ package dev.opencoach.core.body
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalGroup
 import dev.opencoach.core.journal.JournalItem
+import dev.opencoach.core.model.BodyPart
 import java.time.LocalDate
 
 enum class PatternStatus { OK, NOT_ENOUGH_DATA }

@@ -35,7 +35,8 @@ import { MoreBody, MoreRow, useMore } from "./MoreDisclosure";
 import { useMeasured, useWide } from "./useWide";
 import { useGoalDirection } from "./useGoalDirection";
 import { CheckInPanel } from "./CheckInPanel";
-import { CoachNoteCard } from "./CoachNoteCard";
+import { CoachNoteCard, NOTE_REPLY_HREF } from "./CoachNoteCard";
+import { useLargeText } from "@/lib/display";
 import { useCoachNote } from "./useCoachNote";
 import { SeenCard } from "./SeenCard";
 import { TopLine } from "./SyncControl";
@@ -135,8 +136,8 @@ const measureStrengthRow = (el: HTMLAnchorElement | null) => {
 };
 
 /**
- * ADR 0015 section 6: ONE door on Vandaag when strength advice is open, first in the door list (D9: one list), with the
- * app's words: "Kracht: 2 voorstellen" over "Dumbbell bench press 18 → 20 kg en 1 ander voorstel". It reads
+ * ADR 0015 section 6: ONE door on Vandaag when strength advice is open, in the door list (D9: one list; second, after "Vraag je
+ * coach" and the draft door), with the app's words: "Kracht: 2 voorstellen" over "Dumbbell bench press 18 → 20 kg en 1 ander voorstel". It reads
  * /api/strength on its own and stays silent while loading, on any failure and when nothing is open.
  */
 export function StrengthLine() {
@@ -146,8 +147,8 @@ export function StrengthLine() {
   useEffect(() => {
     if (read.state !== "loading") lastStrengthOpen = open.length > 0;
   }, [read.state, open.length]);
-  // Late-answer shift (V5-2): the row is the FIRST row of the doors card, so landing late would push every row below it.
-  // Nothing renders while loading unless this visit already knew a Kracht row exists (an earlier read in this session), then
+  // Late-answer shift (V5-2): the row comes right after "Vraag je coach" (and the draft door, when there is one), so landing late
+  // would push every row below it. Nothing renders while loading unless this visit already knew a Kracht row exists (an earlier read in this session), then
   // its height is held by an inert placeholder that the real row replaces in place. No Kracht row (or a failed read) never
   // leaves a gap: the placeholder goes with the answer, and with no hint nothing is rendered at all. A cold first load
   // with open advice cannot know and inserts the row (documented in the hand-back).
@@ -258,14 +259,15 @@ function PlanRow({ row }: { row: FitRow }) {
 /**
  * Vandaag in design v5 V5-2 (docs/design/v5/system.md §13, §14; ADR 0024 §4.5 "Amendment V5-2"): ONE fixed order, the verdict
  * first for everyone. Phone: date line · hero · [Eten │ Gewicht with a LOSE/GAIN goal] · plan · [Eten │ Gewicht otherwise] ·
- * Even checken (its last row "Vraag je coach") · coach note · why card · Je lijf · doors (the disclosure row last) · the
- * disclosure content (one answers card, Bij jou gezien, Alle cijfers). Wide (≥ 1176): left hero, why, plan, Even checken;
- * right coach note, tiles, Je lijf, doors; the disclosure content below both. The DOM is the visual order in both layouts
+ * Even checken (its last row "Er doet iets pijn"; at large text directly under the hero) · coach note · why card · Je lijf (only with an
+ * open spot) · doors ("Vraag je coach" first, the disclosure row last) · the disclosure content (one answers card, Bij jou gezien, Alle
+ * cijfers). Wide (≥ 1176): left hero, why, plan, Even checken; right coach note, tiles, Je lijf, doors; the disclosure content below both. The DOM is the visual order in both layouts
  * (§13.3). Only the weight direction moves anything (the tiles); every block is a card by its job, never a card in a card.
  */
 export function TodayView() {
   const { status: t, home: h, onboarding } = useT();
   const wide = useWide();
+  const large = useLargeText(); // BL-210: "Grote letters en veel contrast" (the switch only: a browser's own zoom is not read)
   // the server renders the phone stack; until the client has measured, a wide window hides it (status.css) instead of showing a jump
   const measured = useMeasured();
   const more = useMore();
@@ -334,23 +336,37 @@ export function TodayView() {
   // ADR 0033 5.1 / D92 / E40: a call from the check-in alone (NONE, PENDING) has the check-in as its first read, directly
   // under the hero (then the tiles and the plan); a Garmin call has it after them (V5-2 §13.1 rows 3-5).
   const checkinFirst = isCheckin(s);
-  // the prompt slot: the Even checken card (its last row is "Vraag je coach"), then the next-step cards (proposal, draft)
+  // BL-210: with "Grote letters en veel contrast" on, the check-in card stands directly under the hero. Its own flag, not `checkinFirst`
+  // (that one also keeps the next-step cards with the card): only the card moves, the next-step cards stay after food, weight and plan.
+  const checkInCard = (
+    <CheckInPanel
+      key={`${s.date}:${announced}`}
+      readAt={readAt}
+      s={s}
+      home={home}
+      canAskCoach={!plan.week || (plan.week.coach.enabled && plan.week.coach.available)}
+      onSaved={() => {
+        plan.rereadAfterCheckIn();
+        return reread();
+      }}
+    />
+  );
+  const proposals = <TodayProposals week={planWeek} today={s.date} onWeek={(wk) => (wk ? plan.setWeek(wk) : void plan.reread())} />;
+  // the prompt slot: the Even checken card (its rows end with "Er doet iets pijn"), then the next-step cards (proposal, draft).
+  // The wrapper that holds the card has ONE key wherever it stands (a sibling of the same parent, so React moves it instead of
+  // mounting a new one): turning large text on or off while the card is open keeps its open spots and its pending answers.
+  // The next-step cards (`proposals`) are not so lucky: at large text they leave this wrapper for "next-slot" (and back), so they move
+  // between wrappers and remount, losing their local state once. The lead accepts this (review 2026-12-18); only the check-in card is kept.
   const checkIn = (
-    <div className="v3-la">
-      <CheckInPanel
-        key={`${s.date}:${announced}`}
-        readAt={readAt}
-        s={s}
-        home={home}
-        canAskCoach={!plan.week || (plan.week.coach.enabled && plan.week.coach.available)}
-        onSaved={() => {
-          plan.rereadAfterCheckIn();
-          return reread();
-        }}
-      />
-      <TodayProposals week={planWeek} today={s.date} onWeek={(wk) => (wk ? plan.setWeek(wk) : void plan.reread())} />
+    <div key="card-slot" className="v3-la">
+      {checkInCard}
+      {proposals}
     </div>
   );
+  // directly under the hero: the whole slot of a check-in call, the card alone at large text; after the plan: the whole slot, or at
+  // large text only the next-step cards (their wrapper is empty and gone without one: `.v3-la:empty`)
+  const upSlot = checkinFirst ? checkIn : large ? <div key="card-slot" className="v3-la">{checkInCard}</div> : null;
+  const lateSlot = checkinFirst ? null : large ? <div key="next-slot" className="v3-la">{proposals}</div> : checkIn;
   // row 3/4: Eten │ Gewicht tiles, placed by the weight direction (only they move); the plan is its own card
   const tiles = readouts.length > 0 ? <Fits rows={readouts} className="v5-tiles" tile /> : null;
   // the plan: a section header (Gepland, Je week ›) above its one-row card; the start times are figures (num, 640)
@@ -371,11 +387,13 @@ export function TodayView() {
   // the coach note (ADR 0027 §6 amendment N7); while the first sync runs the app (not the coach) says so, plainly, in its place
   const noteBlock = coachReading ? <p className="v3-reading">{onboarding.words["today.coachReading"]}</p> : note ? <CoachNoteCard text={note.text} writtenAt={note.writtenAt} /> : null;
   const why = <WhyCard s={s} home={home} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} />;
-  const body = (
-    <div className="v5-card v5-body v4-spots-out">
-      <SpotRows spots={s.recovery.spots} />
-    </div>
-  );
+  // Je lijf: one row per open spot; without one no card and no gap ("Er doet iets pijn" is in the check-in card, BL-265)
+  const body =
+    s.recovery.spots.length > 0 ? (
+      <div className="v5-card v5-body v4-spots-out">
+        <SpotRows spots={s.recovery.spots} />
+      </div>
+    ) : null;
   // E37 (O3 fix B5): no Garmin disclosure on any CHECKIN call, PENDING included; its key banner is the door to Garmin
   const doors = (
     <Doors
@@ -385,6 +403,13 @@ export function TodayView() {
       method={false}
       lead={
         <>
+          {/* BL-265: always the first row (Kracht and the draft door arrive late and push only what is under them), also with the coach off */}
+          <Link className="v4-door" href={NOTE_REPLY_HREF}>
+            <span>
+              <b>{w("chat.placeholderShort")}</b>
+            </span>
+            <Chevron />
+          </Link>
           <DraftDoor week={planWeek} next={nextWeek} />
           <StrengthLine />
         </>
@@ -430,10 +455,10 @@ export function TodayView() {
         <div className="v5-cols" data-order={goalOrder ? "goal" : "day"}>
           <div className="v5-col v5-col-l">
             {hero}
-            {checkinFirst && checkIn}
+            {upSlot}
             {why}
             {planCard}
-            {!checkinFirst && checkIn}
+            {lateSlot}
           </div>
           <div className="v5-col v5-col-r">
             {noteBlock}
@@ -446,11 +471,11 @@ export function TodayView() {
         // §13.1: one flat stack, the visual order; the weight direction moves only the tiles (rows 3 and 4)
         <div className="v5-stack" data-order={goalOrder ? "goal" : "day"}>
           {hero}
-          {checkinFirst && checkIn}
+          {upSlot}
           {goalOrder && tiles}
           {planCard}
           {!goalOrder && tiles}
-          {!checkinFirst && checkIn}
+          {lateSlot}
           {noteBlock}
           {why}
           {body}

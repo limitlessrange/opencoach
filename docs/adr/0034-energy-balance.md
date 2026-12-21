@@ -81,7 +81,8 @@ The next free migration is **V49** (last: `V48__coach_note_feel_ask.sql`).
 5. **"Grote letters en veel contrast"** (owner decision 2), for everyone, any function state. Stored server-side in
    `user_display.large_text` (§9), so it follows the person to every device (settings parity: editable in Instellingen ›
    Weergave on both clients, and as one row on the flow's Welkom screen so the rest of the flow is readable). It changes
-   **tokens only**, never layouts:
+   **tokens only**, never layouts (one exception, 2026-12-17, BL-210, owner: on Vandaag the check-in card comes directly under the
+   advice; `docs/design/v5/system.md` §13.1. This also holds for D1):
    - Web: the server sets `<html data-display="large">` from the `gc-display` cookie (written by every
      `GET/PUT /api/display` response, like `gc-fn`, ADR 0033 E57; no flash). Under it: `--fs-text`/`--fs-body`/`--fs-title`
      21 px, `--fs-sub` 19, `--fs-foot`/`--fs-footnote` 17, `--fs-cap`/`--fs-caption` 16, `--fs-title3` 26, `--fs-readout` 40,

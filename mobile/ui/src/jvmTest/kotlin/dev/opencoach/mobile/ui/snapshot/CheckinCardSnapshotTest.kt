@@ -179,6 +179,10 @@ class CheckinCardSnapshotTest {
     fun `at the largest text size the first view has the words under the title`() = shoot("first-view", read("status"), height = 5200, ax5 = true)
 
     @Test
+    fun `at the largest text size after a tap the word is selected and the line says Opgeslagen`() =
+        shoot("after-tap", read("status"), mutableMapOf(put to ok), height = 5200, ax5 = true) { tapEnergy("Oké", "Opgeslagen") }
+
+    @Test
     fun `at the largest text size a failed save keeps the track and the line`() =
         shoot("failed-save", read("status"), mutableMapOf(put to failed), height = 5200, ax5 = true) { tapEnergy("Moe", "‘Moe’ is niet opgeslagen") }
 
@@ -264,7 +268,7 @@ class CheckinCardSnapshotTest {
         }
         waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.journal.SpotTags.QUESTION).isNotEmpty() }
         host?.stores?.today?.answerSpot(ankle, dev.opencoach.mobile.api.BodyAnswer.WORSE)
-        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Niet opgeslagen", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("niet opgeslagen", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         waitForIdle()
         save("spot-page-failed", if (ax5) "iphone-ax5-light" else "iphone-light")
     }
@@ -288,7 +292,7 @@ class CheckinCardSnapshotTest {
         val tag = dev.opencoach.mobile.ui.screens.journal.BodyTags.FOLLOW + knee
         waitUntil(timeoutMillis = 10_000) { tagged(tag).isNotEmpty() && host?.stores?.today?.status?.state?.value is dev.opencoach.mobile.state.LoadState.Data }
         onAllNodes(hasText("Slechter") and androidx.compose.ui.test.hasAnyAncestor(hasTestTag(tag)) and hasClickAction()).onFirst().performScrollTo().performClick()
-        waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.journal.BodyTags.FOLLOW_FAILED + knee).isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { textOf(dev.opencoach.mobile.ui.screens.journal.BodyTags.FOLLOW_LINE + knee)?.contains("niet opgeslagen") == true }
         waitForIdle()
         save("body-page-failed", if (ax5) "iphone-ax5-light" else "iphone-light")
     }
@@ -298,6 +302,49 @@ class CheckinCardSnapshotTest {
 
     @Test
     fun `at the largest text size the body page shows the failed line`() = bodyPageFailed(ax5 = true)
+
+    // ---- BL-260, BL-046: the two sore-spot pages with their question, no failure (light and dark; default size and AX5) ----
+
+    @Test
+    fun `at the largest text size the spot page on the iPhone SE`() = spotPageOpen(ax5 = true, dark = false, width = 375, name = "se-ax5-light")
+
+    private fun spotPageOpen(ax5: Boolean, dark: Boolean, width: Int = 393, name: String? = null) = runDesktopComposeUiTest(width, if (ax5) 6000 else 2400) {
+        val ankle = "gastrocnemius-right"
+        setContent {
+            dev.opencoach.mobile.ui.PageHost(mutableMapOf(), mutableListOf(), emptyMap(), {}, dark = dark, a11y = if (ax5) PlatformA11y.Ax5 else null) { h ->
+                dev.opencoach.mobile.ui.screens.journal.SpotPage(h.stores.today, ankle, {})
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.journal.SpotTags.ANSWERS).isNotEmpty() }
+        waitForIdle()
+        save("spot-page", name ?: ((if (ax5) "iphone-ax5" else "iphone") + (if (dark) "-dark" else "-light")))
+    }
+
+    private fun bodyPageOpen(ax5: Boolean, dark: Boolean) = runDesktopComposeUiTest(393, if (ax5) 6000 else 2400) {
+        val knee = "knee-left"
+        val followUps = JsonArray(listOf(Json.parseToJsonElement("""{"part":"$knee","last":{"date":"2026-11-21","kind":"SORE","severity":"MILD"},"since":"2026-11-21"}""")))
+        val routes = mutableMapOf("/api/home" to edit(read("home"), listOf("body", "followUps"), followUps))
+        setContent {
+            dev.opencoach.mobile.ui.PageHost(routes, mutableListOf(), emptyMap(), {}, dark = dark, a11y = if (ax5) PlatformA11y.Ax5 else null) { h ->
+                dev.opencoach.mobile.ui.screens.journal.BodyPage(h.stores.bodyLog, {}, {})
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.journal.BodyTags.ANSWERS + knee).isNotEmpty() }
+        waitForIdle()
+        save("body-page", (if (ax5) "iphone-ax5" else "iphone") + (if (dark) "-dark" else "-light"))
+    }
+
+    @Test
+    fun `the spot page with its question in light and dark`() { spotPageOpen(ax5 = false, dark = false); spotPageOpen(ax5 = false, dark = true) }
+
+    @Test
+    fun `at the largest text size the spot page with its question in light and dark`() { spotPageOpen(ax5 = true, dark = false); spotPageOpen(ax5 = true, dark = true) }
+
+    @Test
+    fun `the body page with a question in light and dark`() { bodyPageOpen(ax5 = false, dark = false); bodyPageOpen(ax5 = false, dark = true) }
+
+    @Test
+    fun `at the largest text size the body page with a question in light and dark`() { bodyPageOpen(ax5 = true, dark = false); bodyPageOpen(ax5 = true, dark = true) }
 
     @Test
     fun `at the largest text size the failed save and the first view stand on the real page`() =

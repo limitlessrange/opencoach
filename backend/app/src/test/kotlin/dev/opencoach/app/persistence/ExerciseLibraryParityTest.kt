@@ -1,6 +1,6 @@
 package dev.opencoach.app.persistence
 
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.bodycoach.ExerciseRole
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

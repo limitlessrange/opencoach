@@ -6,6 +6,7 @@ import dev.opencoach.core.dashboard.DayInputs
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.HeartRateSample
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.model.RoutePoint
 import dev.opencoach.core.port.ActivityOverview
 import dev.opencoach.core.port.DailyOverview
@@ -20,7 +21,6 @@ import dev.opencoach.core.port.StatusSession
 import dev.opencoach.core.journal.port.StoredBbEvent
 import dev.opencoach.core.port.Vo2Point
 import dev.opencoach.core.port.WorkoutQueries
-import dev.opencoach.core.workout.HeartRateZoneRow
 import dev.opencoach.core.workout.TypeCount
 import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.workout.WorkoutCursor

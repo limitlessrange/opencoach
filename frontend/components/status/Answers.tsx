@@ -95,11 +95,10 @@ function AnswerGroup({
 }
 
 /**
- * Each spot its own row (36 visual, 44 hit) with its own › to the spot page, after a dashed rule (D7). With [withNew]
- * (the default, Vandaag) the LAST row is "Er doet iets pijn" (D81 section 3, B17): the one entry for a new spot, a list row to the body editor at the region
- * picker, dated today. With no spot it is the only row. It replaces the old "Ergens pijn of stijf?" hint.
+ * Each open spot its own row (36 visual, 44 hit) with its own › to the spot page, after a dashed rule (D7), and one "n more"
+ * row past the first few. It has no "Er doet iets pijn" row: that stands in the check-in card (CheckInPanel, BL-265).
  */
-export function SpotRows({ spots, withNew = true }: { spots: Spot[]; withNew?: boolean }) {
+export function SpotRows({ spots }: { spots: Spot[] }) {
   const { status: t } = useT();
   const shown = spots.slice(0, SPOTS_ON_TODAY);
   const rest = spots.slice(SPOTS_ON_TODAY);
@@ -118,15 +117,6 @@ export function SpotRows({ spots, withNew = true }: { spots: Spot[]; withNew?: b
       {rest.length > 0 && (
         <Link className="v3-more" href={`/body/${rest[0].part}`}>
           <span>{t.spot.more(rest.length, rest.map((x) => partPhrase(x.part)).join(", "))}</span>
-          <Chevron />
-        </Link>
-      )}
-      {withNew && (
-        <Link className="v3-newspot" href={NEW_SPOT_HREF} aria-label={`${t.spot.new}. ${t.spot.newSub}`}>
-          <span className="v3-newspot-t">
-            <b>{t.spot.new}</b>
-            <small>{t.spot.newSub}</small>
-          </span>
           <Chevron />
         </Link>
       )}

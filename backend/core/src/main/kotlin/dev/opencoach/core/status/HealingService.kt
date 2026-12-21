@@ -2,7 +2,7 @@ package dev.opencoach.core.status
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyEpisodes
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.port.BodyLogRepository
 import java.time.Clock

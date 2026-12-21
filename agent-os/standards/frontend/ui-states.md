@@ -21,7 +21,10 @@
 - A live region announces a state change once; never a number that moves with each poll.
 - Hidden is not unmounted: a CSS-hidden iframe or component still fetches; mount it only where it shows.
 - Tests: deferred responses answering out of order, and a GET in flight during a PUT.
-- A component that saves (card, editor, sheet) has its table in the design doc or ADR BEFORE the first brief: action ×
+- A component that saves (card, editor, sheet) has its table in the design doc or ADR BEFORE the first brief, read by a
+  fresh `reviewer` (sonnet) at its commit: per cell the rule line that gives it, every rule line that contradicts a cell
+  (also the start of a visit with saves held), and per row whose line height it keeps at AX5 when its lines change
+  (retro 060: a "When" line contradicted the cell "still there"; five cells ruled after the builds). The table: action ×
   state (idle, running, waiting, failed, superseded, stored and read again) → guard, fields, lines. A cell says what the
   person sees, per screen and per answer after which the server sends something else; "as served" or "as now" is not a
   cell (retro 054: "Weg" closes the spot, so its page drops the question and the web says nothing was reported).

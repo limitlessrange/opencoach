@@ -1,9 +1,21 @@
 package dev.opencoach.mobile.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.ui.components.TabBarClearance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
@@ -24,6 +36,7 @@ import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.ui.screens.today.TodayScreen
 import dev.opencoach.mobile.ui.screens.today.TodayTags
 import dev.opencoach.mobile.ui.snapshot.Snapshots
+import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcTheme
 import dev.opencoach.mobile.ui.theme.PlatformA11y
 import kotlinx.serialization.json.Json
@@ -79,6 +92,26 @@ internal object CheckinHarness {
         return edit(edit(read("status"), listOf("recovery", "spots"), JsonArray(kept)), listOf("verdict", "checkin"), checkin)
     }
 
+    /** The scrolling page's area and the floating tab bar of [Today] with insets. */
+    const val AREA = "harness.area"
+    const val TAB_BAR = "harness.tabbar"
+
+    const val ANKLE = "gastrocnemius-right"
+    const val KNEE = "knee-left"
+    const val HIP = "hip-flexor-left"
+
+    /**
+     * The status fixture with THREE due spots (BL-264): its two spots plus a third made like the knee, as another part (derived from the
+     * fixture, synthetic). [answered]: part -> answer code, answered today, as `statusWith`.
+     */
+    fun threeSpots(answered: Map<String, String> = emptyMap(), energy: Int? = null, done: Boolean = false): String {
+        val base = statusWith(listOf(ANKLE, KNEE), answered, energy, done)
+        val spots = Json.parseToJsonElement(base).jsonObject.getValue("recovery").jsonObject.getValue("spots") as JsonArray
+        val knee = spots.map { it.jsonObject }.first { it.getValue("part").jsonPrimitive.content == KNEE }
+        val third = JsonObject(knee + ("part" to JsonPrimitive(HIP)) + ("answeredToday" to JsonPrimitive(HIP in answered)))
+        return edit(base, listOf("recovery", "spots"), JsonArray(spots + third))
+    }
+
     private class Shell { val nav = NativeNav({ _, _ -> }, {}) }
 
     @Composable
@@ -102,6 +135,16 @@ internal object CheckinHarness {
         seen: MutableList<String>? = null,
         /** The screen reads the served functions (`/api/functions`), so the Garmin mode (none, pending) shapes Vandaag as in the app. */
         withFunctions: Boolean = false,
+        /** The switch "Grote letters en veel contrast". */
+        largeText: Boolean = false,
+        /**
+         * The window as the app's shell gives it: [topInset] (the status bar) and [bottomInset] (the home indicator) are not the page's, and
+         * [tabBar] floats over the page's bottom (72 high, tagged [TAB_BAR]; the page's clearance is the shell's `TabBarClearance`). The page
+         * itself is tagged [AREA]. All zero/false = the page fills the window (the other tests).
+         */
+        topInset: Dp = 0.dp,
+        bottomInset: Dp = 0.dp,
+        tabBar: Boolean = false,
     ) {
         val scope = rememberCoroutineScope()
         val shell = remember { Shell() }
@@ -111,10 +154,16 @@ internal object CheckinHarness {
             val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("status", routes = all, writes = writes, gates = gates, seen = seen))
             AppHost(settings, { api }, scope, todayDate = { "2026-11-22" }, minuteOfDay = { 12 * 60 }).also(onHost)
         }
-        GcTheme(regular = regular, darkOverride = dark, a11yOverride = a11y) {
-            CompositionLocalProvider(LocalLang provides lang, LocalNativeNav provides shell.nav) {
+        GcTheme(regular = regular, darkOverride = dark, a11yOverride = a11y, largeText = largeText) {
+            CompositionLocalProvider(LocalLang provides lang, LocalNativeNav provides shell.nav, LocalBottomClearance provides (if (tabBar) TabBarClearance else 0.dp)) {
                 val s = host.stores
-                if (!shown()) Unit else if (verloop)dev.opencoach.mobile.ui.screens.days.VerloopScreen(s.today, s.api, regular = regular, onSettings = {}, onOpenDay = {}) else TodayScreen(s.today, host.settings.jargon, {}, {}, regular = regular, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach, functions = if (withFunctions) s.functions else null)
+                // The page's own ground (as the app's shell gives it, and as PageHost): a snapshot judges the cards against it, not the harness' white.
+                Box(Modifier.fillMaxSize().background(Gc.colors.bg)) {
+                    Box(Modifier.fillMaxSize().padding(top = topInset, bottom = bottomInset).testTag(AREA)) {
+                        if (!shown()) Unit else if (verloop)dev.opencoach.mobile.ui.screens.days.VerloopScreen(s.today, s.api, regular = regular, onSettings = {}, onOpenDay = {}) else TodayScreen(s.today, host.settings.jargon, {}, {}, regular = regular, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach, functions = if (withFunctions) s.functions else null)
+                        if (tabBar) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp).testTag(TAB_BAR))
+                    }
+                }
             }
         }
     }

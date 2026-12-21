@@ -1,7 +1,7 @@
 package dev.opencoach.core.route
 
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.model.RoutePoint
-import dev.opencoach.core.workout.HeartRateZoneRow
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant

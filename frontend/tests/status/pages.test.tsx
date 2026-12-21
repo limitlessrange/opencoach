@@ -152,6 +152,26 @@ describe("the spot page (/body/[part])", () => {
     expect(put?.[0]).toBe("/api/body/today/gastrocnemius-right/follow-up");
   });
 
+  // BL-268: the subject is the Vandaag card's (mark, then the question as its own text); the caption is its own line under it.
+  it("the question is a subject line with no severity mark and the card's caption on its own line under it (checkin.spotQ)", async () => {
+    setActiveLang("nl");
+    serve(f.morning, { "gastrocnemius-right": f.healingCalf });
+    const { container } = render(<SpotView part="gastrocnemius-right" />);
+    await readyH1();
+    const q = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>("#v3-spot-q");
+      expect(el).not.toBeNull();
+      return el as HTMLElement;
+    });
+    expect(q).toHaveClass("v4-q-h");
+    expect(q.querySelector(".sev")).toBeNull(); // the eyebrow has the mark, the question none (as in the app)
+    expect(q.querySelector(".v3-spot-q-t")).toHaveTextContent(/^Hoe is je .+ vandaag\?$/);
+    expect(q).not.toHaveTextContent("Vergeleken met gisteren");
+    const caption = q.nextElementSibling as HTMLElement;
+    expect(caption).toHaveClass("v4-q-sub");
+    expect(caption.textContent).toBe("Vergeleken met gisteren?");
+  });
+
   // D81 section 3 (B17): the question is the Vandaag track, a tap saves, there is no Opslaan.
   describe("B17: the spot question is the Vandaag track", () => {
     const answeredToday = (answer: "BETTER" | "SAME" | "WORSE" | "GONE"): Healing => ({
@@ -174,7 +194,7 @@ describe("the spot page (/body/[part])", () => {
       await userEvent.click(within(track).getByRole("radio", { name: "Slechter" }));
       await waitFor(() => expect(sentAnswers(fn)).toEqual(["SAME", "WORSE"]));
       expect(within(track).getByRole("radio", { name: "Slechter" })).toHaveAttribute("aria-checked", "true");
-      expect(screen.getByText("Dit antwoord geldt ook op Vandaag. Tik een ander om het te wijzigen.")).toBeInTheDocument();
+      expect(document.querySelector(".v3-foot")).toHaveTextContent("Je antwoord geldt ook op Vandaag. Tik een ander om het te wijzigen.");
     });
 
     it("§13.5: the page answers through the day's queue: taps in a row on a slow line send the first, then only the last (never two for one part)", async () => {
@@ -207,48 +227,300 @@ describe("the spot page (/body/[part])", () => {
       expect(screen.queryByRole("button", { name: "Opslaan" })).toBeNull();
     });
 
-    it("a spot that closed meanwhile (409 NO_FOLLOW_UP) says so, with no 'Niet opgeslagen · Opnieuw' line, and the segment goes back", async () => {
+    it("refused for good (409 NO_FOLLOW_UP): the refused sentence under the track, no Opnieuw, no closing sentence, the segment goes back, no re-read of the page; the next visit is without it", async () => {
       setActiveLang("nl");
       const fn = serve(f.morning, { "gastrocnemius-right": answeredToday("SAME") });
       vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" ? Promise.resolve(json({ code: "NO_FOLLOW_UP" }, 409)) : fn(p, init))));
+      const page = render(<SpotView part="gastrocnemius-right" />);
+      await readyH1();
+      const reads = () => fn.mock.calls.filter((c) => c[1]?.method !== "PUT" && String(c[0]).includes("healing")).length;
+      const before = reads();
+      await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
+      await waitFor(() => expect(document.querySelector(".v4-saved")).toHaveTextContent("Deze plek staat niet meer open, je antwoord is niet opgeslagen."));
+      expect(within(document.querySelector(".v4-saved") as HTMLElement).queryByRole("button")).toBeNull();
+      expect(document.querySelector(".v3-foot")).toBeNull(); // no closing sentence after a refusal
+      expect(screen.getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "true");
+      expect(reads()).toBe(before);
+      page.unmount();
+      render(<SpotView part="gastrocnemius-right" />);
+      await readyH1();
+      expect(document.querySelector(".v4-saved")).not.toHaveTextContent("niet meer open");
+      expect(document.querySelector(".v3-foot")).toHaveTextContent("Je antwoord geldt ook op Vandaag.");
+    });
+
+    it("any other 409 stays a failed save: 'Opnieuw', not the refused sentence", async () => {
+      setActiveLang("nl");
+      const fn = serve(f.morning, { "gastrocnemius-right": answeredToday("SAME") });
+      vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" ? Promise.resolve(json({ code: "CONFLICT" }, 409)) : fn(p, init))));
       render(<SpotView part="gastrocnemius-right" />);
       await readyH1();
       await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
-      expect(await screen.findByText("Je meldde hier vandaag niets. Hieronder je eerdere keren.", { selector: ".v3-problem" })).toBeInTheDocument();
-      expect(document.querySelector(".v4-saved")?.textContent).toBe("");
-      expect(screen.getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "true");
+      await waitFor(() => expect(document.querySelector(".v4-saved")).toHaveTextContent("‘Beter’ is niet opgeslagen"));
+      expect(within(document.querySelector(".v4-saved") as HTMLElement).getByRole("button", { name: "Opnieuw" })).toBeInTheDocument();
+      expect(document.querySelector(".v4-saved")).not.toHaveTextContent("niet meer open");
     });
 
     it("a failed save reverts the segment and says 'Niet opgeslagen · Opnieuw'; Opnieuw saves it again", async () => {
       setActiveLang("nl");
       const fn = serve(f.morning, { "gastrocnemius-right": answeredToday("SAME") });
       let fail = true;
-      vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" && fail ? Promise.resolve(json({ code: "X" }, 500)) : fn(p, init))));
+      // the server answers what it holds: "Beter" once that was stored (a later read of the page must not bring the old word back)
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((p: string, init?: RequestInit) => {
+          if (init?.method === "PUT") return fail ? Promise.resolve(json({ code: "X" }, 500)) : fn(p, init);
+          if (!fail && p === "/api/healing/gastrocnemius-right") return Promise.resolve(json(answeredToday("BETTER")));
+          return fn(p, init);
+        }),
+      );
       render(<SpotView part="gastrocnemius-right" />);
       await readyH1();
       await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
-      await waitFor(() => expect(document.querySelector(".v4-saved")?.textContent).toMatch(/Niet opgeslagen/));
+      await waitFor(() => expect(document.querySelector(".v4-saved")?.textContent).toMatch(/‘Beter’ is niet opgeslagen/));
+      expect(document.querySelector(".v4-saved")?.textContent).toContain(`opgeslagen${String.fromCharCode(0xa0)}· Opnieuw`); // the dot never starts a line
       expect(screen.getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "true");
       expect(screen.getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "false");
       fail = false;
-      const reads = () => fn.mock.calls.filter((c) => c[1]?.method !== "PUT" && String(c[0]).includes("gastrocnemius-right")).length;
+      const reads = () => vi.mocked(fetch).mock.calls.filter((c) => c[1]?.method !== "PUT" && String(c[0]).includes("gastrocnemius-right")).length;
       const before = reads();
       await userEvent.click(within(document.querySelector(".v4-saved") as HTMLElement).getByRole("button", { name: "Opnieuw" }));
       await waitFor(() => expect(screen.getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true"));
-      expect(document.querySelector(".v4-saved")?.textContent).toBe("");
+      expect(document.querySelector(".v4-saved")).toHaveTextContent("Opgeslagen · telt mee in je advies");
       await waitFor(() => expect(reads()).toBe(before + 1)); // the curve and the reports follow the stored answer, also after Opnieuw
     });
   });
 
-  it("a part with nothing open: the physio line still shows, no curve, no question", async () => {
+  it("a part with nothing open and nothing answered today: the head stands, no curve, no question, no physio advice, no 'Wat bij jou samenvalt'; the status was read for today's answer", async () => {
     setActiveLang("nl");
-    serve(f.morning, { "knee-left": f.healingClosed });
+    const fn = serve(f.morning, { "knee-left": f.healingClosed });
     render(<SpotView part="knee-left" />);
-    expect(await readyH1()).toHaveTextContent("Op dit moment niet open.");
-    expect(screen.getByText(/fysiotherapeut/)).toBeInTheDocument();
+    const h1 = await readyH1();
+    expect(h1).toHaveTextContent("Op dit moment niet open.");
+    expect(h1).not.toHaveTextContent("Eerdere keren zie je hieronder."); // no earlier times
+    expect(screen.queryByText(/fysiotherapeut/)).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Wat bij jou samenvalt" })).toBeNull();
     expect(screen.queryByRole("img", { name: /ernst per dag/ })).toBeNull();
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByText("Nog geen eerdere keren.")).toBeInTheDocument();
+    expect(fn.mock.calls.some((c) => c[0] === "/api/status")).toBe(true);
+  });
+
+  // BL-263 (v5 §13.5 "The spot page"): the question stays for the rest of the day, "Weg" too; a closed spot keeps its panel.
+  describe("BL-263: the question stays after an answer, also after 'Weg'", () => {
+    const NB = String.fromCharCode(0xa0);
+    const PART = "gastrocnemius-right";
+    const closedWithPast: Healing = { ...f.healingClosed, part: PART, past: f.healingCalf.past };
+    const answeredGone = (s: Status): Status => ({ ...s, verdict: { ...s.verdict, checkin: { done: true, energy: 3, spotAnswers: [{ part: PART, answer: "GONE" }] } } });
+    const answeredToday = (answer: "BETTER" | "SAME" | "WORSE" | "GONE"): Healing => ({
+      ...f.healingCalf,
+      open: { ...f.calf, answeredToday: true, days: [...f.calf.days.slice(0, -1), { ...f.calf.days[f.calf.days.length - 1], answer }] },
+    });
+    const day1 = (): Healing => ({ ...f.healingCalf, open: { ...f.calf, since: f.morning.date, day: 1, answeredToday: false } });
+    /** The earlier-times aside, exact (a text matcher would fold the no-break spaces). */
+    const aside = () => document.querySelector("#v3-past-h")?.nextElementSibling?.textContent;
+    const statusReads = (fn: ReturnType<typeof serve>) => fn.mock.calls.filter((c) => c[0] === "/api/status").length;
+
+    it("a spot reported for the first time today is asked nowhere: no question, no counted link", async () => {
+      setActiveLang("nl");
+      serve(f.morning, { [PART]: day1() });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+      expect(screen.queryByText("Vergeleken met gisteren?")).toBeNull();
+    });
+
+    it("a day-1 spot with an answer of today (the status says so) is asked: today's answer is selected", async () => {
+      setActiveLang("nl");
+      const open = { ...f.calf, since: f.morning.date, day: 1, answeredToday: true, days: [{ ...f.calf.days[f.calf.days.length - 1], answer: "SAME" as const }] };
+      serve(f.morning, { [PART]: { ...f.healingCalf, open } });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(screen.getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "true");
+    });
+
+    it("the stored answer shows '✓ Opgeslagen · telt mee in je advies' and the closing sentence with 'Tik een ander'; before any answer only 'Je antwoord geldt ook op Vandaag.'", async () => {
+      setActiveLang("nl");
+      serve(f.morning, { [PART]: f.healingCalf });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      const line = () => document.querySelector(".v4-saved") as HTMLElement;
+      expect(line().textContent).toBe(""); // its room is reserved (class), nothing said yet
+      expect(line()).toHaveClass("v4-saved-keep");
+      expect(document.querySelector(".v3-foot")?.textContent).toBe("Je antwoord geldt ook op Vandaag.");
+      await userEvent.click(screen.getByRole("radio", { name: "Slechter" }));
+      await waitFor(() => expect(line()).toHaveTextContent("Opgeslagen · telt mee in je advies"));
+      expect(line().querySelector(".v4-tick")).not.toBeNull();
+      expect(document.querySelector(".v3-foot")?.textContent).toBe("Je antwoord geldt ook op Vandaag. Tik een ander om het te wijzigen.");
+    });
+
+    it("'Weg': the page reads again, the spot is closed, and the question stays with 'Weg' selected and its stored line; the head says it is not open", async () => {
+      setActiveLang("nl");
+      const state = { closed: false };
+      const fn = serve(f.morning, { [PART]: f.healingCalf });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((p: string, init?: RequestInit) => {
+          if (init?.method === "PUT") {
+            state.closed = true;
+            return fn(p, init);
+          }
+          if (state.closed && p === `/api/healing/${PART}`) return Promise.resolve(json(closedWithPast));
+          return fn(p, init);
+        }),
+      );
+      render(<SpotView part={PART} />);
+      await readyH1();
+      await userEvent.click(screen.getByRole("radio", { name: "Weg" }));
+      await waitFor(() => expect(document.querySelector("[data-open=false]")).not.toBeNull());
+      const h1 = screen.getByRole("heading", { level: 1 });
+      expect(h1.textContent?.replace(/ /g, " ")).toBe("Op dit moment niet open. Eerdere keren zie je hieronder.");
+      expect(screen.getByRole("radio", { name: "Weg" })).toHaveAttribute("aria-checked", "true");
+      expect(document.querySelector(".v4-saved")).toHaveTextContent("Opgeslagen · telt mee in je advies");
+      expect(document.querySelector(".v3-eyebrow2")?.querySelector(".sev")).toBeNull(); // no mark on a closed spot
+      expect(document.querySelector(".v3-eyebrow2")?.textContent).not.toContain("·"); // no kind, no day: the name only
+      expect(screen.queryByRole("img", { name: /ernst per dag/ })).toBeNull();
+      expect(screen.queryByText(/fysiotherapeut/)).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Wat bij jou samenvalt" })).toBeNull();
+      // the queue held the answer: no status read was needed
+      expect(statusReads(fn)).toBe(0);
+      // the aside: "{n} keer" with a no-break space, without "daarom 'meestal'"
+      expect(aside()).toBe(`3${NB}keer`);
+      expect(document.body.textContent).not.toContain("meestal’");
+    });
+
+    it("§13.5 Opnieuw on the spot page: it stays in place and cannot be used while it sends; failed again = it keeps the focus; stored = the focus goes to the selected word", async () => {
+      setActiveLang("nl");
+      const fn = serve(f.morning, { [PART]: answeredToday("SAME") });
+      const puts: ((r: Response) => void)[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" ? new Promise<Response>((res) => puts.push(res)) : fn(p, init))),
+      );
+      render(<SpotView part={PART} />);
+      await readyH1();
+      await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
+      await act(async () => puts[0](json({ code: "X" }, 500)));
+      const line = () => document.querySelector(".v4-saved") as HTMLElement;
+      const retry = await within(line()).findByRole("button", { name: "Opnieuw" });
+      retry.focus();
+      await userEvent.click(retry);
+      expect(puts).toHaveLength(2);
+      const sending = within(line()).getByRole("button", { name: "Opnieuw" });
+      expect(sending).toBe(retry); // the same button, in place
+      expect(sending).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(sending); // not usable while it sends
+      expect(puts).toHaveLength(2);
+      await act(async () => puts[1](json({ code: "X" }, 500)));
+      await waitFor(() => expect(within(line()).getByRole("button", { name: "Opnieuw" })).not.toHaveAttribute("aria-disabled"));
+      expect(within(line()).getByRole("button", { name: "Opnieuw" })).toHaveFocus(); // failed again: it keeps the focus
+      await userEvent.click(within(line()).getByRole("button", { name: "Opnieuw" }));
+      await act(async () => puts[2](json({ date: f.DATE, part: PART, answer: "BETTER" })));
+      await waitFor(() => expect(line()).toHaveTextContent(/^Opgeslagen/));
+      expect(screen.getByRole("radio", { name: "Beter" })).toHaveFocus();
+    });
+
+    it("§13.5 Opnieuw on the spot page: the focus is not pulled back when it moved to another control while the retry was under way", async () => {
+      setActiveLang("nl");
+      const fn = serve(f.morning, { [PART]: answeredToday("SAME") });
+      const puts: ((r: Response) => void)[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" ? new Promise<Response>((res) => puts.push(res)) : fn(p, init))),
+      );
+      render(<SpotView part={PART} />);
+      await readyH1();
+      await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
+      await act(async () => puts[0](json({ code: "X" }, 500)));
+      await userEvent.click(await within(document.querySelector(".v4-saved") as HTMLElement).findByRole("button", { name: "Opnieuw" }));
+      screen.getByRole("radio", { name: "Slechter" }).focus();
+      await act(async () => puts[1](json({ date: f.DATE, part: PART, answer: "BETTER" })));
+      await waitFor(() => expect(document.querySelector(".v4-saved")).toHaveTextContent(/^Opgeslagen/));
+      expect(screen.getByRole("radio", { name: "Slechter" })).toHaveFocus();
+    });
+
+    it("a spot that is not open has no 'Wat helpt' and no strength line, and its suggestions are not even read; an open one has them", async () => {
+      setActiveLang("nl");
+      const held = { exerciseKey: "SQUAT.GOBLET_SQUAT", stayKg: 16, adviceId: "HOLD:SQUAT.GOBLET_SQUAT:1" };
+      const suggestions = { open: true, spot: { mode: "GENTLE", physio: false, exercises: [] }, held: [held] };
+      const withHelp = (healing: Healing) => {
+        const fn = serve(f.morning, { [PART]: healing });
+        vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (p === `/api/body/suggestions/${PART}` ? Promise.resolve(json(suggestions)) : fn(p, init))));
+        return () => vi.mocked(fetch).mock.calls.filter((c) => c[0] === `/api/body/suggestions/${PART}`).length;
+      };
+      const closedReads = withHelp(closedWithPast);
+      const first = render(<SpotView part={PART} />);
+      await readyH1();
+      expect(screen.queryByRole("heading", { name: "Wat helpt" })).toBeNull();
+      expect(screen.queryByText("Kracht: voor nu niet zwaarder")).toBeNull();
+      expect(closedReads()).toBe(0);
+      first.unmount();
+      const openReads = withHelp(f.healingCalf);
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(await screen.findByRole("heading", { name: "Wat helpt" })).toBeInTheDocument();
+      expect(await screen.findByText("Kracht: voor nu niet zwaarder")).toBeInTheDocument();
+      expect(openReads()).toBe(1);
+    });
+
+    it("the open page's aside keeps 'daarom ‘meestal’' with its no-break spaces", async () => {
+      setActiveLang("nl");
+      serve(f.morning, { [PART]: f.healingCalf });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(aside()).toBe(`3${NB}keer · daarom${NB}‘meestal’`);
+    });
+
+    it("a closed spot opened later in the day: the status holds its answer 'Weg', so the question is asked (the web-only status read)", async () => {
+      setActiveLang("nl");
+      const fn = serve(answeredGone(f.morning), { [PART]: closedWithPast });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(await screen.findByRole("radio", { name: "Weg" })).toHaveAttribute("aria-checked", "true");
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Op dit moment niet open.");
+      expect(document.querySelector(".v4-saved")).toHaveTextContent("Opgeslagen · telt mee in je advies");
+      expect(statusReads(fn)).toBe(1);
+    });
+
+    it("a closed spot with patterns keeps 'Wat bij jou samenvalt' but never the physiotherapist advice", async () => {
+      setActiveLang("nl");
+      serve(f.morning, { [PART]: { ...closedWithPast, patterns: f.healingCalf.patterns } });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(screen.getByRole("heading", { name: "Wat bij jou samenvalt" })).toBeInTheDocument();
+      expect(screen.getByText("Na basketbal meld je vaker ‘slechter’.")).toBeInTheDocument();
+      expect(screen.queryByText(/fysiotherapeut/)).toBeNull();
+    });
+
+    it("the status read fails: no question, the head stands", async () => {
+      setActiveLang("nl");
+      const fn = serve(f.morning, { [PART]: closedWithPast });
+      vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (p === "/api/status" ? Promise.reject(new TypeError("offline")) : fn(p, init))));
+      render(<SpotView part={PART} />);
+      expect(await readyH1()).toHaveTextContent("Op dit moment niet open. Eerdere keren zie je hieronder.");
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+    });
+
+    it("a closed spot whose status holds no answer of it has no question", async () => {
+      setActiveLang("nl");
+      serve(f.morning, { [PART]: closedWithPast });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(screen.queryByRole("radiogroup")).toBeNull();
+    });
+
+    it("the queue holds an answer of the spot (held): the closed page asks it without reading the status", async () => {
+      setActiveLang("nl");
+      serve(f.morning, { [PART]: f.healingCalf });
+      const first = render(<SpotView part={PART} />);
+      await readyH1();
+      await userEvent.click(screen.getByRole("radio", { name: "Zelfde" }));
+      first.unmount();
+      const closing = serve(f.morning, { [PART]: closedWithPast });
+      render(<SpotView part={PART} />);
+      await readyH1();
+      expect(screen.getByRole("radio", { name: "Zelfde" })).toHaveAttribute("aria-checked", "true");
+      expect(statusReads(closing)).toBe(0);
+    });
   });
 
   it("an unknown part id (400 INVALID_PART) says so", async () => {

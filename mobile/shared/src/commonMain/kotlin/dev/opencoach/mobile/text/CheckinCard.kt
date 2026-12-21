@@ -38,6 +38,14 @@ sealed interface CheckinLine {
     data class Taken(val changed: Boolean) : CheckinLine
     /** `checkin.failed` with the lost answer + " · Opnieuw"; [retrying]: Opnieuw has been tapped and has no answer yet. */
     data class Failed(val answer: CheckinAnswer, val retrying: Boolean) : CheckinLine
+    /** `checkin.refused`: the spot is not open any more; no "Opnieuw". */
+    data object Refused : CheckinLine
+    /** The all-spots row's line (`checkin.allOnce`): "One tap for all [n]". */
+    data class AllOnce(val n: Int) : CheckinLine
+    /** `checkin.allSaved`, with a drawn tick: "All [n] saved". */
+    data class AllSaved(val n: Int) : CheckinLine
+    /** `checkin.allFailedOne` ([n] = 1) or `checkin.allFailed`: "[n] spots were not saved"; no "Opnieuw" in the row. */
+    data class AllFailed(val n: Int) : CheckinLine
 }
 
 /**
@@ -55,7 +63,9 @@ object CheckinCard {
      * nothing to ask: the card is the collapsed "Meegenomen" line.
      */
     fun questions(status: Status, expanded: Boolean): List<CheckinQuestion> {
-        val spots = status.recovery.spots.filter { it.kind != BodyKind.UNKNOWN && (expanded || !it.answeredToday) }
+        // Which spot is asked (BL-263): [SpotAsk]. A spot of day 1 without an answer is asked nowhere, "Wijzig" included.
+        val answeredParts = status.verdict.checkin.spotAnswers.map { it.part }.toSet()
+        val spots = status.recovery.spots.filter { if (expanded) SpotAsk.asked(it, status.date, answeredParts) else SpotAsk.due(it, status.date) }
         val energy = expanded || !status.verdict.checkin.done || spots.isNotEmpty()
         // "Wijzig" also asks a spot answered today that the status no longer lists as open ("Weg"): the server still takes a new answer.
         val listed = status.recovery.spots.map { it.part }.toSet()
@@ -93,7 +103,7 @@ object CheckinCard {
         return answers
     }
 
-    /** How many due spots the link "Nog 3 plekken ›" names; null = no link (all of them are open, or none is due). */
+    /** How many due spots the link "Nog 3 zere plekken ›" names; null = no link (all of them are open, or none is due). */
     fun spotsLink(questions: List<CheckinQuestion>, opened: Boolean): Int? = questions.count { it.isSpot }.takeIf { !opened && it > 0 }
 
     /** The status line under the five words (the energy track's own line). */
@@ -111,11 +121,48 @@ object CheckinCard {
         }
     }
 
+    /**
+     * The energy row shows Counts or Provisional at the start of the visit: the row's own line from [energyLine] at that moment, not the
+     * status (the day's queue can hold the energy before the status does: a tap not re-read yet shows the short stored line, a changed
+     * tap still Pending shows Counts while the status holds an energy). Read once at the start of the visit.
+     */
+    fun asksAtStart(viewAtStart: SaverView, provisional: Boolean, askAtStart: Boolean): Boolean =
+        energyLine(viewAtStart, provisional, askAtStart, spotsLink = false, callChanged = false).let { it == CheckinLine.Counts || it == CheckinLine.Provisional }
+
+    /**
+     * The lines whose room the energy row keeps at an accessibility size (v5 section 13.5, lead 2026-12-18): the one it shows before a tap
+     * (Counts, or Provisional) and the stored line it would show in this state: the short "Opgeslagen" while the spots link stands beside it,
+     * the long one otherwise. Never the long line where the row shows the short one (that was a hole under the status text).
+     * [asksAtStart]: the row shows Counts or Provisional at the start of this visit (energy not stored before it and not D92's empty line);
+     * a visit that starts with the energy stored never shows them, so their room is not kept (lead 2026-12-18).
+     */
+    fun energyReserve(provisional: Boolean, spotsLink: Boolean, asksAtStart: Boolean): List<CheckinLine> = listOfNotNull(
+        (if (provisional) CheckinLine.Provisional else CheckinLine.Counts).takeIf { asksAtStart },
+        if (spotsLink) CheckinLine.SavedShort else CheckinLine.Saved(provisional),
+    )
+
+    /** What a spot row's room holds (its own line and the pages' rows): the stored line. */
+    fun spotReserve(provisional: Boolean): List<CheckinLine> = listOf(CheckinLine.Saved(provisional))
+
     /** A spot's own line under its track (reserved from the moment the track is open). */
     fun spotLine(view: SaverView, key: String, provisional: Boolean): CheckinLine = when (val track = view.tracks[key]) {
         TrackState.Saved -> CheckinLine.Saved(provisional)
         is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying)
+        is TrackState.Refused -> CheckinLine.Refused
         else -> CheckinLine.Empty
+    }
+
+    /**
+     * A spot's line under its track on a PAGE (the spot page, the body page), the card's line (v5 section 13.5, "The line under a track"): an
+     * answer of today that is stored says "✓ Opgeslagen · telt mee in je advies" (the provisional form) at any time, not only in the visit of
+     * the tap; a save under way says nothing (it is not stored); a failed one names the lost answer; a refused one says so.
+     * [hasAnswer]: the track holds an answer of today (the queue's word, else the status's).
+     */
+    fun pageSpotLine(view: SaverView, key: String, provisional: Boolean, hasAnswer: Boolean): CheckinLine = when (val track = view.tracks[key]) {
+        TrackState.Pending -> CheckinLine.Empty
+        is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying)
+        is TrackState.Refused -> CheckinLine.Refused
+        else -> if (hasAnswer) CheckinLine.Saved(provisional) else CheckinLine.Empty
     }
 
     /**
@@ -136,9 +183,9 @@ object CheckinCard {
      */
     fun focusTrackAfterRetry(wasOnRetry: Boolean, track: TrackState?): Boolean = wasOnRetry && track == TrackState.Saved
 
-    /** The tracks whose last save failed and is not being sent again right now. */
+    /** The tracks whose last save failed (or was refused for good) and is not being sent again right now. */
     fun failedTracks(view: SaverView): Set<String> =
-        view.tracks.filterValues { it is TrackState.Failed && !it.retrying }.keys
+        view.tracks.filterValues { (it is TrackState.Failed && !it.retrying) || it is TrackState.Refused }.keys
 
     /** The error haptic plays once per failed save: when a track is in [now] that was not in [before] (a second track too; "Opnieuw" failing again). */
     fun newFailure(before: Set<String>, now: Set<String>): Boolean = (now - before).isNotEmpty()
@@ -148,6 +195,15 @@ object CheckinCard {
      * holds a save that is running, waiting or failed ([held], latched for the visit) even when the served status says all is answered.
      */
     fun open(doneAtStart: Boolean, wijzig: Boolean, held: Boolean): Boolean = !doneAtStart || wijzig || held
+
+    /** Whether the server holds anything of today's check-in (the energy step or a spot answer). */
+    fun hasFacts(status: Status): Boolean = status.verdict.checkin.energy != null || status.verdict.checkin.spotAnswers.isNotEmpty()
+
+    /**
+     * v5 section 13.5 "Nothing to ask and nothing answered": the collapsed card holds nothing to take or change, so it is the one row "Er doet
+     * iets pijn" (no hairline above it, no "Meegenomen" line, no "Wijzig"). A CHECKIN call keeps its one door ([editDoor]) and is not this.
+     */
+    fun painRowAlone(status: Status, collapsed: Boolean, editDoor: Boolean): Boolean = collapsed && !editDoor && !hasFacts(status)
 
     /** Which words the card has no "Meegenomen" for: a CHECKIN call (the headline above already is the check-in, ADR 0033 D92). */
     fun mayComplete(checkinAtStart: Boolean): Boolean = !checkinAtStart

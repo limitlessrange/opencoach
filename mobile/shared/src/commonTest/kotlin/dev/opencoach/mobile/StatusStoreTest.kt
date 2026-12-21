@@ -36,6 +36,8 @@ class StatusStoreTest {
         failFollowUp: () -> Boolean = { false },
         /** The body the status read answers with. */
         statusBody: () -> String = { Fixtures.status },
+        /** A spot's follow-up PUT answers 409 NO_FOLLOW_UP (the spot was removed elsewhere) while this says so. */
+        refuseFollowUp: () -> Boolean = { false },
     ): OpenCoachApi {
         var polls = 0
         return OpenCoachApi("http://stub", HttpClient(MockEngine(MockEngineConfig().apply {
@@ -60,6 +62,9 @@ class StatusStoreTest {
                     path.startsWith("/api/checkin") -> """{"date":"2026-11-22","energy":4,"updatedAt":"2026-11-22T06:00:00Z"}"""
                     path.startsWith("/api/body") -> Fixtures.bodyPut
                     else -> "{}"
+                }
+                if (refuseFollowUp() && path.endsWith("/follow-up")) {
+                    return@addHandler respond("""{"code":"NO_FOLLOW_UP"}""", HttpStatusCode.Conflict, headersOf(HttpHeaders.ContentType, "application/json"))
                 }
                 if ((failCheckin && path.startsWith("/api/checkin")) || (failSync() && path == "/api/sync") || (failFollowUp() && path.endsWith("/follow-up"))) {
                     respond("""{"code":"BOOM"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
@@ -220,6 +225,34 @@ class StatusStoreTest {
         assertEquals(2, paths.count { it == "PUT /api/body/today/$part/follow-up" })
         assertEquals(1, open.getValue("/api/body/today/$part/follow-up")[1], "never two at once")
         assertEquals(dev.opencoach.mobile.state.CheckinAnswer.Spot(BodyAnswer.BETTER), card.view.value.picked[part], "the last tap decides")
+    }
+
+    @Test
+    fun `a refusal plans the re-read and the served status then stops asking the spot`() = runTest {
+        var refuse = false
+        var removed = false
+        val paths = mutableListOf<String>()
+        val spotless = dev.opencoach.mobile.api.ApiJson.encodeToString(
+            dev.opencoach.mobile.api.Status.serializer(), served().let { it.copy(recovery = it.recovery.copy(spots = emptyList())) },
+        )
+        val store = TodayStore(this, api(paths, refuseFollowUp = { refuse }, statusBody = { if (removed) spotless else Fixtures.status })) { kotlinx.coroutines.delay(it) }
+        store.reload()
+        advanceUntilIdle()
+        val before = (store.status.state.value as LoadState.Data).value
+        assertTrue(dev.opencoach.mobile.text.CheckinCard.questions(before, false).any { it.key == part }, "the spot is asked before")
+        store.checkinQueue(before).attach("visit 1", { listOf(TodayStore.ENERGY, part) }, { true })
+        refuse = true
+        store.answerSpot(part, BodyAnswer.WORSE)
+        advanceTimeBy(100)
+        assertTrue(store.checkinView.value.tracks[part] is dev.opencoach.mobile.state.TrackState.Refused, "refused")
+        paths.clear()
+        removed = true // the server no longer lists the spot
+        advanceTimeBy(1000)
+        assertEquals(emptyList(), paths.filter { it == "GET /api/status" }, "not before the wait")
+        advanceUntilIdle()
+        assertEquals(1, paths.count { it == "GET /api/status" }, "the re-read ran after the wait")
+        val after = (store.status.state.value as LoadState.Data).value
+        assertFalse(dev.opencoach.mobile.text.CheckinCard.questions(after, false).any { it.key == part }, "the served status stops asking the spot")
     }
 
     @Test

@@ -2,7 +2,7 @@ package dev.opencoach.app.web
 
 import dev.opencoach.core.body.BodyAnswer
 import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.InvalidBodyEntryException

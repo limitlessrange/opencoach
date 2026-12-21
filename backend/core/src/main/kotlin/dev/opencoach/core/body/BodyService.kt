@@ -1,5 +1,6 @@
 package dev.opencoach.core.body
 
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.BodyLogRepository
 import dev.opencoach.core.journal.port.JournalEntryQueries

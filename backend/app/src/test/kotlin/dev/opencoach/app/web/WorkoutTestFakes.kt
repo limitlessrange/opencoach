@@ -1,10 +1,10 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.core.model.HeartRateSample
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.port.WorkoutQueries
-import dev.opencoach.core.workout.HeartRateZoneRow
 import dev.opencoach.core.workout.TypeCount
 import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.workout.WorkoutCursor

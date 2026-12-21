@@ -37,7 +37,6 @@ describe("AppShell", () => {
 
   it.each([
     ["/", "Today"],
-    ["/check-in", "Today"],
     ["/cijfers", "Today"],
     ["/presteren", "Today"],
     ["/herstel", "Today"],

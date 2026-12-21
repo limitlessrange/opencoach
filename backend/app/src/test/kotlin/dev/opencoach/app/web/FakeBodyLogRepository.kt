@@ -3,7 +3,7 @@ package dev.opencoach.app.web
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyActivity
 import dev.opencoach.core.body.BodyLogRow
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.port.BodyLogRepository
 import java.time.LocalDate
 

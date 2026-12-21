@@ -133,6 +133,9 @@ Vandaag, needs a server change and its own ADR).
    composer. It does not move the fold (TodayFoldTest unchanged: it sits below the prompt). Accepted: while the
    check-in holds the slot on an iPhone, the line is below the fold; the Coach tab itself is the always-visible door,
    and step 2 (the daily coach note) brings the coach to the top of Vandaag.
+   **Amended 2026-12-17 (BL-265, owner):** the row is now the first row of the doors card, a plain row like the ones under it; its old
+   place, the last row of the check-in card, is taken by "Er doet iets pijn". It opens what it opened. Design: `docs/design/v5/system.md`
+   §13.1 (row 9) and §13.2.
 
 ### 4.3 The check-in through the coach (user 2026-11-30: the "how do you feel" check-in is very large on the dashboard; with the coach it can be a question whose answer the coach fills in)
 Supersedes the "check-in above the fold" ruling of §4.1 and its `TodayFoldTest` energy-track assertion; applies to the
@@ -148,7 +151,7 @@ owner objected to on 2026-11-30 was the size; the open card is 25 px taller than
    ruling A10); the coach asks the questions in words and prepares a CHECKIN card the person taps.
 3. Fold: the five words end ≥ 8 pt above the tab bar (`TodayFoldTest` asserts the energy track, as §4.1 once did). What
    gives way first: `docs/design/v5/system.md` §13.4.
-4. Words (both clients; verbatim + parity; `{n}` and `{answer}` are filled in by the client):
+4. Words (both clients; verbatim + parity; `{n}` and `{answer}` are filled in by the client; 2026-12-17: the words of BL-263 and BL-264):
 
 | Key | NL | EN |
 |---|---|---|
@@ -158,9 +161,17 @@ owner objected to on 2026-11-30 was the size; the open card is 25 px taller than
 | checkin.saved | Opgeslagen · telt mee in je advies | Saved · counts towards your advice |
 | checkin.savedProvisional | Opgeslagen · je advies is voorlopig | Saved · your advice is provisional |
 | checkin.savedShort | Opgeslagen | Saved |
-| checkin.moreSpot | Nog 1 plek | 1 more spot |
-| checkin.moreSpots | Nog {n} plekken | {n} more spots |
+| checkin.moreSpot | Nog 1 zere plek | 1 more sore spot |
+| checkin.moreSpots | Nog {n} zere plekken | {n} more sore spots |
+| checkin.allSpots | Alle plekken sinds gisteren | All spots since yesterday |
+| checkin.allOnce | Eén tik voor alle {n} | One tap for all {n} |
+| checkin.allSaved | Alle {n} opgeslagen | All {n} saved |
+| checkin.allFailedOne | Bij 1 plek niet opgeslagen | 1 spot was not saved |
+| checkin.allFailed | Bij {n} plekken niet opgeslagen | {n} spots were not saved |
 | checkin.failed | ‘{answer}’ is niet opgeslagen | ‘{answer}’ was not saved |
+| checkin.refused | Deze plek staat niet meer open, je antwoord is niet opgeslagen. | This spot is no longer open, your answer was not saved. |
+| checkin.alsoToday | Je antwoord geldt ook op Vandaag. | Your answer counts on Today too. |
+| checkin.tapOther | Tik een ander om het te wijzigen. | Tap another to change it. |
 
 ### 4.4 Dagboek in Verloop (user 2026-11-30: Dagboek "terug", then "Wat zou jij doen?" — lead's call)
 1. Verloop's segmented control becomes **Overzicht · Trainingen · Dagboek** (`verloop.overview`, `nav.workouts`,
@@ -207,7 +218,10 @@ a parity test):
   wide layout it is the first item of the right column.
 - **The order below Even checken** is the why card ("Vooral door …" plus Past / Liever niet), then Je lijf (open spots
   plus "Er doet iets pijn"), then the doors card ending in the disclosure row of point (2). Point (2) stays; its
-  content opens as rows in one card.
+  content opens as rows in one card. *(2026-12-17, BL-265: "Er doet iets pijn" is a row of the check-in card; Je lijf shows only with an
+  open spot; the doors card begins with "Vraag je coach".)*
+- **At large text the check-in card comes directly under the hero** (2026-12-17, BL-210, owner), in both orders;
+  `docs/design/v5/system.md` §13.1.
 - **Point (4) still holds:** `TodayFoldTest` measures the fold in both orders, and its order assertions are rewritten
   to the new order, never deleted.
 - **Point (5) still holds.** No REST change.

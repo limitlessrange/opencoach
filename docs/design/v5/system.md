@@ -573,14 +573,26 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
 | 2 | **Hero**: stair + day word · Gereedheid N › · verdict · reason line › (2026-12-16, ADR 0014 S31) | same | hero panel (`day-<s>-fill`, §4) |
 | 3 | **Eten │ Gewicht** tiles, goal line in Gewicht (v4 `today-goal.md` §3) | **Gepland** header + plan | tiles: `<m>-tint` (O3), loose pair · plan: card |
 | 4 | **Gepland** header + plan | **Eten │ Gewicht** tiles (trend line, no goal line) | as row 3 |
-| 5 | **Check-in** card: "Hoe voel je je?" + "Vertel het de coach ›", the five words, status line, hairline, **"Vraag je coach ›"** as its last row (2026-12-16, §13.5) | same | card |
+| 5 | **Check-in** card: "Hoe voel je je?" + "Vertel het de coach ›", the five words, status line, hairline, **"Er doet iets pijn ›"** (2026-12-17, BL-265; §13.5) | same | card. **At large text this card is row 3**, directly under the hero (BL-210, below) |
 | 6 | **Coach note** (ADR 0027; only when READY) | same | card (`surface`) |
 | 7 | (R12 fit 1 moved the deck sentence: it opens the why card) **Why card**: "Vooral door … ›" (2026-12-16: only when the hero has no reason line), `honest`, Bekend, learning rows, the verdict note; hairline; **Past / Liever niet** | same | card |
-| 8 | **Je lijf** card: open spot rows + "Er doet iets pijn ›" | same | card (list) |
-| 9 | **Doors** card: Kracht (first, ADR 0015), Fitter of voorzichtig, Dagboek, web DraftDoor + StrengthLine, last row the disclosure "Training, herstel en slaap · De cijfers achter je advies ⌄" | same | card (list) |
+| 8 | **Je lijf** card: one row per open spot; without an open spot there is no card and no gap (2026-12-17, BL-265: "Er doet iets pijn" left it for row 5) | same | card (list) |
+| 9 | **Doors** card: **"Vraag je coach" (first, 2026-12-17, BL-265)**, then web DraftDoor, Kracht (ADR 0015), app Fitter of voorzichtig, app Dagboek, last row the disclosure "Training, herstel en slaap · De cijfers achter je advies ⌄" | same | card (list) |
 | 10 | Disclosure content when open: **one answers card** (Presteren, Herstel, Slaap & stress as rows with `hair` dividers; wide: three columns with vertical `hair` dividers in the same card), then **Bij jou gezien in its own `surface` card** (eyebrow, title, effect strip, foot line), then "Alle cijfers en de methode ›" (a one-row list card) | same | below the doors card, never inside it |
 
 - The only difference between the two cases is rows 3 and 4 (which comes first). Everything else is identical.
+- **At large text the check-in card comes directly under the hero** (2026-12-17, BL-210, owner; both clients): hero (or the key card in its
+  place), **check-in**, then rows 3, 4, the next-step card and 6 to 10 in the order above. A normal-size page is unchanged.
+  - *Large text in the app* = every accessibility text size (AX1 and up), and the switch "Grote letters en veel contrast", which gives AX1
+    sizes: the same moment at which the tiles stack and the answers stand one under the other. Not at the seven normal sizes, also not the
+    largest of them: there the five words are kept above the tab bar by §13.4.
+  - *Large text on the web* = that same switch, and nothing else. A browser's own text size or zoom cannot be read reliably, so it does not move
+    the card.
+  - One order per text size, in **every** state of the card: answered, collapsed or with an open spot it stays there, so nothing on the page moves
+    because somebody answered. The price: on an answered day the collapsed card still stands between the advice and the food.
+  - Only this card moves. The next-step card stays after rows 3 and 4, beside the plan it is about; so food and weight go down by one card, never by two.
+    Without a Garmin the order is already this one and does not change (next-step card directly under the check-in, D92).
+  - The why card keeps its row, the spoken order is the visual one, and a changed text size moves the card at once.
 - **Coach note at row 6, below Even checken (lead ruling, round 2, 2026-12-08).** Round 1 put it right under the hero;
   the mock then measured date → Primary **769 pt** against the 667 pt budget. Under Even checken it costs the fold
   nothing, and it still comes before the why card, so the coach's view of the day is the first thing after the
@@ -591,8 +603,8 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
   card, before the coach note. Variants with their own ruling keep it: no Garmin (D92: the check-in card right under the
   hero, then rows 3–4), a blocked key card, the first-sync strip (under the date line), the pending hero (no why card
   until the call; the "Nu ophalen" Primary stays in the hero, D6).
-- When there is no check-in on show, the Even checken card is still the home of "Vraag je coach" (a one-row card).
-  The answered check-in line ("✓ Meegenomen · Wijzig") sits above that row inside the same card.
+- When there is no check-in on show, the Even checken card is still the home of "Er doet iets pijn" (a one-row card; 2026-12-17, BL-265).
+  The answered check-in line ("Meegenomen: … · Wijzig") sits above that row inside the same card. So a new pain has one place, every day, in every state.
 - **Tiles stay tinted** (O3): the hero is above them now, so a tint never touches the day panel from above; the gap
   hero → row 3 is the normal block gap.
 
@@ -601,9 +613,18 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
 - Card = `surface`, radius 22 (web `--r-panel`), padding 16; list cards padding 0 16, rows ≥ 52 pt (≥ 44 for a
   one-line row), `hair` separators between rows, inset with the padding. One job per card: never a card in a card.
 - Block gap 12 pt (roomy); the fit ladder's `gap` (8 / 4) applies to rows 2–6 as today.
-- "Vraag je coach" inside the card is a plain row (coach glyph `ink2`, label `ink` 17/600, `›` `ink3`), not the
-  outlined field it was (the outline was a second control look beside the Primary). It keeps the card's 16 side padding in
-  every state, so its glyph starts where the text above it starts (2026-12-16; the answered web card had it at the edge).
+- **"Vraag je coach"** is the first row of the doors card and looks like the rows under it: their label style, `›` `ink3`, ≥ 52 pt (one line:
+  ≥ 44), **no glyph**, so all labels start on one left edge (2026-12-17, BL-265). It opens the coach page with the message field focused. First,
+  because it is always there: Kracht and the draft door arrive late and then push only what is under them. With the coach off it stays, and
+  the page it opens says so and how to turn him on (§15.6).
+- **"Er doet iets pijn"** is a plain row in the check-in card (2026-12-17, BL-265): label 17/600 `ink`, under it one line 13 `ink2`
+  (`spot.newSub`), `›` `ink3` centred on the two lines, 10 above and below, the whole row is the target; no glyph, no hue, no button look. It
+  keeps the card's 16 side padding in every state, with a `hair` line above it on the same inset; it has none as the only row.
+  - It opens what it opened in the Je lijf card: the body editor at the region picker, dated today; saving returns to Vandaag.
+  - **The line says what came of it.** Once a spot was reported for the first time today it reads "✓ Vandaag gemeld: linkerknie. Morgen vragen we
+    hoe het gaat." (`spot.newToday`, more than one joined with a comma; it may take two lines), for the rest of the day, from the served spots (those on
+    day 1). That is also the place of "we ask each day", which the short line no longer says. In the Je lijf card the new spot appeared right above the row;
+    now it appears cards lower, so without this line the person comes back to a card where nothing changed.
 - **A sign on a planned session** (2026-12-16, ADR 0014 S29; Vandaag only, not the Week page): a third line under the intensity line,
   same size (15), in `ink` 600, led by a mark in `ink` on the same left edge and of the same width as the stair above it: for "Zwaarder dan je advies" a small stair filled to **today's** step, for
   "Liever niet: je …" the severity mark of that spot. No hue, no tint, no icon of warning. One row per session, web too.
@@ -627,15 +648,21 @@ render, a guard hides Today at ≥1176px only, so a desktop never sees the phone
 - What must end ≥ 8 pt above the tab bar (unchanged): date, stair word, plan, Eten, Gewicht (goal line in goal order),
   the Even checken Primary; budget iPhone 17 = 667 pt from the date line's top.
 - **The coach note now sits below the Primary** (round 2), so its 3 lines (≈ 156 pt with the card and gap in the
-  mock) leave the fold budget. "Vraag je coach" joins the card *below* the actions; the note, why, body and doors
-  cards are all below.
+  mock) leave the fold budget. "Er doet iets pijn" stands in the card *below* the five words (2026-12-17, BL-265) and is **not** part of the
+  gate; the note, why, body and doors cards are all below.
+  - The row it replaces was 44 high (web 52), this one is 62: the first view grows by **18 pt in the app, 9 px on the web**, all of it under the five words, so no
+    step of the ladder below changes. Its long line of before (two lines at every phone width) would have made that 36, hence the short `spot.newSub`.
+  - Where it ends: on the careful day of the audit's app picture (goal order, two due spots, words ending at 694) its label stands at about 760 to 782, just
+    above the bar's top at 783; on a fuller day, and on the iPhone SE, it takes one short swipe. Before it stood at about 930 without spots and 1400 with two
+    opened. With two spots opened it now stands at about 1150: there the gain is a third of a screen, not a whole one.
 - Mock (`a-today.html`, 393, roomy type, no fit ladder, `--eval`, round 2): date top → Primary bottom **601 pt**
   (goal order, 2-line verdict): **66 pt under** the 667 pt budget. A 3-line verdict (Rustige dag) adds 35 → about 636,
   still 31 pt slack. In the app the layout gets roomier than before: the fit ladder (§7) should step down less often.
 - Compared with V5-1 (note above the verdict, about +156 pt above the Primary), the app's measured total drops by the
   note card plus its gap. `TodayFoldTest` decides; the §7 trims stay valid and probably go unused.
 - New order assertions for the test (change, never delete): goal order "date, stair word, Eten, Gewicht, plan,
-  prompt, note"; day order "date, stair word, plan, Eten, Gewicht, prompt, note"; AX5: the same orders, tiles stacked.
+  prompt, note"; day order "date, stair word, plan, Eten, Gewicht, prompt, note"; AX1 to AX5 (2026-12-17, BL-210): "date, stair word,
+  prompt, Eten, Gewicht, plan, note" and "date, stair word, prompt, plan, Eten, Gewicht, note", tiles stacked.
   The note is no longer required above the fold. iPhone SE (N2 is about the note being above the fold, which no longer
   applies): date, stair word, and in goal order the goal line, above the tab bar; the rest may scroll.
 - **If it still fails, trim in this order:** 1. the eyebrow row 44 → 36 visual, hit area 44 kept by an inset (−8; the
@@ -672,30 +699,94 @@ render, a guard hides Today at ≥1176px only, so a desktop never sees the phone
 ### 13.5 The check-in card, every state (2026-12-16; amends ADR 0024 §4.3; v4 D1, D2, D3, D5, D7 stay)
 
 Parts, top to bottom: **title row** (title left, `checkin.askCoach` + " ›" right, look of "Je week ›") · **five words** (one track) · **status
-line** (13, `ink2`) with at its right end the **spots link** when spots are due · spot tracks, once opened · evening: the
-journal row · hairline · **"Vraag je coach ›"**. Words: ADR 0024 §4.3 and the existing check-in words.
+line** (13, `ink2`) with at its right end the **spots link** when spots are due · once opened: with three or more due spots the
+**all-spots row**, then the spot tracks · hairline · **"Er doet iets pijn ›"** (§13.2) · evening: hairline and the journal row. Words: ADR 0024
+§4.3 and the existing check-in words. *(2026-12-17: BL-264 the all-spots row and the link's words; BL-265 "Er doet iets pijn" in the place of
+"Vraag je coach", which is now the first row of the doors card, §13.1.)* The pain row is always the first thing after the questions: under the status
+line while the spots are closed, under the last spot once they are open.
 
 | State | What the card shows |
 |---|---|
-| First view | title "Hoe voel je je?"; nothing selected; status `checkin.counts`, or `checkin.provisional` when `verdict.provisional` |
-| Sore spots due | plus the link `checkin.moreSpots` (`checkin.moreSpot` for one), from the first view on. Tap: **all** due spots open under the status line with their own tracks, the link goes, focus moves to the first of them. No "+1 plek" any more |
+| First view | title "Hoe voel je je?"; nothing selected; status `checkin.counts`, or `checkin.provisional` when `verdict.provisional`; under it "Er doet iets pijn" |
+| Sore spots due | plus the link `checkin.moreSpots` (`checkin.moreSpot` for one) "Nog 2 zere plekken ›", from the first view on. Tap: **all** due spots open between the status line and "Er doet iets pijn" with their own tracks, above them the all-spots row when there are three or more; the link goes, focus moves to the first thing that opened. No "+1 plek" any more |
 | After a tap | the word is selected; status "✓ " + `checkin.saved` (provisional: `checkin.savedProvisional`); with the spots link beside it: "✓ " + `checkin.savedShort` |
 | A spot answered | its own line under its track: "✓ " + `checkin.saved` (or the provisional form) |
 | Energy known from an earlier visit, spots due | the same card, the stored word selected, status "✓ " + `checkin.savedShort` |
 | Everything answered, after the re-read | the status line says "✓ Meegenomen · je advies blijft {Rustige dag}" (changed: "is nu"; existing words); the card keeps its height until the next visit |
 | A save failed | the track goes back to the stored answer (D3); the line under **that** track says `checkin.failed` + " · " + **Opnieuw**, which sends the same answer again. Energy in the status line (the spots link stays), a spot in its own line. Another tap also clears it |
-| Next visit, all answered | collapsed: "Meegenomen: …" + "Wijzig" (D5, unchanged). "Wijzig" opens the words and today's answered spots, all selected, status "✓ " + `checkin.savedShort` |
+| Next visit, all answered | collapsed: "Meegenomen: …" + "Wijzig" (D5, unchanged). "Wijzig" opens the words and today's answered spots, all selected, status "✓ " + `checkin.savedShort`. Collapsed and after "Wijzig" "Er doet iets pijn" is there, with a hairline above it; the app's "Dagboek ›" of the collapsed card stands under it, after a hairline |
 | Night PENDING | as above with the provisional words; "Nu ophalen" in the hero is the screen's only Primary |
-| Evening | the same card; the journal row stands above the hairline in every state |
-| Coach off or not available | no `checkin.askCoach` link; everything else the same |
-| CHECKIN call (no Garmin, key pending) | no `checkin.askCoach` link (the question is the first read, ADR 0033 D92). While the headline itself asks: title "Even checken", status line empty but present. Answered: the one door "Check-in aanpassen" (E43), no "Meegenomen", also not in the visit of the answer itself (the line stays at "✓ " + `checkin.saved`; the headline above already changed). The due spots stand open from the start, as they do now |
-| Preview in the onboarding flow | the same card, inert; no outline button exception is needed any more |
-| Nothing to ask and nothing answered | the one-row card "Vraag je coach" |
+| Evening | the same card; the journal row is its **last** row in every state, under "Er doet iets pijn", with a hairline between them |
+| Coach off or not available | no `checkin.askCoach` link; everything else the same, "Er doet iets pijn" too |
+| CHECKIN call (no Garmin, key pending) | no `checkin.askCoach` link (the question is the first read, ADR 0033 D92). While the headline itself asks: title "Even checken", status line empty but present. Answered: the one door "Check-in aanpassen" (E43), no "Meegenomen", also not in the visit of the answer itself (the line stays at "✓ " + `checkin.saved`; the headline above already changed). The due spots stand open from the start, with the all-spots row above them when there are three or more. "Er doet iets pijn" is the row after them, and the row under "Check-in aanpassen" |
+| Preview in the onboarding flow | the same card with "Er doet iets pijn" in it, inert; no outline button exception is needed any more |
+| Nothing to ask and nothing answered | the one-row card "Er doet iets pijn", no hairline; in the evening the journal row under it |
 
 - **No Primary** in any state, at any width; D6 says *at most* one, and calls this card the page's primary by its place and form.
+- **The spots link** is 15/640 `accent-text` in both clients (2026-12-17, BL-264; the app drew it at 17) and never wraps or shortens; the status text beside
+  it takes a second line inside the same 44 when it has to. Measured widths: "Nog 2 zere plekken" 132, "2 more sore spots" 124, plus 16 for the `›`. One line at 360 px for
+  "Telt mee in je advies" (116) and "✓ Opgeslagen"; two lines for the provisional and the English words below 393, and for a failed save everywhere.
+  In the app at AX1 and up the link stands on a row of its own under the status text and may take a second line, between words, with the `›` after
+  its last word: cut off it is worse than wrapped (lead, 2026-12-17; at AX5 on a 375 pt iPhone it does not fit one line).
+- **All sore spots in one tap** (2026-12-17, BL-264; owner; both clients).
+  - *When:* the visit starts with **three or more** spots that are asked and have no answer yet. It shows as soon as the spots are open and stays for the whole
+    visit, however many are answered meanwhile. With one or two spots, and under "Wijzig" on an answered day, it is not there: somebody who comes back
+    to correct one answer must not be one tap away from overwriting three. A visit that starts with a **spot** save held (running, waiting
+    or failed: a spot page and back while the row's saves run) counts every spot the card shows with its mark and day, also one that
+    stored meanwhile, so the row is "still there" as the table says; such a visit is not "Wijzig". A held energy save alone does not
+    count (lead, 2026-12-18, both clients).
+  - *Place and look:* under the status line, hairlines above and below it, so nobody takes it for the first spot. A title "Alle plekken sinds
+    gisteren" (17/680 `ink`, as "Hoe voel je je?") at the card's left edge, without mark, kind, day or `›`; under it one line of 13 `ink2` (`checkin.allOnce`), 8 lower the four
+    answers in the order of the spots, 48 high (web "Grote letters" 56). Padding 12 above, 14 below; about 125 in all.
+  - *The control is **outlined**, not filled:* no track fill, a 1 px `edge` ring (2 px at high contrast), radius and words as a spot's track; the chosen word
+    has the same knob, ring and tick as everywhere. Filled it looked like the first spot's track (compared side by side, light and dark). `edge` on `surface` 4.0 : 1
+    light, 4.1 dark; words 8.6 and 9.8. No tint and no box around it.
+  - *"All"* = every spot in the card that has its mark and day; a row with only a name (closed by "Weg" or removed) is not one of them. **A tap answers all of
+    them, also a spot that already had another answer**: the control does what its title says, and the change is visible right below it. Filling
+    only the empty ones would make a second tap ("Beter" after "Zelfde") do nothing.
+  - *The row has no answer of its own, it shows what the spots show:* a word is selected in it exactly when all of them have that word selected. The
+    line under its title tells how it went. So it can never say something the spots do not:
+
+  | What happens | The all-spots row | The line under its title | The spots |
+  |---|---|---|---|
+  | Just opened | nothing selected | "Eén tik voor alle 3" | nothing selected |
+  | Tap on "Zelfde" | "Zelfde" selected at once | stays "Eén tik voor alle 3" until every answer is in | all on "Zelfde" at once, also the one that was on "Slechter" |
+  | All are stored | "Zelfde" | "✓ Alle 3 opgeslagen" | each "✓ Opgeslagen · telt mee in je advies" under its own track |
+  | One is not stored | nothing selected | "Bij 1 plek niet opgeslagen" | that spot: its stored word or none, "‘Zelfde’ is niet opgeslagen" + "Opnieuw"; the others keep "Zelfde" and "✓ Opgeslagen …" |
+  | None is stored (no connection) | what the spots fall back to, mostly nothing | "Bij 3 plekken niet opgeslagen" | each its own line with "Opnieuw" |
+  | Then a word in the row again | that word selected | "Eén tik voor alle 3" | the failed lines go; a spot that already had this word stored does not change |
+  | Or "Opnieuw" under one spot | "Zelfde" as soon as that spot shows it | stays "Bij 1 plek …" until it is in, then "✓ Alle 3 opgeslagen" | only that spot changes, "Opnieuw" not usable while it sends |
+  | One spot is changed by itself | nothing selected | "Eén tik voor alle 3" | only that spot changes |
+  | Three spots answered one by one, the same word | that word | "✓ Alle 3 opgeslagen" | their own lines |
+  | One is refused for good | nothing selected | "Bij 1 plek niet opgeslagen" | that spot: the sentence of the refusal. From the next tap in the row it is not one of "all" any more, and the number goes down |
+  | To a spot page and back within the visit | still there | what fits the spots | unchanged |
+
+  - "Opnieuw" is not repeated in the row: a tap on the word is the retry for all of them.
+  - *Rulings after the reviews (lead, 2026-12-18):* a spot added to the card during the visit (held) joins "all", and the number
+    goes up. The line stays "Eén tik voor alle {n}" while any of them is still under way; "Bij … niet opgeslagen" comes only when none is.
+    The line's room is that of the tallest of its four lines, since the answers stand under it. The number is bound to one neighbour
+    only (the word before it, or the word after it when it starts the line), never to both: no word may break. One error vibration per
+    tap in the row, however many saves fail. "Stands at least 8 above the tab bar" and "comes to the top" are measured in the scrolling
+    page (under the status bar, above the floating tab bar), not in the window.
+  - *No jump:* the line has its one line of height from the start, whatever it says.
+  - *When it opens* the page moves up just enough that the row with its four answers (with one or two spots: the first spot with its answers)
+    stands at least 8 above the tab bar; at large text its title comes to the top. Otherwise the tap on the link seems to do nothing on a full day. Reduce Motion:
+    without movement.
+  - *360 px:* four words in one row, the tick above the chosen word, as in a spot's track. *Large text:* title and line wrap; the answers do
+    what the spots' tracks under it do, in the same columns: in the app at an accessibility size one under the other in one outline with
+    `hair` between them (the spots stack too), on the web at "Grote letters" in one row of 56, as the spots (lead, 2026-12-18). The height
+    is always that of the spots' tracks. *Wide:* the full width of the card, as the spots' tracks; no day rail.
+  - *Spoken:* one group "Alle plekken sinds gisteren", described by its line; each answer a choice, "gekozen" when selected. The link's focus goes to its first
+    answer (nothing is chosen by that); after a tap it stays on the tapped word. One message per tap: after a tap in the row only the row's line speaks, once, when the
+    last answer is in; the lines of the spots stay silent for it. After a tap on one spot only that spot's line speaks.
 - **No jump while answering:** the status line has its full height from the first view, also when it is empty, and the height of a
   text button or of the spots link is inside it. Only opening the spots makes the card grow. At a large text size a longer line may wrap.
-  A spot's own line is reserved too, from the moment its track is open (lead, 2026-12-16).
+  A spot's own line is reserved too, from the moment its track is open (lead, 2026-12-16). At an accessibility size the reserved
+  room is the height of the stored line that row shows in that state ("✓ Opgeslagen …", or "✓ Opgeslagen" where the row shows the
+  short form), at the current width, never a fixed longest line. The energy row keeps the taller of that and the line it shows before
+  the tap ("Telt mee …"), but only in a visit that starts with that line; where "Opgeslagen" is shorter, the room under it stays for
+  the rest of that visit (nothing moves beats a gap). A failed or refused line may grow below it; the track
+  above never moves (lead, 2026-12-18).
 - **Saving, both clients (lead, 2026-12-16):**
   - One request per track at a time. A tap while one is under way waits; only the **last** waiting tap is sent next. So the server
     never ends on an older answer than the card shows.
@@ -716,8 +807,7 @@ journal row · hairline · **"Vraag je coach ›"**. Words: ADR 0024 §4.3 and t
   - The card stays open, with its line, while the queue has a save running, waiting or failed, also when the served status says all is
     answered. "Wijzig" opens the tracks and leaves the queue alone.
   - A re-read that comes due while no card is on screen stays due and runs when the card is back.
-  - The spot page and the body page answer a spot through this same queue. Other places (the coach, the web's own check-in page) reach
-    the card through the served status.
+  - The spot page and the body page answer a spot through this same queue. The coach reaches the card through the served status.
   - No answer within 10 s is a failed save. A re-read that another read replaced counts as landed.
   - The app draws "Opnieuw" as a button of its own beside the failed text, so it has no " · " there (it has at an accessibility text size,
     where the two stand in one column).
@@ -731,22 +821,48 @@ journal row · hairline · **"Vraag je coach ›"**. Words: ADR 0024 §4.3 and t
     when it is held or answered today: name, "t.o.v. gisteren", track and line; no mark, kind, day or day rail. Its name stays the link and
     starts where the other names do. So everything the queue holds can be drawn, and the card is never open for a reason it does not show.
   - *The queue lives in memory:* closing the app (web: reloading the page) ends it, a failed answer is then asked again.
-  - *The spot page and the body page* draw the question from the queue: the selected word is the queue's, else today's answer as served;
-    a failed save shows "Niet opgeslagen" + "Opnieuw" under that track, which sends the same answer again.
-  - The other places that write the same answer are the two in the queue rules (the coach, the web's own check-in page): not changed here.
+  - *Which spot is asked (BL-263):* one that was open before today, or that has an answer of today (stored, "Weg" too, or held). A spot
+    reported for the first time today is asked nowhere, not on the card, not counted in the link, not on the two pages: there is no
+    yesterday to compare with, and the server refuses the answer.
+  - *The spot page (BL-263)* keeps its question for the rest of the day, also after the page read again or is opened again: today's answer
+    stands selected, "Weg" too, and another tap changes it. A spot closed by "Weg" keeps the panel with question, track and line; mark, kind,
+    day and curve are gone, and the page's head says "Op dit moment niet open." (the name stays in the eyebrow, not twice), with "Eerdere
+    keren zie je hieronder." only when there are earlier times on the page. A closed spot's page has no "Wat bij jou samenvalt" section
+    without patterns and no advice to see a physiotherapist "als het niet weg is"; its earlier-times aside says "{n} keer" without
+    "daarom 'meestal'" (lead, 2026-12-18). Nor does it show "Wat helpt" or the strength line for that spot: advice for a spot the person
+    just called gone (lead, 2026-12-18, both clients). No page says what was
+    *not* reported today. (Web: when `GET /api/healing/{part}` has no open spot and the queue holds no answer of it, the page reads
+    `GET /api/status` for today's answer. That read fails: no question, the head stands.)
+  - *The body page (app only; the web's has no questions):* its section is called "Vergeleken met gisteren". It asks the due spots and every
+    held one. A spot answered in this visit stays, with its word and line, until the person leaves the page; on the next visit it is gone.
+  - *The line under a track* is the card's on all three screens, with its room reserved from the start: an answer of today that is stored
+    "✓ Opgeslagen · telt mee in je advies" (or the provisional form), a failed one "‘Slechter’ is niet opgeslagen" + "Opnieuw". On the card
+    the stored line stands only in the visit of the tap, as ruled above. The spot page's closing sentence is "Je antwoord geldt ook op
+    Vandaag."; only while an answer is selected it goes on with "Tik een ander om het te wijzigen." After a refusal the closing sentence
+    is not there (lead, 2026-12-18).
+  - *Refused for good* (409 `NO_FOLLOW_UP`: the spot was removed elsewhere meanwhile): "Deze plek staat niet meer open, je antwoord is niet
+    opgeslagen." without "Opnieuw". It is not held: the next visit of any of the three screens is without it. A refusal plans the re-read
+    as a stored answer does, so the served status stops asking the spot. A tap that waited behind the refused one is dropped without a
+    line of its own: the refused sentence covers it (lead, 2026-12-18).
+  - The four answers are Beter, Zelfde, Slechter, Weg on every screen and in the coach's card ("Hetzelfde" is gone).
+  - The one other place that writes the same answer is the coach; it reaches the screens through the served status. (The web's own
+    `/check-in` is retired, BL-266: the address leads to Vandaag.)
 
   | Action, for one spot | runs or waits | failed | "Opnieuw" under way | stored |
   |---|---|---|---|---|
   | Another word | that word selected, sent last | line goes, that word is sent | as "runs or waits" | that word is sent |
-  | The same screen, the answer lands | "Opgeslagen" (card); no line (pages) | – | as "runs or waits"; focus as under "Spoken" | – |
+  | The same screen, the answer lands | that word selected, "✓ Opgeslagen …", "Weg" too | – | the same; focus as under "Spoken" | – |
+  | The same screen, after the page read again | – | stored word, failed line | line with "Opnieuw" not usable | question, word and "✓ Opgeslagen …" still there, "Weg" too |
   | The same screen, it fails | back to the stored word, failed line | – | failed line stays | – |
-  | Away (page, tab) and back, also when it fails meanwhile | track open, the tapped word selected | track open, stored word, failed line | track open, line with "Opnieuw" not usable | as served; no line |
-  | Another of the three screens | the tapped word selected | stored word, failed line | the same line | the stored word |
+  | The same screen, it is refused for good | back to the stored word, the refused sentence, no "Opnieuw" | – | the same | – |
+  | Away (page, tab) and back, also when it fails meanwhile | track open, the tapped word selected | track open, stored word, failed line | track open, line with "Opnieuw" not usable | card: the word in "Meegenomen: …", selected after "Wijzig"; spot page: question, word, "✓ Opgeslagen …"; body page: not asked |
+  | Another of the three screens | the tapped word selected | stored word, failed line | the same line | card: the word selected; spot page: the word with "✓ Opgeslagen …"; body page: not asked |
   | A status read that started later, same answer | nothing changes | line stays | nothing changes | nothing changes |
-  | A status read that started later, another answer | nothing changes | line goes, the served word | nothing changes | the served word |
+  | A status read that started later, another answer | nothing changes | line goes, that answer selected | nothing changes | that answer selected |
   | A status read that no longer lists the spot | the row stays as it was; from the next visit name only | the same, with the line | the same | within the visit the row stays as it was |
-  | New day, log-out | ended, nothing waiting is sent | the line goes | ended | – |
-- **Tick:** 12 × 12 in `ink`, directly before its word.
+  | App closed, page reloaded | ended, the spot is asked again | the same | the same | spot page: question, word, "✓ Opgeslagen …", "Weg" too; card and body page as "Away and back" |
+  | New day, log-out | ended, nothing waiting is sent | the line goes | ended | the spot is asked anew when it is still open |
+- **Tick:** 12 × 12 in `ink`, directly before its word, centred on that word's first line (also when the line wraps).
 - **Spoken:** the title is the track's name, so it is not read twice; the status line is a polite live region and reads "Opgeslagen …",
   "Meegenomen …" or the failed line. Focus stays on the tapped word. "Opnieuw" stays in place, not usable, while it sends: failed again =
   focus stays on it; stored = focus goes to the selected word of that track, but only if it was still on "Opnieuw".
@@ -762,11 +878,12 @@ journal row · hairline · **"Vraag je coach ›"**. Words: ADR 0024 §4.3 and t
 - **Grid:** `minmax(0, 7fr) minmax(0, 5fr)`, column gap 40 (web) / 32 (app); each column is its own stack (no row
   alignment). Page max width 1240 as every page (v4), so 1440 → 1124 content (≈ 640 | 445), iPad 11" landscape → 1100.
 - **Left:** date line, hero (reason line inside since 2026-12-16; no Past / Liever niet inside, §4), why card, Gepland + plan,
-  Even checken card (with "Vraag je coach"). A **Primary hugs its label** (auto width, padding 22), never full width; it is the
+  Even checken card (with "Er doet iets pijn"; 2026-12-17, BL-265). **At large text** (§13.1, BL-210): date line, hero, Even checken, why card, Gepland +
+  plan; the next-step card stays after the plan, the right column does not change. A **Primary hugs its label** (auto width, padding 22), never full width; it is the
   same on the phone. *(2026-12-16: the check-in card has none any more, §13.5; the rule stays for the next-step cards and "Nu ophalen".)*
 - **Right**, starting level with the hero's top: coach note (stays on top here: on wide it costs no fold and sits
   beside the verdict; lead ruling round 2), Eten, Gewicht (side by side when the column is ≥ 400, stacked below), Je
-  lijf card, doors card (with the disclosure row).
+  lijf card (only with an open spot), doors card ("Vraag je coach" first, the disclosure row last).
 - **Full width under both:** the disclosure content: one answers card (three columns, vertical `hair` dividers), then
   Bij jou gezien in its own card (7) | "Alle cijfers en de methode" (5).
 - Both cases (goal or not) look the same wide; only the spoken order differs (§13.3). The note is the one block whose

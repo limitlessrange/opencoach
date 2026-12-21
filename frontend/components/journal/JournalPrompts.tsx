@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, NO_MOMENT, dismissMoment, labelMoment } from "@/lib/api";
 import type { Journal, JournalItem, Moment } from "@/lib/api";
 import { itemInfo, itemName } from "@/lib/journal";
-import { journalRow, momentDetail, momentQuestion, momentTitleParts } from "@/lib/journalText";
-import { Chevron } from "@/components/ui/Chevron";
+import { momentDetail, momentQuestion, momentTitleParts } from "@/lib/journalText";
 import { useT } from "@/components/i18n/LangProvider";
 import { plainError } from "@/lib/errors";
 import "./journal.css";
@@ -17,20 +15,16 @@ interface Props {
   moments: Moment[];
   /** A write returned the full Journal (take it at once, re-read quietly), or null: the moment was already handled, just re-read. */
   onJournal: (journal: Journal | null) => Promise<boolean>;
-  /** The check-in page: every open moment and the "Yesterday: anything to add?" row. */
-  yesterdayLink?: boolean;
-  /** Today: the one journal row (what was logged today and yesterday, one link to the sheet) at the end of the panel. */
-  log?: Journal;
   /** Today's date (ISO): a moment of an earlier day is worded "Yesterday: ...". */
   today?: string;
 }
 
 /**
- * The journal part of the check-in (ADR 0010 section 8), one ruled list after the Save (it is not part of it). Today: ONE
- * open moment as a one-tap question (newest first; the next one takes its place once it is answered) and the journal row
- * into the sheet. The check-in page ("Show all" of the check-in): every open moment and "Yesterday: anything to add?".
+ * The journal part of the check-in (ADR 0010 section 8): ONE open moment as a one-tap question in a ruled list (newest first;
+ * the next one takes its place once it is answered), and the status line of the answer. With no open moment and nothing to say
+ * it renders nothing. The journal row into the sheet is the check-in card's own (CheckInPanel, evening).
  */
-export function JournalPrompts({ moments, onJournal, yesterdayLink = false, log, today }: Props) {
+export function JournalPrompts({ moments, onJournal, today }: Props) {
   const { journal: tj } = useT();
   const p = tj.prompts;
   const uid = useId();
@@ -88,12 +82,12 @@ export function JournalPrompts({ moments, onJournal, yesterdayLink = false, log,
   const label = (m: Moment, item: JournalItem) => act(() => labelMoment(m.id, item), p.logged(itemName(item), itemInfo(item).bodyParts));
   const dismiss = (m: Moment, reason: "NAP" | "OTHER") => act(() => dismissMoment(m.id, reason), reason === "NAP" ? p.nappedNoted : p.otherNoted);
 
-  const shown = yesterdayLink ? moments : moments.slice(0, 1);
-  if (moments.length === 0 && !status && !problem && !yesterdayLink && !log) return null;
+  const shown = moments.slice(0, 1);
+  if (moments.length === 0 && !status && !problem) return null;
 
   return (
     <div className="jr-prompts">
-      {(shown.length > 0 || yesterdayLink || log) && (
+      {shown.length > 0 && (
         <ul className="ui-spots jr-moments">
           {shown.map((m) => {
             const isOpen = openId === m.id;
@@ -139,25 +133,6 @@ export function JournalPrompts({ moments, onJournal, yesterdayLink = false, log,
               </li>
             );
           })}
-          {yesterdayLink && (
-            <li>
-              <Link className="ui-spot jr-log" href="/journal?day=yesterday&from=check-in">
-                <span className="ui-spot-name">{p.yesterdayAdd}</span>
-                <Chevron />
-              </Link>
-            </li>
-          )}
-          {log && (
-            <li>
-              <Link className="ui-spot jr-log" href="/journal?from=check-in">
-                <span className="ui-spot-name">
-                  {p.rowTitle}
-                  <span className="ui-sub">{journalRow(log)}</span>
-                </span>
-                <Chevron />
-              </Link>
-            </li>
-          )}
         </ul>
       )}
       <p ref={statusRef} tabIndex={-1} role="status" className="ui-sub jr-status">

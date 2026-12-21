@@ -22,6 +22,8 @@ class BodyQueue(
     val status: StateFlow<LoadState<dev.opencoach.mobile.api.Status>>,
     val serve: (dev.opencoach.mobile.api.Status) -> Unit,
     val retry: (key: String) -> Unit,
+    /** A visit of the page starts: a refusal of the last visit is gone ([TodayStore.endRefusals]). */
+    val endRefusals: () -> Unit = {},
 )
 
 /**

@@ -1,7 +1,7 @@
 package dev.opencoach.app.garmin
 
 import dev.opencoach.core.model.RoutePoint
-import dev.opencoach.core.port.RouteDecoder
+import dev.opencoach.core.sync.port.RouteDecoder
 import dev.opencoach.garmin.fit.FitRouteDecoder
 import org.springframework.stereotype.Component
 

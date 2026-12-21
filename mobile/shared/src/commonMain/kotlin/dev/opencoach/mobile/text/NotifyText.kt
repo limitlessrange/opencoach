@@ -1,6 +1,5 @@
 package dev.opencoach.mobile.text
 
-import dev.opencoach.mobile.api.BodyKind
 import dev.opencoach.mobile.api.NotificationDevice
 import dev.opencoach.mobile.api.NotificationSettings
 import dev.opencoach.mobile.api.NotificationTestResult
@@ -270,10 +269,7 @@ object NotifyText {
         val today = CalendarDate.parse(status.date) ?: return emptyList()
         val date = CalendarDate.parse(workoutDate) ?: return emptyList()
         if (date != today && date != today.plusDays(-1)) return emptyList()
-        return status.recovery.spots.filter { s ->
-            val since = CalendarDate.parse(s.since)
-            !s.answeredToday && s.kind != BodyKind.UNKNOWN && since != null && since < today
-        }
+        return status.recovery.spots.filter { SpotAsk.due(it, status.date) }
     }
 
     /** The word of a feel; an answer this app does not know (UNKNOWN) reads as a dash, never as the wrong word. */

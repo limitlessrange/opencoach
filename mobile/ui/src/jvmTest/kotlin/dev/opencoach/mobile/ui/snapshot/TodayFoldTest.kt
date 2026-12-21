@@ -109,6 +109,9 @@ class TodayFoldTest {
 
     private val answers = listOf(TodayTags.DATE, TodayTags.STAIR, TodayTags.PLAN, TodayTags.FOOD, TodayTags.WEIGHT, TodayTags.PROMPT)
 
+    /** Design v5 section 13.4: at large text (day order) the prompt stands right after the stair word, the plan before the readouts. */
+    private val axDayOrder = listOf(TodayTags.DATE, TodayTags.STAIR, TodayTags.PROMPT, TodayTags.PLAN, TodayTags.FOOD, TodayTags.WEIGHT)
+
     /** Renders Vandaag on [d] and answers each answer's (top, bottom) in device points, or fails when one is missing. */
     private fun measure(
         d: Device, a11y: PlatformA11y? = null, foodJson: String = lunchOpen, profile: String = HOLD, lang: Lang = Lang.NL,
@@ -261,9 +264,10 @@ class TodayFoldTest {
 
     /** D78 AX: only the order is pinned: stair word, Eten, Gewicht (goal line), plan, prompt, note; the goal line is there. */
     @Test
-    fun `at AX5 the goal order is the stair word then Eten then Gewicht then the plan then the prompt then the note`() {
+    fun `at AX5 the goal order is the stair word then the prompt then Eten then Gewicht then the plan then the note`() {
         val m = measure(iphone17, PlatformA11y.Ax5, profile = LOSE)
-        val order = listOf(TodayTags.DATE, TodayTags.STAIR, TodayTags.FOOD, TodayTags.WEIGHT, TodayTags.PLAN, TodayTags.PROMPT, TodayTags.NOTE)
+        // Design v5 section 13.4: at large text the check-in card stands directly under the advice.
+        val order = listOf(TodayTags.DATE, TodayTags.STAIR, TodayTags.PROMPT, TodayTags.FOOD, TodayTags.WEIGHT, TodayTags.PLAN, TodayTags.NOTE)
         val tops = order.map { m.getValue(it).first }
         assertEquals(tops.sorted(), tops, "goal order at AX5: $m")
         assertTrue(m[TodayTags.GOAL_LINE] != null, "the goal line is drawn at AX5: $m")
@@ -311,8 +315,8 @@ class TodayFoldTest {
         val carbs = measure(iphone17, PlatformA11y.Ax5, lunchOpenCarbs)
         val food = { m: Map<String, Pair<Float, Float>> -> m.getValue(TodayTags.FOOD).second - m.getValue(TodayTags.FOOD).first }
         assertTrue(food(carbs) > food(plain) + 10f, "the carb line is one more line in the readout: ${food(plain)} -> ${food(carbs)} pt")
-        val tops = answers.map { carbs.getValue(it).first }
-        assertEquals(tops.sorted(), tops, "date, verdict, plan, Eten, Gewicht, prompt in this order with the carb line: $carbs")
+        val tops = axDayOrder.map { carbs.getValue(it).first }
+        assertEquals(tops.sorted(), tops, "date, stair word, prompt, plan, Eten, Gewicht in this order with the carb line: $carbs")
     }
 
     /**
@@ -402,8 +406,8 @@ class TodayFoldTest {
     @Test
     fun `at AX5 the four answers keep their order`() {
         val m = measure(iphone17, PlatformA11y.Ax5)
-        val tops = answers.map { m.getValue(it).first }
-        assertEquals(tops.sorted(), tops, "date, verdict, plan, Eten, Gewicht (stacked at AX), prompt in this order: $m")
+        val tops = (axDayOrder + TodayTags.NOTE).map { m.getValue(it).first }
+        assertEquals(tops.sorted(), tops, "date, stair word, prompt, plan, Eten, Gewicht (stacked at AX), note in this order: $m")
         assertTrue(m.getValue(TodayTags.FOOD).second <= m.getValue(TodayTags.WEIGHT).first + 1f, "at AX5 the readouts stack: $m")
     }
 

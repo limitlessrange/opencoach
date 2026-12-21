@@ -34,6 +34,11 @@ data class PlannerSignals(
     val heldExercises: List<String>,
     /** ADR 0033 section 5.2: what today's call stands on; the coach context carries it as `todaysCall.basis`. */
     val callBasis: CallBasis = CallBasis.GARMIN,
+    /**
+     * Issue 25: the metric of each SIGN_WORSE reason (`HRV`, `RESTING_HR`, ...), in the call's order, so that the coach can name the signal
+     * instead of the code; the context carries it as `todaysCall.worseSigns`.
+     */
+    val callWorseSigns: List<String> = emptyList(),
 )
 
 /** The planner's one source of body signals. The real one composes the services of ADR 0009/0016/0020; tests use fakes. */

@@ -111,6 +111,68 @@ class NutritionFields(
     }
 }
 
+/**
+ * Issue 26 (as the fixed-meal editor, ADR 0022 F28.7b): in a form where the person types the amount AND the nutrition (an estimated item, an own
+ * entry), a changed amount scales kcal, protein, carbs, fat and alcohol linearly from a base: the values the item opened with, or the nutrition the
+ * person (or the coach) typed last, at the amount typed then. Always from the base, so no edit compounds; an unknown value stays as it is, and a
+ * different unit than the base's scales nothing (grams do not convert to servings).
+ */
+class AmountScale private constructor(private val enabled: Boolean, private var base: Base?) {
+    private class Base(val amount: Double, val unit: FoodUnit, val kcal: Double?, val protein: Double?, val carbs: Double?, val fat: Double?, val alcohol: Double?)
+
+    /**
+     * The nutrition in [fields] is the person's own from now on: later amount changes scale it. A field whose text still reads as the scaled base
+     * keeps that unrounded value (fat 0,6 g at 150 g shows 0 at 7 g; a kcal typed there must not turn it into 0 at 150 g again).
+     */
+    fun rebase(fields: NutritionFields, lang: Lang) {
+        if (enabled) base = of(fields, base, lang)
+    }
+
+    /**
+     * The amount text changed: the nutrition fields follow it (nothing happens while the amount is not a number above 0).
+     * The fields it wrote, with MACROS when there is any (their lines and the macro balance line no longer describe what is shown).
+     */
+    fun follow(fields: NutritionFields, lang: Lang): Set<FoodField> {
+        val b = base ?: return emptySet()
+        if (fields.unit.value != b.unit) return emptySet()
+        val amount = fields.amountValue()?.takeIf { it.isFinite() && it > 0 } ?: return emptySet()
+        val f = amount / b.amount
+        val wrote = mutableSetOf<FoodField>()
+        fun put(v: Double?, flow: MutableStateFlow<String>, field: FoodField) { if (v != null) { flow.value = FoodText.field(v * f, lang); wrote += field } }
+        put(b.kcal, fields.kcal, FoodField.KCAL)
+        put(b.protein, fields.protein, FoodField.PROTEIN)
+        put(b.carbs, fields.carbs, FoodField.CARBS)
+        put(b.fat, fields.fat, FoodField.FAT)
+        put(b.alcohol, fields.alcohol, FoodField.ALCOHOL)
+        if (wrote.isNotEmpty()) wrote += FoodField.MACROS
+        return wrote
+    }
+
+    companion object {
+        /** The base from the unrounded values an item opened with; none for an amount that is not above 0. */
+        fun opened(amount: Double, unit: FoodUnit, kcal: Double?, protein: Double?, carbs: Double?, fat: Double?, alcohol: Double?): AmountScale =
+            AmountScale(true, Base(amount, unit, kcal, protein, carbs, fat, alcohol).takeIf { amount.isFinite() && amount > 0 })
+
+        /** A form that never scales (a counted portion, a QUICK entry): [rebase] does nothing either. */
+        fun none(): AmountScale = AmountScale(false, null)
+
+        private fun of(fields: NutritionFields, prev: Base?, lang: Lang): Base? {
+            val amount = fields.amountValue()?.takeIf { it.isFinite() && it > 0 } ?: return null
+            val f = prev?.takeIf { it.unit == fields.unit.value }?.let { amount / it.amount }
+            fun pick(text: String, typed: Double?, old: Double?): Double? {
+                if (f != null && old != null && text == FoodText.field(old * f, lang)) return old * f
+                return typed?.takeIf { it.isFinite() && it >= 0 }
+            }
+            return Base(
+                amount, fields.unit.value,
+                pick(fields.kcal.value, fields.kcalValue(), prev?.kcal), pick(fields.protein.value, fields.proteinValue(), prev?.protein),
+                pick(fields.carbs.value, fields.carbsValue(), prev?.carbs), pick(fields.fat.value, fields.fatValue(), prev?.fat),
+                pick(fields.alcohol.value, fields.alcoholValue(), prev?.alcohol),
+            )
+        }
+    }
+}
+
 /** One commit step: one request at a time, the S1 check first, the server's answer as word keys. */
 abstract class FoodForm(protected val env: FoodEnv, initialSlot: MealSlot?) : SaveForm, CommitLabel {
     protected val scope: CoroutineScope get() = env.scope
@@ -437,6 +499,17 @@ class EstimateDraft(val key: Int, item: EstimateItem, private val lang: Lang, va
         }
     }
 
+    /** Issue 26: a plain item's nutrition follows its typed amount; a counted item follows its count and size instead ([render]). */
+    private val scale: AmountScale =
+        if (counted == null) AmountScale.opened(item.amount, item.unit, item.kcal, item.proteinG, item.carbsG, item.fatG, item.alcoholG) else AmountScale.none()
+
+    /** The amount of a plain item was typed: kcal and macros follow it (from the opened or last typed nutrition, so no edit compounds). */
+    fun setAmount(text: String) {
+        fields.amount.value = text
+        errors.value -= FoodField.AMOUNT
+        errors.value -= scale.follow(fields, lang)
+    }
+
     /** The count text was typed or a - / + was pressed: amount, kcal and macros follow proportionally (the server recomputes on save). */
     fun setCount(text: String) {
         val c = counted ?: return
@@ -495,9 +568,12 @@ class EstimateDraft(val key: Int, item: EstimateItem, private val lang: Lang, va
         } else errors.value = lines
     }
 
-    /** The person typed kcal or a macro in "Aanpassen": that is the new nutrition per portion at the current count. */
+    /**
+     * The person typed kcal or a macro in "Aanpassen": that is the new nutrition per portion at the current count, or (a plain item) the new
+     * nutrition at the typed amount that a later amount change scales.
+     */
     fun typedNutrition() {
-        val c = counted ?: return
+        val c = counted ?: return scale.rebase(fields, lang)
         val count = Portions.countOf(c.count.value)
         val size = Portions.countOf(c.size.value)
         if (count == null || size == null) return
@@ -749,6 +825,18 @@ class EditForm(
     private val openKcalText = fields.kcal.value
     private val openUnitValue = fields.unit.value
 
+    /** Issue 26: a FREE entry with an amount (not QUICK) scales its nutrition with the typed amount, from the stored or the last typed values. */
+    private val scale: AmountScale =
+        if (kind == Kind.FREE && !quick) AmountScale.opened(entry.amount, entry.unit, entry.kcal, entry.proteinG, entry.carbsG, entry.fatG, entry.alcoholG) else AmountScale.none()
+
+    /** The amount was typed: a FREE entry's kcal and macros follow it; an OFF entry's preview follows by itself ([preview]). */
+    fun setAmount(text: String) {
+        fields.amount.value = text
+        scale.follow(fields, env.lang()).forEach { edited(it) }
+        edited(FoodField.AMOUNT)
+        touched()
+    }
+
     /**
      * ADR 0041 section 8: the editor's read-only micros block shows only while the amount, the unit and the kcal are as the entry opened (as typed text,
      * so a rounded field never counts as an edit). Typed away, the stored values no longer describe what is typed (the server scales on save, V8): the
@@ -774,8 +862,12 @@ class EditForm(
     private var perOverride: Portions.Per? = null
     private var nutritionTyped = false
 
-    /** ESTIMATE only: the person typed kcal or a macro; that is the new nutrition per portion at the current count and is sent with the count. */
+    /**
+     * The person (or the coach, F32) typed kcal or a macro. COUNT (ESTIMATE only): the new nutrition per portion at the current count, sent with the
+     * count. FREE: the new nutrition at the typed amount, which a later amount change scales (issue 26).
+     */
     fun typedNutrition() {
+        if (kind == Kind.FREE) return scale.rebase(fields, env.lang())
         val c = countNow() ?: return
         nutritionTyped = true
         perOverride = Portions.perOf(fields.kcalValue()?.takeIf { it.isFinite() }, fields.proteinValue()?.takeIf { it.isFinite() }, fields.carbsValue()?.takeIf { it.isFinite() }, fields.fatValue()?.takeIf { it.isFinite() }, c, fields.alcoholValue()?.takeIf { it.isFinite() })
@@ -885,7 +977,8 @@ class EditForm(
         if (fields.alcohol.value != openAlcohol) fields.showAlcohol()
         edited(FoodField.MACROS)
         // An ESTIMATE entry that counts a portion sends its nutrition only when typed (F12.3): a fill is nutrition the person saves.
-        if (kind == Kind.COUNT) typedNutrition()
+        // A FREE entry: the filled values join the base a later amount change scales (issue 26, as F28.7d for a fixed-meal item).
+        if (kind == Kind.COUNT || kind == Kind.FREE) typedNutrition()
         touched()
         _macroFilled.value = true
         _macroFocus.value = firstFilled

@@ -8,7 +8,9 @@ import { dictionaries } from "@/lib/i18n";
 import { DIRECTION_KEY, MORE_KEY, goalLine } from "@/lib/todayGoal";
 import * as f from "../fixtures/status";
 import { fixtures } from "../strength/helpers";
-import { nextWeek, profile, weight, weekResponse } from "../week/fixtures";
+import { nextWeek, profile, proposal, weight, weekResponse } from "../week/fixtures";
+import { WIDE_QUERY } from "@/components/status/useWide";
+import { saveDisplay } from "@/lib/display";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -27,9 +29,12 @@ afterEach(() => {
 
 const NOTE = { status: "READY", date: "2026-11-30", partOfDay: "MORNING", text: "Rustig aan vandaag.", writtenAt: "2026-11-30T06:00:00Z" };
 
-function serve(opts: { profile?: CoachProfile | "fail"; weight?: Weight; status?: Status; note?: boolean } = {}) {
+const NEXT = proposal({ workout: { date: f.DATE, start: "19:30", kind: "BASKETBALL", title: "Basketbal", intensity: "HARD", minutes: 90 } });
+
+function serve(opts: { profile?: CoachProfile | "fail"; weight?: Weight; status?: Status; note?: boolean; next?: boolean; bare?: boolean } = {}) {
   const s = opts.status ?? f.morning;
-  const home: Home = f.homeFor(s);
+  const full: Home = f.homeFor(s);
+  const home: Home = opts.bare ? { ...full, body: { ...full.body, followUps: [] } } : full; // bare: no due spot, so a done check-in collapses
   vi.stubGlobal(
     "fetch",
     vi.fn((path: string) => {
@@ -41,7 +46,7 @@ function serve(opts: { profile?: CoachProfile | "fail"; weight?: Weight; status?
             : path === "/api/coach/note"
               ? json(opts.note ? NOTE : { status: "NONE" })
               : path.startsWith("/api/week")
-                ? json(path.includes("?week=") ? nextWeek() : weekResponse())
+                ? json(path.includes("?week=") ? nextWeek() : weekResponse(opts.next ? { proposals: [NEXT] } : {}))
             : path === "/api/strength"
               ? json(fixtures.overview)
               : path === "/api/weight"
@@ -61,7 +66,7 @@ const ready = async () => {
 };
 const before = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-async function today(direction: WeightDirection | null | "old", w?: Weight, more: { note?: boolean } = {}) {
+async function today(direction: WeightDirection | null | "old", w?: Weight, more: { note?: boolean; next?: boolean; bare?: boolean; status?: Status } = {}) {
   setActiveLang("nl");
   const p = profile({ weightDirection: direction === "old" ? undefined : direction, weightPaceKgPerWeek: direction === "HOLD" ? 0 : 0.5 });
   if (direction === "old") delete p.weightDirection; // an older server does not send the field
@@ -82,7 +87,8 @@ const BLOCKS: [string, string][] = [
   ["tiles", ".v5-tiles"],
   ["plan", ".v5-plan"],
   ["check", ".v4-check"],
-  ["ask", ".v5-ask"],
+  ["pain", ".v5-new"],
+  ["next", ".wk-today-props"],
   ["note", "[data-testid=coach-note]"],
   ["why", ".v5-why"],
   ["body", ".v4-spots-out"],
@@ -98,11 +104,11 @@ function order(c: HTMLElement): string[] {
 
 describe("Vandaag order by the weight direction (V5-2: the verdict first, only the tiles move)", () => {
   for (const d of ["LOSE", "GAIN"] as const) {
-    it(`${d}: date, hero, Eten │ Gewicht, plan, Even checken (ending in Vraag je coach), note, why, Je lijf, doors`, async () => {
+    it(`${d}: date, hero, Eten │ Gewicht, plan, Even checken (ending in Er doet iets pijn), note, why, Je lijf, doors`, async () => {
       const { container } = await today(d, undefined, { note: true });
       await screen.findByTestId("coach-note");
       await waitFor(() => expect(container.querySelector(".v5-plan")).not.toBeNull());
-      expect(order(container)).toEqual(["date", "hero", "tiles", "plan", "check", "ask", "note", "why", "body", "doors"]);
+      expect(order(container)).toEqual(["date", "hero", "tiles", "plan", "check", "pain", "note", "why", "body", "doors"]);
       const tiles = container.querySelector(".v5-tiles") as HTMLElement;
       expect(Array.from(tiles.querySelectorAll("dt")).map((x) => x.textContent)).toEqual(["Eten", "Gewicht"]);
       expect(container.querySelector(".v5-stack")).toHaveAttribute("data-order", "goal");
@@ -117,7 +123,7 @@ describe("Vandaag order by the weight direction (V5-2: the verdict first, only t
       const { container } = await today(d, undefined, { note: true });
       await screen.findByTestId("coach-note");
       await waitFor(() => expect(container.querySelector(".v5-plan")).not.toBeNull());
-      expect(order(container)).toEqual(["date", "hero", "plan", "tiles", "check", "ask", "note", "why", "body", "doors"]);
+      expect(order(container)).toEqual(["date", "hero", "plan", "tiles", "check", "pain", "note", "why", "body", "doors"]);
       const tiles = container.querySelector(".v5-tiles") as HTMLElement;
       expect(container.querySelector(".v5-stack")).toHaveAttribute("data-order", "day");
       expect(tiles).toHaveTextContent("Gewicht");
@@ -130,11 +136,11 @@ describe("Vandaag order by the weight direction (V5-2: the verdict first, only t
   it("without a note the order is the same minus the note (both cases)", async () => {
     const lose = await today("LOSE");
     await waitFor(() => expect(lose.container.querySelector(".v5-plan")).not.toBeNull());
-    expect(order(lose.container)).toEqual(["date", "hero", "tiles", "plan", "check", "ask", "why", "body", "doors"]);
+    expect(order(lose.container)).toEqual(["date", "hero", "tiles", "plan", "check", "pain", "why", "body", "doors"]);
     lose.unmount();
     const hold = await today("HOLD");
     await waitFor(() => expect(hold.container.querySelector(".v5-plan")).not.toBeNull());
-    expect(order(hold.container)).toEqual(["date", "hero", "plan", "tiles", "check", "ask", "why", "body", "doors"]);
+    expect(order(hold.container)).toEqual(["date", "hero", "plan", "tiles", "check", "pain", "why", "body", "doors"]);
   });
 
   it("with the disclosure open the content follows the doors card, in both cases", async () => {
@@ -148,13 +154,16 @@ describe("Vandaag order by the weight direction (V5-2: the verdict first, only t
     }
   });
 
-  it("'Vraag je coach' is the last row inside the Even checken card, a link to the Coach composer", async () => {
+  it("'Vraag je coach' is the FIRST row of the doors card, a link to the Coach composer; 'Er doet iets pijn' is the last row of the check-in card", async () => {
     const { container } = await today("HOLD");
     const card = container.querySelector(".v4-check") as HTMLElement;
-    const ask = within(card).getByRole("link", { name: "Vraag je coach" });
+    expect(within(card).queryByRole("link", { name: "Vraag je coach" })).toBeNull();
+    const ask = container.querySelector("nav.v4-doors")?.firstElementChild as HTMLElement;
     expect(ask).toHaveAttribute("href", "/coach?focus=composer");
-    expect(card.lastElementChild).toBe(ask);
-    expect(container.querySelectorAll(".v5-ask")).toHaveLength(1);
+    expect(ask).toHaveTextContent("Vraag je coach");
+    expect(container.querySelectorAll('a[href="/coach?focus=composer"]')).toHaveLength(1); // no note here: this door only
+    expect(card.lastElementChild).toBe(container.querySelector(".v5-new"));
+    expect(container.querySelectorAll(".v5-new")).toHaveLength(1);
   });
 
   it("the weight direction moves only the tiles: the other blocks keep their order in both cases", async () => {
@@ -206,6 +215,102 @@ describe("Vandaag order by the weight direction (V5-2: the verdict first, only t
       window.dispatchEvent(new Event("scroll"));
     });
     expect(container.querySelector('[data-order="goal"]')).not.toBeNull();
+  });
+});
+
+describe("Vandaag with 'Grote letters en veel contrast' on: the check-in card goes directly under the hero, nothing else moves (BL-210, v5 §13.1, §14)", () => {
+  const checkin = (c: Status["verdict"]["checkin"]): Status => ({ ...f.morning, verdict: { ...f.morning.verdict, checkin: c } });
+  const STATES: [string, { status: Status; bare: boolean }][] = [
+    ["open (spots due)", { status: f.morning, bare: false }],
+    ["answered (Meegenomen · Wijzig)", { status: checkin({ done: true, energy: 3, spotAnswers: [] }), bare: true }],
+    ["one row (nothing to ask, nothing answered)", { status: checkin({ done: true, energy: null, spotAnswers: [] }), bare: true }],
+  ];
+  const setWide = (wide: boolean) =>
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: wide && q === WIDE_QUERY, media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+  const settled = async (c: HTMLElement) => {
+    await screen.findByTestId("coach-note");
+    await waitFor(() => expect(c.querySelector(".v5-plan")).not.toBeNull());
+    await waitFor(() => expect(c.querySelector(".wk-today-props")).not.toBeNull());
+  };
+  afterEach(() => {
+    delete document.documentElement.dataset.display;
+    vi.unstubAllGlobals();
+  });
+
+  for (const [name, state] of STATES) {
+    it(`phone, ${name}, goal order: date, hero, check-in, Eten │ Gewicht, plan, next-step card, note, why, Je lijf, doors`, async () => {
+      document.documentElement.dataset.display = "large";
+      const { container } = await today("LOSE", undefined, { note: true, next: true, ...state });
+      await settled(container);
+      expect(order(container)).toEqual(["date", "hero", "check", "pain", "tiles", "plan", "next", "note", "why", "body", "doors"]);
+    });
+    it(`phone, ${name}, day order: date, hero, check-in, plan, Eten │ Gewicht, next-step card, note, why, Je lijf, doors`, async () => {
+      document.documentElement.dataset.display = "large";
+      const { container } = await today("HOLD", undefined, { note: true, next: true, ...state });
+      await settled(container);
+      expect(order(container)).toEqual(["date", "hero", "check", "pain", "plan", "tiles", "next", "note", "why", "body", "doors"]);
+    });
+    it(`wide, ${name}: left column hero, check-in, why, plan, next-step card; right column note, tiles, Je lijf, doors (both directions)`, async () => {
+      document.documentElement.dataset.display = "large";
+      setWide(true);
+      for (const d of ["LOSE", "HOLD"] as const) {
+        const { container, unmount } = await today(d, undefined, { note: true, next: true, ...state });
+        await settled(container);
+        expect(order(container)).toEqual(["date", "hero", "check", "pain", "why", "plan", "next", "note", "tiles", "body", "doors"]);
+        expect(container.querySelector(".v5-col-l")?.children[0]).toHaveClass("v3-verdict");
+        expect(container.querySelector(".v5-col-l")?.children[1].querySelector(".v4-check")).not.toBeNull();
+        unmount();
+      }
+    });
+    it(`normal text, ${name}: the order is unchanged (the card after the plan and the tiles, the next-step card right under it)`, async () => {
+      const { container } = await today("LOSE", undefined, { note: true, next: true, ...state });
+      await settled(container);
+      expect(order(container)).toEqual(["date", "hero", "tiles", "plan", "check", "pain", "next", "note", "why", "body", "doors"]);
+    });
+  }
+
+  it("the card and the next-step cards are in separate blocks at large text: the card directly after the hero, the proposal after the plan", async () => {
+    document.documentElement.dataset.display = "large";
+    const { container } = await today("HOLD", undefined, { note: true, next: true });
+    await settled(container);
+    const stack = container.querySelector(".v5-stack") as HTMLElement;
+    expect(stack.children[0]).toHaveClass("v3-verdict");
+    expect(stack.children[1].querySelector(".v4-check")).not.toBeNull();
+    expect(stack.children[1].querySelector(".wk-today-props")).toBeNull();
+    // day order: plan, tiles, then the block of the next-step cards (its own wrapper, not the card's)
+    expect(container.querySelector(".wk-today-props")?.closest(".v3-la")?.previousElementSibling).toHaveClass("v5-tiles");
+  });
+
+  it("turning the switch on elsewhere and coming back shows the new order at once; turning it off shows the old one", async () => {
+    const first = await today("HOLD", undefined, { note: true, next: true });
+    await settled(first.container);
+    expect(order(first.container).slice(0, 4)).toEqual(["date", "hero", "plan", "tiles"]);
+    first.unmount();
+    document.documentElement.dataset.display = "large"; // the switch was turned on on another page
+    const second = await today("HOLD", undefined, { note: true, next: true });
+    await settled(second.container);
+    expect(order(second.container).slice(0, 4)).toEqual(["date", "hero", "check", "pain"]);
+    second.unmount();
+    delete document.documentElement.dataset.display;
+    const third = await today("HOLD", undefined, { note: true, next: true });
+    await settled(third.container);
+    expect(order(third.container).slice(0, 4)).toEqual(["date", "hero", "plan", "tiles"]);
+  });
+
+  it("the page moves its card when the switch is answered while it is open (the display store publishes)", async () => {
+    const { container } = await today("HOLD", undefined, { note: true, next: true });
+    await settled(container);
+    expect(order(container).slice(0, 3)).toEqual(["date", "hero", "plan"]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((p: string, init?: RequestInit) =>
+        Promise.resolve(p === "/api/display" && init?.method === "PUT" ? json({ largeText: true, startScreen: "TODAY", storedStartScreen: "TODAY", colourMode: "SYSTEM", accent: "VOLT" }) : json({ code: "NOT_MOCKED" }, 404)),
+      ),
+    );
+    await act(async () => {
+      await saveDisplay({ largeText: true });
+    });
+    expect(order(container).slice(0, 4)).toEqual(["date", "hero", "check", "pain"]);
   });
 });
 

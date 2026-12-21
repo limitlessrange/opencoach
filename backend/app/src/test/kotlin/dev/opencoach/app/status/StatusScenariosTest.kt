@@ -17,7 +17,7 @@ import dev.opencoach.core.insights.InsightsService
 import dev.opencoach.core.port.BodyLogRepository
 import dev.opencoach.core.port.StatusQueries
 import dev.opencoach.core.workout.WorkoutResponseService
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.call.ReasonCode

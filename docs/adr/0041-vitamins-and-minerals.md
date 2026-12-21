@@ -290,7 +290,8 @@ coach advice on micros; sugars and saturated fat; a "micros" switch in Functies 
   amount/count edits, clears on a unit change; copy keeps them. Micros follow the kcal (lead, 2026-12-13, review B1): an
   amount edit scales them only when the PATCH also carries new nutrition (or the count path recomputes it); an amount
   edit that keeps the stored kcal keeps the stored micros. A copy that falls back to a QUICK entry (F20.2, fixed meal
-  gone) drops them, as QUICK has none.
+  gone) drops them, as QUICK has none. Since ADR 0022 F39 (2026-12-20) a typed amount in the confirm step and the entry
+  editor scales the kcal, so the micros scale with it; they stay only when the kcal is typed back.
 - **V9:** Garmin food items: micros unknown (our fixture and mapping carry four macros only; spec not checked here). A
   Garmin micronutrient field, if the spec has one, is a later ADR on an observed need.
 - **V10:** `edit_food_entry` and `estimate-macros` (F32/F34) do not touch micros. `set_fixed_meal` (coach tool) never

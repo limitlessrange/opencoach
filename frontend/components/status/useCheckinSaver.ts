@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { checkinQueue, CheckinSaver, type SaverEnv, type SaverValue, type SaverView, type TrackState } from "@/lib/checkinSaver";
+import { checkinQueue, CheckinSaver, isRefused, type SaverEnv, type SaverValue, type SaverView, type TrackState } from "@/lib/checkinSaver";
 import { putCheckin, putFollowUp, type BodyAnswer } from "@/lib/api";
 
 /** D2: the re-read of /api/status (and /api/home) waits until 1.2 s after the last tap, so the verdict changes once. */
@@ -14,7 +14,7 @@ export const sendAnswer = (id: string, value: SaverValue): Promise<unknown> =>
   id === ENERGY_ID ? putCheckin({ energy: value as number }) : putFollowUp(id, value as BodyAnswer);
 
 /** The day's queue, made on first use by the card or the spot page (whichever comes first). */
-const queueOf = (day: string, initial: Record<string, SaverValue>) => checkinQueue(day, () => new CheckinSaver(initial, sendAnswer, REREAD_DELAY_MS));
+const queueOf = (day: string, initial: Record<string, SaverValue>) => checkinQueue(day, () => new CheckinSaver(initial, sendAnswer, REREAD_DELAY_MS, isRefused));
 
 /**
  * The saver of the day's check-in (`lib/checkinSaver.ts` holds the rules); the card only draws its view. The queue is the day's,
@@ -48,6 +48,7 @@ export function useSpotAnswer(
   const served: Record<string, SaverValue> = server === null ? {} : { [part]: server };
   const [saver] = useState(() => {
     const s = queueOf(day, served);
+    s.endRefusals(); // a refusal is the last visit's (§13.5 "Refused for good"); the page opens without it
     s.serve(served, readAt, true);
     return s;
   });

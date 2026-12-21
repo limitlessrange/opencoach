@@ -8,42 +8,76 @@ import { useT } from "@/components/i18n/LangProvider";
 import { useNog } from "@/components/nogarmin/useNog";
 import { SeverityMark } from "@/components/v2/Marks";
 import { Chevron } from "@/components/ui/Chevron";
-import { CoachIcon } from "@/components/ui/Icons";
 import { Track } from "@/components/ui/Track";
-import type { BodyAnswer, BodyKind, BodySeverity, Home, Status } from "@/lib/api";
+import type { BodyAnswer, BodyKind, BodySeverity, Home, Spot, Status } from "@/lib/api";
 import { partPhrase } from "@/lib/bodyParts";
 import { ANSWERS } from "@/lib/followUps";
 import { isCheckin } from "@/lib/checkinVerdict";
 import { fill } from "@/lib/planWords";
 import { callWord, doneSummary, healingWord, kindWord, stripQuestions } from "@/lib/status";
-import { useW } from "@/components/week/useW";
+import { NBSP, allMembers, allSpotsStands, allSpotsState, allTargets, isSilent, leavingAt, scrollDelta } from "@/lib/allSpotsRow";
 import { DayRail } from "./Glyphs";
-import { NOTE_REPLY_HREF } from "./CoachNoteCard";
+import { AllSpotsRow } from "./AllSpotsRow";
+import { Tick } from "./Tick";
+import { NEW_SPOT_HREF } from "./Answers";
 
-/** The no-break space keeps the dot with the words before it in a failed line (never a line starting with "·"). */
-const NBSP = String.fromCharCode(0xa0);
+/** The page keeps this much between the row (or the first spot) with its answers and the phone dock when the spots open (v5 §13.5 "When it opens"). */
+const SCROLL_MARGIN = 8;
+
+/**
+ * The room the phone dock takes at the bottom of the viewport (it floats over the page), 0 where there is none (wide: the bar is a sidebar).
+ * Measured from the bar itself, never assumed.
+ */
+function dockClearance(): number {
+  const nav = document.querySelector(".ui-nav")?.getBoundingClientRect();
+  return nav && nav.top > window.innerHeight / 2 ? Math.max(0, window.innerHeight - nav.top) : 0;
+}
+
+/**
+ * When the spots open the page moves up just enough that `top`..`bottom` (the all-spots row, or with one or two spots the first spot with its
+ * answers) stands at least 8 above the dock; at large text its title comes to the top. Reduce motion: without movement. Measured in the
+ * viewport the page scrolls in; the focus has been placed with `preventScroll`, so this is the only movement.
+ */
+function scrollSpotsIntoView(top: Element, bottom: Element): void {
+  if (typeof window.scrollBy !== "function") return;
+  const a = top.getBoundingClientRect();
+  const b = bottom.getBoundingClientRect();
+  const large = document.documentElement.dataset.display === "large";
+  const delta = scrollDelta(a.top, b.bottom, window.innerHeight, dockClearance(), SCROLL_MARGIN, large);
+  if (delta === 0) return;
+  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  window.scrollBy({ top: delta, behavior: calm ? "auto" : "smooth" });
+}
 
 type Question = { id: string; part: string | null; severity: BodySeverity | null; kind: BodyKind | null };
 type Value = SaverValue;
 
-/** The tick of "✓ Opgeslagen": its own class, never the card's (`.v4-check` is the card). */
-const Tick = () => (
-  <svg className="v4-tick" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-    <path d="M2 6.5 5 9.5 10 2.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
+export { Tick };
 
 /**
- * V5-2 §13.2: "Vraag je coach ›", the LAST row of the Even checken card in every state of it (a plain list row, coach glyph,
- * label, chevron; not an outlined field). It opens the Coach page with the composer focused, the door the coach note's
- * "Reageer" uses. The words are the coach chat's own `chat.placeholderShort`.
+ * V5-2 §13.2 (2026-12-17, BL-265): "Er doet iets pijn ›", a plain row of the Even checken card in EVERY state of it: the first thing
+ * after the questions (under the status line, the last spot, "Wijzig" or "Check-in aanpassen"), before the evening's journal row.
+ * Under the label one line: `spot.newSub`, or, once a spot was reported for the first time today (the served spots on day 1),
+ * the drawn tick + `spot.newToday` (the text carries no "✓") with their names, for the rest of the day. It opens the body editor
+ * at the region picker, dated today.
  */
-function AskRow() {
-  const { w } = useW();
+function NewSpotRow({ spots }: { spots: Spot[] }) {
+  const { status: t } = useT();
+  const today = spots.filter((x) => x.day === 1).map((x) => partPhrase(x.part));
+  const sub = today.length > 0 ? fill(t.spot.newToday, { spots: today.join(", ") }) : t.spot.newSub;
   return (
-    <Link className="v5-ask" href={NOTE_REPLY_HREF}>
-      <CoachIcon className="v5-ask-ic" />
-      <span>{w("chat.placeholderShort")}</span>
+    <Link className="v5-new" href={NEW_SPOT_HREF} aria-label={`${t.spot.new}. ${sub}`}>
+      <span>
+        <b>{t.spot.new}</b>
+        {today.length > 0 ? (
+          <small className="v5-new-done">
+            <Tick />
+            <span>{sub}</span>
+          </small>
+        ) : (
+          <small>{sub}</small>
+        )}
+      </span>
       <Chevron />
     </Link>
   );
@@ -77,7 +111,8 @@ function servedAnswers(s: Status): Record<string, Value> {
  * v5 §13.5 "Hoe voel je je?" (was QuestionStrip, then the compact card): the five words stand open on the first view, nothing
  * selected, a tap SAVES through the existing PUTs (energy → /api/checkin/today, spot → /api/body/today/{part}/follow-up).
  * No Primary in any state. The status line under the words has its full height from the first view and tells what the tap
- * did; sore spots that are due wait behind one link ("Nog 3 plekken ›") and open all at once. A failed save reverts the
+ * did; sore spots that are due wait behind one link ("Nog 3 zere plekken ›") and open all at once (three or more: with the
+ * all-spots row above them). "Er doet iets pijn ›" is the first row after the questions in every state. A failed save reverts the
  * segment to the stored answer and says "‘Moe’ is niet opgeslagen · Opnieuw" under that track. When the last question is
  * saved and the debounced re-read landed, the status line becomes "✓ Meegenomen · je advies blijft …" at the same height;
  * the NEXT visit renders collapsed: "Meegenomen: …" + Wijzig. Wide: each spot's subject line carries the day rail.
@@ -130,6 +165,26 @@ export function CheckInPanel({
   const focusRetry = useRef<string | null>(null);
   const focusSpots = useRef(false);
   const card = useRef<HTMLElement>(null);
+  // BL-264 (§13.5 "All sore spots in one tap"): the visit that STARTED with three or more asked spots without an answer has the all-spots
+  // row for the whole visit, however many are answered meanwhile; never under "Wijzig".
+  // A visit that starts with a SPOT save held (a spot page and back while the row's saves run) counts every spot the card shows with its
+  // mark and day: one that stored meanwhile is no longer listed as open, and the row must not go. A held energy save alone does not count
+  // (§13.5 "When", lead 2026-12-18).
+  const [dueAtStart] = useState(() =>
+    heldAtStart.some((id) => id !== ENERGY_ID)
+      ? questions.filter((q) => q.part !== null && s.recovery.spots.some((x) => x.part === q.part)).length
+      : openQuestions(s, home).filter((q) => q.part !== null).length,
+  );
+  const [expanded, setExpanded] = useState(false);
+  // the spots that left "all" (refused for good at the last tap in the row) and the spots last tapped FROM the row: the row speaks for those, their own lines are silent
+  const [leftAll, setLeftAll] = useState<ReadonlySet<string>>(new Set());
+  const [quiet, setQuiet] = useState<ReadonlySet<string>>(new Set());
+  const shownSpots = opened ? questions.filter((q) => q.part !== null) : [];
+  const members = allMembers(
+    shownSpots.map((q) => [q.id, s.recovery.spots.some((x) => x.part === q.part)] as const),
+    leftAll,
+  );
+  const allRow = allSpotsStands(dueAtStart, expanded) && members.length > 0;
 
   // §13.5 focus: "Opnieuw" stays where it is while it sends. Failed again: it keeps the focus. Stored: the focus goes to the selected
   // word of that track, but only if it was still on "Opnieuw" (the button is gone, so the page has it) and not on another control.
@@ -145,11 +200,18 @@ export function CheckInPanel({
     card.current?.querySelector<HTMLElement>(`[data-q="${id}"] [role="radio"][aria-checked="true"]`)?.focus();
   }, [saves]);
   useEffect(() => {
-    if (opened && focusSpots.current) {
-      focusSpots.current = false;
-      card.current?.querySelector<HTMLElement>('[data-q]:not([data-q="energy"]) [role="radio"][tabindex="0"]')?.focus();
-    }
-  }, [opened]);
+    if (!opened || !focusSpots.current) return;
+    focusSpots.current = false;
+    const root = card.current;
+    if (!root) return;
+    // the link's focus goes to the first thing that opened: the row's first answer (nothing is chosen by that), else the first spot's
+    const firstSpot = root.querySelector<HTMLElement>('[data-q]:not([data-q="energy"])');
+    const row = allRow ? root.querySelector<HTMLElement>("[data-all]") : null;
+    (row ?? firstSpot)?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus({ preventScroll: true });
+    const top = row ?? firstSpot;
+    const bottom = row ?? firstSpot?.querySelector(".ui-track");
+    if (top && bottom) scrollSpotsIntoView(top, bottom);
+  }, [opened, allRow]);
 
   const journalRow =
     s.phase === "EVENING" ? (
@@ -165,15 +227,16 @@ export function CheckInPanel({
   // The next visit with everything answered: collapsed to the Meegenomen line + Wijzig (a cut, no animation).
   if (questions.length === 0) {
     const hasFacts = s.verdict.checkin.energy != null || s.verdict.checkin.spotAnswers.length > 0;
-    // nothing to show of the check-in: the card is still the home of "Vraag je coach" (V5-2 §13.1), a one-row card
+    // nothing to show of the check-in: the card is still the home of "Er doet iets pijn" (V5-2 §13.5), a one-row card without a hairline
     if (!hasFacts && !journalRow)
       return (
         <div className="v4-check v4-check-done v4-check-askonly">
-          <AskRow />
+          <NewSpotRow spots={s.recovery.spots} />
         </div>
       );
     const edit = () => {
       setQuestions(editQuestions(s));
+      setExpanded(true); // under "Wijzig" there is no all-spots row: nobody is one tap from overwriting three answers
       // Wijzig opens the tracks and nothing more: the status is already served (every mount and every newer read serves it), the queue is left alone
       setOpened(true);
     };
@@ -202,19 +265,31 @@ export function CheckInPanel({
               </button>
             </p>
           ))}
+        <NewSpotRow spots={s.recovery.spots} />
         {journalRow}
-        <AskRow />
       </section>
     );
   }
 
   const provisional = s.verdict.provisional;
-  const spots = opened ? questions.filter((q) => q.part !== null) : [];
+  const spots = shownSpots;
   const dueSpots = questions.filter((q) => q.part !== null).length;
   const spotsLink = !opened && dueSpots > 0;
   const word = callWord(t, s.verdict.call.level);
   const savedLine = (long: boolean) => (long ? (provisional ? t.checkin.savedProvisional : t.checkin.saved) : t.checkin.savedShort);
   const energyWord = (v: Value) => (typeof v === "number" ? (v2.energyWords[v - 1] ?? "") : "");
+
+  // a spot tapped or retried by itself speaks for itself again (after a tap in the row only the row's line speaks)
+  const unquiet = (id: string) => setQuiet((q) => (q.has(id) ? new Set([...q].filter((x) => x !== id)) : q));
+  // the row has no answer and no request of its own: a tap is a tap on every one of "all" through the day's queue
+  const tapRow = (word: BodyAnswer) => {
+    const now = saver.getView();
+    const gone = new Set([...leftAll, ...leavingAt(now)]);
+    setLeftAll(gone);
+    const targets = allTargets(allMembers(shownSpots.map((q) => [q.id, s.recovery.spots.some((x) => x.part === q.part)] as const), gone), now, word);
+    setQuiet((q) => new Set([...q, ...targets]));
+    for (const id of targets) saver.tap(id, word);
+  };
 
   // "Opnieuw" stays in place while it sends (aria-disabled, not disabled: a disabled button drops the focus)
   const retryButton = (id: string, retrying: boolean) => (
@@ -225,6 +300,7 @@ export function CheckInPanel({
       onClick={() => {
         if (retrying) return;
         focusRetry.current = id;
+        unquiet(id);
         saver.retry(id);
       }}
     >
@@ -298,6 +374,7 @@ export function CheckInPanel({
           </button>
         )}
       </div>
+      {allRow && <AllSpotsRow state={allSpotsState(members, view)} count={members.length} onTap={tapRow} />}
       {spots.map((q) => {
         const part = q.part as string;
         const state = saves[q.id];
@@ -337,15 +414,19 @@ export function CheckInPanel({
               label={t.checkin.spotTrack(partPhrase(part))}
               options={ANSWERS.map((a) => ({ value: a, label: t.strip.answers[a] }))}
               value={answer}
-              onSelect={(v) => saver.tap(q.id, v)}
+              onSelect={(v) => {
+                unquiet(q.id);
+                saver.tap(q.id, v);
+              }}
             />
-            <p className="v4-saved" aria-live="polite">
+            <p className="v4-saved" aria-live={isSilent(q.id, quiet) ? "off" : "polite"}>
               {state?.kind === "saved" && (
                 <>
                   <Tick />
                   {savedLine(true)}
                 </>
               )}
+              {state?.kind === "refused" && t.checkin.refused /* §13.5 "Refused for good": no "Opnieuw", gone at the next visit */}
               {state?.kind === "failed" && (
                 <>
                   {fill(t.checkin.failed, { answer: t.strip.answers[state.value as BodyAnswer] })}{NBSP}· {retryButton(q.id, state.retrying)}
@@ -355,8 +436,8 @@ export function CheckInPanel({
           </div>
         );
       })}
+      <NewSpotRow spots={s.recovery.spots} />
       {journalRow}
-      <AskRow />
     </section>
   );
 }

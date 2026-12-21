@@ -21,8 +21,12 @@ import dev.opencoach.mobile.format.formatWeekdayLong
 import dev.opencoach.mobile.format.formatWeekdayShort
 import dev.opencoach.mobile.format.isoWeek
 import dev.opencoach.mobile.i18n.Lang
+import dev.opencoach.mobile.i18n.earlierBelow
 import dev.opencoach.mobile.i18n.noGarmin
+import dev.opencoach.mobile.i18n.notOpenNow
 import dev.opencoach.mobile.i18n.v3
+import dev.opencoach.mobile.state.CheckinAnswer
+import dev.opencoach.mobile.state.SaverView
 
 // Text models of the v3 pages behind Vandaag: Verloop (SlopeTable, WeekRow, DayRow), the healing spot page and the
 // readiness receipt of Alle cijfers (system.md §3, §7). Codes and numbers from ADR 0014 in, words out.
@@ -210,7 +214,11 @@ object VerloopText {
 
 data class ReportRow(val date: String, val mark: Mark?, val text: String, val sub: String?, val pending: Boolean)
 
-data class PastRow(val range: String, val days: String)
+/** An earlier time: [range] with the month written out, [rangeShort] with the short month ("19 – 22 nov"; an accessibility size draws this one, as the reports' dates). */
+data class PastRow(val range: String, val days: String, val rangeShort: String)
+
+/** The spot page asks its question: [answer] = today's, selected on the track ("Weg" too); [closed] = the spot is not open any more (no mark, kind, day or curve). */
+data class SpotAsked(val answer: BodyAnswer?, val closed: Boolean)
 
 data class PatternRow(val line: String, val count: String)
 
@@ -222,14 +230,18 @@ data class HealingPageModel(
     val ledeTail: String,
     val reported: String?,
     val curveTakeaway: String,
-    /** D81 B17: the question stays after an answer (the track shows today's answer and can change it); null without an open spot. */
-    val question: String?,
+    /** The question's words ("Hoe is je linkerknie vandaag?"); whether it is asked at all is [HealingText.asked]'s. */
+    val question: String,
     /** Today's answer for this spot (the same record as Vandaag's), selected on the track; null before an answer. */
     val todayAnswer: BodyAnswer?,
     val patterns: List<PatternRow>,
     val reports: List<ReportRow>,
     val past: List<PastRow>,
     val pastCount: String?,
+    /** The section "Wat bij jou samenvalt" is drawn: always for an open spot, for one that is not open only when it has patterns. */
+    val showTogether: Boolean,
+    /** The advice to see a physiotherapist is drawn: only for an open spot ("als het niet weg is" says nothing of a closed one). */
+    val showPhysio: Boolean,
 )
 
 object HealingText {
@@ -237,10 +249,33 @@ object HealingText {
 
     /** D81 B17: today's follow-up answer of the open spot: its `days` entry for [today], else today's report; null before an answer. */
     fun todayAnswer(h: Healing, today: String): BodyAnswer? {
-        val s = h.open ?: return null
-        val fromDays = s.days.lastOrNull()?.takeIf { it.date == today }?.answer
+        val fromDays = h.open?.days?.lastOrNull()?.takeIf { it.date == today }?.answer
         val fromReports = h.reports.lastOrNull { it.date == today }?.answer
         return (fromDays ?: fromReports)?.takeIf { it != BodyAnswer.UNKNOWN }
+    }
+
+    /**
+     * What the spot page asks (design v5 section 13.5, BL-263): null = no question. The question stands for the rest of the day once there is an
+     * answer of today, also after the page read again or was opened again, "Weg" too: the queue's word (a tap held, stored or refused-back),
+     * else the status's answer ([statusAnswer]), else the page's own record of today. An open spot is asked by [SpotAsk]; a spot that is not open
+     * (closed by "Weg", or removed) is asked only while it has an answer of today. No page says what was NOT reported today.
+     */
+    fun asked(h: Healing, today: String, statusAnswer: BodyAnswer?, view: SaverView): SpotAsked? {
+        val queued = (view.picked[h.part] as? CheckinAnswer.Spot)?.answer
+        val answer = queued ?: statusAnswer?.takeIf { it != BodyAnswer.UNKNOWN } ?: todayAnswer(h, today)
+        val s = h.open
+        val asked = if (s != null) SpotAsk.asked(s, today, if (answer != null) setOf(h.part) else emptySet()) else answer != null
+        return if (asked) SpotAsked(answer, closed = s == null) else null
+    }
+
+    /**
+     * The word keys of the spot page's closing line: "Je antwoord geldt ook op Vandaag." always, and only while an answer is selected "Tik een ander
+     * om het te wijzigen."; after a refusal ([refused]) nothing: the refused sentence stands alone (v5 section 13.5, lead 2026-12-18).
+     */
+    fun closing(hasAnswer: Boolean, refused: Boolean = false): List<String> = when {
+        refused -> emptyList()
+        hasAnswer -> listOf("checkin.alsoToday", "checkin.tapOther")
+        else -> listOf("checkin.alsoToday")
     }
 
     fun model(h: Healing, today: String, lang: Lang): HealingPageModel {
@@ -283,23 +318,28 @@ object HealingText {
         val past = h.past.map { p ->
             val a = CalendarDate.parse(p.since)
             val b = CalendarDate.parse(p.until)
-            val range = if (a != null && b != null && a.month == b.month) "${a.day} – ${formatDayMonth(p.until, lang)}" else "${formatDayMonth(p.since, lang)} – ${formatDayMonth(p.until, lang)}"
-            PastRow(range, t.days(p.days))
+            val sameMonth = a != null && b != null && a.month == b.month
+            val range = if (sameMonth) "${a.day} – ${formatDayMonth(p.until, lang)}" else "${formatDayMonth(p.since, lang)} – ${formatDayMonth(p.until, lang)}"
+            val short = if (sameMonth) "${a.day} – ${formatDayShort(p.until, lang)}" else "${formatDayShort(p.since, lang)} – ${formatDayShort(p.until, lang)}"
+            PastRow(range, t.days(p.days), short)
         }
         return HealingPageModel(
             eyebrow = eyebrow,
             healingWord = s?.let { t.healing[it.healingState] },
             mark = StatusText.severityMark(s?.severity),
-            ledeHead = if (s != null) t.healLede(s.day) else name,
-            ledeTail = if (s != null) t.healLedeTail(usual) else " ${t.nothingOpen}",
+            // A spot that is not open any more: the head says so (the name stays in the eyebrow, not twice); the earlier times are named only when there are any.
+            ledeHead = if (s != null) t.healLede(s.day) else t.notOpenNow,
+            ledeTail = if (s != null) t.healLedeTail(usual) else if (h.past.isNotEmpty()) " ${t.earlierBelow}" else "",
             reported = reported,
             curveTakeaway = t.curveTakeaway(s?.earlierEpisodes ?: h.past.size, usual),
-            question = if (s != null) t.healQuestion(BodyParts.phrase(h.part, lang)) else null,
+            question = t.healQuestion(BodyParts.phrase(h.part, lang)),
             todayAnswer = todayAnswer(h, today),
             patterns = patterns,
             reports = reports,
             past = past,
-            pastCount = if (h.past.isEmpty()) null else t.earlierCount(h.past.size),
+            pastCount = if (h.past.isEmpty()) null else if (s != null) t.earlierCount(h.past.size) else t.earlierCountClosed(h.past.size),
+            showTogether = s != null || patterns.isNotEmpty(),
+            showPhysio = s != null,
         )
     }
 }

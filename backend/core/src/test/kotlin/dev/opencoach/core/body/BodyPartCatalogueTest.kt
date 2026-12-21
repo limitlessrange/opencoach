@@ -1,5 +1,6 @@
 package dev.opencoach.core.body
 
+import dev.opencoach.core.model.BodyPart
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper

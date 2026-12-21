@@ -1,11 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CheckInPanel } from "@/components/home/CheckInPanel";
-import { CheckInView } from "@/components/home/CheckInView";
 import { JournalPrompts } from "@/components/journal/JournalPrompts";
 import type { Journal } from "@/lib/api";
-import { body, home } from "../fixtures/home";
-import { entry, journalEmpty, momentNap, momentRelaxed, momentStress } from "../fixtures/journal";
+import { journalEmpty, momentNap, momentRelaxed, momentStress } from "../fixtures/journal";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
 
@@ -22,9 +19,9 @@ function stub(res: () => Response | Error) {
   return fn;
 }
 const calls = (fn: ReturnType<typeof stub>) => (fn.mock.calls as unknown as [string, RequestInit?][]).map(([p, i]) => [i?.method, p, i?.body ? JSON.parse(i.body as string) : undefined]);
-const setup = (moments = [momentRelaxed, momentStress], yesterdayLink = false) => {
+const setup = (moments = [momentRelaxed, momentStress]) => {
   const onJournal = vi.fn(() => Promise.resolve(true));
-  render(<JournalPrompts moments={moments} onJournal={onJournal} yesterdayLink={yesterdayLink} />);
+  render(<JournalPrompts moments={moments} onJournal={onJournal} />);
   return onJournal;
 };
 const row = (name: RegExp) => screen.getByRole("button", { name });
@@ -125,31 +122,9 @@ describe("moment question", () => {
     expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 
-  it("check-in page: every moment as a row, one open at a time, then the Yesterday row", () => {
-    setup([momentRelaxed, momentStress, momentNap], true);
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
-    fireEvent.click(row(/Very relaxed 15:10–16:00/));
-    fireEvent.click(row(/A stressful moment/));
-    expect(screen.getAllByRole("group")).toHaveLength(1);
-    expect(row(/Very relaxed 15:10–16:00/)).toHaveAttribute("aria-expanded", "false");
-    const items = screen.getAllByRole("listitem");
-    expect(within(items[items.length - 1]).getByRole("link", { name: /Yesterday: anything to add/ })).toHaveAttribute("href", "/journal?day=yesterday&from=check-in");
-  });
-
-  it("Today with the log: the journal row is the last row and links to the sheet", () => {
-    const onJournal = vi.fn(() => Promise.resolve(true));
-    render(<JournalPrompts moments={[]} onJournal={onJournal} log={journalEmpty} />);
-    const link = screen.getByRole("link", { name: /^Journal/ });
-    expect(link).toHaveAttribute("href", "/journal?from=check-in"); // the way in from the check-in carries the flag (Done shows)
-    expect(link).toHaveTextContent("Nothing logged yet today");
-  });
-
-  it("no moments: nothing at all on Today, only the Yesterday link on the check-in page", () => {
+  it("no moments: nothing at all", () => {
     const { container } = render(<JournalPrompts moments={[]} onJournal={() => Promise.resolve(true)} />);
     expect(container).toBeEmptyDOMElement();
-    render(<JournalPrompts moments={[]} onJournal={() => Promise.resolve(true)} yesterdayLink />);
-    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
-    expect(screen.getByRole("link", { name: /Yesterday: anything to add/ })).toHaveAttribute("href", "/journal?day=yesterday&from=check-in");
   });
 });
 
@@ -181,26 +156,5 @@ describe("moment wording details", () => {
     const id = row(/Very relaxed/).getAttribute("aria-controls");
     expect(id).toBeTruthy();
     expect(document.getElementById(id as string)).not.toBeNull();
-  });
-});
-
-describe("check-in panel and page", () => {
-  const props = { followUps: [], tagOptions: [], checkin: null, today: "2026-11-22", onSaved: () => Promise.resolve(true) };
-
-  it("adds the moment row only when the journal is given, and leaves the one Save alone", () => {
-    const { rerender } = render(<CheckInPanel {...props} />);
-    expect(screen.queryByRole("link", { name: /Yesterday/ })).toBeNull();
-    rerender(<CheckInPanel {...props} journal={{ ...journalEmpty, moments: [momentRelaxed] }} onJournal={() => Promise.resolve(true)} />);
-    expect(screen.getAllByRole("button", { name: /^Save / })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: /Yesterday: very relaxed 15:10–16:00/ })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Yesterday: anything to add/ })).toBeNull(); // Today: the journal row links to the sheet
-    expect(screen.getByRole("link", { name: /^Journal/ })).toHaveAttribute("href", "/journal?from=check-in");
-  });
-
-  it("the /check-in page shows the Yesterday row too", async () => {
-    const withJournal = { ...home, body, journal: { ...journalEmpty, yesterday: { date: "2026-11-21", entries: [entry("ALCOHOL", "2026-11-21")] } } };
-    stub(() => json(withJournal));
-    render(<CheckInView />);
-    expect(await screen.findByRole("link", { name: /Yesterday: anything to add/ })).toHaveAttribute("href", "/journal?day=yesterday&from=check-in");
   });
 });

@@ -1908,3 +1908,14 @@ the server's card text; `{kcal}` in the client's number format.
      same answer for every range`. app: migration (default, check), both statements over HTTP, none or both 400, `logStatus` for
      all five cases, another user's day untouched.
   9. **Not built:** the same reason and button for a person without a Garmin, who does not see this section (a backlog row from BL-280).
+- **F39 (lead, 2026-12-20; GitHub issue 26, a beta tester on Eten: "als ik iets aanpas in grammen wat niet klopt, rekent hij niet
+  opnieuw"): a typed amount scales the nutrition. Extends F28.7b.** In the estimate confirm step ("Aanpassen" of an item without a
+  counted portion) and in the entry editor of an entry whose nutrition is typed (not QUICK, OFF, OWN, a recipe or a counted portion,
+  which keep their own amount rules), a typed amount sets kcal, protein, carbs, fat and alcohol to the base x (amount / base amount).
+  1. **Base:** the values the item or entry opened with, unrounded; after the person (or the coach, F32) types a nutrition value, the
+     fields at the amount then. A field whose text still reads as the scaled base keeps the unrounded value, so no edit compounds.
+  2. An unknown value stays as it is; another unit than the base's scales nothing (grams do not convert to servings); an amount that
+     is not a number above 0 changes nothing. The app clears the lines under the fields it rewrote.
+  3. The PATCH and POST are unchanged (F12.3: the five values go together). The micros follow the kcal (ADR 0041 V8), so they scale
+     with the amount now too, unless the person types the kcal back.
+  4. Tests: app `AmountScaleTest`, web `AmountScale.test.ts`; `FoodMicrosEdit` and `NovaWrite` now expect the scaled values.

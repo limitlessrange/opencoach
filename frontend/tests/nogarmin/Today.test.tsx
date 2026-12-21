@@ -9,7 +9,7 @@ import { forgetFunctions } from "@/lib/functions";
 import { setActiveLang } from "@/lib/i18n";
 import { day } from "../food/fixtures";
 import * as s from "../fixtures/status";
-import { json, nextWeek, serve, weekResponse, type Routes } from "../week/fixtures";
+import { json, nextWeek, proposal, serve, weekResponse, type Routes } from "../week/fixtures";
 import { checkinStatus, functionsNone, functionsPending } from "./fixtures";
 
 vi.mock("next/navigation", () => ({
@@ -131,6 +131,24 @@ describe("Vandaag without a Garmin: the order and the check-in (O3 fixes W1, W2,
     }
   });
 
+  it("BL-210: without a Garmin 'Grote letters en veel contrast' changes nothing: the check-in and the next-step cards stay together directly under the verdict", async () => {
+    document.documentElement.dataset.display = "large";
+    try {
+      const st = checkinStatus("spot-no-checkin");
+      const near = proposal({ workout: { date: st.date, start: "19:30", kind: "BASKETBALL", title: "Basketbal", intensity: "HARD", minutes: 90 } });
+      serve(routes(st, functionsNone(), { "GET /api/week": json(weekResponse({ proposals: [near] })) }));
+      const { container } = render(<TodayView />);
+      await screen.findByRole("heading", { level: 1 });
+      await waitFor(() => expect(container.querySelector(".wk-today-props")).not.toBeNull());
+      const slot = container.querySelector(".v3-la") as HTMLElement;
+      expect(container.querySelector(".v3-verdict")?.nextElementSibling).toBe(slot);
+      expect(Array.from(slot.children).map((c) => c.className.split(" ")[0])).toEqual(["v4-check", "wk-today-props"]);
+      expect(container.querySelectorAll(".v3-la")).toHaveLength(1);
+    } finally {
+      delete document.documentElement.dataset.display;
+    }
+  });
+
   it("W1: a Garmin call keeps its order (the plan and tiles first, then the check-in, then the spots)", async () => {
     serve(routes(s.morning, null));
     const { container } = render(<TodayView />);
@@ -157,9 +175,34 @@ describe("Vandaag without a Garmin: the order and the check-in (O3 fixes W1, W2,
     const check = container.querySelector(".v4-check") as HTMLElement;
     expect(within(check).getByRole("radiogroup", { name: "Hoe voel je je?" })).toBeInTheDocument();
     expect(within(check).getAllByRole("radiogroup").length).toBeGreaterThan(1);
-    expect(within(check).queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(within(check).queryByRole("button", { name: /^Nog \d zere plek/ })).toBeNull();
     expect(within(check).queryByRole("link", { name: "Vertel het de coach" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Zelf invullen" })).not.toBeInTheDocument();
+  });
+
+  it("§13.5 CHECKIN row (BL-265): no 'Vertel het de coach' although the coach is available, the spots open from the start, 'Er doet iets pijn' the row after them; answered: under 'Check-in aanpassen'", async () => {
+    const { container, unmount } = await open(checkinStatus("spot-no-checkin"));
+    const check = container.querySelector(".v4-check") as HTMLElement;
+    await waitFor(() => expect(container.querySelector(".wk-today-props, .v4-doors")).not.toBeNull()); // the week read landed: the coach is available
+    expect(within(check).queryByRole("link", { name: "Vertel het de coach" })).toBeNull();
+    const spots = check.querySelectorAll(".v4-q");
+    expect(spots.length).toBeGreaterThan(0);
+    const pain = within(check).getByRole("link", { name: /^Er doet iets pijn/ });
+    expect(pain).toHaveAttribute("href", "/body?from=today");
+    expect(pain.previousElementSibling).toBe(spots[spots.length - 1]);
+    expect(check.lastElementChild).toBe(pain);
+    unmount();
+    const st = checkinStatus("energy4");
+    serve(routes(st, functionsNone(), { "GET /api/home": json(s.homeFor(st)) }));
+    const done = render(<TodayView />);
+    const card = (await waitFor(() => {
+      const c = done.container.querySelector(".v4-check[data-collapsed]");
+      expect(c).not.toBeNull();
+      return c;
+    })) as HTMLElement;
+    expect(within(card).queryByRole("link", { name: "Vertel het de coach" })).toBeNull();
+    const door = card.querySelector(".v4-check-edit");
+    expect(within(card).getByRole("link", { name: /^Er doet iets pijn/ }).previousElementSibling).toBe(door);
   });
 
   it("§13.5 CHECKIN row: answered in the visit itself the line stays '✓ Opgeslagen · telt mee in je advies', no 'Meegenomen' (the headline above already changed)", async () => {

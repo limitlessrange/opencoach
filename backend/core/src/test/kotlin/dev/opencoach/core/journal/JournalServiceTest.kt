@@ -2,7 +2,7 @@ package dev.opencoach.core.journal
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.TEST_USER
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.journal.port.HeartRateSample

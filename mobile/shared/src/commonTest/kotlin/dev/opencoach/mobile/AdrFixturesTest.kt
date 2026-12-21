@@ -96,7 +96,7 @@ class AdrFixturesTest {
         val h = ApiJson.decodeFromString<Healing>(Fixtures.adrHealingGastrocnemiusRight)
         val m = HealingText.model(h, "2026-11-22", Lang.NL)
         assertTrue(m.reports.isNotEmpty())
-        assertEquals(null, HealingText.model(ApiJson.decodeFromString<Healing>(Fixtures.adrHealingNoEpisode), "2026-11-22", Lang.NL).question)
+        assertEquals(null, HealingText.asked(ApiJson.decodeFromString<Healing>(Fixtures.adrHealingNoEpisode), "2026-11-22", null, dev.opencoach.mobile.state.SaverView.EMPTY))
     }
 
     @Test

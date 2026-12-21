@@ -3,6 +3,7 @@ package dev.opencoach.core.planner
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.bodycoach.BodyCoachService
 import dev.opencoach.core.call.CallAssembler
+import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.fitness.WeekVerdictService
@@ -50,6 +51,7 @@ class HomePlannerSignals(
             callLevel = call.level,
             callReasons = call.reasons.map { it.code.name },
             callBasis = call.basis,
+            callWorseSigns = call.reasons.filterIsInstance<CallReason.SignWorse>().map { it.metric.name },
             weekVerdict = week.effective,
             loadRatio = dashboard.load.ratio,
             acute7d = dashboard.load.acute7d,

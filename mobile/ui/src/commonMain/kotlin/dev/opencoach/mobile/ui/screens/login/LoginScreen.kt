@@ -36,6 +36,19 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.sp
+import dev.opencoach.mobile.ui.screens.settings.ExternalMark
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -60,6 +73,7 @@ import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.state.AuthState
 import dev.opencoach.mobile.state.AuthStore
 import dev.opencoach.mobile.state.LoginError
+import dev.opencoach.mobile.state.SERVER_UPDATE_URL
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.ui.Page
@@ -272,6 +286,10 @@ private fun Field(
 }
 
 internal const val CHECKING_SPINNER_TAG = "checking-spinner"
+internal const val SERVER_OLD_TITLE_TAG = "server-old-title"
+internal const val SERVER_OLD_BODY_TAG = "server-old-body"
+internal const val SERVER_OLD_LINK_TAG = "server-old-link"
+internal const val SERVER_OLD_NOT_YOURS_TAG = "server-old-not-yours"
 
 /**
  * The state while the first session check runs (R12): the login's own frame (brand block in place), and under it the
@@ -286,10 +304,11 @@ fun CheckingScreen(auth: AuthStore, settings: AppSettings) {
     val unreachable = state as? AuthState.Unreachable
     CheckingFrame(
         unreachable = unreachable != null,
-        invalidUrl = unreachable?.invalidUrl == true,
+        invalidUrl = unreachable?.invalidUrl == true || (state as? AuthState.ServerTooOld)?.invalidUrl == true,
         settings = settings,
         onRetry = { auth.recheck() },
         onSave = { auth.useServer(it) },
+        tooOld = state as? AuthState.ServerTooOld,
     )
 }
 
@@ -302,23 +321,50 @@ internal fun CheckingFrame(
     onRetry: () -> Unit,
     onSave: (String) -> Unit,
     startEditing: Boolean = false,
+    /** The server is below the app's minimum (ADR 0044 section 4): the third form of the frame, with the same retry and address field. */
+    tooOld: AuthState.ServerTooOld? = null,
 ) {
     val w = LocalLang.current.auth
     val serverUrl by settings.serverUrl.collectAsState()
     val host = serverUrl.substringAfter("://").substringBefore('/')
+    val stopped = unreachable || tooOld != null
     var show by remember { mutableStateOf(false) }
-    LaunchedEffect(unreachable) { show = false; if (!unreachable) { delay(250); show = true } }
-    var editing by remember(unreachable) { mutableStateOf(startEditing) }
-    var server by remember(unreachable) { mutableStateOf(serverUrl) }
+    LaunchedEffect(stopped) { show = false; if (!stopped) { delay(250); show = true } }
+    var editing by remember(stopped) { mutableStateOf(startEditing) }
+    var server by remember(stopped) { mutableStateOf(serverUrl) }
     val focus = LocalFocusManager.current
+    val uri = LocalUriHandler.current
     AuthPage {
-        if (unreachable) {
+        if (stopped) {
             val c = Gc.colors
             Row(Modifier.height(IntrinsicSize.Min)) {
                 Box(Modifier.width(3.dp).fillMaxHeight().background(c.ink))
-                Column(Modifier.padding(start = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
-                    Text(w.unreachable(host), style = Gc.type.subhead.copy(fontWeight = FontWeight(560)), color = c.ink)
-                    Text(w.unreachableHint, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
+                Column(Modifier.padding(start = 12.dp)) {
+                    Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                        if (tooOld != null) {
+                            Text(w.serverOldTitle, style = Gc.type.subhead.copy(fontWeight = FontWeight(560)), color = c.ink, modifier = Modifier.testTag(SERVER_OLD_TITLE_TAG))
+                            Text(w.serverOld(tooOld.version, tooOld.minimum), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp).testTag(SERVER_OLD_BODY_TAG))
+                        } else {
+                            Text(w.unreachable(host), style = Gc.type.subhead.copy(fontWeight = FontWeight(560)), color = c.ink)
+                            Text(w.unreachableHint, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                    if (tooOld != null) {
+                        // The system handler, not the native in-app Safari route: the shell's pre-login checking screen has onNavigate { _ in } (OpenCoachApp.swift Root)
+                        // and ExternalPages.hosts lacks github.com, so that route would be dropped silently (SafariLinksLintTest). BL-005 report.
+                        val open = { uri.openUri(SERVER_UPDATE_URL) }
+                        val linkStyle = SpanStyle(color = c.ink, fontWeight = FontWeight(600), textDecoration = TextDecoration.Underline)
+                        val how = buildAnnotatedString {
+                            withLink(LinkAnnotation.Clickable("server-update", TextLinkStyles(linkStyle)) { open() }) { append(w.serverOldHow) }
+                            append(" ")
+                            appendInlineContent("external", "↗")
+                        }
+                        Text(
+                            how, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 8.dp).testTag(SERVER_OLD_LINK_TAG),
+                            inlineContent = mapOf("external" to InlineTextContent(Placeholder(14.sp, 14.sp, PlaceholderVerticalAlign.TextCenter)) { ExternalMark() }),
+                        )
+                        Text(w.serverOldNotYours, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 8.dp).testTag(SERVER_OLD_NOT_YOURS_TAG))
+                    }
                 }
             }
             Column(Modifier.padding(top = 24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {

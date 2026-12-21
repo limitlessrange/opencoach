@@ -31,7 +31,7 @@ import { MicrosItemBlock } from "./Micros";
 import { NovaChip, NovaField, useNovaChip } from "./Nova";
 import { novaEditable, novaPatch, novaSelected } from "@/lib/nova";
 import { formOf, hasAlcohol, inputOf, NutritionFields, type NutritionForm } from "./NutritionFields";
-import { countOf, formWithCount, nutritionEdited, perOf, steppedText, type Per } from "./portionForm";
+import { amountBaseOf, countOf, followAmount, formWithCount, nutritionEdited, perOf, steppedText, type AmountBase, type Per } from "./portionForm";
 import { useF } from "./useF";
 import { usePortions } from "./usePortions";
 
@@ -211,10 +211,20 @@ export function EntryEditor({
   const typed = useRef<Set<MacroKey>>(new Set()); // macro fields the person typed in since the editor opened (read in the answer's handler)
   const [alcoholFilled, setAlcoholFilled] = useState(false);
   const fillable = macrosEstimable(entry) && canDescribe;
+  // Issue 26: an entry whose amount and nutrition are both typed (not QUICK, a product, a recipe or a counted portion: those have their own amount
+  // rules) scales kcal and macros with a typed amount, from the stored values or the nutrition typed (or filled) last.
+  const amountScales = !quick && !recipe && !offRecompute && !portioned;
+  const scaleBase = useRef<AmountBase | null>(
+    amountScales && entry.amount > 0 ? { amount: entry.amount, unit: entry.unit, kcal: entry.kcal, protein: entry.proteinG, carbs: entry.carbsG, fat: entry.fatG, alcohol: entry.alcoholG ?? null } : null,
+  );
   const onFields = (next: NutritionForm) => {
     for (const k of Object.values(MACRO_FIELDS) as MacroKey[]) if (next[k] !== form[k]) typed.current.add(k);
     if (portioned) editNutrition(next);
-    else setForm(next);
+    else if (amountScales && next.amount !== form.amount) setForm(followAmount(next, scaleBase.current));
+    else {
+      if (amountScales && nutritionEdited(form, next)) scaleBase.current = amountBaseOf(next, scaleBase.current);
+      setForm(next);
+    }
   };
   // F33.1: where the focus goes after an answer, applied once the editor has re-rendered (the link may unmount, a field may appear)
   const errorLine = useRef<HTMLParagraphElement>(null);
@@ -228,6 +238,7 @@ export function EntryEditor({
   useEffect(() => {
     apply.current = (answer) => {
       const next = withMacroFill(form, answer, typed.current);
+      if (amountScales) scaleBase.current = amountBaseOf(next, scaleBase.current); // the filled values scale with a later amount too (as F28.7d)
       const first = answer.filled.map((k) => MACRO_FIELDS[k]).find((k) => !typed.current.has(k));
       if (answer.filled.includes("alcoholG") && !typed.current.has("alcohol")) setAlcoholFilled(true);
       setFilledLine(true);

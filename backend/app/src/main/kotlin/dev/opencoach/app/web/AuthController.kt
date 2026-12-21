@@ -7,6 +7,7 @@ import dev.opencoach.app.auth.AuthenticatedSession
 import dev.opencoach.app.auth.ClientType
 import dev.opencoach.app.auth.normalizeUsername
 import dev.opencoach.app.config.DemoProperties
+import dev.opencoach.app.food.AppVersion
 import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
@@ -39,11 +40,15 @@ data class DemoAccountResponse(val username: String, val password: String) {
     override fun toString() = "DemoAccountResponse(***)"
 }
 
-/** [demo] is absent from the JSON (not null) unless demo mode is on; `user` stays a key even when null. */
+/** ADR 0044 section 4: [version] is the server's app version, [api] its API level ([ServerApi.LEVEL]). */
+data class ServerInfoResponse(val version: String, val api: Int)
+
+/** [demo] is absent from the JSON (not null) unless demo mode is on; `user` stays a key even when null; [server] is always there. */
 data class SessionResponse(
     val authEnabled: Boolean,
     val authenticated: Boolean,
     val user: SessionUserResponse?,
+    val server: ServerInfoResponse,
     @get:JsonInclude(JsonInclude.Include.NON_NULL) val demo: DemoAccountResponse? = null,
 )
 
@@ -79,12 +84,14 @@ class AuthController(
 
     @GetMapping("/session")
     fun session(http: HttpServletRequest): SessionResponse {
-        if (!properties.enabled) return SessionResponse(authEnabled = false, authenticated = true, user = null)
+        val server = ServerInfoResponse(AppVersion.current, ServerApi.LEVEL)
+        if (!properties.enabled) return SessionResponse(authEnabled = false, authenticated = true, user = null, server = server)
         val session = SessionRequests.session(http)
         return SessionResponse(
             true,
             session != null,
             session?.let { SessionUserResponse(it.user.username, it.user.role.name, it.mustChangePassword) },
+            server,
             demoAccount(),
         )
     }

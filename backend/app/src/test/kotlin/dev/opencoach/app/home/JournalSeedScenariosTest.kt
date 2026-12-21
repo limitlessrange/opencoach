@@ -7,7 +7,7 @@ import dev.opencoach.core.owner.*
 import dev.opencoach.app.support.OwnerScopeExtension
 import dev.opencoach.app.support.TestDatabase
 import org.junit.jupiter.api.extension.ExtendWith
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.PainPatterns
 import dev.opencoach.core.body.PatternDirection
 import dev.opencoach.core.body.PatternStatus

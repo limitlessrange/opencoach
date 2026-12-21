@@ -11,9 +11,9 @@ check-in and the sore spots (`docs/design/ux/2026-12-17-check-in.md`), e723efb9.
 - Usage: $eq 35; lead 42 % (context up to 364k), ux-lead 23 %, app builder 19 %, evaluators 7 %, designer 6 %, reviewer 4 %.
 
 ## Findings and decisions
-1. `tools/verify.sh` takes a waiting shell whose command line names a build tool for a heavy job. PROPOSED P1, waits for the owner (it is the gate):
+1. `tools/verify.sh` takes a waiting shell whose command line names a build tool for a heavy job. ACCEPTED P1 by the owner the same day (it is the gate):
    skip shells, and know the web build by the name it gives itself (`next-build`), which the pattern misses today.
-2. The builder slept in fixed steps because the brief said "steps of at most 9 minutes". PROPOSED P2, waits for the owner (`CLAUDE.md`), after P1:
+2. The builder slept in fixed steps because the brief said "steps of at most 9 minutes". ACCEPTED P2 by the owner (`CLAUDE.md`), with P1:
    one waiting line that ends when the machine is free, and the workaround text goes.
 3. `pkill -f` by the builder: its base did not have the new deny rule yet. No new rule.
 4. After "Weg" the question leaves the spot page and the web says nothing was reported (BL-263). The table said "as served" and the lead's brief "as now":

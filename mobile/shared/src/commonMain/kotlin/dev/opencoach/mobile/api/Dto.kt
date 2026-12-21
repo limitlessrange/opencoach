@@ -920,7 +920,13 @@ data class AuthSession(
     val user: AuthUser? = null,
     /** ADR 0044 D3: only a demo server announces its public account; absent (or null) on every other server. */
     val demo: DemoAccount? = null,
+    /** ADR 0044 section 4: which server this is. Absent = a server from before it was sent: api 0, version unknown. */
+    val server: ServerInfo? = null,
 )
+
+/** `server` of the session answer: the server's release [version] (may be missing) and its [api] integer (ADR 0044 section 4). */
+@Serializable
+data class ServerInfo(val version: String? = null, val api: Int = 0)
 
 /** The demo server's public account (ADR 0044 D3). The password lives in memory for the one login call; never shown, stored or logged. */
 @Serializable

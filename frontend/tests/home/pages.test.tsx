@@ -1,8 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BodyView } from "@/components/home/BodyView";
-import { CheckInView } from "@/components/home/CheckInView";
-import type { Body, FollowUp, Home } from "@/lib/api";
+import type { Body } from "@/lib/api";
 import { painFooter } from "@/lib/painCopy";
 import { body, bodyEmpty, home, homeEmpty, openEdge } from "../fixtures/home";
 
@@ -20,9 +19,6 @@ afterEach(() => {
   nav.push.mockClear();
 });
 
-const PARTS = ["lower-back", "gastrocnemius-left", "abs", "neck-back", "hip-flexor-left"];
-const due: FollowUp[] = PARTS.map((part) => ({ ...body.followUps[0], part }));
-const many: Home = { ...home, body: { ...body, followUps: due } };
 
 function stub(handler: (method: string, path: string) => Response | Error) {
   const fn = vi.fn((path: string, init?: RequestInit) => {
@@ -32,47 +28,6 @@ function stub(handler: (method: string, path: string) => Response | Error) {
   vi.stubGlobal("fetch", fn);
   return fn;
 }
-
-describe("Check-in page (/check-in)", () => {
-  it("is a sub-page of Today: '‹ Today' back link, the one h1, every due spot, no 'Show all'", async () => {
-    stub(() => json(many));
-    const { container } = render(<CheckInView />);
-    expect(screen.getByRole("heading", { level: 1, name: "Check-in" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Reading your check-in");
-    expect(await screen.findByText("5 spots to check")).toBeInTheDocument();
-    const back = screen.getByRole("link", { name: /Today/ });
-    expect(back).toHaveAttribute("href", "/");
-    expect(back).toHaveTextContent("‹");
-    expect(container.querySelectorAll(".ui-spots > li")).toHaveLength(6); // 5 spots + the "Yesterday: anything to add?" row
-    expect(container.querySelectorAll(".ui-wide-only")).toHaveLength(0);
-    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
-    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-  });
-
-  it("saves with the same one Save and re-reads once", async () => {
-    const fn = stub((method) => (method === "PUT" ? json({ ...body, followUps: [] }) : json(many)));
-    render(<CheckInView />);
-    await screen.findByText("5 spots to check");
-    fireEvent.click(within(screen.getByRole("group", { name: "All spots since yesterday" })).getByRole("radio", { name: "Same" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save check-in (5 answers)" }));
-    expect(await screen.findByText("Saved. Today’s call is updated.")).toBeInTheDocument();
-    expect(fn.mock.calls.filter(([, i]) => i?.method === "PUT")).toHaveLength(5);
-    expect(fn.mock.calls.filter(([p, i]) => p === "/api/home" && !i?.method)).toHaveLength(2);
-  });
-
-  it.each([
-    ["the backend is unreachable", new TypeError("down"), /Cannot reach the backend/],
-    ["the server fails", json({ code: "X" }, 500), /Could not load your check-in/],
-  ])("says so with Retry when %s", async (_n, failure, text) => {
-    let fail = true;
-    stub(() => (fail ? (failure as Response | Error) : json(homeEmpty)));
-    render(<CheckInView />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(text);
-    fail = false;
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("No spots to check")).toBeInTheDocument();
-  });
-});
 
 describe("Body page (/body)", () => {
   const rated: Body = { ...bodyEmpty, today: [{ part: "abs", kind: "SORE", severity: "MILD", answer: null, ratingTagActivityId: null, answerTagActivityId: null, updatedAt: "x" }] };
@@ -105,6 +60,7 @@ describe("Body page (/body)", () => {
     await screen.findByText("Nothing marked. Feeling fine is worth knowing too.");
     fireEvent.click(container.querySelector('[data-list-part="abs"]')!);
     fireEvent.click(screen.getByRole("radio", { name: "Sore" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Mild" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(fn).toHaveBeenCalledWith("/api/body/today/abs", expect.objectContaining({ method: "PUT" })));
     await waitFor(() => expect(container.querySelector('[data-marked-part="abs"]')).not.toBeNull()); // now in the Marked list
@@ -129,6 +85,7 @@ describe("Body page (/body)", () => {
       await screen.findByText("Nothing marked. Feeling fine is worth knowing too.");
       fireEvent.click(container.querySelector('[data-list-part="abs"]')!);
       fireEvent.click(screen.getByRole("radio", { name: "Sore" }));
+      fireEvent.click(screen.getByRole("radio", { name: "Mild" }));
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(fn).toHaveBeenCalledWith("/api/body/today/abs", expect.objectContaining({ method: "PUT" })));
       await waitFor(() => expect(container.querySelector('[data-marked-part="abs"]')).not.toBeNull());

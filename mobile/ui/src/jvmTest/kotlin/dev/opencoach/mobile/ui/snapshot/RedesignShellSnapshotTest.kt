@@ -74,9 +74,9 @@ class RedesignShellSnapshotTest {
         check(Snapshots.render("redesign-shell/verloop-dagboek-en", "journal", phone.take(1), lang = "en"))
     }
 
-    /** Vandaag with "Vraag je coach" directly under the prompt slot (a tall window shows the line; the fold is `TodayFoldTest`). */
+    /** Vandaag with "Vraag je coach" as the first row of the doors card (BL-265; a tall window shows it; the fold is `TodayFoldTest`). */
     @Test
-    fun `Vandaag has the coach line under the prompt slot`() {
+    fun `Vandaag has the coach row first in the doors card`() {
         check(Snapshots.render("redesign-shell/today-coach-line", "today", listOf(Variant("iphone-long-light", 393, 1500), Variant("iphone-long-dark", 393, 1500, dark = true), Variant("ipad-light", 1180, 820))))
     }
 }

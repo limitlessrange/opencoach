@@ -127,7 +127,7 @@ class CoachContext(
             "week" to mapOf("id" to IsoWeeks.id(weekStart), "from" to weekStart.toString(), "to" to rules.weekEnd.toString(), "zone" to zoneId),
             "profile" to profileMap(profile),
             "body" to linkedMapOf(
-                "todaysCall" to mapOf("level" to s.callLevel?.name, "reasons" to s.callReasons, "basis" to s.callBasis.name),
+                "todaysCall" to mapOf("level" to s.callLevel?.name, "reasons" to s.callReasons, "worseSigns" to s.callWorseSigns, "basis" to s.callBasis.name),
                 "weekVerdict" to s.weekVerdict?.name,
                 "loadRatio" to mapOf("acute7d" to s.acute7d, "chronic28dWeekly" to s.chronic28dWeekly, "ratio" to s.loadRatio, "safeMax" to TodayCall.SAFE_MAX_LOAD_RATIO),
                 "lastCheckinEnergies" to s.energies.map { mapOf("date" to it.first.toString(), "energy" to it.second) },

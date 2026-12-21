@@ -361,7 +361,7 @@ class TodayRedesignTest {
         assertTrue(onAllNodes(dagboek and hasAnyAncestor(hasTestTag(TodayTags.PROMPT))).fetchSemanticsNodes().isEmpty(), "no Dagboek link inside the open check-in card")
         onAllNodes(dagboek).onFirst().performScrollTo().performClick()
         assertEquals("journal" to "", shell.pushed.last())
-        // D81 §3: one entry for a new spot ("Er doet iets pijn", the last spot row), not a second one in the check-in panel.
+        // D81 §3: one entry for a new spot ("Er doet iets pijn", a row of the check-in card), not a second one in the check-in panel.
         assertTrue(onAllNodes(hasText("Plek toevoegen"), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "no Plek toevoegen in the check-in")
     }
 

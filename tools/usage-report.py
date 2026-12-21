@@ -5,7 +5,8 @@
 
 Per role and model: API calls, cache-write / cache-read tokens, "$eq" (list API prices as a proxy for limit weight),
 max context, images read, cache re-writes after an idle gap of more than 5 minutes (teammate cache TTL), and the
-share of cache writes with a 1-hour TTL ("1h %", retro 007 / E10). `--since` counts only calls at or after that instant.
+share of cache writes with a 1-hour TTL ("1h %", retro 007 / E10), and summaries ("summ": compact_boundary records,
+retro 059). `--since` counts only calls at or after that instant.
 """
 import collections
 import datetime as dt
@@ -47,6 +48,11 @@ def main(session, since=None):
             except ValueError:
                 continue
             msg = o.get('message') or {}
+            if o.get('subtype') == 'compact_boundary':
+                bts = o.get('timestamp')
+                if not since or (bts and dt.datetime.fromisoformat(bts.replace('Z', '+00:00')) >= since):
+                    agg[(role or role_of(path, first) or agent_type, fam or '?')]['summaries'] += 1
+                continue
             if o.get('type') == 'user':
                 c = msg.get('content')
                 if first is None:
@@ -89,10 +95,10 @@ def main(session, since=None):
                     a['idle_rewrite_tokens'] += cw
                 last_ts = t
     total = sum(v['usd_milli'] for v in agg.values()) or 1
-    print(f"{'role':24} {'model':7} {'calls':>6} {'cacheW M':>9} {'cacheR M':>9} {'$eq':>7} {'share':>6} {'maxctx k':>9} {'imgs':>5} {'idle rw':>8} {'1h %':>5}")
+    print(f"{'role':24} {'model':7} {'calls':>6} {'cacheW M':>9} {'cacheR M':>9} {'$eq':>7} {'share':>6} {'maxctx k':>9} {'imgs':>5} {'idle rw':>8} {'1h %':>5} {'summ':>5}")
     for (role, fam), v in sorted(agg.items(), key=lambda kv: -kv[1]['usd_milli']):
         print(f"{role[:24]:24} {fam:7} {v['calls']:6} {v['cw']/1e6:9.1f} {v['cr']/1e6:9.1f} {v['usd_milli']/1e3:7.0f} "
-              f"{v['usd_milli']/total:6.0%} {v['maxctx']/1e3:9.0f} {v['images']:5} {v['idle_rewrites']:8} {v['cw1h'] / (v['cw'] or 1):5.0%}")
+              f"{v['usd_milli']/total:6.0%} {v['maxctx']/1e3:9.0f} {v['images']:5} {v['idle_rewrites']:8} {v['cw1h'] / (v['cw'] or 1):5.0%} {v['summaries']:5}")
     by_fam = collections.Counter()
     for (_, fam), v in agg.items():
         by_fam[fam] += v['usd_milli']

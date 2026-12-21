@@ -1,10 +1,7 @@
 /*
- * Vandaag, the check-in page and the body editor in design v2 (system.md §3, §7, §10). The shared look is app/ui.css
+ * Vandaag and the body editor in design v2 (system.md §3, §7, §10). The shared look is app/ui.css
  * and components/v2/v2.css; these are the page-specific rules.
  */
-.hm-notes { display: grid; gap: var(--sp-2); max-width: 75rem; margin: 0 auto var(--sp-4); padding: 0 var(--gutter); }
-.hm-notes a { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-
 /* Phone order of Today's blocks (the two columns dissolve below 1100 px; ui.css resets order from there). */
 .hm-o1 { order: 1; } .hm-o2 { order: 2; } .hm-o3 { order: 3; } .hm-o4 { order: 4; } .hm-o5 { order: 5; } .hm-o6 { order: 6; }
 
@@ -45,10 +42,7 @@
 .ui-body-text h2 { font-size: var(--fs-subhead); font-weight: 650; color: var(--ink2); }
 .ui-body-text .ui-big { margin: 2px 0 var(--sp-1); }
 
-/* The check-in panel (§7 CheckIn) */
-.ui-ci { display: grid; gap: var(--sp-4); grid-template-columns: minmax(0, 1fr); }
-.ui-ci > * { min-width: 0; margin-top: 0 !important; }
-.ui-ci-note:empty { display: none; }
+/* The spot rows (the journal's moment list, JournalPrompts, draws them) */
 .ui-spots { display: grid; }
 .ui-spots > li + li { border-top: 1px solid var(--hair); }
 .ui-spot { width: 100%; display: flex; align-items: center; gap: var(--sp-3); min-height: max(52px, var(--tap-min)); padding: var(--sp-2) 0; border: 0; border-radius: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font-weight: 600; }
@@ -61,16 +55,6 @@
 .ui-spot-val::after { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: -3px 2px 0 0; }
 .ui-spot[aria-expanded="true"] .ui-spot-val::after { transform: rotate(-135deg); margin-top: 3px; }
 .ui-why { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-3); }
-.ui-ci-save { display: grid; gap: var(--sp-2); }
-.ui-ci-save .ui-sub:empty { display: none; }
-.hm-ci .ui-spot-val[data-failed] { color: var(--ink); text-decoration: underline; }
-.hm-ci .ui-spot:disabled { color: var(--ink2); background: none; cursor: default; }
-.hm-tag { display: grid; gap: var(--sp-1); }
-/* the select is drawn by app/ui.css ("Text fields", ADR 0028 item 15) */
-.hm-tag select { max-width: 28rem; }
-.hm-ci button.hm-more { justify-self: start; min-height: var(--tap-min); border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; }
-.hm-journal { margin-top: var(--sp-2); }
-.hm-journal .jr-prompts { padding: 0 var(--sp-4); }
 
 /* Patterns */
 .hm-patterns .hm-foot { font-size: var(--fs-footnote); color: var(--ink2); max-width: 34rem; }

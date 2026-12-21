@@ -694,6 +694,7 @@ object ChatPrompts {
         append(CLAIM_RULE).append(' ').append(FOOD_RULE).append(' ').append(MICROS_RULE).append(' ').append(HABIT_RULE).append(' ').append(OPINION_RULE).append(' ').append(TIP_RULE).append(' ').append(NO_REPEAT_RULE).append(' ').append(WEIGHT_DIRECTION_RULE).append('\n')
         append(PlannerPrompts.SPORT_BUSY).append(' ').append(PlannerPrompts.FEEL_RULE).append(' ').append(PlannerPrompts.COMPOSITION_RULE).append('\n')
         append(PlannerPrompts.MEDICAL_RULE).append('\n')
+        append(PlannerPrompts.PLAIN_WORDS_RULE).append('\n')
         append(TodayChangePrompts.RULE).append(' ')
         if (consults) append(TodayChangePrompts.NEW_SESSION)
         append('\n')

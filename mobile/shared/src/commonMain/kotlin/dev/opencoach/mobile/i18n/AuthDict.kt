@@ -44,7 +44,17 @@ data class AuthDict(
     val demoReadOnly: String,
     /** `server.empty`: the server field is empty (ADR 0044 D16). */
     val serverEmpty: String,
+    /** ADR 0044 section 4 words (`serverOld.*`): the server is below the app's minimum. */
+    val serverOldTitle: String,
+    val serverOldBody: (version: String, minimum: String) -> String,
+    val serverOldBodyUnknown: (minimum: String) -> String,
+    val serverOldHow: String,
+    val serverOldNotYours: String,
 ) {
+    /** The body of the "Werk je server bij" screen: the version when the server told it, else the "older version" form. */
+    fun serverOld(version: String?, minimum: String): String =
+        if (version.isNullOrBlank()) serverOldBodyUnknown(minimum) else serverOldBody(version.trim(), minimum)
+
     fun error(e: LoginError): String = when (e.kind) {
         LoginError.Kind.INVALID_CREDENTIALS -> invalidCredentials
         LoginError.Kind.TOO_MANY_ATTEMPTS -> if (e.minutes <= 0) tooManyAttemptsNoTime else tooManyAttempts(e.minutes)
@@ -88,6 +98,11 @@ val NlAuth = AuthDict(
     serverPlaceholder = "https://opencoach.example.nl",
     demoReadOnly = "Niet beschikbaar in de demo.",
     serverEmpty = "Vul het adres van je server in.",
+    serverOldTitle = "Werk je server bij",
+    serverOldBody = { v, m -> "Je server draait OpenCoach $v. Deze app heeft $m of nieuwer nodig." },
+    serverOldBodyUnknown = { m -> "Je server draait een oudere versie van OpenCoach. Deze app heeft $m of nieuwer nodig." },
+    serverOldHow = "Hoe je je server bijwerkt",
+    serverOldNotYours = "Beheert iemand anders de server? Vraag het dan aan die persoon.",
 )
 
 val EnAuth = AuthDict(
@@ -122,6 +137,11 @@ val EnAuth = AuthDict(
     serverPlaceholder = "https://opencoach.example.nl",
     demoReadOnly = "Not available in the demo.",
     serverEmpty = "Enter your server's address.",
+    serverOldTitle = "Update your server",
+    serverOldBody = { v, m -> "Your server runs OpenCoach $v. This app needs $m or newer." },
+    serverOldBodyUnknown = { m -> "Your server runs an older version of OpenCoach. This app needs $m or newer." },
+    serverOldHow = "How to update your server",
+    serverOldNotYours = "Does someone else run the server? Then ask them.",
 )
 
 val Lang.auth: AuthDict get() = if (this == Lang.NL) NlAuth else EnAuth

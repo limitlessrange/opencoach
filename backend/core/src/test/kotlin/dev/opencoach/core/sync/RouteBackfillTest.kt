@@ -4,9 +4,9 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.RoutePoint
 import dev.opencoach.core.model.RouteStatus
-import dev.opencoach.core.port.RouteBackfillRepository
-import dev.opencoach.core.port.RouteDecoder
 import dev.opencoach.core.port.GarminSourceException
+import dev.opencoach.core.sync.port.RouteBackfillRepository
+import dev.opencoach.core.sync.port.RouteDecoder
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

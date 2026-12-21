@@ -23,6 +23,19 @@ object PlannerPrompts {
     /** [system] with the [scopeRules] of [ctx] on a line of their own; unchanged when there are none. */
     fun withScope(system: String, ctx: CoachContext): String = scopeRules(ctx).let { if (it.isEmpty()) system else system + "\n" + it }
 
+    /**
+     * Issue 25 ("Sign worse is niet bekend"): the context and the tools speak in codes; the person must never read one. Every prompt whose text the
+     * person reads (chat, daily note, the planners' short texts) carries this rule, with the meaning of today's call reasons in plain words.
+     */
+    const val PLAIN_WORDS_RULE = "The context and the tools use codes in capitals with underscores (SIGN_WORSE, LOAD_HIGH, RESTING_HR, BAD_PAIN) and key names " +
+        "(todaysCall, loadRatio): they are for you, never words for the person. Never write a code or a key name, also not as normal words " +
+        "(\"sign worse\", \"load high\"); say what it means in plain words. Today's call reasons: SIGN_WORSE = one of their recovery signals " +
+        "(todaysCall.worseSigns: HRV, RESTING_HR resting heart rate, SLEEP_SCORE, SLEEP_DURATION, BODY_BATTERY_AT_WAKE Body Battery when they woke up) " +
+        "is worse than their own normal; name that signal. COMPLAINT = a sore or painful spot they logged; LOAD_HIGH = they trained a lot more in the " +
+        "last 7 days than they usually do; WEEK_CAREFUL = their week as a whole asks for care; ENERGY_LOW = they gave a low energy in their check-in; " +
+        "HARD_YESTERDAY = yesterday's session was hard; READINESS = their training readiness; ALL_IN_LINE = their recovery signals are as normal; " +
+        "REST_PAID_OFF = rest has worked and they are back on level; WEEK_FITTER = their week shows they are getting fitter."
+
     /** ADR 0021 R42.4: what an activity's "feel" means to the model. The note is never sent. */
     const val FEEL_RULE = "An activity's \"feel\" is the person's own answer to \"how did it go?\": GOOD (went well) or HARD (tough). " +
         "Weigh a recent HARD like a low check-in energy when you plan or suggest the next sessions; it is not an injury and not by itself a reason to skip. " +
@@ -97,6 +110,7 @@ object PlannerPrompts {
         $SPORT_BUSY
         $FEEL_RULE
         $MEDICAL_RULE_PLANNER
+        $PLAIN_WORDS_RULE
         Answer with one JSON object only, no prose, no code fence, in exactly this shape:
         {"focus": string, "workouts": [{"date": "YYYY-MM-DD", "kind": string, "title": string, "intensity": "EASY|NORMAL|HARD", "start": "HH:mm", "minutes": number, "why": string}], "restDays": ["YYYY-MM-DD"], "meals": [{"date": "YYYY-MM-DD", "slot": "BREAKFAST|LUNCH|DINNER|SNACK", "recipeId": string, "servings": number}]}
         "kind" is one of ${PlannedKind.entries.joinToString("|") { it.name }}. Times are local wall-clock times. Write focus, title and why in ${languageName(language)}, short and plain.
@@ -157,7 +171,7 @@ object PlannerPrompts {
 
     fun adjustSystem(language: String): String = """
         You are the training coach of one person. One planned workout no longer fits (the trigger is given). Propose ONE change to that workout.
-        The deterministic rules in the context's "rules" list still apply to the changed workout. $FEEL_RULE $MEDICAL_RULE_PLANNER Answer with one JSON object only, no prose:
+        The deterministic rules in the context's "rules" list still apply to the changed workout. $FEEL_RULE $MEDICAL_RULE_PLANNER $PLAIN_WORDS_RULE Answer with one JSON object only, no prose:
         {"intensity": "EASY|NORMAL|HARD"|null, "kind": string|null, "start": "HH:mm"|null, "minutes": number|null, "rest": boolean, "why": string}
         A null field means unchanged; "rest": true turns the workout into a rest day. Write "why" in ${languageName(language)}, one short plain sentence.
     """.trimIndent()

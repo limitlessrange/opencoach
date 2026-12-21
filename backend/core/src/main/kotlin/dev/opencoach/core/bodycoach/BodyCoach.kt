@@ -4,7 +4,7 @@ import dev.opencoach.core.body.BodyEpisodes
 import dev.opencoach.core.body.BodyFlag
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodyLogRow
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.status.Spot
 import dev.opencoach.core.strength.HoldRule

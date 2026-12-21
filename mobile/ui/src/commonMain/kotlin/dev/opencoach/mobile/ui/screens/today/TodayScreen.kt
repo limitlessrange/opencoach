@@ -41,6 +41,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -75,11 +76,16 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.BodyAnswer
 import dev.opencoach.mobile.api.BodyKind
@@ -94,6 +100,8 @@ import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.api.PlannedMealItem
 import dev.opencoach.mobile.i18n.dagboek
 import dev.opencoach.mobile.i18n.week
+import dev.opencoach.mobile.i18n.plan
+import dev.opencoach.mobile.text.NewSpotRow
 import dev.opencoach.mobile.settings.JargonCounter
 import dev.opencoach.mobile.state.BodyCoachStore
 import dev.opencoach.mobile.state.CoachStore
@@ -110,6 +118,11 @@ import dev.opencoach.mobile.state.TrackState
 import dev.opencoach.mobile.text.BodyParts
 import dev.opencoach.mobile.text.CheckinCard
 import dev.opencoach.mobile.text.CheckinLine
+import dev.opencoach.mobile.text.AllSpotsRow
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -167,6 +180,10 @@ import dev.opencoach.mobile.ui.components.UpdatedButton
 import dev.opencoach.mobile.ui.components.drawPendingCircle
 import dev.opencoach.mobile.ui.components.drawSeverity
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.rememberAxBreaksRich
+import dev.opencoach.mobile.ui.components.spokenAs
+import dev.opencoach.mobile.text.plain
 import dev.opencoach.mobile.ui.components.pressable
 import dev.opencoach.mobile.ui.components.toSeverity
 import dev.opencoach.mobile.ui.icons.GcIcons
@@ -410,6 +427,9 @@ private fun TodayRoot(
     // D78: "Alle cijfers en de methode" sits behind the disclosure with the answers; the other doors stay visible.
     val numbersDoor = TodayDoor(model.door, model.doorPreview) { open(TodaySub.Numbers) }
     val doors = listOfNotNull(
+        // BL-265 (v5 §13.1 row 9, §13.2): "Vraag je coach" is the first row, always (Kracht and the draft door arrive late and push only what is
+        // under them), a plain row like the others, no glyph; with the coach off the page it opens says so and how to turn him on.
+        TodayDoor(lang.plan["chat.placeholderShort"], null, tag = TodayTags.COACH_LINE) { onOpen("coach:focus") },
         advice?.takeIf { it.advice.isNotEmpty() }?.let { o -> TodayDoor(lang.strength.todayTitle(o.advice.size), StrengthText.todayPreview(o, lang)) { onOpen("strength") } },
         // A3: "Fitter of voorzichtig" reads the Garmin weeks; NONE has none (ADR 0033 §5.1: no doors to Garmin parts).
         if (noGarmin) null else TodayDoor(lang.week.pageTitle, null) { open(TodaySub.Week) },
@@ -536,31 +556,39 @@ private fun TodayRoot(
                         }
                     }
                     val planBlock: @Composable (Modifier) -> Unit = { m -> if (blocked == null && active.week) PlanBlock(plan, if (active.food) food else null, foodAdd, eaten, onOpen, m, status = status, tight = TodayFit.trimmed(level)) }
-                    // ADR 0024 §4.2 + V5-2 §13.1: the coach's door is the LAST ROW of the Even checken card (every state of it).
-                    val askRow: @Composable () -> Unit = { CoachLine(onOpen) }
+                    // The order of the blocks (v5 §13.1, §14): at large text (an accessibility size, or the switch "Grote letters en veel contrast",
+                    // which sets the same flag) the check-in card stands right under the hero and the next-step card has its own place after the plan.
+                    val columnOrder = TodayLayout.column(goalOrder, checkinFirst, ax)
+                    val wideOrder = TodayLayout.wide(checkinFirst, ax)
+                    val nextInCheckin = TodayLayout.nextInCheckin(if (wide) wideOrder.first + wideOrder.second else columnOrder)
+                    // BL-265: "Er doet iets pijn" is a row of the Even checken card in every state of it; the coach's door is the doors card's first row.
+                    val onNewSpot = { onOpen(SPOT_ADD) }
                     val slot: @Composable (Modifier) -> Unit = { m ->
+                        // The next-step card stands UNDER the check-in card, collapsed or not (it only shows while the card is collapsed, or on a call from
+                        // the check-in alone); where the order has the card of its own (large text) it is not drawn here.
+                        val nextHere = if (nextInCheckin) next else null
                         Column(m.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (checkinOpen) {
                                 CheckInPanel(
                                     model, status, store, rail = wide, open = open, onOpen = onOpen, collapsed = false, onExpand = {},
-                                    modifier = Modifier.testTag(TodayTags.PROMPT), onTrack = if (wide) null else onTrack, compact = compact, ask = askRow,
-                                    canAskCoach = canAskCoach, onAskCoach = { onOpen(COACH_CHECKIN) },
+                                    modifier = Modifier.testTag(TodayTags.PROMPT), onTrack = if (wide) null else onTrack, compact = compact, onNewSpot = onNewSpot,
+                                    canAskCoach = canAskCoach, onAskCoach = { onOpen(COACH_CHECKIN) }, scroll = scroll, area = { container },
                                 )
-                                if (checkinFirst) next?.invoke()
+                                if (checkinFirst) nextHere?.invoke()
                             } else if (checkinFirst) {
                                 // E40: the answered check-in first, then the next-step card.
                                 CheckInPanel(
                                     model, status, store, rail = false, open = open, onOpen = onOpen, collapsed = true, onExpand = { checkExpanded.value = true },
-                                    modifier = Modifier.testTag(TodayTags.PROMPT), ask = askRow,
+                                    modifier = Modifier.testTag(TodayTags.PROMPT), onNewSpot = onNewSpot,
                                 )
-                                next?.invoke()
+                                nextHere?.invoke()
                             } else {
-                                next?.invoke()
-                                // The answered check-in: one line directly under the slot, with Wijzig and both Dagboek links.
+                                // The answered check-in: one line with Wijzig, "Er doet iets pijn" and "Dagboek ›"; the next-step card under it.
                                 CheckInPanel(
                                     model, status, store, rail = false, open = open, onOpen = onOpen, collapsed = true, onExpand = { checkExpanded.value = true },
-                                    modifier = if (next == null) Modifier.testTag(TodayTags.PROMPT) else Modifier, ask = askRow,
+                                    modifier = if (next == null) Modifier.testTag(TodayTags.PROMPT) else Modifier, onNewSpot = onNewSpot,
                                 )
+                                nextHere?.invoke()
                             }
                         }
                     }
@@ -624,33 +652,36 @@ private fun TodayRoot(
                                         Text(model.verdict.sentence2, style = Gc.type.verdictAct, color = Gc.colors.ink, modifier = Modifier.padding(top = 24.dp).semantics { hideFromAccessibility() })
                                     }
                                 }
+                                // Large text: the next-step card alone, after the plan (a block that draws nothing leaves no gap).
+                                TodayBlock.NEXT -> next?.let { n -> Box(m) { n() } }
                                 TodayBlock.NOTE -> noteBlock(m)
                                 TodayBlock.WHY -> if (blocked == null) WhyCard(whyModel, whyFits, { open(TodaySub.parse(it)) }, reason = if (whyInHero) null else cardReason, modifier = m)
-                                TodayBlock.BODY -> OpenSpots(model.healing, open, { onOpen(SPOT_ADD) }, m)
+                                TodayBlock.BODY -> if (TodayLayout.bodyShown(model.healing)) OpenSpots(model.healing, open, m)
                                 TodayBlock.DOORS -> doorsBlock(m)
                             }
                         }
                         if (wide) {
                             // §14: left hero, why, plan, Even checken; right note, tiles, Je lijf, doors. Each column is a traversal group, the left
                             // one first, so the spoken order is the visual one (the whole left column before the right).
-                            val (left, right) = TodayLayout.wide(checkinFirst)
+                            val (left, right) = wideOrder
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Column(Modifier.weight(1f).semantics { isTraversalGroup = true; traversalIndex = 0f }) {
-                                    left.forEachIndexed { i, b -> block(b, if (i == 0) Modifier else Modifier.padding(top = gap)) }
+                                    // key(b): a block that changes place (large text on or off during a visit) keeps its state, e.g. the opened spots.
+                                    left.forEachIndexed { i, b -> key(b) { block(b, if (i == 0) Modifier else Modifier.padding(top = gap)) } }
                                 }
                                 Column(Modifier.weight(1f).semantics { isTraversalGroup = true; traversalIndex = 1f }) {
-                                    right.forEachIndexed { i, b -> block(b, if (i == 0) Modifier else Modifier.padding(top = gap)) }
+                                    right.forEachIndexed { i, b -> key(b) { block(b, if (i == 0) Modifier else Modifier.padding(top = gap)) } }
                                 }
                             }
                         } else {
                             // The phone and the capped column (§13.1): the order is `TodayLayout.column`; a block that draws nothing leaves no gap.
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                                 Column(Modifier.then(if (tier == TodayTier.COLUMN) Modifier.widthIn(max = TodayLayout.COLUMN_MAX.dp) else Modifier).fillMaxWidth()) {
-                                    val order = TodayLayout.column(goalOrder, checkinFirst)
+                                    val order = columnOrder
                                     order.forEachIndexed { i, b ->
                                         // Step 1 of the fold: the hero to the block under it is 4 (v5 §13.4); not in compact (gap 4 already).
                                         val top = if (i == 1 && order[0] == TodayBlock.HERO && TodayFit.trimmed(level)) minOf(gap, TodayFit.heroGap(level).dp) else gap
-                                        block(b, if (i == 0) Modifier else Modifier.padding(top = top))
+                                        key(b) { block(b, if (i == 0) Modifier else Modifier.padding(top = top)) }
                                     }
                                 }
                             }
@@ -941,14 +972,13 @@ private fun AnswersPhone(model: TodayModel, open: (TodaySub) -> Unit) {
 
 /**
  * D78: the open spots ("Linkerknie · dag 2 · Bijna weg ›") under Past / Liever niet, outside the disclosure, in day and goal order.
- * D81 B17: their last row is "Er doet iets pijn" ([onNew]: the body editor sheet at the region picker), so without a spot it is the
- * only row.
+ * BL-265: only with an open spot ([TodayLayout.bodyShown]); "Er doet iets pijn" is a row of the check-in card now.
  */
 @Composable
-private fun OpenSpots(h: HealingLineModel, open: (TodaySub) -> Unit, onNew: () -> Unit, modifier: Modifier = Modifier) {
+private fun OpenSpots(h: HealingLineModel, open: (TodaySub) -> Unit, modifier: Modifier = Modifier) {
     // V5-2 §13.1 row 8: Je lijf is its own card (never loose on the canvas); the web's body card.
     Panel(modifier.testTag(TodayTags.SPOTS), padding = false) {
-        SpotRows(h, open, onNew, rule = false)
+        SpotRows(h, open, rule = false)
     }
 }
 
@@ -998,20 +1028,19 @@ private fun LedgerWeekRow(model: TodayModel, w: WeekRowToday, open: (TodaySub) -
 internal val SPOT_ROW_MIN = 44.dp
 
 /**
- * Phone: each spot is its own row in the Je lijf card (D7): at least [SPOT_ROW_MIN], its own ›; the last row starts a new spot
- * (D81 B17), no hairline after it.
- * Shared with the workout detail's feel block (D82, notifications.md 3.1): there [onNew] is null (no "Er doet iets pijn" row)
- * and a tap opens the spot's page through the `spot:<part>` door.
+ * Phone: each spot is its own row in the Je lijf card (D7): at least [SPOT_ROW_MIN], its own ›. "Er doet iets pijn" is not here any more
+ * (BL-265: it is a row of the check-in card). Shared with the workout detail's feel block (D82, notifications.md 3.1): a tap opens the
+ * spot's page through the `spot:<part>` door.
  */
 @Composable
-internal fun SpotRows(h: HealingLineModel, open: (TodaySub) -> Unit, onNew: (() -> Unit)?, rule: Boolean = true) {
+internal fun SpotRows(h: HealingLineModel, open: (TodaySub) -> Unit, rule: Boolean = true) {
     val c = Gc.colors
     if (rule) DashedRule(Modifier.padding(horizontal = 16.dp))
     Column(Modifier.padding(vertical = 2.dp)) {
         h.lines.forEach { l ->
             PressRow(onClick = { open(TodaySub.Spot(l.part)) }) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = SPOT_ROW_MIN).padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 4.dp).semantics(mergeDescendants = true) { contentDescription = l.spoken },
+                    Modifier.fillMaxWidth().heightIn(min = SPOT_ROW_MIN).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp).semantics(mergeDescendants = true) { contentDescription = l.spoken },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     MarkGlyph(l.mark, Modifier.size(14.dp))
@@ -1036,25 +1065,8 @@ internal fun SpotRows(h: HealingLineModel, open: (TodaySub) -> Unit, onNew: (() 
         val morePart = h.morePart
         if (more != null && morePart != null) {
             PressRow(onClick = { open(TodaySub.Spot(morePart)) }) {
-                Row(Modifier.fillMaxWidth().heightIn(min = SPOT_ROW_MIN).padding(start = 38.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = SPOT_ROW_MIN).padding(start = 38.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(more, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f))
-                    Chevron()
-                }
-            }
-        }
-        // D81 B17: a list row, never an ink button (D6): 17/600 ink, its sub 13 ink2, › ink3, ≥ 44 pt; one button, spoken title + sub.
-        val t = LocalLang.current.v3
-        if (onNew != null) {
-            if (h.lines.isNotEmpty()) Hairline(Modifier.padding(start = 16.dp))
-            PressRow(onClick = onNew, modifier = Modifier.testTag(TodayTags.SPOT_NEW), label = "${t.spotNew}. ${t.spotNewSub}") {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t.spotNew, style = Gc.type.body.copy(fontWeight = FontWeight(600)), color = c.ink)
-                        Text(t.spotNewSub, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 2.dp))
-                    }
                     Chevron()
                 }
             }
@@ -1063,11 +1075,42 @@ internal fun SpotRows(h: HealingLineModel, open: (TodaySub) -> Unit, onNew: (() 
     // No closing hairline: the rows sit in the Je lijf card, whose own edge closes them (a trailing rule ran along the rounded corner).
 }
 
-/** The fixed right column of every navigating row (§4 affordance): › in ink3. */
+/**
+ * "Er doet iets pijn" (v5 §13.2, BL-265): a plain row of the check-in card, in every state of it. Label 17/600 `ink`, under it one line of 13
+ * `ink2` ([NewSpotLine]: `spot.newSub`, or the tick and "Vandaag gemeld: …" once a spot began today), `›` `ink3` centred on the two lines, 10 above
+ * and below, the whole row is the target; no glyph, no hue, no button look. One button for a screen reader: the label, then the line.
+ * The card's 16 side padding in every state; the hairline above it is the card's ([hairline]), none when it is the only row.
+ */
+@Composable
+private fun NewSpotEntry(status: Status, onNew: () -> Unit, hairline: Boolean) {
+    val lang = LocalLang.current
+    val c = Gc.colors
+    val line = remember(status, lang) { NewSpotRow.line(status, lang) }
+    val spoken = remember(status, lang) { NewSpotRow.spoken(status, lang) }
+    if (hairline) Hairline(Modifier.padding(horizontal = 16.dp))
+    PressRow(onClick = onNew, modifier = Modifier.testTag(TodayTags.SPOT_NEW), label = spoken) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(lang.v3.spotNew, style = Gc.type.body.copy(fontWeight = FontWeight(600)), color = c.ink)
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Top) {
+                    // The tick is drawn (as the check-in's own lines), never typed: the text node holds the words only.
+                    if (line.reported) {
+                        Icon(GcIcons.Check, contentDescription = null, tint = c.ink, modifier = Modifier.padding(top = tickTop(Gc.type.footnote)).size(12.dp).testTag(TodayTags.SPOT_NEW_SUB + ".tick"))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(line.text, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.weight(1f, fill = false).testTag(TodayTags.SPOT_NEW_SUB))
+                }
+            }
+            Chevron()
+        }
+    }
+}
+
+/** The fixed right column of every navigating row (§4 affordance): the thin chevron in ink3, 20 pt, as `GcListItem` draws it. */
 @Composable
 private fun Chevron() {
-    Box(Modifier.width(20.dp), contentAlignment = Alignment.CenterEnd) {
-        Text("›", style = Gc.type.takeaway, color = Gc.colors.ink3)
+    Box(Modifier.width(gcIconSize(20.dp)).testTag(TodayTags.CHEVRON), contentAlignment = Alignment.CenterEnd) {
+        Icon(GcIcons.ChevronRight, contentDescription = null, tint = Gc.colors.ink3, modifier = Modifier.size(gcIconSize(20.dp)))
     }
 }
 
@@ -1144,13 +1187,14 @@ private fun AnswerLabel(a: AnswerModel) {
 // ---- Even checken (D1–D7): always open, one track per question, tap = saved ----
 
 /** The focus goes to the chosen word of a track (its requester is on that segment only); a track that has none chosen has nothing to focus. */
-private fun FocusRequester.focusSelected() {
+internal fun FocusRequester.focusSelected() {
     try { requestFocus() } catch (_: IllegalStateException) { /* no chosen word on screen: nowhere to go */ }
 }
 
 /**
  * The check-in card (v5 section 13.5). [collapsed]: the answered check-in as one line ("Meegenomen …") with "Wijzig" ([onExpand]) and
- * "Dagboek ›"; else the open card ([CheckInOpen]): the five words open, one tap = saved. Both end in "Vraag je coach ›" ([ask]).
+ * "Dagboek ›"; else the open card: the five words open, one tap = saved. Both have "Er doet iets pijn ›" ([onNewSpot]) as the first thing
+ * after the questions, then the evening's journal row (BL-265: "Vraag je coach" is the doors card's first row now).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1168,11 +1212,15 @@ private fun CheckInPanel(
     onTrack: ((LayoutCoordinates) -> Unit)? = null,
     /** The fold's step 5 on a short screen: less air above the energy track, the track at its 44 pt minimum. */
     compact: Boolean = false,
-    /** V5-2 §13.1 row 4: the card's last row "Vraag je coach", under a hairline, in every state of the card. */
-    ask: (@Composable () -> Unit)? = null,
+    /** BL-265: "Er doet iets pijn" (the body editor at the region picker, dated today), in every state of the card. */
+    onNewSpot: () -> Unit = {},
     /** False when the coach is off or has no model, and on a CHECKIN call: the title row has no "Vertel het de coach ›". */
     canAskCoach: Boolean = false,
     onAskCoach: () -> Unit = {},
+    /** The page's scroll (v5 section 13.5): the spots that open are moved clear of the tab bar. Null = the page is not moved. */
+    scroll: ScrollState? = null,
+    /** The scrolling area (between the status bar and the screen's bottom edge, inside the safe area): the page's movement is measured in it, not in the window. */
+    area: () -> LayoutCoordinates? = { null },
 ) {
     val lang = LocalLang.current
     val v4 = lang.v4
@@ -1182,18 +1230,47 @@ private fun CheckInPanel(
     // the questions stay fixed for the visit.
     val doneAtStart = remember(visit, status.date) { m.done }
 
+    // The wrapper only names the card (the tests and the order of Vandaag measure it; the next-step card sits under it, not in it).
+    Box(Modifier.testTag(TodayTags.CHECKIN_CARD)) {
     Panel(modifier, padding = false) {
         val editDoor = StatusText.checkinEditDoor(status, lang)
-        if (collapsed && editDoor != null) {
+        // "Nothing to ask and nothing answered" (v5 §13.5): the one-row card; the pain row has no hairline above it then.
+        val alone = CheckinCard.painRowAlone(status, collapsed, editDoor != null)
+        if (alone) {
+            // nothing above the pain row
+        } else if (collapsed && editDoor != null) {
             // ADR 0033 E43: on a CHECKIN call the verdict above is the check-in; the card repeats nothing and is one door that opens it again.
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag(TodayTags.CHECKIN_EDIT)) {
                 GcButton(editDoor, onExpand, chevron = true)
             }
         } else if (collapsed) {
-            // A-S6: 8 pt under the line, so the last words never stand on the divider below.
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                m.saved?.let { RichText(it, Gc.type.subheadRegular, modifier = Modifier.weight(1f)) }
-                GcButton(v4.change, onExpand, Modifier.padding(start = 4.dp), flush = false)
+            // The answered card (v5 §13.5): the drawn tick, a gap, then the sentence, whose next lines hang under its first word (as on the web);
+            // at an accessibility size the sentence has the full width, "Wijzig" under it flush left, and "Meegenomen" may break at its point.
+            val saved = m.saved
+            val axNow = Gc.a11y.accessibilitySize
+            val sentence: @Composable (Modifier) -> Unit = { mod ->
+                if (saved != null) Row(mod, verticalAlignment = Alignment.Top) {
+                    val ticked = saved.firstOrNull()?.mark == Mark.CHECK
+                    if (ticked) {
+                        Icon(GcIcons.Check, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.padding(top = tickTop(Gc.type.subheadRegular)).size(12.dp).testTag(TodayTags.CHECKIN_SAVED + ".tick"))
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    val pieces = if (ticked) saved.map { if (it.mark == Mark.CHECK) it.copy(mark = null) else it } else saved
+                    val breaks = rememberAxBreaksRich(pieces, Gc.type.subheadRegular)
+                    RichText(breaks.shown, Gc.type.subheadRegular, modifier = Modifier.weight(1f).then(breaks.measure).spokenAs(breaks.spoken, breaks.shown.plain()).testTag(TodayTags.CHECKIN_SAVED))
+                }
+            }
+            if (axNow) {
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
+                    sentence(Modifier.fillMaxWidth())
+                    GcButton(v4.change, onExpand, flush = true)
+                }
+            } else {
+                // A-S6: 8 pt under the line, so the last words never stand on the divider below.
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    sentence(Modifier.weight(1f))
+                    GcButton(v4.change, onExpand, Modifier.padding(start = 4.dp), flush = false)
+                }
             }
         } else {
             val t = lang.v3
@@ -1216,9 +1293,12 @@ private fun CheckInPanel(
             val levelAtStart = remember(visit, status.date) { StatusText.level(status) }
             // D92: the headline just asked "Hoe voel je je vandaag?", so the card is titled "Even checken" and its status line stays empty.
             val askAtStart = checkinAtStart && levelAtStart == null
+            val provisional = CheckinCard.provisional(status)
+            // What the energy row itself shows when this visit starts (the queue can hold the energy before the status does): only a visit
+            // that starts with "Telt mee …" keeps its room (v5 §13.5).
+            val asksAtStart = remember(visit, status.date) { CheckinCard.asksAtStart(view, provisional, askAtStart) }
             // The ids are the CURRENT list: "Meegenomen" waits for a spot added during the visit.
             remember(saver, visit, expanded) { saver.attach("$visit:$expanded", { ids.value }, { CheckinCard.mayComplete(checkinAtStart) }) }
-            val provisional = CheckinCard.provisional(status)
             // "The due spots stand open from the start" on a CHECKIN call and under "Wijzig"; else they open with the link (all of them).
             var opened by remember(visit, status.date, expanded) { mutableStateOf(checkinAtStart || expanded) }
             var focusSpots by remember(visit, status.date, expanded) { mutableStateOf(false) }
@@ -1227,15 +1307,63 @@ private fun CheckInPanel(
             val spotsShown = CheckinCard.spotsOpen(opened, heldInVisit)
             val spotsN = CheckinCard.spotsLink(questions, spotsShown)
             val shown = if (spotsShown) questions.filter { it.isSpot } else emptyList()
-            LaunchedEffect(focusSpots) { if (focusSpots) firstSpot.requestFocus() }
+            // BL-264 (v5 §13.5): the visit that STARTED with three or more asked spots without an answer has the all-spots row, for the whole visit.
+            // A visit that starts with a SPOT save held counts every spot the card shows WITH its mark and day, also one stored meanwhile;
+            // a name-only spot (answered "Weg", no longer listed) is not one of "all" and does not count (v5 §13.5, as on the web).
+            val allShows = remember(visit, status.date, expanded) {
+                AllSpotsRow.stands(
+                    dueAtStart = CheckinCard.questions(status, expanded = false).count { it.isSpot },
+                    shownAtStart = CheckinCard.withHeld(base, status, heldAtStart).count { it.isSpot && !it.nameOnly },
+                    heldAtStart = heldAtStart, doneAtStart = doneAtStart, collapsed = collapsed,
+                )
+            }
+            // Spots that left "all" (refused for good at the last tap in the row) and the spots last tapped FROM the row (their lines stay silent).
+            var leftAll by remember(visit, status.date, expanded) { mutableStateOf(emptySet<String>()) }
+            // `quiet` only grows with row taps and shrinks when a spot is tapped or retried by itself: it is "whose lines the ROW speaks for" (no
+            // live region on those lines) and "whose failure belongs to a row tap" (one vibration). It is not "all spots tapped so far".
+            var quiet by remember(visit, status.date, expanded) { mutableStateOf(emptySet<String>()) }
+            val candidates = shown.map { it.key to (it.spot != null) }
+            val members = AllSpotsRow.members(candidates, leftAll)
+            val allRow = allShows && members.isNotEmpty()
+            val allFirst = remember { FocusRequester() }
+            val coords = remember { mutableMapOf<String, LayoutCoordinates>() }
+            val clearancePx = with(LocalDensity.current) { LocalBottomClearance.current.toPx() }
+            val marginPx = with(LocalDensity.current) { 8.dp.toPx() }
+            val axNow = Gc.a11y.accessibilitySize
+            val reduceMotion = Gc.a11y.reduceMotion
+            LaunchedEffect(focusSpots) {
+                if (!focusSpots) return@LaunchedEffect
+                if (allRow) allFirst.requestFocus() else firstSpot.requestFocus()
+                // The spots have a place after two frames: then the page moves just enough that the row (or the first spot) with its answers
+                // stands clear of the tab bar; at large text its title comes to the top. Reduce Motion: without movement.
+                withFrameNanos { }
+                withFrameNanos { }
+                val box = coords["all"].takeIf { allRow }
+                val top = coords["first"].takeIf { !allRow }
+                val bottom = coords["firstTrack"].takeIf { !allRow }
+                // Measured in the scrolling area, not in the window: the SwiftUI host draws Compose edge to edge, the page sits under the
+                // status bar's inset and the tab bar floats over its bottom ([clearancePx] is the bar's room).
+                val page = area()?.takeIf { it.isAttached } ?: return@LaunchedEffect
+                val (y0, y1) = when {
+                    box != null && box.isAttached -> page.localPositionOf(box, Offset.Zero).y.let { it to it + box.size.height }
+                    top != null && bottom != null && top.isAttached && bottom.isAttached ->
+                        page.localPositionOf(top, Offset.Zero).y to page.localPositionOf(bottom, Offset.Zero).y + bottom.size.height
+                    else -> return@LaunchedEffect
+                }
+                val delta = AllSpotsRow.scrollDelta(y0, y1, page.size.height.toFloat(), clearancePx, marginPx, titleToTop = axNow)
+                if (delta != 0f && scroll != null) { if (reduceMotion) scroll.scrollBy(delta) else scroll.animateScrollBy(delta) }
+            }
             val completeNow = view.complete
             LaunchedEffect(completeNow) { if (completeNow) Haptics.success() }
             // One error haptic per failed save: a second track that fails plays it too ("Opnieuw" failing again as well); a card that comes
             // back with a failure already showing plays nothing.
             val failedNow = CheckinCard.failedTracks(view)
             var failedSeen by remember { mutableStateOf(failedNow) }
+            // A tap in the all-spots row is ONE tap: however many of its saves fail, it vibrates once ([rowBuzzed], reset by the next tap in the row).
+            var rowBuzzed by remember { mutableStateOf(false) }
             LaunchedEffect(failedNow) {
-                if (CheckinCard.newFailure(failedSeen, failedNow)) Haptics.error()
+                if (AllSpotsRow.errorBuzz(failedSeen, failedNow, quiet, rowBuzzed)) Haptics.error()
+                if ((failedNow - failedSeen).any { it in quiet }) rowBuzzed = true
                 failedSeen = failedNow
             }
             // "Opnieuw" stored: the focus goes to the SELECTED WORD of that track, but only when it was still on "Opnieuw" at that moment
@@ -1287,18 +1415,39 @@ private fun CheckInPanel(
                     val retry = { saver.retry(TodayStore.ENERGY) }
                     val more: (@Composable () -> Unit)? = spotsN?.let { n ->
                         {
-                            // A-S5: the arrow stands under the arrow of "Vertel het de coach ›" above it (the button's own 8 pt of padding moves out);
-                            // at an accessibility size the link is flush with the line above and nothing moves.
-                            GcButton(
-                                checkinSpotsLinkText(n, lang), { opened = true; focusSpots = true },
-                                Modifier.testTag(TodayTags.CHECK_SPOTS).then(if (ax) Modifier else Modifier.offset(x = 8.dp)), chevron = true, flush = ax,
-                            )
+                            // v5 §13.5 "The spots link": 15/640 `accent-text`, never wrapped or cut; the status text beside it takes the second line.
+                            // Its arrow ends where the arrow of "Vertel het de coach ›" above it ends (the card's 16 side padding); at an
+                            // accessibility size the link stands flush under the line.
+                            SpotsLink(checkinSpotsLinkText(n, lang), { opened = true; focusSpots = true }, Modifier.testTag(TodayTags.CHECK_SPOTS))
                         }
                     }
-                    CheckinStatusRow(words, retrying = (line as? CheckinLine.Failed)?.retrying == true, onRetry = retry, onRetryFocus = { onRetryFocus[TodayStore.ENERGY] = it }, more = more, tag = TodayTags.CHECK_STATUS, done = line is CheckinLine.Taken)
+                    CheckinStatusRow(words, retrying = (line as? CheckinLine.Failed)?.retrying == true, onRetry = retry, onRetryFocus = { onRetryFocus[TodayStore.ENERGY] = it }, more = more, tag = TodayTags.CHECK_STATUS, done = line is CheckinLine.Taken, reserve = CheckinCard.energyReserve(provisional, spotsN != null, asksAtStart = asksAtStart))
+                }
+                if (allRow) {
+                    // BL-264: under the status line, between two hairlines, so nobody takes it for the first spot. It sends no request of its own:
+                    // a tap is a tap on every one of "all" through the day's queue; the spots then show what they hold.
+                    Hairline(Modifier.padding(top = 14.dp).testTag(TodayTags.CHECK_ALL_RULE))
+                    AllSpotsRowView(
+                        AllSpotsRow.state(members, view), AllSpotsRow.reserve(members.size),
+                        onTap = { word ->
+                            val now = saver.view.value
+                            val gone = leftAll + AllSpotsRow.leavingAt(now)
+                            leftAll = gone
+                            val targets = AllSpotsRow.targets(AllSpotsRow.members(candidates, gone), now, word)
+                            quiet = quiet + targets
+                            rowBuzzed = false
+                            targets.forEach { saver.tap(it, CheckinAnswer.Spot(word)) }
+                        },
+                        firstAnswer = allFirst,
+                        placed = Modifier.onGloballyPositioned { coords["all"] = it },
+                    )
                 }
                 shown.forEachIndexed { qi, q ->
-                    if (qi > 0) Hairline(Modifier.padding(vertical = 14.dp)) else Box(Modifier.height(8.dp))
+                    // A hairline (14 above and below) between two spots and between the energy track and the first spot (the web's rule); the
+                    // first spot of a card without the energy track starts 8 under the card's top. Under the all-spots row the hairline has the
+                    // row's 14 above it already.
+                    if (qi == 0 && allRow) Hairline(Modifier.padding(bottom = 14.dp).testTag(TodayTags.CHECK_SPOT_RULE + qi))
+                    else if (qi > 0 || questions.any { !it.isSpot }) Hairline(Modifier.padding(vertical = 14.dp).testTag(TodayTags.CHECK_SPOT_RULE + qi)) else Box(Modifier.height(8.dp))
                     val spot = q.spot
                     // A spot the status does not list as open (answered "Weg", rating removed) is drawn name-only: no mark, kind, day or rail,
                     // but the mark's column stays empty so the name starts where the other names do (v5 §13.5).
@@ -1306,7 +1455,7 @@ private fun CheckInPanel(
                         val l = spot?.let { s -> remember(s, lang) { StatusText.healLine(s, lang) } }
                         val part = q.key
                         val name = l?.name ?: BodyParts.label(part, lang)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.then(if (qi == 0) Modifier.onGloballyPositioned { coords["first"] = it } else Modifier), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 // A flow: the state ("stijf · dag 4 · Op schema") goes to the next line when it does not fit beside the
                                 // name, instead of wrapping in a sliver (at an accessibility size it broke per letter).
@@ -1323,7 +1472,8 @@ private fun CheckInPanel(
                                                 withStyle(SpanStyle(fontWeight = FontWeight(600), color = c.ink)) { append(name) }
                                                 withStyle(SpanStyle(color = c.ink3)) { append(" ›") }
                                             },
-                                            style = Gc.type.subhead,
+                                            // subheadRegular (it grows to AX5 where `subhead` stops at AX3 and would be smaller than the details beside it).
+                                            style = Gc.type.subheadRegular,
                                         )
                                     }
                                     if (l != null) Text(
@@ -1346,8 +1496,9 @@ private fun CheckInPanel(
                         GcSegmented(
                             t.answerWords,
                             selected,
-                            { i -> saver.tap(part, CheckinAnswer.Spot(SPOT_ORDER[i])) },
-                            modifier = Modifier.padding(top = 8.dp).testTag(TodayTags.CHECK_SPOT + part).focusGroup(),
+                            { i -> quiet = quiet - part; saver.tap(part, CheckinAnswer.Spot(SPOT_ORDER[i])) },
+                            modifier = Modifier.padding(top = 8.dp).testTag(TodayTags.CHECK_SPOT + part).focusGroup()
+                                .then(if (qi == 0) Modifier.onGloballyPositioned { coords["firstTrack"] = it } else Modifier),
                             a11yLabel = "$name: ${v4.comparedWithYesterday}",
                             style = SegmentStyle.Answer,
                             compact = !ax,
@@ -1357,34 +1508,77 @@ private fun CheckInPanel(
                         val failedHere = view.tracks[part] as? TrackState.Failed
                         CheckinStatusRow(
                             spotWords, retrying = failedHere?.retrying == true,
-                            onRetry = { saver.retry(part) },
-                            onRetryFocus = { onRetryFocus[part] = it }, more = null, tag = TodayTags.CHECK_SPOT_LINE + part, done = false,
+                            onRetry = { quiet = quiet - part; saver.retry(part) },
+                            onRetryFocus = { onRetryFocus[part] = it }, more = null, tag = TodayTags.CHECK_SPOT_LINE + part, done = false, reserve = CheckinCard.spotReserve(provisional),
+                            silent = AllSpotsRow.silent(part, quiet),
                         )
                     }
                 }
             }
         }
-        // E43: the CHECKIN card is that one door only (Dagboek stays among Vandaag's doors).
         // A-N3: the dividers of this card are inset by 16, as §13.2 draws them (they ran to the card's edges).
         val inset = Modifier.padding(horizontal = 16.dp)
-        if (collapsed && editDoor != null) {
-            ask?.let { Hairline(inset); it() }
-            return@Panel
-        }
+        // BL-265: "Er doet iets pijn" is the first thing after the questions (under the status line, the last spot, "Wijzig" or "Check-in
+        // aanpassen"), before the evening's journal row; with a hairline above it, none as the only row.
+        NewSpotEntry(status, onNewSpot, hairline = !alone)
+        // E43: the CHECKIN card is its one door, the pain row and, in the evening, the journal row (Dagboek stays among Vandaag's doors).
         m.moment?.let { moment ->
             Hairline(inset)
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).gcClickable { onOpen("journal") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(TodayTags.CHECK_MOMENT).gcClickable { onOpen("journal") }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 RichText(moment, Gc.type.subheadRegular, modifier = Modifier.weight(1f))
-                // A-N2: the same thin grey chevron as the row below it ("Vraag je coach ›"), not the heavy typed "›".
+                // A-N2: the same thin grey chevron as the pain row above it and the doors below, not the heavy typed "›".
                 Icon(GcIcons.ChevronRight, contentDescription = null, tint = Gc.colors.ink3, modifier = Modifier.size(18.dp))
             }
         }
         // §4.2 step 3: the collapsed card keeps "Dagboek ›" (pushes in Vandaag's stack, P9); the open card has the journal row above, as the web.
-        // A-S6: "Iets dat je dag kleurde? ›" opens the same page, so with that row there is no second "Dagboek ›" under it.
-        if (collapsed && m.moment == null) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
-            GcButton(lang.dict.common.nav.journal, { onOpen("journal") }, chevron = true)
+        // A-S6: "Iets dat je dag kleurde? ›" opens the same page, so with that row there is no second "Dagboek ›" under it. It stands under the
+        // pain row after a hairline; the one-row card has none, and a CHECKIN call's card is its door (Dagboek is among Vandaag's doors).
+        if (collapsed && m.moment == null && !alone && editDoor == null) {
+            Hairline(inset)
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp).testTag(TodayTags.CHECK_JOURNAL)) {
+                GcButton(lang.dict.common.nav.journal, { onOpen("journal") }, chevron = true)
+            }
         }
-        ask?.let { Hairline(inset); it() }
+    }
+    }
+}
+
+/**
+ * The link to the due sore spots ("Nog 2 zere plekken ›", v5 §13.5): 15/640 in `accent-text`, its 44 pt row the target; the › is `ink3`. At the
+ * default size one line that is never wrapped or cut (the status text beside it wraps instead); at an accessibility size its own row, wrapping
+ * between words, the › after its last word.
+ */
+@Composable
+internal fun SpotsLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val style = Gc.type.subhead.copy(fontWeight = FontWeight(640))
+    if (Gc.a11y.accessibilitySize) {
+        // At an accessibility size (v5 §13.5): its own row under the status text, it may wrap between words, and the arrow follows its LAST word
+        // (typed with a no-break space, so it never stands alone on a line): cut off is worse than wrapped.
+        val shown = buildAnnotatedString {
+            append(text)
+            withStyle(SpanStyle(color = Gc.colors.ink3)) { append(Char(0xA0).toString() + "›") }
+        }
+        Box(modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(onClick = onClick), contentAlignment = Alignment.CenterStart) {
+            Text(shown, style = style, color = Gc.colors.accentText, modifier = Modifier.semantics { this.text = AnnotatedString(text) })
+        }
+    } else Row(modifier.heightIn(min = 44.dp).gcClickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = style, color = Gc.colors.accentText, maxLines = 1, softWrap = false)
+        Icon(GcIcons.ChevronRight, contentDescription = null, tint = Gc.colors.ink3, modifier = Modifier.size(16.dp))
+    }
+}
+
+/**
+ * The top padding that centres a 12 pt tick on the first line of text in [style] (v5 section 13.5: "centred on that word's first line"). The
+ * line's box is measured with the style itself (the engine trims the first line of a style with a line height, so the style's `lineHeight`
+ * alone is a few points off at the large sizes), once per style and density.
+ */
+@Composable
+internal fun tickTop(style: TextStyle, size: Dp = 12.dp): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(style, density, size) {
+        val line = measurer.measure("0\n0", style)
+        with(density) { maxOf(0.dp, ((line.getLineTop(0) + line.getLineBottom(0)) / 2f).toDp() - size / 2) }
     }
 }
 
@@ -1395,7 +1589,7 @@ private fun CheckInPanel(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CheckinStatusRow(
+internal fun CheckinStatusRow(
     words: CheckinLineText,
     retrying: Boolean,
     onRetry: () -> Unit,
@@ -1403,25 +1597,22 @@ private fun CheckinStatusRow(
     more: (@Composable () -> Unit)?,
     tag: String,
     done: Boolean,
+    /** The lines whose room is reserved at an accessibility size: the tallest of them (the caller says which the row can show; `CheckinCard.energyReserve`, `spotReserve`). */
+    reserve: List<CheckinLine>,
+    /** After a tap in the all-spots row only the row's line speaks (v5 section 13.5): this line is no live region until its own track is tapped. */
+    silent: Boolean = false,
 ) {
     val c = Gc.colors
     val ax = Gc.a11y.accessibilitySize
-    val retryLabel = LocalLang.current.v4.retry
+    val lang = LocalLang.current
+    val retryLabel = lang.v4.retry
     // The app draws "Opnieuw" as a button of its own beside the failed text, so no " · " there; at an accessibility size the two stand in one
-    // column and the dot joins them (v5 section 13.5). The tick is drawn (12 x 12, `ink`, 6 before the words), never typed: the text node holds the words only.
-    val text: @Composable (Modifier) -> Unit = { m ->
-        Row(m, verticalAlignment = Alignment.Top) {
-            if (words.tick) {
-                Icon(GcIcons.Check, contentDescription = null, tint = c.ink, modifier = Modifier.padding(top = 3.dp).size(12.dp).testTag("$tag.tick"))
-                Spacer(Modifier.width(6.dp))
-            }
-            Text(
-                words.text + if (words.retry && ax) " · " else "",
-                style = Gc.type.footnote, color = if (done) c.ink else c.ink2,
-                modifier = Modifier.weight(1f, fill = false).testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+    // column and the dot joins them (v5 section 13.5). The tick is drawn (12 x 12, `ink`, 6 before the words, centred on the first line), never
+    // typed: the text node holds the words only. [shown] = false is the invisible copy that holds the room: no node, no tag.
+    val line: @Composable (Modifier, CheckinLineText, Boolean) -> Unit = { m, w, shown ->
+        CheckinLineView(m, w, shown, tag, if (done) c.ink else c.ink2, silent, if (w.retry && ax) " · " else "")
     }
+    val text: @Composable (Modifier) -> Unit = { m -> line(m, words, true) }
     val button: @Composable () -> Unit = {
         if (words.retry) GcButton(
             retryLabel, { if (!retrying) onRetry() },
@@ -1431,7 +1622,12 @@ private fun CheckinStatusRow(
     }
     val left: @Composable (Modifier) -> Unit = { m ->
         // One line at the default size (the 44 pt button is inside the row's height); at an accessibility size the words wrap and "Opnieuw" follows.
-        if (ax) FlowRow(m, itemVerticalAlignment = Alignment.CenterVertically) { text(Modifier); button() }
+        // At an accessibility size the room of the stored line is reserved by an invisible copy of it (same style, width and tick), so the
+        // track above and the sentence below never move when it appears; a failed or refused line may grow below that room (v5 section 13.5).
+        if (ax) Box(m) {
+            reserve.forEach { line(Modifier.alpha(0f).clearAndSetSemantics { }, checkinLineText(it, lang, ""), false) }
+            FlowRow(Modifier, itemVerticalAlignment = Alignment.CenterVertically) { text(Modifier); button() }
+        }
         else Row(m, verticalAlignment = Alignment.CenterVertically) { text(Modifier.weight(1f, fill = false)); button() }
     }
     if (ax) {
@@ -1444,6 +1640,27 @@ private fun CheckinStatusRow(
             left(Modifier.weight(1f))
             more?.invoke()
         }
+    }
+}
+
+/**
+ * One line of the check-in card, drawn the same under the energy track, under a spot's answers and under the all-spots row: the drawn tick
+ * (12 x 12, `ink`, 6 before the words, centred on the first line) and the words in `footnote`, a polite live region unless [silent]. [shown] =
+ * false is the invisible copy that holds the room: no node, no tag.
+ */
+@Composable
+internal fun CheckinLineView(m: Modifier, w: CheckinLineText, shown: Boolean, tag: String, color: Color, silent: Boolean = false, suffix: String = "") {
+    val tickTop = tickTop(Gc.type.footnote)
+    Row(m, verticalAlignment = Alignment.Top) {
+        if (w.tick) {
+            Icon(GcIcons.Check, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.padding(top = tickTop).size(12.dp).then(if (shown) Modifier.testTag("$tag.tick") else Modifier))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(
+            w.text + suffix,
+            style = Gc.type.footnote, color = color,
+            modifier = Modifier.weight(1f, fill = false).then(if (shown) Modifier.testTag(tag).then(if (silent) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite }) else Modifier),
+        )
     }
 }
 

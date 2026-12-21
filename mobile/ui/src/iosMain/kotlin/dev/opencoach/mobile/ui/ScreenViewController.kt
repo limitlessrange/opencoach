@@ -380,7 +380,7 @@ fun ObserveAuth(onChange: (String) -> Unit): AuthObservation = AuthObservation(
     CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
         iosHost.auth.state.collect {
             onChange(when (it) {
-                AuthState.Checking, is AuthState.Unreachable -> "checking"
+                AuthState.Checking, is AuthState.Unreachable, is AuthState.ServerTooOld -> "checking"
                 AuthState.Ready -> "ready"
                 is AuthState.LoginRequired -> "login"
                 AuthState.PasswordChangeRequired -> "mustchange"

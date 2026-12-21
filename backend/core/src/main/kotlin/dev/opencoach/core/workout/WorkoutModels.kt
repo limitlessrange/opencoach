@@ -66,9 +66,6 @@ data class WorkoutCursor(val startTime: Instant, val id: Long?) {
     }
 }
 
-/** A `heart_rate_zones` row, floors for zones 1..5. */
-data class HeartRateZoneRow(val sport: String, val floors: List<Int?>)
-
 /** ADR 0007 §3 `WorkoutSummary`: everything already rounded. */
 data class WorkoutSummary(
     val id: Long,

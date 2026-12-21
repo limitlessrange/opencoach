@@ -18,7 +18,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import dev.opencoach.mobile.text.Rich
 import dev.opencoach.mobile.text.SoftHyphens
+import dev.opencoach.mobile.text.plain
 import dev.opencoach.mobile.ui.theme.Gc
 
 /** The text as shown and the modifier that tells it the width of its line (see [rememberAxBreaks]). */
@@ -46,6 +48,31 @@ fun rememberAxBreaks(text: String, style: TextStyle, /** What stays glued to the
         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
     return AxBreaks(shown, measure)
+}
+
+/** [rememberAxBreaksRich]'s answer: the pieces as shown, the modifier that measures the line, and the plain string they spoke before. */
+class AxBreaksRich(val shown: Rich, val measure: Modifier, val spoken: String)
+
+/**
+ * [rememberAxBreaks] for a [Rich] text (a sentence with bold runs, drawn by [RichText]): the same rule per piece, at an accessibility size
+ * only. The text node must carry [Modifier.spokenAs] of [AxBreaksRich.spoken] so VoiceOver and the tests read the words without U+00AD.
+ */
+@Composable
+fun rememberAxBreaksRich(pieces: Rich, style: TextStyle): AxBreaksRich {
+    val plain = pieces.plain()
+    if (!Gc.a11y.accessibilitySize || pieces.none { SoftHyphens.hasPoints(it.text) }) return AxBreaksRich(pieces, Modifier, plain)
+    val measurer = rememberTextMeasurer()
+    val merged = LocalTextStyle.current.merge(style)
+    var line by remember { mutableIntStateOf(-1) }
+    val shown = remember(pieces, merged, line) {
+        if (line < 0) pieces else pieces.map { p -> p.copy(text = SoftHyphens.insert(p.text) { word -> measurer.measure(word, merged, softWrap = false, maxLines = 1).size.width > line }) }
+    }
+    val measure = Modifier.layout { measurable, constraints ->
+        if (constraints.hasBoundedWidth && constraints.maxWidth != line) line = constraints.maxWidth
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    return AxBreaksRich(shown, measure, plain)
 }
 
 /** What VoiceOver and the tests read stays the dictionary string, also when the shown text carries soft hyphens. */

@@ -104,14 +104,28 @@ describe("Aanpassen: the micros follow the kcal (V8 amendment)", () => {
     expect(entryPosts(fetch)[0].micros).toEqual({ vitaminB12: 3.675, vitaminD: 11.55, phosphorus: 315, potassium: 472.5, selenium: 31.5, salt: 0.21 });
   });
 
-  it("an amount edit that leaves the kcal alone leaves the micros alone", async () => {
+  it("an amount edit scales the kcal and the macros (issue 26), and the micros follow the kcal", async () => {
     const fetch = await openList();
     await edit("Zalm");
     const amount = within(itemLi("Zalm")).getByLabelText("Hoeveelheid", { selector: "input" });
     await userEvent.clear(amount);
     await userEvent.type(amount, "250");
     await commit(fetch);
-    expect(entryPosts(fetch)[0]).toMatchObject({ amount: 250, kcal: 260, micros: ZALM });
+    const doubled = Object.fromEntries(Object.entries(ZALM).map(([id, v]) => [id, v * 2]));
+    expect(entryPosts(fetch)[0]).toMatchObject({ amount: 250, kcal: 520, proteinG: 50, fatG: 35, micros: doubled });
+  });
+
+  it("an amount edit whose kcal is typed back to the opened value leaves the micros alone", async () => {
+    const fetch = await openList();
+    await edit("Zalm");
+    const amount = within(itemLi("Zalm")).getByLabelText("Hoeveelheid", { selector: "input" });
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "130");
+    const kcal = within(itemLi("Zalm")).getByLabelText("Calorieën (kcal)");
+    await userEvent.clear(kcal);
+    await userEvent.type(kcal, "260");
+    await commit(fetch);
+    expect(entryPosts(fetch)[0]).toMatchObject({ amount: 130, kcal: 260, micros: ZALM });
   });
 
   it("a unit change drops them: no block, no micros in the POST", async () => {

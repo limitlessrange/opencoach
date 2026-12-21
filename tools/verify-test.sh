@@ -16,7 +16,7 @@ failed=0
 BIN="$TMP/bin"
 mkdir "$BIN"
 stand_in() { { echo '#!/usr/bin/env bash'; cat; } > "$1"; chmod +x "$1"; }
-stand_in "$BIN/ps" <<<'true'
+stand_in "$BIN/ps" <<<'echo "${PS:-}"'
 stand_in "$BIN/df" <<<'printf "head\nx 1 1 %s 1 /\n" $((${FREE_GIB:-100} * 1048576))'
 stand_in "$BIN/uptime" <<<'echo "load averages: ${LOAD:-0}.50 1.00 1.00"'
 stand_in "$BIN/pmset" <<<'echo "Now drawing from '"'"'${POWER:-AC Power}'"'"'"'
@@ -99,10 +99,18 @@ fresh; mkdir .git/verify.lock; echo 999999 > .git/verify.lock/pid; expect "a kil
 fresh; expect "--machine on a free machine runs nothing" 0 "the machine is free" no no --machine
 fresh; FREE_GIB=14 expect "--machine with too little disk space" 75 "only 14 GiB free" no no --machine
 fresh; held; LOCK_STAYS=1 expect "--machine during another run" 75 "another verify.sh is running" no no --machine
+# A shell that waits names the job it waits for; the job itself is a line of its own (retro 054).
+fresh
+PS='   12:41 /bin/zsh -c until ! pgrep -f gradle-wrapper.jar; do sleep 30; done' expect "a shell that waits for a build is no heavy job" 0 "the machine is free" no no --machine
+PS='   00:10 timeout 590 bash -c until ! pgrep xcodebuild ; do sleep 30; done' expect "nor is one under timeout" 0 "the machine is free" no no --machine
+PS='   06:43 /opt/java/bin/java -Xmx64m -jar /x/gradle/wrapper/gradle-wrapper.jar build' expect "a Gradle build is a heavy job" 75 "another heavy job" no no --machine
+PS=$'   12:41 -zsh -c wait for xcodebuild \n   06:43 java -jar /x/gradle-wrapper.jar build' expect "a build next to a shell that waits for it counts" 75 "06:43 java" no no --machine
+PS='   01:10 /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -scheme App build' expect "an Xcode build is a heavy job" 75 "another heavy job" no no --machine
+PS='   00:20 next-build (v16.4.6)' expect "a web build is a heavy job" 75 "another heavy job" no no --machine
 
 if [ "$(uname)" = Darwin ]; then
   fresh; POWER='Battery Power' expect "on battery" 75 "on battery" no no
-  POWER='Battery Power' expect "--machine on battery says so" 0 "a closed lid stops every run" no no --machine
+  POWER='Battery Power' expect "--machine on battery refuses" 75 "a closed lid stops every run" no no --machine
 fi
 
 [ $failed = 0 ] && echo "verify-test: every case as expected"

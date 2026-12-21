@@ -99,7 +99,8 @@ not_run() { grep -E '^> Task .*:(test|scenarioTest|jvmTest|iosSimulatorArm64Test
 # --- the machine ------------------------------------------------------------------------------------------------------
 busy() { # prints the reason; CLAUDE.md "Machine resources"
   local job load cpus free
-  job=$(ps -eo etime,command | grep -E '[g]radle-wrapper\.jar|[G]radleWorkerMain|[x]codebuild |[n]ext build|[s]creenshot\.mjs|[c]hrome.*--headless' | head -1 | cut -c1-150)
+  # A shell or wrapper only names a job; the job itself is its own line (retro 054). Next calls its process "next-build (v…)".
+  job=$(ps -eo etime,command | awk '$2 !~ /(^|\/)-?(zsh|bash|sh|timeout|caffeinate)$/' | grep -E '[g]radle-wrapper\.jar|[G]radleWorkerMain|[x]codebuild |[n]ext[- ]build|[s]creenshot\.mjs|[c]hrome.*--headless' | head -1 | cut -c1-150)
   [ -n "$job" ] && { echo "another heavy job: $job"; return 0; }
   free=$(df -Pk "$ROOT" | awk 'NR == 2 { print int($4 / 1048576) }')
   [ "$free" -lt "$MIN_DISK_GIB" ] && { echo "only $free GiB free ($MIN_DISK_GIB needed)"; return 0; }
@@ -117,7 +118,7 @@ take_lock() {
   return 1
 }
 wait_for_machine() { # <wait: yes|no>
-  local start reason last=""
+  local start reason key last=""
   start=$(date +%s)
   while :; do
     if take_lock; then
@@ -128,8 +129,9 @@ wait_for_machine() { # <wait: yes|no>
     fi
     [ "$1" = yes ] || die "the machine is busy: $reason. Use --wait." 75
     [ $(($(date +%s) - start)) -ge "$WAIT_MAX_S" ] && die "still busy after $((WAIT_MAX_S / 60)) min: $reason" 75
-    [ "$reason" = "$last" ] || echo "$(date +%H:%M) waiting: $reason"
-    last=$reason
+    key=$(sed -E 's/: +[0-9:-]+ /: /' <<<"$reason")   # without the job's age, which changes every time
+    [ "$key" = "$last" ] || echo "$(date +%H:%M) waiting: $reason"
+    last=$key
     sleep 15
   done
 }
@@ -157,7 +159,7 @@ if [ "$mode" = machine ]; then
   pid=$(cat "$LOCK/pid" 2>/dev/null)
   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && die "the machine is busy: another verify.sh is running (pid $pid)" 75
   reason=$(busy) && die "the machine is busy: $reason" 75
-  [ "$(uname)" != Darwin ] || grep -q "'AC Power'" <<<"$(pmset -g batt)" || echo "verify: on battery: a closed lid stops every run, start nothing long"
+  [ "$(uname)" != Darwin ] || grep -q "'AC Power'" <<<"$(pmset -g batt)" || die "on battery: a closed lid stops every run; ask the owner for power, do light steps meanwhile (verification.md \"Sleep\"; retro 061)" 75
   echo "verify: the machine is free"
   exit 0
 fi

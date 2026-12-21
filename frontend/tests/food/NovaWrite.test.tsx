@@ -106,13 +106,14 @@ describe("row 19: the estimate confirm list", () => {
     await userEvent.type(amount, "250");
     const kcal = within(li).getByLabelText("Calorieën (kcal)");
     await userEvent.clear(kcal);
-    await userEvent.type(kcal, "273");
+    // 250 g scales the macros to 50 g protein and 35 g fat (issue 26): a kcal of its own has to fit them (the S1 macro check)
+    await userEvent.type(kcal, "546");
     const name = within(li).getByLabelText("Naam");
     await userEvent.clear(name);
     await userEvent.type(name, "Gerookte zalm");
     expect(within(li).getByTestId("nova-chip")).toHaveTextContent("± NOVA 1");
     const posts = await commit(fetch);
-    expect(posts[1]).toMatchObject({ name: "Gerookte zalm", amount: 250, kcal: 273, nova: { group: 1, source: "ESTIMATE" } });
+    expect(posts[1]).toMatchObject({ name: "Gerookte zalm", amount: 250, kcal: 546, nova: { group: 1, source: "ESTIMATE" } });
   });
 
   it("a source this client does not know draws no chip and the POST sends nova null (N17)", async () => {

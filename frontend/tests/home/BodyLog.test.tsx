@@ -41,6 +41,7 @@ describe("BodyLog", () => {
     const { container } = render(<BodyLog body={bodyEmpty} onChanged={onChanged} />);
     openPicker(container, "lower-back");
     fireEvent.click(screen.getByRole("radio", { name: "Stiff" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Mild" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save it, something went wrong on our side. Your choice is kept; try again.");
@@ -57,6 +58,8 @@ describe("BodyLog", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
     const { container } = render(<BodyLog body={bodyEmpty} onChanged={vi.fn()} />);
     openPicker(container, "abs");
+    fireEvent.click(screen.getByRole("radio", { name: "Sore" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Mild" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Cannot reach the backend right now. Your choice is kept; try again.");

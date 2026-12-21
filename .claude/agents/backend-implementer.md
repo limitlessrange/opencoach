@@ -47,7 +47,7 @@ the targeted run (`grep -rln '<route>' backend/*/src/test`): exact-key maps and 
 029: `WeightEndToEndTest` failed only in the lead's full build).
 Report counts from `*/build/test-results/test/*.xml`. Order: fixes, then the revert checks (logged), then ONE final run
 that names every test class changed since the ADR SHA in your brief, an earlier task's in this tree included
-(`git diff --name-only <sha> -- 'backend/*/src/test'`), in one command; nothing is edited after it. Copy its XMLs to
+(`git diff --name-only <sha> -- 'backend/*/src/test'`), in one command; nothing is edited after it. Copy its XMLs with `cp -p` (keeps the run's mtime, which the reviewer audits) to
 `<scratch>/xml-<area>-<round>/` at once and name that folder: the next run, another builder's too, deletes them, and the
 reviewer audits those (retros 026, 040, 050). Stop only your own pid, never `pkill` by pattern (retro 050). UP-TO-DATE/FROM-CACHE test tasks are not a pass. Before the
 first app test run: `docker info >/dev/null 2>&1; echo $?`; non-zero -> don't start Docker or Gradle, hand back at once:

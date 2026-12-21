@@ -3,7 +3,7 @@ package dev.opencoach.core.port
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyActivity
 import dev.opencoach.core.body.BodyLogRow
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import java.time.LocalDate
 
 /** Local body log (ADR 0009 section 2): not a Garmin record, SQL only in the adapter. Every call is for one user (ADR 0019). */

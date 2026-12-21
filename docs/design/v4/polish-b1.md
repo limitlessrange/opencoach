@@ -108,8 +108,8 @@ answer cannot be changed there, though Vandaag allows it (D3).
   segment reverts and "Niet opgeslagen · Opnieuw" shows (D3). No Opslaan. The track stays after an answer, with
   today's answer selected (the web has `todays.answer`; the app's page text needs it). "Vandaag gemeld" retires.
 - **One sentence under the track (P3)** says what the old one hinted at: the answer is shared, and you can change it.
-- **One entry for a new spot**, "Er doet iets pijn", the **last row of `SpotRows`** in day and goal order (D78 keeps
-  spots outside the disclosure). With no spot it is the only row. Wide: last row of Even checken's spot list. A list
+- **One entry for a new spot**, "Er doet iets pijn", a row of the **check-in card** on every width (2026-12-17, BL-265: place, look and the
+  line under it (P2) are in `docs/design/v5/system.md` §13.2 and §13.5; before that the last row of `SpotRows`). A list
   row (17/600 ink, sub 13 ink2, › ink3, ≥ 44 pt), never an ink button (D6). It opens the body editor (app Lichaam
   sheet, web add form) over Vandaag at the region picker, dated today, and its Opslaan returns to Vandaag. It replaces
   `noSpotsHint` / `strip.noSpots`, which pointed at another tab and showed only without spots. "Vertel het de coach"
@@ -118,11 +118,15 @@ answer cannot be changed there, though Vandaag allows it (D3).
 | # | Key (app · web) | Table | NL | EN |
 |---|---|---|---|---|
 | P1 | `spot.new` (new) | this file | Er doet iets pijn | Something hurts |
-| P2 | `spot.newSub` (new) | this file | Ook als iets stijf is of spierpijn heeft. Kies waar, dan vragen we elke dag hoe het gaat. | Also when something is stiff or sore. Pick where, and we ask each day how it's going. |
+| P2 | `spot.newSub` (new) | this file; 2026-12-17 (BL-265) | Een nieuwe plek, ook stijf of met spierpijn | A new spot, also when stiff or sore |
 | P3 | `V3Dict.sameQuestion` · `status.spotPage.sameRecord` | v3 heal mock | Dezelfde vraag als op Vandaag; één antwoord telt. → Dit antwoord geldt ook op Vandaag. Tik een ander om het te wijzigen. | The same question as on Today; one answer counts. → This answer counts on Today too. Tap another to change it. |
 | P4 | `V3Dict.noSpotsHint` · `status.strip.noSpots`; `status.spotPage.answered` | v3 mocks | retire | retire |
+| P5 | `spot.newToday` (new) | this file; 2026-12-17 (BL-265) | Vandaag gemeld: {spots}. Morgen vragen we hoe het gaat. | Reported today: {spots}. Tomorrow we ask how it is. |
 
-Spoken: "Er doet iets pijn. Ook als …, knop"; the track as on Vandaag. Tests per client: a tap saves with no button,
+*(2026-12-17, BL-263: P3 is split in two sentences, `checkin.alsoToday` and `checkin.tapOther`, ADR 0024 §4.3; the second one shows only
+when an answer is selected.)*
+
+Spoken: "Er doet iets pijn. Een nieuwe plek, …, knop"; the track as on Vandaag. Tests per client: a tap saves with no button,
 a failure reverts, today's answer is selected, and the entry opens the editor at the region picker.
 
 ## 4. AX5 word breaks (N4, N18)
@@ -157,6 +161,7 @@ about 286 of 288 pt (estimate).
 | Word (NL) | Split | Seen |
 |---|---|---|
 | binnengekomen | binnen·gekomen | Meldingen T1, `ToggleRowAx5Test` |
+| Meegenomen | Mee·genomen | the answered check-in card (2026-12-17, BL-210) |
 | Trainingscijfers | Trainings·cijfers | Meldingen details |
 | krachttraining(en) | kracht·training(en) | Verloop day rows (C8), workout types |
 | Trainingseffect, Trainingsbelasting, trainingsdag | Trainings·effect, Trainings·belasting, trainings·dag | Trainingen, Dagdoel |

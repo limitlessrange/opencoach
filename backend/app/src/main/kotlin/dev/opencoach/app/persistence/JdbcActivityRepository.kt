@@ -8,7 +8,7 @@ import dev.opencoach.core.model.RouteStatus
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.port.ActivityRepository
 import dev.opencoach.core.port.PendingActivity
-import dev.opencoach.core.port.RouteBackfillRepository
+import dev.opencoach.core.sync.port.RouteBackfillRepository
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository

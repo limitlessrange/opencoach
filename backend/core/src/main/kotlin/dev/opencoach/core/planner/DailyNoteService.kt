@@ -247,6 +247,7 @@ object DailyNotePrompts {
         append("You cannot change anything and you have no tools: never say that you changed, saved, prepared, added or logged something. ")
         append("Give no medical advice; for pain that is sharp, gets worse or comes with swelling, numbness or pain at night, say they should see a professional. ")
         append(PlannerPrompts.CARB_CLAUSE).append(' ').append(PlannerPrompts.FEEL_RULE).append(' ').append(FEEL_ASK_RULE).append(' ').append(PlannerPrompts.COMPOSITION_RULE).append('\n')
+        append(PlannerPrompts.PLAIN_WORDS_RULE).append('\n')
         PlannerPrompts.scopeRules(ctx).takeIf { it.isNotEmpty() }?.let { append(it).append('\n') }
         append("The context follows as JSON.\n").append(ctx.toJson())
         if (conversation.isNotEmpty()) {

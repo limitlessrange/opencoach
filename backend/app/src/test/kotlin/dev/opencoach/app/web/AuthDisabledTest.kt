@@ -34,8 +34,12 @@ class AuthDisabledTest {
 
     @Test
     fun `session reports auth disabled and authenticated`() {
+        val version = System.getProperty("garmincoach.expected-app-version")
+        assertThat(version).isNotBlank()
         mvc.get("/api/auth/session").andReturn().response.contentAsString.let {
-            assertThat(it).isEqualTo("""{"authEnabled":false,"authenticated":true,"user":null}""")
+            assertThat(it).isEqualTo(
+                """{"authEnabled":false,"authenticated":true,"user":null,"server":{"version":"$version","api":${ServerApi.LEVEL}}}""",
+            )
         }
     }
 

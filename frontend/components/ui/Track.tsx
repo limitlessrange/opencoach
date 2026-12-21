@@ -20,6 +20,7 @@ export function Track<V extends string | number>({
   onSelect,
   size = 48,
   className = "",
+  describedBy,
 }: {
   label: string;
   options: TrackOption<V>[];
@@ -27,6 +28,8 @@ export function Track<V extends string | number>({
   onSelect: (value: V) => void;
   size?: 48 | 56;
   className?: string;
+  /** The id of the line that describes the group (the all-spots row's line, v5 §13.5 "Spoken"). */
+  describedBy?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const selected = options.findIndex((o) => o.value === value);
@@ -46,7 +49,7 @@ export function Track<V extends string | number>({
   };
 
   return (
-    <div className={`ui-track${size === 56 ? " ui-track-56" : ""} ${className}`.trim()} role="radiogroup" aria-label={label}>
+    <div className={`ui-track${size === 56 ? " ui-track-56" : ""} ${className}`.trim()} role="radiogroup" aria-label={label} aria-describedby={describedBy}>
       {options.map((o, i) => {
         const on = o.value === value;
         return (

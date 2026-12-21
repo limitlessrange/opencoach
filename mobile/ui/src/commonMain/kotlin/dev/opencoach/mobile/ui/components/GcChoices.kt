@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.platform.LocalDensity
@@ -102,12 +103,14 @@ internal fun switchSelection(c: GcColors): SegmentSelection =
 
 /** Material's segment colours in the v4 skin for [style]. */
 @Composable
-private fun segmentColors(c: GcColors, style: SegmentStyle): androidx.compose.material3.SegmentedButtonColors {
+private fun segmentColors(c: GcColors, style: SegmentStyle, outlined: Boolean = false): androidx.compose.material3.SegmentedButtonColors {
     val on = switchSelection(c)
+    // An outlined control has no track fill: the segments that are not chosen are the card's own surface.
+    val track = if (outlined) Color.Transparent else on.track
     return when (style) {
         SegmentStyle.Answer -> SegmentedButtonDefaults.colors(
             activeContainerColor = on.fill, activeContentColor = c.ink, activeBorderColor = c.accentText,
-            inactiveContainerColor = on.track, inactiveContentColor = c.ink2, inactiveBorderColor = on.track,
+            inactiveContainerColor = track, inactiveContentColor = c.ink2, inactiveBorderColor = track,
             disabledActiveContainerColor = c.surface2, disabledActiveContentColor = c.ink3, disabledActiveBorderColor = c.edge,
             disabledInactiveContainerColor = c.surface,disabledInactiveContentColor = c.ink3, disabledInactiveBorderColor = c.hair,
         )
@@ -155,6 +158,15 @@ fun GcSegmented(
     headingLook: Boolean = false,
     /** The chosen segment's own focus target (not the group's: a request on a group goes to its first child). Null = none. */
     selectedFocus: FocusRequester? = null,
+    /**
+     * v5 section 13.5 (the all-spots row): the control has no track fill and a 1 pt `edge` ring (2 pt at high contrast), the knob, its ring
+     * and the tick as everywhere. [Answer] style only; the default look is unchanged.
+     */
+    outlined: Boolean = false,
+    /** The FIRST option's own focus target (the link's focus goes to the first answer when nothing is chosen). Null = none. */
+    firstFocus: FocusRequester? = null,
+    /** What describes the whole group to a screen reader (the all-spots row's line), on the group's own node; null = nothing. */
+    groupDescription: String? = null,
 ) {
     val c = Gc.colors
     val ax = Gc.a11y.accessibilitySize
@@ -184,8 +196,9 @@ fun GcSegmented(
         val word = options.maxOfOrNull { o -> o.split(' ').maxOfOrNull { w -> with(density) { measurer.measure(w, bold, softWrap = false).size.width.toDp().value } } ?: 0f } ?: 0f
         word + 2 * sidePad.value + 2f + check
     }
-    val colors = segmentColors(c, style)
-    val trackColor = switchSelection(c).track
+    val colors = segmentColors(c, style, outlined)
+    val trackColor = if (outlined) Color.Transparent else switchSelection(c).track
+    val ring = if (outlined) BorderStroke(if (c.highContrast) 2.dp else 1.dp, c.edge) else BorderStroke(1.dp, c.hair)
     val segments: @Composable (Modifier) -> Unit = { m ->
         BoxWithConstraints(m) {
             // The track's own padding and ring (D72) take TrackInset on each side of the row.
@@ -204,9 +217,12 @@ fun GcSegmented(
             // One option a row (and every wrap at an accessibility size) stacks inside ONE track with hair dividers between the rows (a
             // vertical list of choices, the knob marks the chosen one: D72), not as separate pills that read as buttons.
             val oneTrack = rows.size > 1 && (ax || grid || rows.all { it.size == 1 })
-            val track = Modifier.fillMaxWidth().clip(Gc.shapes.control).background(trackColor).border(BorderStroke(1.dp, c.hair), Gc.shapes.control).padding(TrackInset)
+            val track = Modifier.fillMaxWidth().clip(Gc.shapes.control).background(trackColor).border(ring, Gc.shapes.control).padding(TrackInset)
             Column(
-                (if (oneTrack) track else Modifier.fillMaxWidth()).selectableGroup().semantics { if (question == null && a11yLabel != null) contentDescription = a11yLabel },
+                (if (oneTrack) track else Modifier.fillMaxWidth()).selectableGroup().semantics {
+                    if (question == null && a11yLabel != null) contentDescription = a11yLabel
+                    if (groupDescription != null) stateDescription = groupDescription
+                },
                 verticalArrangement = Arrangement.spacedBy(if (oneTrack) 0.dp else Gc.spacing.s4),
             ) {
             rows.forEachIndexed { r, row ->
@@ -229,7 +245,8 @@ fun GcSegmented(
                             // Each segment gets its label's width plus an equal share of the spare room (this weight is outside Material's own
                             // weight(1f), so it wins); the cell is at least [height] (44) tall, the hit area.
                             modifier = Modifier.weight(rowWeights[k]).defaultMinSize(minHeight = height)
-                                .then(if (on && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier),
+                                .then(if (on && selectedFocus != null) Modifier.focusRequester(selectedFocus) else Modifier)
+                                .then(if (i == 0 && firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier),
                             enabled = enabled,
                             colors = colors,
                             contentPadding = PaddingValues(horizontal = sidePad, vertical = 4.dp),

@@ -1,20 +1,8 @@
-// Sentences of the journal row and the moment question (ADR 0010 sections 5 and 8). Structured fields in, words from the dictionary.
-import type { Journal, JournalDay, Moment } from "@/lib/api";
+// Sentences of the moment question (ADR 0010 sections 5 and 8). Structured fields in, words from the dictionary.
+import type { Moment } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { T } from "@/lib/i18n";
-import { clockOf, itemName } from "@/lib/journal";
-
-/** Names only: times and body parts are one tap deeper, on the sheet (system.md 1.3). */
-const dayLine = (day: JournalDay) => day.entries.map((e) => itemName(e.item)).join(", ");
-
-/** The one line on Today: "Today: Sauna · Yesterday: Sports massage, Alcohol". */
-export function journalRow(journal: Journal): string {
-  const t = T().journal.text;
-  const today = dayLine(journal.today);
-  const yesterday = dayLine(journal.yesterday);
-  const first = today ? t.todayLine(today) : t.nothingToday;
-  return yesterday ? `${first} · ${t.yesterdayLine(yesterday)}` : first;
-}
+import { clockOf } from "@/lib/journal";
 
 /** Heart-rate clause only when there is a baseline and the gap is at least 3 bpm. */
 export function heartRateClause(m: Moment): string | null {

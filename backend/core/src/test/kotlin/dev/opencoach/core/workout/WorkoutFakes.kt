@@ -3,6 +3,7 @@ package dev.opencoach.core.workout
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.HeartRateSample
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.port.WorkoutQueries
 import java.time.Instant
 import java.time.LocalDate

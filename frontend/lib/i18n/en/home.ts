@@ -4,7 +4,7 @@ const lowerFirst = (n: string) => (/^[A-Z][a-z]/.test(n) && !/^Achilles/.test(n)
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const home: Dict["home"] = {
-  pageTitle: { checkIn: "Check-in", body: "Your body" },
+  pageTitle: { body: "Your body" },
   retry: "Retry",
   today: {
     title: "Today",
@@ -15,11 +15,6 @@ export const home: Dict["home"] = {
     noDataAfter: ".",
     refreshFailed: "Could not refresh today’s call. Reload to update it.",
     why: "Why: readiness and your last sleep",
-  },
-  checkInPage: {
-    title: "Check-in",
-    loading: "Reading your check-in…",
-    loadError: "Could not load your check-in. Try again in a moment.",
   },
   bodyView: {
     title: "Your body",
@@ -148,45 +143,7 @@ export const home: Dict["home"] = {
     unknown: (id: string) => id.replace(/-/g, " "),
   },
   checkIn: {
-    title: "Morning check-in",
-    energyLegend: "How much energy do you have?",
-    allLegend: "All spots since yesterday",
     answer: { BETTER: "Better", SAME: "Same", WORSE: "Worse", GONE: "Gone" },
-    tag: { WORSE: "It came from", BETTER: "It was helped by", GONE: "It was helped by", SAME: "Workout that matters" },
-    tagOptional: (label: string) => `${label} (optional)`,
-    noIdea: "no idea",
-    noSpots: "No spots to check",
-    spotsToCheck: (n: number) => `${n} ${n === 1 ? "spot" : "spots"} to check`,
-    valueClosed: "Already closed",
-    valueSaved: (answer: string) => `${answer} (saved)`,
-    valueNotYet: "Not yet",
-    valueNotSaved: (answer: string) => `${answer} (not saved)`,
-    showFewer: "Show fewer",
-    showAll: (n: number) => `Show all ${n}`,
-    saveEnergy: "Save energy",
-    saveAnswers: (n: number) => `Save check-in (${n} ${n === 1 ? "answer" : "answers"})`,
-    saving: "Saving…",
-    hintIdle: "Pick your energy or answer a spot to save.",
-    hintBusy: "Unanswered spots stay open. Today’s call updates.",
-    yourEnergy: "your energy",
-    keptEnergy: "Your answers are kept; Save again sends only what is not saved.",
-    keptSpots: "Your answers are kept; Save again sends only those.",
-    problem: (why: string, restSaved: boolean, failures: string, kept: string) =>
-      `${why ? `${why} ` : ""}${restSaved ? "The rest is saved. " : ""}Could not save ${failures}. ${kept}`,
-    statusSaved: "Saved.",
-    statusClosed: "Already closed elsewhere. Nothing to save for it.",
-    statusUpdated: "Saved. Today’s call is updated.",
-  },
-  followUps: {
-    yesterday: "Yesterday",
-    onDay: (weekday: string) => `On ${weekday}`,
-    question: (day: string, part: string, kind: "STIFF" | "SORE" | "PAIN", cause: string | null) => {
-      const word = kind === "STIFF" ? "stiff" : kind === "SORE" ? "sore" : "painful";
-      return `${day} your ${part} was ${word}${cause ? ` (after ${cause})` : ""}. Today?`;
-    },
-    tagWorkout: "Workout",
-    sinceToday: "today",
-    since: (when: string) => `since ${when}`,
   },
   pain: {
     footer: "A pattern in your own data, not a diagnosis. Pain that is bad or lasts: see a physio or doctor.",

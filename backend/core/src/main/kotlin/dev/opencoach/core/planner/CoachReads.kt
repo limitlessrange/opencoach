@@ -3,6 +3,7 @@ package dev.opencoach.core.planner
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.body.ClosedSpot
 import dev.opencoach.core.body.FollowUp
+import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.food.EntryCommand
 import dev.opencoach.core.food.EstimatedItem
@@ -167,7 +168,7 @@ class ServiceCoachReads(
         val s = status.status(userId)
         val v = s.verdict
         val connected = (modes?.mode(userId) ?: GarminMode.CONNECTED) == GarminMode.CONNECTED
-        val movers = v.because.take(MAX_MOVERS).map { mapOf("code" to it.code.name, "effect" to it.effect.name) }
+        val movers = v.because.take(MAX_MOVERS).map { moverJson(it) }
         if (!connected) {
             return linkedMapOf("date" to s.date.toString(), "callLevel" to v.call.level?.name, "callBasis" to v.call.basis.name, "movers" to movers)
         }
@@ -251,7 +252,11 @@ class ServiceCoachReads(
 
     override fun previewFoodEdit(userId: UserId, id: Long, command: EntryCommand): FoodEntry = food.previewUpdate(userId, id, command)
 
-    private companion object {
+    internal companion object {
+        /** One `get_status` mover; issue 25: a SIGN_WORSE mover names its metric, so that the coach says which signal and never the code. */
+        fun moverJson(r: CallReason): Map<String, Any?> =
+            linkedMapOf<String, Any?>("code" to r.code.name, "effect" to r.effect.name).also { m -> if (r is CallReason.SignWorse) m["metric"] = r.metric.name }
+
         const val MAX_MOVERS = 8
         const val SECONDS = 60.0
         const val METERS = 1000.0

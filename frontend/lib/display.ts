@@ -161,6 +161,19 @@ export function useDisplay(): DisplaySnapshot {
   );
 }
 
+/**
+ * Whether "Grote letters en veel contrast" is on, read from `<html data-display>` (the server renders it from the cookie, every applied
+ * answer sets it before it publishes), so a page that mounts after the switch was turned elsewhere draws the new state at once. The
+ * server snapshot is normal text; Vandaag renders no ready page on the server, so no first paint holds the old state.
+ */
+export function useLargeText(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => typeof document !== "undefined" && document.documentElement.dataset.display === "large",
+    () => false,
+  );
+}
+
 /** The start screen to draw now: the store's answer, else the one the server read from the cookie for the first HTML. */
 export function useStartScreen(): StartScreen {
   const seed = useContext(StartSeedContext);

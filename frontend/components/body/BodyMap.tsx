@@ -176,8 +176,8 @@ export function BodyMap({
   const [view, setView] = useState<View>(startRegion?.view ?? "back");
   const [zoom, setZoom] = useState<string | null>(startRegion?.id ?? null);
   const [open, setOpen] = useState<string | null>(null);
-  const [kind, setKind] = useState<BodyKind>("SORE");
-  const [severity, setSeverity] = useState<BodySeverity>("MILD");
+  const [kind, setKind] = useState<BodyKind | null>(null);
+  const [severity, setSeverity] = useState<BodySeverity | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const [focusRegion, setFocusRegion] = useState<string | null>(null);
   const wide = useSyncExternalStore(subscribeWide, getWide, () => false);
@@ -220,8 +220,8 @@ export function BodyMap({
     }
     if (r && r.id !== zoom) zoomTo(r, "picker");
     const e = log[id];
-    setKind(e?.kind ?? "SORE");
-    setSeverity(e?.severity ?? "MILD");
+    setKind(e?.kind ?? null); // a part without a rating opens with nothing chosen (BL-262)
+    setSeverity(e?.severity ?? null);
     setFailed(false);
     setOpen(id);
     pendingFocus.current = "picker";
@@ -261,7 +261,7 @@ export function BodyMap({
   }
 
   function save() {
-    if (open && !busy) void settle(() => onRate(open, kind, severity), open);
+    if (open && kind && severity && !busy) void settle(() => onRate(open, kind, severity), open);
   }
 
   function clear() {
@@ -531,7 +531,7 @@ export function BodyMap({
                 </Note>
               )}
               <div className="bm-actions">
-                <button type="button" className="bm-primary" onClick={save} disabled={busy}>{busy ? m.saving : failed ? m.tryAgain : m.save}</button>
+                <button type="button" className="bm-primary" onClick={save} disabled={busy || !kind || !severity}>{busy ? m.saving : failed ? m.tryAgain : m.save}</button>
                 {todayRated.has(open) && <button type="button" onClick={clear} disabled={busy}>{m.notAnyMore}</button>}
                 <button type="button" onClick={() => closePicker(open)} disabled={busy}>{m.cancel}</button>
               </div>

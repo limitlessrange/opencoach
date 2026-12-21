@@ -2,7 +2,7 @@ package dev.opencoach.core.coach
 
 import dev.opencoach.core.body.BodyAnswer
 import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.builder.BodyPartWords
 
@@ -24,7 +24,7 @@ object CheckinWords {
     /** `checkIn.answer` of the clients. */
     val ANSWER: Map<BodyAnswer, CoachActionWords.Entry> = mapOf(
         BodyAnswer.BETTER to CoachActionWords.Entry("Beter", "Better"),
-        BodyAnswer.SAME to CoachActionWords.Entry("Hetzelfde", "Same"),
+        BodyAnswer.SAME to CoachActionWords.Entry("Zelfde", "Same"),
         BodyAnswer.WORSE to CoachActionWords.Entry("Slechter", "Worse"),
         BodyAnswer.GONE to CoachActionWords.Entry("Weg", "Gone"),
     )
@@ -61,7 +61,7 @@ object CheckinWords {
         val lang = if (language == "en") "en" else "nl"
         val name = BodyPartWords.name(base(part), lang)
         val side = part.side ?: return name
-        val left = side == dev.opencoach.core.body.BodySide.LEFT
+        val left = side == dev.opencoach.core.model.BodySide.LEFT
         if (lang == "en") return (if (left) "Left " else "Right ") + lowerFirst(name)
         val word = if (left) "Linker" else "Rechter"
         val joinable = name.all { it in 'A'..'Z' || it in 'a'..'z' || it in 'À'..'ÿ' } && name != name.uppercase()

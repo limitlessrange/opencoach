@@ -369,9 +369,9 @@ class StatusTextTest {
         assertEquals("basketbal", m.reports[2].sub)
         assertTrue(m.reports[3].pending)
         assertEquals(listOf("14 – 18 oktober", "9 – 14 september", "12 – 16 augustus"), m.past.map { it.range })
-        assertEquals("3 keer · daarom 'meestal'", m.pastCount)
+        assertEquals("3${Char(0xA0)}keer · daarom${Char(0xA0)}'meestal'", m.pastCount)
         val none = HealingText.model(ApiJson.decodeFromString<Healing>(Fixtures.healingNone), "2026-11-22", Lang.NL)
-        assertNull(none.question)
+        assertNull(HealingText.asked(ApiJson.decodeFromString<Healing>(Fixtures.healingNone), "2026-11-22", null, dev.opencoach.mobile.state.SaverView.EMPTY), "nothing open and nothing answered today: no question")
         assertTrue(none.reports.isEmpty())
     }
 
@@ -387,7 +387,6 @@ class StatusTextTest {
         val m = HealingText.model(answered, "2026-11-22", Lang.NL)
         assertEquals("Hoe is je rechter bovenste kuit vandaag?", m.question)
         assertEquals(BodyAnswer.WORSE, m.todayAnswer)
-        assertEquals("Dit antwoord geldt ook op Vandaag. Tik een ander om het te wijzigen.", Lang.NL.v3.sameQuestion)
         // An answer of an earlier day is not today's.
         assertNull(HealingText.model(answered, "2026-11-23", Lang.NL).todayAnswer)
     }

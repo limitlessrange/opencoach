@@ -211,18 +211,21 @@ describe("V5-2 Kracht row: a late /api/strength answer never shifts the rows", (
     await settle();
     const rows = () => Array.from((container.querySelector("nav.v4-doors") as HTMLElement).children);
     const held = rows();
-    expect(held[0]).toHaveClass("v4-door-hold");
-    expect(held[0]).toHaveAttribute("aria-hidden", "true");
+    // BL-265: "Vraag je coach" is the first row, always there; the Kracht hold is the row after it
+    expect(held[0]).toHaveAttribute("href", "/coach?focus=composer");
+    expect(held[1]).toHaveClass("v4-door-hold");
+    expect(held[1]).toHaveAttribute("aria-hidden", "true");
     // R4: the hold has the real door's two-line structure (b + small) so its height matches
-    expect(held[0].querySelectorAll("span > b, span > small")).toHaveLength(2);
+    expect(held[1].querySelectorAll("span > b, span > small")).toHaveLength(2);
     // S-D: jsdom lays nothing out (offsetHeight 0), so no height was measured and the hold falls back to the CSS min-height
-    expect((held[0] as HTMLElement).style.height).toBe("");
+    expect((held[1] as HTMLElement).style.height).toBe("");
     release(json(fixtures.overview));
     await screen.findByRole("link", { name: /Kracht: 2 voorstellen/ });
     const landed = rows();
     expect(landed).toHaveLength(held.length); // same number of rows: nothing was inserted above the others
-    expect(landed[0]).toHaveAttribute("href", "/workouts/strength");
-    expect(landed.slice(1).map((e) => e.textContent)).toEqual(held.slice(1).map((e) => e.textContent));
+    expect(landed[0]).toBe(held[0]); // the first row never moved
+    expect(landed[1]).toHaveAttribute("href", "/workouts/strength");
+    expect(landed.slice(2).map((e) => e.textContent)).toEqual(held.slice(2).map((e) => e.textContent));
   });
 
   it("S-D: the hold reserves the real row's last measured height (a two-line preview on a phone)", async () => {

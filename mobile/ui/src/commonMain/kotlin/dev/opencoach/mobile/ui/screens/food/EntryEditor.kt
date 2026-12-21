@@ -169,14 +169,15 @@ fun EntryEditorContent(form: EditForm, inline: Boolean, onClose: () -> Unit) {
                 FoodInput(lang.food["food.quick.name"], form.fields.name, { form.fields.name.value = it; form.edited(FoodField.NAME); form.touched() }, FoodField.NAME, errors, placeholder = lang.food["food.quick.nameHint"], enabled = !busy)
                 // F12.3: a QUICK entry has no amount (1 serving is a placeholder).
                 if (!form.quick) AmountRow {
-                    FoodInput(lang.food["food.amount.title"], form.fields.amount, { form.fields.amount.value = it; form.edited(FoodField.AMOUNT); form.touched() }, FoodField.AMOUNT, errors, KeyboardType.Decimal, enabled = !busy, modifier = Modifier.widthIn(min = 140.dp).weight(1f))
+                    // Issue 26: kcal and macros follow the typed amount.
+                    FoodInput(lang.food["food.amount.title"], form.fields.amount, { form.setAmount(it) }, FoodField.AMOUNT, errors, KeyboardType.Decimal, enabled = !busy, modifier = Modifier.widthIn(min = 140.dp).weight(1f))
                     val units = listOf(FoodUnit.G, FoodUnit.ML, FoodUnit.SERVING)
                     Box(Modifier.width(170.dp).padding(top = 24.dp)) {
                         Segmented(units.map { FoodText.unitWord(it, lang) }, units.indexOf(unit).coerceAtLeast(0), { form.fields.unit.value = units[it]; form.edited(FoodField.AMOUNT); form.touched() }, minHeight = 44.dp, a11yLabel = lang.food["food.amount.title"])
                     }
                 }
-                FoodInput(lang.food["food.quick.kcal"], form.fields.kcal, { form.fields.kcal.value = it; form.edited(FoodField.KCAL); form.touched() }, FoodField.KCAL, errors, KeyboardType.Decimal, enabled = !busy)
-                MacroRow(form.fields, errors, busy, focus = macroFocus) { form.edited(it); form.touched() }
+                FoodInput(lang.food["food.quick.kcal"], form.fields.kcal, { form.fields.kcal.value = it; form.edited(FoodField.KCAL); form.typedNutrition(); form.touched() }, FoodField.KCAL, errors, KeyboardType.Decimal, enabled = !busy)
+                MacroRow(form.fields, errors, busy, focus = macroFocus) { form.edited(it); form.typedNutrition(); form.touched() }
                 MacroEstimate(form)
             }
         }

@@ -56,11 +56,12 @@ Garmin's own product names stay as Garmin writes them. Garmin activity names are
 | Your morning | Jouw ochtend | check-in section on Day details |
 | Intensity minutes | Intensiteitsminuten | |
 | Spot (marked body place) / Marked | Plek / Gemarkeerd | "3 plekken gemarkeerd" |
-| New spot (Vandaag entry; D81) | Er doet iets pijn | EN "Something hurts"; the last row of Vandaag's spots, sub "Ook als iets stijf is of spierpijn heeft. Kies waar, dan vragen we elke dag hoe het gaat."; never "Mijn … doet pijn" or a pointer to another tab |
+| Sore spot (the check-in's link; BL-264) | zere plek | EN "sore spot"; "Nog 2 zere plekken"; only where nothing near it says the spots hurt, elsewhere "plek" |
+| New spot (Vandaag entry; D81, BL-265) | Er doet iets pijn | EN "Something hurts"; a row of the check-in card, sub "Een nieuwe plek, ook stijf of met spierpijn"; never "Mijn … doet pijn" or a pointer to another tab |
 | Today's call (advice) | Het advies van vandaag | Today screen notes |
 | Body log | Lichaamslog | "Wat je lichaamslog laat zien" |
 | Left / right + body part | linkerknie, rechter voorste schouder | one-word parts join ("linkerknie"), longer ones do not |
-| Better / Same / Worse / Gone | Beter / Hetzelfde / Slechter / Weg | check-in answers |
+| Better / Same / Worse / Gone | Beter / Zelfde / Slechter / Weg | check-in answers |
 | Mild / Moderate / Bad | Licht / Matig / Ernstig | severity |
 | Physio | Fysio | "ga naar een fysio of huisarts" |
 

@@ -1,4 +1,4 @@
-import type { BodyAnswer } from "@/lib/api";
+import { ApiError, NO_FOLLOW_UP, type BodyAnswer } from "@/lib/api";
 
 /**
  * v5 §13.5 "Saving, both clients" as a small state machine with no screen in it, so every order of answers can be tested without one.
@@ -16,10 +16,20 @@ import type { BodyAnswer } from "@/lib/api";
  *    Every track remembers when its last answer was stored or served; a served status counts for a track only when nothing runs or
  *    waits on it and its read started after that moment (`serve`). A new visit clears no track.
  *  - A re-read that comes due while no card is on screen stays due and runs when a card attaches.
+ *  - Refused for good (409 `NO_FOLLOW_UP`: the spot was removed elsewhere meanwhile): a Refused track, not held, no "Opnieuw". The
+ *    re-read is planned like a stored answer (so the served status stops asking the spot), a tap that waited behind it is dropped, and
+ *    the next visit of the card or of a page clears it (`startVisit`, `endRefusals`). Any other 409 or failure stays Failed.
  *  - A late answer after `discard` is ignored.
  */
 export type SaverValue = number | BodyAnswer;
-export type TrackState = { kind: "pending" } | { kind: "saved" } | { kind: "failed"; value: SaverValue; retrying: boolean; error?: unknown };
+export type TrackState =
+  | { kind: "pending" }
+  | { kind: "saved" }
+  | { kind: "failed"; value: SaverValue; retrying: boolean; error?: unknown }
+  | { kind: "refused"; value: SaverValue };
+
+/** A save the server refused for good: a 409 with the code `NO_FOLLOW_UP`. The code decides, never the status alone. */
+export const isRefused = (e: unknown): boolean => e instanceof ApiError && e.status === 409 && e.code === NO_FOLLOW_UP;
 
 /** One counter for "a read started" and "an answer was stored": a later number means later, whoever took it. */
 let clock = 0;
@@ -68,6 +78,8 @@ export class CheckinSaver {
     initial: Record<string, SaverValue>,
     private readonly send: (id: string, value: SaverValue) => Promise<unknown>,
     private readonly delayMs: number,
+    /** True when a failed send was refused for good (`isRefused`); without it every failure is a Failed track. */
+    private readonly refused: (error: unknown) => boolean = () => false,
   ) {
     this.picked = { ...initial };
     this.stored = { ...initial };
@@ -90,12 +102,27 @@ export class CheckinSaver {
   /** A new visit of the card: "Meegenomen" and the opened state are per visit; the rest of the queue stays. */
   startVisit(): void {
     this.complete = false;
+    this.dropRefusals();
     this.view = this.snapshot();
   }
 
-  /** The tracks that are saving, waiting or failed: the card opens with each of them and its line, whatever the served status says. */
+  /** A visit of a page (the spot page) starts: a refusal is the last visit's, the next visit of any screen is without it. Nothing else changes. */
+  endRefusals(): void {
+    if (this.dropRefusals()) this.view = this.snapshot();
+  }
+
+  private dropRefusals(): boolean {
+    const ids = Object.keys(this.tracks).filter((id) => this.tracks[id].kind === "refused");
+    if (ids.length === 0) return false;
+    const tracks = { ...this.tracks };
+    for (const id of ids) delete tracks[id];
+    this.tracks = tracks;
+    return true;
+  }
+
+  /** The tracks that are saving, waiting or failed: the card opens with each of them and its line, whatever the served status says. A refused one is not held. */
   held(): string[] {
-    return Object.keys(this.tracks).filter((id) => this.tracks[id].kind !== "saved");
+    return Object.keys(this.tracks).filter((id) => this.tracks[id].kind === "pending" || this.tracks[id].kind === "failed");
   }
 
   /**
@@ -196,12 +223,16 @@ export class CheckinSaver {
   private settle(id: string, value: SaverValue, ok: boolean, g: number, error?: unknown): void {
     if (g !== this.generation) return;
     delete this.inflight[id];
+    const refusedForGood = !ok && this.refused(error);
     if (ok) {
       this.stored = { ...this.stored, [id]: value };
       this.at[id] = ++clock; // only a read that starts after this answer was stored may replace it
       this.dirty = true;
+    } else if (refusedForGood) {
+      this.dirty = true; // the re-read is planned as for a stored answer: the served status stops asking the spot
     }
-    const next = this.waiting[id];
+    // the spot is gone: a tap that waited would be refused as well, the refused sentence covers it
+    const next = refusedForGood ? undefined : this.waiting[id];
     delete this.waiting[id];
     if (next !== undefined && !(ok && next === value)) {
       this.tracks = { ...this.tracks, [id]: { kind: "pending" } };
@@ -214,7 +245,7 @@ export class CheckinSaver {
       if (stored === undefined) delete picked[id];
       else picked[id] = stored;
       this.picked = picked;
-      this.tracks = { ...this.tracks, [id]: { kind: "failed", value, retrying: false, error } };
+      this.tracks = { ...this.tracks, [id]: refusedForGood ? { kind: "refused", value } : { kind: "failed", value, retrying: false, error } };
     }
     if (this.due && !this.busy()) this.fire();
     this.emit();
@@ -250,7 +281,7 @@ export class CheckinSaver {
       .then((ok) => {
         if (!ok || !this.attached || g !== this.generation || taps !== this.taps || this.busy() || !this.env.canComplete()) return;
         const ids = this.env.ids(); // the questions of this visit only
-        if (ids.some((id) => this.tracks[id]?.kind === "failed")) return;
+        if (ids.some((id) => this.tracks[id]?.kind === "failed" || this.tracks[id]?.kind === "refused")) return;
         if (!ids.every((id) => this.stored[id] !== undefined)) return;
         this.complete = true;
         this.emit();
@@ -286,6 +317,14 @@ export function checkinQueue(day: string, create: () => CheckinSaver): CheckinSa
 /** The queue of `day` if there is one (a card that opens decides from it whether a save is still under way). */
 export function peekCheckinQueue(day: string): CheckinSaver | null {
   return current?.day === day ? current.saver : null;
+}
+
+/**
+ * The day of the queue when it holds an answer of `part` (stored, "Weg" too, or held): the spot page of a spot the server no longer lists
+ * as open asks its question from it without another read (§13.5 "The spot page"). Null: the queue knows nothing of the spot.
+ */
+export function queueDayAnswering(part: string): string | null {
+  return current && (current.saver.getView().picked[part] !== undefined || current.saver.held().includes(part)) ? current.day : null;
 }
 
 /** Log-out, another account, tests: nothing of the old queue shows and nothing waiting is sent. */

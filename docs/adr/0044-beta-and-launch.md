@@ -73,6 +73,20 @@ What exists (read 2026-12-14):
   group only.
 - **Changelog:** `CHANGELOG.md` in the repo, written per release from the merged work (no names, as the public check
   requires).
+- **Built 2026-12-21 (#31):** `tools/release.sh X.Y.Z <public clone>` checks (clean tip of main, a new and higher
+  version, the app's `CFBundleShortVersionString`, a `## X.Y.Z` in `CHANGELOG.md`, both workflows green on the commit,
+  the public check, `tools/upgrade-check.sh`) and then prepares the sync commit and the tags locally; `--push`, after
+  the owner's yes, pushes them, runs both workflows on the tag in the public repo and makes the GitHub Release from the
+  changelog. The release's images come from the public repo's CI (`ghcr.io/limitlessrange`, attested); the private repo
+  gets the tag but no tag run. `tools/image-tags.sh` gives each publishing run its tags: main `:edge`, and `:latest`
+  only while the repo has no release tag; a release tag (only a commit on main) `:X.Y.Z`, `:X.Y` and `:latest` when it
+  is the newest release. The backend reports `X.Y.Z`, between releases `<newest>+edge.<sha>` (`server.version`; the app
+  compares `api`, not this). The upgrade check runs `deploy/compose.yml` with the stub on the previous release's
+  images, syncs, adds a row, then starts the new backend image on the same database: healthy, no failed migration, no
+  table with fewer rows, the row, the login and row-level security still there. Run 2026-12-21 from the public
+  `:latest` (2026-12-18) to the private image of 1df907b1: green, 7 tables and every row kept, but both at migration 61,
+  so no migration ran in between; the first release with a new migration tries that part. The private `:latest` stops moving at the first
+  release: the owner's server and anything else on it move to `:edge` first.
 
 ### 4. App and server versions must fit together
 - An App Store app updates itself; a self-hosted server does not. `GET /api/auth/session` (already the app's first
@@ -83,6 +97,34 @@ What exists (read 2026-12-14):
 - The REST contract stays additive: a field the newest app release uses is never removed or changed in meaning without
   an `api` raise, and the app keeps reading the old form for one MINOR release. Same rule for the web, which always
   ships with its own server and so never sees a mismatch.
+- **Ruling and build (lead, 2026-12-18, BL-005):**
+  - The backend always sends `server`, with logins on, off and in demo mode: `version` is `AppVersion.current` (the
+    Gradle version, `0.1.0` until the first release; never the build sha, which stays in the feedback issue and on the
+    Veiligheid page), `api` is one constant in `web`, `1` now. It is sent before login on purpose: the app must know
+    before it asks anything else, and the images are public anyway. The web does not read it.
+  - The app carries one pair, `MIN_SERVER = (api, version)`: the lowest `api` it needs and the first server version
+    that has it, raised together. It is `(0, "0.1.0")` now, so no server is turned away yet; the screen is built and
+    tested with a higher pair. Only a real session answer can turn a server away (the R9 stand-in for a 404 cannot).
+  - Below the minimum the app shows the screen of the "cannot reach" frame, in a third form: the words below, a link
+    "Hoe je je server bijwerkt" to `deploy/README.md#day-to-day` in the public repo, "Opnieuw proberen", and the same
+    "another address" field. It starts no store (they may exist, but load only when ready) and makes no other call.
+    Every session check (start, retry, after login, another address, the demo button before its login) goes
+    through the same test. An address typed there that is not an address keeps this form and only flags the field.
+    A token from a login the server then turned away stays stored for that server: after the update, "Opnieuw
+    proberen" lands the person logged in. Not covered yet: a later start that cannot reach a server known to be too
+    old still opens with its stored token (BL-314; it cannot happen while the minimum is 0).
+  - The link is a text link under the body with the external mark. It opens in the system browser for now: the iOS
+    shell's checking route drops `safari` routes and `github.com` is not one of its hosts (BL-316 brings the in-app
+    Safari, as the app's other outside links). A line under the body tells a person who does not run the server what to do.
+  - Words (app only, NL / EN):
+
+    | Key | NL | EN |
+    |---|---|---|
+    | `serverOld.title` | Werk je server bij | Update your server |
+    | `serverOld.body` | Je server draait OpenCoach {version}. Deze app heeft {minimum} of nieuwer nodig. | Your server runs OpenCoach {version}. This app needs {minimum} or newer. |
+    | `serverOld.bodyUnknown` | Je server draait een oudere versie van OpenCoach. Deze app heeft {minimum} of nieuwer nodig. | Your server runs an older version of OpenCoach. This app needs {minimum} or newer. |
+    | `serverOld.how` | Hoe je je server bijwerkt | How to update your server |
+    | `serverOld.notYours` | Beheert iemand anders de server? Vraag het dan aan die persoon. | Does someone else run the server? Then ask them. |
 
 ### 5. The demo server
 - The stub stack (ADR 0006: synthetic Garmin server, own database, no key) runs on a public HTTPS host (§10 Q2), with
@@ -154,7 +196,7 @@ server inside the home network call the home network.
 - **D7. Limits for a shared account.** The demo compose raises the per-user daily caps (coach chat
   `OPENCOACH_COACH_DAILYCHATLIMIT`, food estimates `OPENCOACH_FOOD_DAILYESTIMATELIMIT`) within their validated
   ranges; the backend builder lists every other per-user cap a shared account could exhaust in its hand-back.
-- **D8. Images.** CI publishes the stub as `ghcr.io/<owner>/opencoach-stub` (`:latest`, `:<sha>`) next to the backend
+- **D8. Images.** CI publishes the stub as `ghcr.io/<owner>/opencoach-stub` (`:latest`, `:<sha>`; `:edge` too since 2026-12-21, §3) next to the backend
   (from the stub distribution the `verify` job built, as the backend jar; no second Gradle run in publish). The name
   avoids "Garmin" (ADR 0039 §1).
 - **D9. Deploy.** `deploy/demo/compose.yml` (project `opencoach-demo`): stub, Postgres (own volume), backend, frontend;
@@ -245,9 +287,17 @@ each client adds these rows to its auth words and a test pins every string exact
 
 ### 7. Reaching your server from outside
 The app keeps ATS as it is: plain HTTP only on the local network. Outside the home network the server needs HTTPS.
-The self-host docs get one section with three tested routes: a reverse proxy with Let's Encrypt (Caddy or Nginx Proxy
+The self-host docs get one section with three routes: a reverse proxy with Let's Encrypt (Caddy or Nginx Proxy
 Manager), Tailscale (no open port), or local network only. The Host/Origin filter (ADR 0002 §6) and
 `OPENCOACH_SECURITY_ALLOWEDHOSTS` are explained there.
+- **Built 2026-12-21 (#35):** `deploy/README.md` "Three ways to reach your server". No setting changed: "local network
+  only" is the app over plain HTTP to the backend port (`OPENCOACH_BACKEND_BIND` + `EXTRA_HOST`); the web app needs
+  HTTPS (its cookie is `Secure`, the allowed origin is `https://<PUBLIC_HOST>`) and is not offered over plain HTTP.
+  Tested on the published `:latest` images (`deploy/compose.yml`, own project name, amd64 emulation): the app's login
+  over the LAN backend port 200, from a host not in the list 403; the web's login over plain HTTP 403 (origin), its
+  cookie `Secure`; Caddy (`tls internal`, in Docker on the compose network) login 204, session read, page 200, a 3 MB
+  body past the proxy; the frontend port as Tailscale Serve calls it, with `Host` the `ts.net` name or `127.0.0.1`,
+  204 both, another name 403. Not run: Tailscale itself and a Let's Encrypt certificate (both need a real name).
 
 ### 8. What Apple and the law ask
 - A privacy policy page (public URL): the app sends data only to the server the user chose; the project receives a

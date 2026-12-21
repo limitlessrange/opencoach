@@ -1,7 +1,7 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.journal.DismissReason
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.JournalEntry

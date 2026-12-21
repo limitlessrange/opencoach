@@ -114,12 +114,9 @@ describe("the due spot under the feel block", () => {
   });
 });
 
-describe("Vandaag keeps its new-spot row", () => {
-  it("SpotRows shows Er doet iets pijn by default and not with withNew false", () => {
-    const { unmount } = render(<SpotRows spots={[knee]} />);
-    expect(screen.getByText(S().spot.new)).toBeInTheDocument();
-    unmount();
-    render(<SpotRows spots={[knee]} withNew={false} />);
+describe("the Je lijf rows", () => {
+  it("SpotRows has one row per spot and no Er doet iets pijn row (that one is in the check-in card)", () => {
+    render(<SpotRows spots={[knee]} />);
     expect(screen.queryByText(S().spot.new)).toBeNull();
     expect(within(screen.getByLabelText(S().strip.label)).getAllByRole("link")).toHaveLength(1);
   });

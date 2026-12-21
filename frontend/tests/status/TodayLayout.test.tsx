@@ -1,7 +1,7 @@
 // V5-2 (docs/design/v5/system.md §13, §14; ADR 0024 §4.5 "Amendment V5-2"): the Vandaag layout. One flat stack in phone
-// order below the wide breakpoint, two column containers above it (the DOM is the visual order in both), "Vraag je coach" as the
-// last row of the Even checken card in every state of it (the card has no Primary, §13.5). jsdom does no layout, so the CSS is
-// pinned by its rules.
+// order below the wide breakpoint, two column containers above it (the DOM is the visual order in both), "Er doet iets pijn" as a
+// row of the Even checken card in every state of it (BL-265; the card has no Primary, §13.5) and "Vraag je coach" as the first row
+// of the doors card. jsdom does no layout, so the CSS is pinned by its rules.
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
@@ -9,7 +9,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TodayView } from "@/components/status/TodayView";
 import { WIDE_QUERY } from "@/components/status/useWide";
-import type { Home, Status } from "@/lib/api";
+import type { Home, Spot, Status } from "@/lib/api";
+import { PreviewSyncContext } from "@/components/onboarding/WeekStrip";
+import { fixtures as strengthFixtures } from "../strength/helpers";
+import { saveDisplay } from "@/lib/display";
 import { setActiveLang } from "@/lib/i18n";
 import { MORE_KEY } from "@/lib/todayGoal";
 import * as f from "../fixtures/status";
@@ -121,15 +124,170 @@ describe("Vandaag layout: wide (two column containers)", () => {
   });
 });
 
-describe("Vandaag layout: 'Vraag je coach' is the last row of the Even checken card in every state", () => {
-  const link = (card: Element | null) => within(card as HTMLElement).getByRole("link", { name: "Vraag je coach" });
+describe("Vandaag layout: 'Er doet iets pijn' is a row of the Even checken card in every state (BL-265, v5 §13.5)", () => {
+  /** The one pain row of the card: exactly once, linking to the region picker. */
+  const link = (card: Element | null) => {
+    const rows = (card as HTMLElement).querySelectorAll<HTMLAnchorElement>(".v5-new");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveAttribute("href", "/body?from=today");
+    expect(rows[0].querySelector("b")?.textContent).toBe("Er doet iets pijn");
+    return rows[0];
+  };
+  const answered: Status = { ...f.morning, verdict: { ...f.morning.verdict, checkin: { done: true, energy: 3, spotAnswers: [] } } };
+  const noFollowUps = (s: Status) => {
+    const home = f.homeFor(s);
+    return { ...home, body: { ...home.body, followUps: [] } };
+  };
 
-  it("open question (the five words): after the status line", async () => {
+  it("first view: under the status line, the last row of the card", async () => {
+    serve(f.morning, noFollowUps(f.morning));
+    const { container } = await open();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    expect(card.querySelector(".v5-feel-st")).toHaveTextContent("Telt mee in je advies");
+    expect(card.lastElementChild).toBe(link(card));
+    expect(card.querySelector(".v5-feel-foot")?.nextElementSibling).toBe(link(card));
+    expect(link(card).querySelector("small")?.textContent).toBe("Een nieuwe plek, ook stijf of met spierpijn");
+  });
+
+  it("sore spots due: under the status line with the spots link; after the link opened them, under the last spot", async () => {
     serve();
     const { container } = await open();
     const card = container.querySelector(".v4-check") as HTMLElement;
-    expect(card.lastElementChild).toBe(link(card));
+    expect(within(card).getByRole("button", { name: "Nog 2 zere plekken" })).toBeInTheDocument();
     expect(card.querySelector(".v5-feel-foot")?.nextElementSibling).toBe(link(card));
+    await userEvent.click(within(card).getByRole("button", { name: "Nog 2 zere plekken" }));
+    const rows = card.querySelectorAll(".v4-q");
+    expect(rows.length).toBeGreaterThan(1);
+    expect(link(card).previousElementSibling).toBe(rows[rows.length - 1]);
+    expect(card.lastElementChild).toBe(link(card));
+  });
+
+  it("answered (Meegenomen · Wijzig): under the answered line, with the evening's journal row after it", async () => {
+    serve(f.evening);
+    const { container } = await open();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    expect(card).toHaveTextContent(/Meegenomen/);
+    expect(link(card).previousElementSibling).toBe(card.querySelector(".v3-qs-done"));
+    expect(link(card).nextElementSibling).toBe(within(card).getByRole("link", { name: /Iets dat je dag kleurde/ }));
+    expect(card.lastElementChild).toBe(within(card).getByRole("link", { name: /Iets dat je dag kleurde/ }));
+  });
+
+  it("answered in the morning (collapsed): under 'Wijzig', the last row; after 'Wijzig' it stays once, under the last track", async () => {
+    serve(answered, noFollowUps(answered));
+    const { container } = await open();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    expect(card).toHaveAttribute("data-collapsed");
+    expect(link(card).previousElementSibling).toBe(card.querySelector(".v3-qs-done"));
+    expect(card.lastElementChild).toBe(link(card));
+    await userEvent.click(within(card).getByRole("button", { name: "Wijzig" }));
+    const open2 = container.querySelector(".v4-check") as HTMLElement;
+    expect(open2.querySelector(".v5-feel-foot")?.nextElementSibling).toBe(link(open2));
+    expect(open2.lastElementChild).toBe(link(open2));
+  });
+
+  it("nothing of the check-in to show: a one-row card of this row alone, no hairline", async () => {
+    const s: Status = { ...f.morning, verdict: { ...f.morning.verdict, checkin: { ...f.morning.verdict.checkin, done: true, energy: null, spotAnswers: [] } } };
+    serve(s, noFollowUps(s));
+    const { container } = await open();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    expect(card).toHaveClass("v4-check-askonly");
+    expect(card.children).toHaveLength(1);
+    expect(link(card).parentElement).toBe(card);
+    expect(link(card).previousElementSibling).toBeNull();
+    expect(link(card)).toHaveAttribute("href", "/body?from=today");
+  });
+
+  it("nothing answered in the evening: the row first, the journal row under it", async () => {
+    const s: Status = { ...f.evening, verdict: { ...f.evening.verdict, checkin: { done: true, energy: null, spotAnswers: [] } } };
+    serve(s, noFollowUps(s));
+    const { container } = await open();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    expect(card.firstElementChild).toBe(link(card));
+    expect(link(card).nextElementSibling).toBe(within(card).getByRole("link", { name: /Iets dat je dag kleurde/ }));
+  });
+
+  it("coach off: no 'Vertel het de coach' in the card, the row is there all the same, and 'Vraag je coach' is still the first door", async () => {
+    serve();
+    const base = globalThis.fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal("fetch", (p: string, i?: RequestInit) =>
+      p.startsWith("/api/week") && p === "/api/week" ? Promise.resolve(json(weekResponse({ coach: { available: false, enabled: false, providerName: null } }))) : base(p, i),
+    );
+    const { container } = await open();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    await waitFor(() => expect(within(card).queryByRole("link", { name: "Vertel het de coach" })).toBeNull());
+    expect(link(card)).toBeInTheDocument();
+    expect(container.querySelector(".v4-doors-box")?.firstElementChild).toHaveTextContent("Vraag je coach");
+  });
+
+  it("the card's pain row stands once in the onboarding preview too (the preview is inert as a whole)", async () => {
+    serve();
+    setActiveLang("nl");
+    const { container } = render(
+      <PreviewSyncContext.Provider value={{ status: null }}>
+        <TodayView />
+      </PreviewSyncContext.Provider>,
+    );
+    await screen.findByRole("heading", { level: 1 });
+    link(container.querySelector(".v4-check"));
+  });
+
+  it("the line says what came of it: the drawn tick + 'Vandaag gemeld: …' with the spots on day 1 joined by a comma, none from an earlier start", async () => {
+    const day1 = (x: Spot) => ({ ...x, day: 1 });
+    const cases: [string, Spot[], string, boolean][] = [
+      ["none", [f.calf, f.knee], "Een nieuwe plek, ook stijf of met spierpijn", false],
+      ["one", [day1(f.knee), f.calf], "Vandaag gemeld: linkerknie. Morgen vragen we hoe het gaat.", true],
+      ["two", [day1(f.knee), day1(f.calf), f.shoulder], "Vandaag gemeld: linkerknie, rechter bovenste kuit. Morgen vragen we hoe het gaat.", true],
+      ["one from yesterday (day 2) and none on day 1", [{ ...f.knee, day: 2 }], "Een nieuwe plek, ook stijf of met spierpijn", false],
+    ];
+    for (const [name, spots, text, ticked] of cases) {
+      const s: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots } };
+      serve(s, noFollowUps(s));
+      const { container, unmount } = await open();
+      const row = container.querySelector(".v5-new") as HTMLElement;
+      expect(row.querySelector("small")?.textContent, name).toBe(text); // no typed ✓
+      expect(row.querySelector("small > svg.v4-tick") !== null, name).toBe(ticked);
+      unmount();
+    }
+  });
+
+  it("large text on or off while the spots are open: the card moves, it is not mounted anew (the same node, the spots still open)", async () => {
+    serve();
+    const base = globalThis.fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>;
+    const display = (largeText: boolean) => ({ largeText, startScreen: "TODAY", storedStartScreen: "TODAY", colourMode: "SYSTEM", accent: "VOLT" });
+    let large = true;
+    vi.stubGlobal("fetch", (p: string, i?: RequestInit) => (p === "/api/display" && i?.method === "PUT" ? Promise.resolve(json(display(large))) : base(p, i)));
+    try {
+      const { container } = await open();
+      const card = container.querySelector(".v4-check") as HTMLElement;
+      const stack = container.querySelector(".v5-stack") as HTMLElement;
+      await userEvent.click(within(card).getByRole("button", { name: "Nog 2 zere plekken" }));
+      const spots = card.querySelectorAll(".v4-q").length;
+      expect(spots).toBeGreaterThan(1);
+      expect(stack.children[1].contains(card)).toBe(false); // normal text: after the plan and the tiles
+      await act(async () => {
+        await saveDisplay({ largeText: true });
+      });
+      expect(stack.children[1].contains(card)).toBe(true); // large text: directly under the hero
+      expect(container.querySelector(".v4-check")).toBe(card);
+      expect(card.querySelectorAll(".v4-q")).toHaveLength(spots);
+      large = false;
+      await act(async () => {
+        await saveDisplay({ largeText: false });
+      });
+      expect(stack.children[1].contains(card)).toBe(false);
+      expect(container.querySelector(".v4-check")).toBe(card);
+      expect(card.querySelectorAll(".v4-q")).toHaveLength(spots);
+    } finally {
+      delete document.documentElement.dataset.display;
+    }
+  });
+
+  it("the card has no Primary: the old 'Vraag je coach' row (with its glyph) is not in it any more", async () => {
+    serve();
+    const { container } = await open();
+    const card = container.querySelector(".v4-check") as HTMLElement;
+    expect(within(card).queryByRole("link", { name: "Vraag je coach" })).toBeNull();
+    expect(card.querySelector("svg.v5-ask-ic")).toBeNull();
   });
 
   it("the tick icon does not carry the card's class", async () => {
@@ -150,33 +308,28 @@ describe("Vandaag layout: 'Vraag je coach' is the last row of the Even checken c
     expect(container.querySelectorAll(".v4-check")).toHaveLength(1); // the card only
   });
 
-  it("the row carries the coach (speech bubble) icon, never a sparkle", async () => {
+});
+
+describe("Vandaag layout: 'Vraag je coach' is the first row of the doors card (BL-265)", () => {
+  it("first, before the draft door, plain like the rows under it: its label, no glyph, the same link as before; also while the strength row loads late", async () => {
     serve();
+    const base = globalThis.fetch as unknown as (p: string, i?: RequestInit) => Promise<Response>;
+    let release: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", (p: string, i?: RequestInit) => (p === "/api/strength" ? new Promise<Response>((r) => (release = r)) : base(p, i)));
     const { container } = await open();
-    const icon = container.querySelector(".v4-check .v5-ask svg.v5-ask-ic") as SVGElement;
-    expect(icon).not.toBeNull();
-    expect(icon.getAttribute("viewBox")).toBe("0 0 24 24");
-    expect(icon.innerHTML).toContain("M5 5.5h14"); // CoachIcon's bubble outline
-    expect(icon.getAttribute("fill")).toBe("none"); // the sparkle was a filled glyph
-  });
-
-  it("answered (Meegenomen · Wijzig): below the answered line", async () => {
-    serve(f.evening);
-    const { container } = await open();
-    const card = container.querySelector(".v4-check") as HTMLElement;
-    expect(card).toHaveTextContent(/Meegenomen/);
-    expect(card.lastElementChild).toBe(link(card));
-  });
-
-  it("nothing of the check-in to show: a one-row card that is still the home of the row", async () => {
-    const s: Status = { ...f.morning, verdict: { ...f.morning.verdict, checkin: { ...f.morning.verdict.checkin, done: true, energy: null, spotAnswers: [] } } };
-    const home = f.homeFor(s);
-    serve(s, { ...home, body: { ...home.body, followUps: [] } });
-    const { container } = await open();
-    const card = container.querySelector(".v4-check") as HTMLElement;
-    expect(card).not.toBeNull();
-    expect(card.children).toHaveLength(1);
-    expect(link(card)).toHaveAttribute("href", "/coach?focus=composer");
+    const doors = container.querySelector(".v4-doors-box") as HTMLElement;
+    const first = doors.firstElementChild as HTMLElement;
+    expect(first).toHaveClass("v4-door");
+    expect(first).toHaveAttribute("href", "/coach?focus=composer");
+    expect(first.textContent).toBe("Vraag je coach");
+    expect(first.querySelector("svg:not(.ui-chev)")).toBeNull();
+    expect(first.querySelector("small")).toBeNull();
+    expect(doors.querySelectorAll('a[href="/coach?focus=composer"]')).toHaveLength(1);
+    // Kracht arrives late: the row stays first and only what is under it moves
+    await act(async () => release(json(strengthFixtures.overview)));
+    await screen.findByRole("link", { name: /Kracht: 2 voorstellen/ });
+    expect(doors.firstElementChild).toBe(first);
+    expect(doors.children[1]).toHaveAttribute("href", "/workouts/strength");
   });
 });
 
@@ -204,7 +357,7 @@ describe("Vandaag layout: the plan section", () => {
 
 describe("Vandaag layout: CSS (status.css)", () => {
   const css = readFileSync(join(__dirname, "../../components/status/status.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\})\\s*${sel.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
+  const rule = (sel: string) => css.match(new RegExp(`(?:^|\\})\\s*${sel.replace(/[.[\]+]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
   it("the compact check-in card is gone with its CSS (no Primary, no 'Zelf invullen'), the open card has its own rules", () => {
     for (const dead of ["v4-check-compact", "v4-check-ask", "v4-check-self", "v4-check-h"]) expect(css, dead).not.toMatch(new RegExp(`\\.${dead}(?![\\w-])`));
@@ -219,14 +372,14 @@ describe("Vandaag layout: CSS (status.css)", () => {
 
   it("design review fixes: status line keeps its height before another row, the track fits a selected word, the failed line and the spot heading align, the day row keeps its height", () => {
     expect(css).toContain(".v5-feel-foot:has(+ .v4-q) { min-height: var(--tap-min); margin-top: 0; }"); // M1
-    expect(css).toContain(".v5-feel .v5-feel-foot:not([data-linked]) + .v3-extra { margin-top: 8px; }");
+    expect(css).not.toContain(".v5-feel-foot:not([data-linked]) + .v3-extra"); // the pain row always stands between the status line and the journal row
     expect(rule(".v5-feel .v3-extra")).toMatch(/margin: 0; padding-inline: 0;/); // S5
     expect(css).toMatch(/@media \(max-width: 389px\) \{ \.v5-feel \.ui-track > button svg \{ position: absolute;/); // S1, second round: 375 too ("Slechter" 74-77 in 73)
     expect(css).toMatch(/@media \(max-width: 389px\) \{ \.v5-feel \.ui-track \{ min-height: 56px; \}/); // W-S1: room for the tick above the word
     expect(css).toMatch(/@media \(max-width: 389px\) \{ html\[data-display="large"\] \.v5-feel \.ui-track > button \{ font-size: 1\.0625rem; \}/); // W-S1: "Empty" and "Slechter" at 360 large text
     expect(rule(".v5-feel-st > .v4-taken")).toMatch(/align-items: flex-start; text-wrap: balance;/); // W-N1
     expect(rule(".v5-feel-st > .v4-taken > svg")).toMatch(/margin-top: 3px;/);
-    expect(rule(".v4-check-done .v3-extra, .v4-check-done .v5-ask")).toMatch(/margin-inline: 16px; padding-inline: 0;/); // W-N2: the answered card's dividers are inset
+    expect(css).toMatch(/\.v4-check-done \.v3-extra \{ margin-inline: 16px; padding-inline: 0; \}/); // W-N2: the answered card's dividers are inset
     expect(css).toMatch(/html\[data-display="large"\] \.v5-feel \.ui-track > button svg \{ position: absolute;/);
     expect(rule(".ui-shell .v5-feel-st .v4-textbtn")).toMatch(/margin-inline: -2px;/); // S2
     expect(rule(".v5-feel-foot[data-linked] .v5-feel-st")).toMatch(/padding-block: 3px;/);
@@ -243,10 +396,14 @@ describe("Vandaag layout: CSS (status.css)", () => {
     expect(ui).toMatch(/\.ui-shell \.v4-textbtn\[aria-disabled="true"\] \{ color: var\(--ink3\); cursor: default; text-decoration: none; \}/);
   });
 
-  it("the tick has a class of its own: the card's class (surface, padding) never lands on the icon; 'Vraag je coach' keeps its 16 side padding in the answered card", () => {
+  it("the tick has a class of its own: the card's class (surface, padding) never lands on the icon; 'Er doet iets pijn' keeps its 16 side padding in the answered card", () => {
     expect(css).toMatch(/svg\.v4-tick \{[^}]*width: 12px;/);
     expect(css).not.toMatch(/svg\.v4-check/);
-    expect(rule(".v4-check-done .v3-extra, .v4-check-done .v5-ask")).toMatch(/padding-inline: 0;/); // the 16 is now the row's margin, so its divider is inset
+    // BL-268: the door is the card width minus its two 16 px margins; width 100% + the margin pushed the arrow out of the card
+    expect(rule(".v4-check-edit")).toMatch(/width: calc\(100% - 32px\);/);
+    expect(rule(".v4-check-edit")).not.toMatch(/width: 100%/);
+    expect(css).toMatch(/\.v4-check-done \.v3-extra \{ margin-inline: 16px; padding-inline: 0; \}/); // the 16 is now the row's margin, so its divider is inset
+    expect(rule(".v4-check-done .v5-new")).toMatch(/margin: 0 16px;/); // the pain row's divider is inset the same way
   });
 
   it("before the client has measured, only a >= 1176px window hides the page; phones never", () => {
@@ -264,13 +421,42 @@ describe("Vandaag layout: CSS (status.css)", () => {
     expect(css).toMatch(/@container v5tiles \(max-width: 319px\) \{[^}]*grid-column: 1 \/ -1;/);
   });
 
-  it("card rows are centred and inset (plan, Je lijf), the ask row divider is the card's own width", () => {
+  it("S6: the spot page's question is a title (17/680) with no mark and its caption at the edge; the Vandaag card's caption keeps the mark's indent", () => {
+    expect(rule(".v3-spot-q")).toMatch(/align-items: flex-start;/);
+    expect(rule(".v3-spot-q")).toMatch(/font-size: var\(--fs-title\);/);
+    expect(rule(".v3-spot-q-t")).toMatch(/font-weight: 680;/);
+    expect(css).not.toMatch(/\.v3-spot-q > \.sev/); // the question carries no severity mark any more (BL-263)
+    expect(rule(".v4-q-sub")).toMatch(/margin: -4px 0 8px 20px;/); // the mark (12) and the gap (8)
+    expect(rule(".v3-spot-q + .v4-q-sub")).toMatch(/margin-left: 0;/);
+  });
+
+  it("every arrow on Vandaag ends on the same edge: no negative right margin on any of the chevrons (design review 2026-12-18)", () => {
+    for (const sel of [
+      ".v5-new .ui-chev",
+      ".v5-feel-coach .ui-chev, .v5-feel-spots .ui-chev",
+      ".v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev",
+      ".v4-check-edit .ui-chev",
+    ]) {
+      expect(rule(sel), sel).toMatch(/width: 18px; height: 18px;/);
+      expect(rule(sel), sel).not.toMatch(/margin-right/);
+    }
+  });
+
+  it("card rows are centred and inset (plan, Je lijf); the pain row is 62 high with its hairline above, none as the only row, and the spots link never wraps", () => {
     expect(rule(".v5-plan")).toMatch(/padding: 0 16px;/);
     expect(rule(".v5-plan .v3-fit-link")).toMatch(/align-items: center;/);
     expect(rule(".v5-plan .v3-fit-link")).toMatch(/min-height: max\(52px, var\(--tap-min\)\);/);
-    expect(rule(".v4-spots-out .v3-spot, .v4-spots-out .v3-more, .v4-spots-out .v3-newspot")).toMatch(/padding: 8px 0;/);
-    expect(rule(".v5-ask")).toMatch(/margin: 8px 0 -10px;/);
-    expect(rule(".v5-ask")).toMatch(/padding: 0;/);
+    expect(rule(".v4-spots-out .v3-spot, .v4-spots-out .v3-more")).toMatch(/padding: 8px 0;/);
+    expect(rule(".v5-new")).toMatch(/min-height: max\(62px, var\(--tap-min\)\);/);
+    expect(rule(".v5-new")).toMatch(/padding: 10px 0;/);
+    expect(rule(".v5-new")).toMatch(/border-top: 1px solid var\(--hair\);/);
+    expect(rule(".v5-new:first-child")).toMatch(/border-top: 0;/);
+    expect(rule(".v4-check-askonly .v5-new")).toMatch(/border-top: 0;/);
+    expect(rule(".v5-new b")).toMatch(/font-size: var\(--fs-title\);[^}]*font-weight: 600;/);
+    expect(rule(".v5-new small")).toMatch(/font-size: var\(--fs-foot\);[^}]*color: var\(--ink2\);/);
+    expect(rule(".v5-feel-spots")).toMatch(/flex: none; white-space: nowrap;/); // §13.5: the link never wraps or is cut; the status text beside it wraps
+    expect(rule(".v5-feel-st")).toMatch(/min-width: 0;/);
+    expect(css).not.toMatch(/\.v5-ask/);
   });
 
   it("the wide page is the 7 : 5 grid with a 40 px column gap, each column its own stack", () => {

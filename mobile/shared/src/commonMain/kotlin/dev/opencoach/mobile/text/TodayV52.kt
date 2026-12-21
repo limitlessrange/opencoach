@@ -15,8 +15,11 @@ import kotlin.math.round
 // V5-2 decisions of the app (docs/design/v5/system.md §13-§15; ADR 0024 §4.5 "Amendment V5-2"), as pure functions so a test pins each
 // one and the screens only draw them (retro 026: a decision in a Composable has no content test).
 
-/** The blocks of Vandaag below the date line, by job (§13.1). */
-enum class TodayBlock { HERO, TILES, PLAN, CHECKIN, NOTE, WHY, BODY, DOORS }
+/**
+ * The blocks of Vandaag below the date line, by job (§13.1). [CHECKIN] is the Even checken card and, unless the order has a [NEXT], the
+ * next-step card under it; [NEXT] (the next-step card alone) is in the order only at large text, where the card has left for the hero.
+ */
+enum class TodayBlock { HERO, TILES, PLAN, CHECKIN, NEXT, NOTE, WHY, BODY, DOORS }
 
 /** The width tiers of Vandaag (§14), by the CONTENT column, not the window. */
 enum class TodayTier { PHONE, COLUMN, WIDE }
@@ -40,30 +43,47 @@ object TodayLayout {
      * One column (phone and the capped column), top to bottom, below the date line: the hero first for everyone; with a LOSE/GAIN goal
      * ([goalOrder]) the tiles sit directly under it, otherwise after the plan; Even checken, the note, the why card, Je lijf, the doors.
      * A call from the check-in alone ([checkinFirst], D92) has the check-in right under the hero, before the tiles and the plan.
+     * At large text ([large], BL-210: an accessibility size or "Grote letters en veel contrast") the check-in CARD stands right under the hero
+     * too, in every state of it; its own flag, because [checkinFirst] also keeps the next-step card with the check-in: that card stays after
+     * the tiles and the plan ([TodayBlock.NEXT]). Without a Garmin ([checkinFirst]) the order is that one already and [large] changes nothing.
      */
-    fun column(goalOrder: Boolean, checkinFirst: Boolean): List<TodayBlock> = buildList {
+    fun column(goalOrder: Boolean, checkinFirst: Boolean, large: Boolean = false): List<TodayBlock> = buildList {
+        val moved = large && !checkinFirst
         add(TodayBlock.HERO)
-        if (checkinFirst) add(TodayBlock.CHECKIN)
+        if (checkinFirst || moved) add(TodayBlock.CHECKIN)
         if (goalOrder) add(TodayBlock.TILES)
         add(TodayBlock.PLAN)
         if (!goalOrder) add(TodayBlock.TILES)
-        if (!checkinFirst) add(TodayBlock.CHECKIN)
+        if (moved) add(TodayBlock.NEXT)
+        if (!checkinFirst && !moved) add(TodayBlock.CHECKIN)
         add(TodayBlock.NOTE)
         add(TodayBlock.WHY)
         add(TodayBlock.BODY)
         add(TodayBlock.DOORS)
     }
 
-    /** Two columns (§14): left hero, why, plan, Even checken (check-in first right after the hero); right note, tiles, Je lijf, doors. */
-    fun wide(checkinFirst: Boolean): Pair<List<TodayBlock>, List<TodayBlock>> {
-        val left = if (checkinFirst) listOf(TodayBlock.HERO, TodayBlock.CHECKIN, TodayBlock.WHY, TodayBlock.PLAN)
-        else listOf(TodayBlock.HERO, TodayBlock.WHY, TodayBlock.PLAN, TodayBlock.CHECKIN)
+    /**
+     * Two columns (§14): left hero, why, plan, Even checken (check-in first right after the hero); right note, tiles, Je lijf, doors. At
+     * large text ([large]) left is hero, Even checken, why, plan, the next-step card; the right column does not change.
+     */
+    fun wide(checkinFirst: Boolean, large: Boolean = false): Pair<List<TodayBlock>, List<TodayBlock>> {
+        val left = when {
+            checkinFirst -> listOf(TodayBlock.HERO, TodayBlock.CHECKIN, TodayBlock.WHY, TodayBlock.PLAN)
+            large -> listOf(TodayBlock.HERO, TodayBlock.CHECKIN, TodayBlock.WHY, TodayBlock.PLAN, TodayBlock.NEXT)
+            else -> listOf(TodayBlock.HERO, TodayBlock.WHY, TodayBlock.PLAN, TodayBlock.CHECKIN)
+        }
         return left to listOf(TodayBlock.NOTE, TodayBlock.TILES, TodayBlock.BODY, TodayBlock.DOORS)
     }
 
     /** The spoken order is the visual one; on wide the whole left column is read before the right (§13.3 lead ruling). */
-    fun spoken(tier: TodayTier, goalOrder: Boolean, checkinFirst: Boolean): List<TodayBlock> =
-        if (tier == TodayTier.WIDE) wide(checkinFirst).let { it.first + it.second } else column(goalOrder, checkinFirst)
+    fun spoken(tier: TodayTier, goalOrder: Boolean, checkinFirst: Boolean, large: Boolean = false): List<TodayBlock> =
+        if (tier == TodayTier.WIDE) wide(checkinFirst, large).let { it.first + it.second } else column(goalOrder, checkinFirst, large)
+
+    /** Whether the check-in card draws the next-step card under itself: always, except where the order has the card of its own ([TodayBlock.NEXT]). */
+    fun nextInCheckin(order: List<TodayBlock>): Boolean = TodayBlock.NEXT !in order
+
+    /** Je lijf (§13.1 row 8): the card of the open spots exists only when there is one; without it no card and no gap ("Er doet iets pijn" is in the check-in card). */
+    fun bodyShown(h: HealingLineModel): Boolean = h.lines.isNotEmpty()
 }
 
 /** The Eten | Gewicht tiles' numeral size (§7 item 4, §15): stepped down by 8 % while it wraps, never below 70 %; a pair uses ONE size. */

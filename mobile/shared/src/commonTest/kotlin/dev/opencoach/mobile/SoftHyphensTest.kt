@@ -12,6 +12,9 @@ class SoftHyphensTest {
     fun `table words split at their curated points whatever their case`() {
         assertEquals("binnen${s}gekomen", SoftHyphens.insert("binnengekomen"))
         assertEquals("Trainings${s}cijfers", SoftHyphens.insert("Trainingscijfers"))
+        // The answered check-in card (BL-210, polish-b1.md §4): "Meegenomen" breaks at Mee·genomen, and only there; "bovenste" and "linkerknie" stay whole.
+        assertEquals("Mee${s}genomen: je voelde je oké", SoftHyphens.insert("Meegenomen: je voelde je oké"))
+        assertEquals("bovenste linkerknie", SoftHyphens.insert("bovenste linkerknie"))
         assertEquals("kool${s}hydraten${s}doel 40 g", SoftHyphens.insert("koolhydratendoel 40 g"))
         assertEquals("7-dag${s}gemiddelde", SoftHyphens.insert("7-daggemiddelde"))
         assertEquals("Kracht${s}trainingen en kracht${s}training", SoftHyphens.insert("Krachttrainingen en krachttraining"))

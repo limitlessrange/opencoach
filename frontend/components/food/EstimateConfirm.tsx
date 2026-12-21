@@ -15,7 +15,7 @@ import { NovaChip, useNovaWords } from "./Nova";
 import { formOf, hasAlcohol, inputOf, NutritionFields, type NutritionForm } from "./NutritionFields";
 import { PortionFields } from "./PortionFields";
 import { perHundredLine, ProductOptions, sameOption } from "./ProductOptions";
-import { countOf, formWithCount, nutritionEdited, perForSize, perOf, steppedText, type Per } from "./portionForm";
+import { amountBaseOf, countOf, followAmount, formWithCount, nutritionEdited, perForSize, perOf, steppedText, type AmountBase, type Per } from "./portionForm";
 import { usePortions } from "./usePortions";
 import type { AddContext } from "./addContext";
 import { useF } from "./useF";
@@ -56,6 +56,8 @@ export interface ConfirmItem {
   base?: { kcal: number | null; amount: number; unit: FoodUnit; kcalText?: string; amountText?: string };
   /** ADR 0042 row 19 (N7): the NOVA group the estimate gave the item; read-only here, "Aanpassen" never changes it, the POST carries it. */
   nova?: Nova | null;
+  /** Issue 26: the nutrition a typed amount of a plain item scales from (the opened or last typed values); null for a counted item. */
+  scale?: AmountBase | null;
 }
 
 type Item = ConfirmItem;
@@ -109,7 +111,9 @@ function initialItem(it: FoodEstimateItem, i: number): Item {
   const size = it.portion ? portionSize(it.portion) : null;
   const count = it.count ?? null;
   const portion: PortionState | null = it.portion && size && count !== null && count > 0 ? { name: it.portion.name, unit: size.unit, sizeText: numField(size.size), countText: numField(count), per: perOf(form, count), perSize: size.size } : null;
-  return { id: i, form, open: false, errors: {}, general: null, picked: it, options: it.options ?? [], choosing: false, chosen: false, portion, sizeError: null, sizeEdited: false, alcoholField: hasAlcohol(it), micros: cleanMicros(it.micros), nova: it.nova ?? null, base: { kcal: it.kcal, amount: it.amount, unit: it.unit, kcalText: form.kcal, amountText: form.amount } };
+  // Issue 26: a plain item's nutrition follows its typed amount, from the unrounded values it opened with
+  const scale: AmountBase | null = portion || !(it.amount > 0) ? null : { amount: it.amount, unit: it.unit, kcal: it.kcal, protein: it.proteinG, carbs: it.carbsG, fat: it.fatG, alcohol: it.alcoholG ?? null };
+  return { id: i, form, open: false, errors: {}, general: null, picked: it, options: it.options ?? [], choosing: false, chosen: false, portion, sizeError: null, sizeEdited: false, alcoholField: hasAlcohol(it), micros: cleanMicros(it.micros), nova: it.nova ?? null, base: { kcal: it.kcal, amount: it.amount, unit: it.unit, kcalText: form.kcal, amountText: form.amount }, scale };
 }
 
 /** ADR 0041 section 8: the item's micros as its fields say now: they follow the kcal (an amount edit that leaves the kcal alone leaves them alone). */
@@ -175,10 +179,17 @@ export function EstimateConfirm({
   const setCount = (id: number, text: string) => update(id, (it) => withCountText(it, text));
   const step = (id: number, dir: 1 | -1) =>
     update(id, (it) => (it.portion ? withCountText(it, steppedText(it.portion.countText, dir, maxCount(sizeOf(it.portion) ?? 1))) : it));
-  /** The nutrition fields in Aanpassen: a typed kcal or macro is the new nutrition per portion at the current count. */
+  /**
+   * The nutrition fields in Aanpassen: a typed kcal or macro is the new nutrition per portion at the current count. A plain item (issue 26): a typed
+   * amount scales kcal and macros, and typed nutrition is the new base for that.
+   */
   const setForm = (id: number, next: NutritionForm) =>
     update(id, (it) => {
       const p = it.portion;
+      if (!p) {
+        if (next.amount !== it.form.amount) return { ...it, form: followAmount(next, it.scale ?? null) };
+        return nutritionEdited(it.form, next) ? { ...it, form: next, scale: amountBaseOf(next, it.scale ?? null) } : { ...it, form: next };
+      }
       const count = p ? countOf(p.countText) : null;
       const size = p ? sizeOf(p) : null;
       if (!p || count === null || size === null || !nutritionEdited(it.form, next)) return { ...it, form: next };

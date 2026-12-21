@@ -1,5 +1,6 @@
 package dev.opencoach.core.body
 
+import dev.opencoach.core.model.BodyPart
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime

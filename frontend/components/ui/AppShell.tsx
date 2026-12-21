@@ -25,7 +25,7 @@ const TodayIcon = ({ current }: { current: boolean }) => <CairnIcon filled={curr
  * from Vandaag.
  */
 const TABS = [
-  { href: "/", key: "today", also: ["/check-in", "/cijfers", "/presteren", "/herstel", "/slaap", "/insights", "/gewicht"], icon: TodayIcon },
+  { href: "/", key: "today", also: ["/cijfers", "/presteren", "/herstel", "/slaap", "/insights", "/gewicht"], icon: TodayIcon },
   { href: "/energie", key: "energy", also: [], icon: EnergyIcon, fn: "energy" },
   { href: "/coach", key: "coach", also: [], icon: CoachIcon },
   { href: "/food", key: "food", also: [], icon: FoodIcon, fn: "food" },

@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.insights.CardStatus
 import dev.opencoach.core.insights.Strength
 import dev.opencoach.core.insights.Valence

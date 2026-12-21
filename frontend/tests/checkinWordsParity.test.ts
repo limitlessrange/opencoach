@@ -23,7 +23,7 @@ function rows(): { key: string; nl: string; en: string }[] {
 
 describe("ADR 0024 4.3 check-in words parity (web)", () => {
   const table = rows();
-  it("parses the nine rows (the amended table of 2026-12-16: no checkin.self)", () => {
+  it("parses the seventeen rows (the table as amended 2026-12-17, BL-263 and BL-264; no checkin.self)", () => {
     expect(table.map((r) => r.key)).toEqual([
       "checkin.askCoach",
       "checkin.counts",
@@ -33,8 +33,24 @@ describe("ADR 0024 4.3 check-in words parity (web)", () => {
       "checkin.savedShort",
       "checkin.moreSpot",
       "checkin.moreSpots",
+      "checkin.allSpots",
+      "checkin.allOnce",
+      "checkin.allSaved",
+      "checkin.allFailedOne",
+      "checkin.allFailed",
       "checkin.failed",
+      "checkin.refused",
+      "checkin.alsoToday",
+      "checkin.tapOther",
     ]);
+  });
+  it("the words of BL-265 (design review P2, P5) are in both dictionaries, verbatim", () => {
+    expect(dictionaries.nl.status.spot.newSub).toBe("Een nieuwe plek, ook stijf of met spierpijn");
+    expect(dictionaries.en.status.spot.newSub).toBe("A new spot, also when stiff or sore");
+    expect(dictionaries.nl.status.spot.newToday).toBe("Vandaag gemeld: {spots}. Morgen vragen we hoe het gaat.");
+    expect(dictionaries.en.status.spot.newToday).toBe("Reported today: {spots}. Tomorrow we ask how it is.");
+    expect(dictionaries.nl.status.spot.new).toBe("Er doet iets pijn");
+    expect(dictionaries.en.status.spot.new).toBe("Something hurts");
   });
   it("checkin.self is gone from both dictionaries", () => {
     for (const lang of ["nl", "en"] as const) expect(dictionaries[lang].status.checkin).not.toHaveProperty("self");

@@ -2,7 +2,7 @@
 
 Where the app and the web stand on usability, flow by flow. Kept by `ux-lead` (`.claude/agents/ux-lead.md`); principles and
 severity in `.claude/skills/ux-principles/`. One file per audit in this folder: `<yyyy-mm-dd>-<flow>.md`. Look and feel are in
-`docs/design/v5/`, open work in `docs/backlog.md`.
+`docs/design/v5/`, open work in the repo's GitHub issues.
 
 An audit predicts problems from screenshots. It has not been tested with people unless its row says so.
 
@@ -10,7 +10,7 @@ An audit predicts problems from screenshots. It has not been tested with people 
 |---|---|---|---|---|---|
 | Morning glance (T1) | web | [2026-12-16](2026-12-16-vandaag.md) | 0 / 0 (was 0 / 3) | 2026-12-16: plan items 1 to 5 gone | no |
 | Morning glance (T1) | app | none of its own; the plan of the web audit was built here too | 0 / 0 of F1 to F3 | 2026-12-16: 1, 3, 4, 5 gone; 2 partly (not on iPhone SE; on iPhone 17 always on a careful day, not on a good or normal day with a session and an open meal) | no |
-| Check-in and sore spots (T2) | both | [2026-12-17](2026-12-17-check-in.md) | 0 / 2 (one web, one app) | not yet | no |
+| Check-in and sore spots (T2) | both | [2026-12-17](2026-12-17-check-in.md) | 0 / 0 (was 0 / 2) | 2026-12-18: plan items 1 to 5 and questions 1 to 4 gone (app from test snapshots, not a phone); not pictured: the web's large-text order and the all-spots row without a Garmin (fixture) | no |
 | Log food (T3) | both | none yet | | | |
 | Plan the week (T4) | both | none yet | | | |
 | Coach (T5) | both | none yet | | | |

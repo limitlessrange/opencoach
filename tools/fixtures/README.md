@@ -204,15 +204,24 @@ OPEN proposal that Vandaag shows as a card; "Hou het plan" dismisses it and the 
 
 All with the `accepted` week (plan row and coach note as in part 1) and `_base`'s date 2026-12-01; the check-in states are the card's first views:
 - `vandaag-spots-due` (U5): check-in open (`done: false`) and three sore spots due (knee-left, gastrocnemius-right, front-deltoid-right: in
-  `recovery.spots` and in `GET /api/home` `body.followUps`): the five words, none selected, "Telt mee in je advies" and "Nog 3 plekken ›".
+  `recovery.spots` and in `GET /api/home` `body.followUps`): the five words, none selected, "Telt mee in je advies" and "Nog 3 zere plekken ›".
   `GET /api/status` writes the whole `recovery` (`$merge` replaces top-level keys); the writes echo (a tap shows "✓ Opgeslagen").
 - `vandaag-spots-due-stored` (U5): the same three spots, energy already stored (`checkin {done: true, energy: 4}`): "Fris" selected, "✓ Opgeslagen" beside the link.
 - `vandaag-evening` / `vandaag-evening-answered` (U5): phase EVENING (now 20:40Z); check-in open, and answered (collapsed "Meegenomen" + Wijzig): the journal
-  row stands above "Vraag je coach" in both.
+  row is the card's last row in both, under "Er doet iets pijn".
 - `vandaag-night-pending` / `vandaag-night-missing` (U5): `verdict.provisional` true; night PENDING (05:48Z, built on `first-sync`'s status with the learning phase
   over) and MISSING (13:00Z, recovery and sleep `NO_DATA`): "Geeft een voorlopig advies", after a tap "✓ Opgeslagen · je advies is voorlopig"; "Nu ophalen" is the only Primary.
 - `vandaag-save-fails` (U5): the spots-due state with `PUT /api/checkin/today` and the three `PUT /api/body/today/{part}/follow-up` answering 500:
   a tap on a word gives "‘Moe’ is niet opgeslagen · Opnieuw" under the words (the word deselected, the spots link stays); a tap in an opened spot gives it under its own track.
+- `vandaag-spots-one-fails` (BL-264): the three due spots of `vandaag-spots-due`, only `PUT /api/body/today/knee-left/follow-up` answers 500 (the other two echo, after
+  `--write-delay`): a tap in the all-spots row ends with "Bij 1 plek niet opgeslagen", the knee's own line says "‘Zelfde’ is niet opgeslagen · Opnieuw". Three spots stored: `vandaag-spots-due`
+  itself (every write echoes); all three failing: `vandaag-save-fails`.
+- `vandaag-spot-day1` (BL-263/BL-295): `vandaag-spots-due` plus a fourth spot reported for the first time today (`wrist-left`, `since` = today, day 1; not in
+  `GET /api/home` `followUps`): the link says "Nog 3 zere plekken" (never 4) and the pain row says "Vandaag gemeld: ...".
+- `spot-closed` (BL-263): `/body/knee-left` after "Weg": `GET /api/healing/knee-left` has `open` null with three earlier times and `GET /api/status` holds
+  today's answer GONE; the page shows "Op dit moment niet open." + "Eerdere keren zie je hieronder.", the question with "Weg" selected and "✓ Opgeslagen ...".
+- `spot-refused` (BL-263): `PUT /api/body/today/knee-left/follow-up` answers 409 `NO_FOLLOW_UP`: a tap on the spot page ends in "Deze plek staat niet meer open,
+  je antwoord is niet opgeslagen." with no "Opnieuw". (A failed save on that page: `vandaag-save-fails`, 500.)
 - `no-garmin-spots-due` (design review round 2): `no-garmin` (call without Garmin, no level: title "Even checken", an empty status line) plus the three due sore spots of
   `vandaag-spots-due` (`GET /api/home`), so the spots stand open from the start. Every file `$extends` one of those two scenarios; synthetic.
 - `vandaag-sync-fails` (U6): `POST /api/sync` answers 500; `vandaag-sync-disabled`: 503 with a reason (`DISABLED`). Tapping "Bijgewerkt 07:12" reads

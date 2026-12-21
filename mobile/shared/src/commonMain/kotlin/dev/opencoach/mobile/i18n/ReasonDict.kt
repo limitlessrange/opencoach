@@ -27,6 +27,13 @@ class ReasonDict(
     val sevenDaysHigher: String,
     /** D16 (amended 2026-12-16): a failed fetch in the freshness readout; the web's `sync.failed`. */
     val syncFailed: String,
+    /** BL-265 (P5): the line under "Er doet iets pijn" once a spot was reported today; `{spots}` = the names joined by a comma. */
+    val spotNewToday: String,
+    /** BL-263: the body page's section title over the due spots (v5 section 13.5; it was "Vandaag nog te beantwoorden"). */
+    val askTitle: String,
+    /** BL-263: the head of a spot page whose spot is not open any more but still has its question: the two sentences, "Op dit moment niet open." + "Eerdere keren zie je hieronder.". */
+    val notOpenNow: String,
+    val earlierBelow: String,
 )
 
 val NlReason = ReasonDict(
@@ -45,6 +52,10 @@ val NlReason = ReasonDict(
     sevenDaysLower = ", maar lager dan de laatste 7 dagen",
     sevenDaysHigher = ", maar hoger dan de laatste 7 dagen",
     syncFailed = "Ophalen lukte niet",
+    spotNewToday = "Vandaag gemeld: {spots}. Morgen vragen we hoe het gaat.",
+    askTitle = "Vergeleken met gisteren",
+    notOpenNow = "Op dit moment niet open.",
+    earlierBelow = "Eerdere keren zie je hieronder.",
 )
 
 val EnReason = ReasonDict(
@@ -63,6 +74,10 @@ val EnReason = ReasonDict(
     sevenDaysLower = ", but lower than the last 7 days",
     sevenDaysHigher = ", but higher than the last 7 days",
     syncFailed = "Fetching didn't work",
+    spotNewToday = "Reported today: {spots}. Tomorrow we ask how it is.",
+    askTitle = "Compared with yesterday",
+    notOpenNow = "Not open at the moment.",
+    earlierBelow = "You can see earlier times below.",
 )
 
 private val V3Dict.reasonWords: ReasonDict get() = if (this === NlV3) NlReason else EnReason
@@ -82,3 +97,7 @@ val V3Dict.signBetterNot: (part: String) -> String get() = reasonWords.signBette
 val V3Dict.sevenDaysLower: String get() = reasonWords.sevenDaysLower
 val V3Dict.sevenDaysHigher: String get() = reasonWords.sevenDaysHigher
 val V3Dict.syncFailed: String get() = reasonWords.syncFailed
+val V3Dict.spotNewToday: String get() = reasonWords.spotNewToday
+val V3Dict.askTitle: String get() = reasonWords.askTitle
+val V3Dict.notOpenNow: String get() = reasonWords.notOpenNow
+val V3Dict.earlierBelow: String get() = reasonWords.earlierBelow

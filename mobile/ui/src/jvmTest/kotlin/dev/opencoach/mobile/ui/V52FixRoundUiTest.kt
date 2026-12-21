@@ -86,7 +86,7 @@ class V52FixRoundUiTest {
     // ---- Je lijf ----
 
     private fun ComposeUiTest.spotsReady() {
-        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.SPOT_NEW).isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.SPOTS).isNotEmpty() }
         waitForIdle()
     }
 
@@ -95,7 +95,8 @@ class V52FixRoundUiTest {
         spotsReady()
         onNodeWithTag(TodayTags.SPOTS, useUnmergedTree = true).performScrollTo()
         val card = tagged(TodayTags.SPOTS).first().boundsInRoot
-        val last = tagged(TodayTags.SPOT_NEW).first().boundsInRoot
+        // BL-265: the last row of the card is the last spot (or the "+1 plek" row); "Er doet iets pijn" left for the check-in card.
+        val last = onAllNodes(hasAnyAncestor(hasTestTag(TodayTags.SPOTS)) and hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().maxBy { it.boundsInRoot.bottom }.boundsInRoot
         // The list column's own 2 pt below the last row, nothing more (a trailing 1 pt rule made it 3).
         assertEquals(2f, card.bottom - last.bottom, 0.6f, "the last row ends ${card.bottom - last.bottom} above the card's edge")
     }
@@ -104,7 +105,7 @@ class V52FixRoundUiTest {
     fun `every spot row in Je lijf is a 44 pt hit row`() = page(status = "adr-t4-morning-healing") {
         spotsReady()
         val rows = onAllNodes(hasAnyAncestor(hasTestTag(TodayTags.SPOTS)) and hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue(rows.size >= 2, "a spot row and the new-spot row: ${rows.size}")
+        assertTrue(rows.size >= 2, "two spot rows: ${rows.size}")
         rows.forEach { assertTrue(it.boundsInRoot.height >= 43.9f, "a spot row is ${it.boundsInRoot.height} pt high") }
     }
 

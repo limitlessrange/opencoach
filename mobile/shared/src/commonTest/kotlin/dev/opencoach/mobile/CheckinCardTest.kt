@@ -12,6 +12,7 @@ import dev.opencoach.mobile.api.StatusCheckin
 import dev.opencoach.mobile.state.CheckinAnswer
 import dev.opencoach.mobile.state.SaverView
 import dev.opencoach.mobile.state.TrackState
+import dev.opencoach.mobile.text.AllSpotsRow
 import dev.opencoach.mobile.text.CheckinCard
 import dev.opencoach.mobile.text.CheckinLine
 import kotlin.test.Test
@@ -42,6 +43,18 @@ class CheckinCardTest {
     fun `an open check-in asks energy and every due spot and leaves out an unknown one`() {
         val s = status(listOf(spot("knee"), spot("calf"), spot("neck", kind = BodyKind.UNKNOWN)))
         assertEquals(listOf("energy", "knee", "calf"), CheckinCard.questions(s, expanded = false).map { it.key })
+    }
+
+    @Test
+    fun `a spot of day 1 does not count toward the three of the all-spots row`() {
+        val dayOne = Spot("hip", BodyKind.STIFF, BodySeverity.MILD, since = base.date, day = 1, answeredToday = false)
+        val twoDue = status(listOf(spot("knee"), spot("calf"), dayOne))
+        val asked = CheckinCard.questions(twoDue, expanded = false).count { it.isSpot }
+        assertEquals(2, asked, "the day-1 spot is asked nowhere")
+        assertFalse(AllSpotsRow.stands(asked, asked, emptySet(), doneAtStart = false, collapsed = false), "two due spots and a day-1 spot: no row")
+        val threeDue = status(listOf(spot("knee"), spot("calf"), spot("hip")))
+        val three = CheckinCard.questions(threeDue, expanded = false).count { it.isSpot }
+        assertTrue(AllSpotsRow.stands(three, three, emptySet(), doneAtStart = false, collapsed = false))
     }
 
     @Test
@@ -249,6 +262,43 @@ class CheckinCardTest {
         assertEquals(failedKnee, CheckinCard.failedSpot(v, "knee"))
         assertNull(CheckinCard.failedSpot(v, "ankle"))
         assertNull(CheckinCard.failedSpot(view(tracks = mapOf("knee" to TrackState.Pending)), "knee"))
+    }
+
+    @Test
+    fun `the energy row reserves the short stored line beside the spots link and the long one without it`() {
+        assertEquals(listOf(CheckinLine.Counts, CheckinLine.SavedShort), CheckinCard.energyReserve(provisional = false, spotsLink = true, asksAtStart = true))
+        assertEquals(listOf(CheckinLine.Provisional, CheckinLine.SavedShort), CheckinCard.energyReserve(provisional = true, spotsLink = true, asksAtStart = true))
+        assertEquals(listOf(CheckinLine.Counts, CheckinLine.Saved(false)), CheckinCard.energyReserve(provisional = false, spotsLink = false, asksAtStart = true))
+        assertEquals(listOf(CheckinLine.Provisional, CheckinLine.Saved(true)), CheckinCard.energyReserve(provisional = true, spotsLink = false, asksAtStart = true))
+        assertEquals(listOf(CheckinLine.Saved(true)), CheckinCard.spotReserve(provisional = true))
+    }
+
+    @Test
+    fun `a visit that starts with the energy stored keeps no room for the line before a tap`() {
+        assertEquals(listOf(CheckinLine.SavedShort), CheckinCard.energyReserve(provisional = false, spotsLink = true, asksAtStart = false))
+        assertEquals(listOf(CheckinLine.Saved(true)), CheckinCard.energyReserve(provisional = true, spotsLink = false, asksAtStart = false))
+    }
+
+    @Test
+    fun `a visit starts with the line before the tap only when the row itself shows Counts or Provisional`() {
+        assertTrue(CheckinCard.asksAtStart(view(), provisional = false, askAtStart = false))
+        assertTrue(CheckinCard.asksAtStart(view(), provisional = true, askAtStart = false))
+        assertFalse(CheckinCard.asksAtStart(view(), provisional = false, askAtStart = true), "the CHECKIN call starts with the empty line")
+        assertFalse(CheckinCard.asksAtStart(view(mapOf("energy" to e2), mapOf("energy" to TrackState.Failed(e2, false))), provisional = false, askAtStart = false), "a failed line")
+    }
+
+    @Test
+    fun `a tap the status does not hold yet shows the stored line at the start so no room for Telt mee is kept`() {
+        // Case A: tapped, left Vandaag, back before the re-read: the queue holds the energy (Saved), the status does not.
+        assertFalse(CheckinCard.asksAtStart(view(mapOf("energy" to e2), mapOf("energy" to TrackState.Saved)), provisional = false, askAtStart = false))
+        assertFalse(CheckinCard.asksAtStart(view(mapOf("energy" to e2)), provisional = false, askAtStart = false), "stored before the visit")
+    }
+
+    @Test
+    fun `a changed tap still pending at the start shows Telt mee so its room is kept even though the status holds an energy`() {
+        // Case B: the status holds an energy, a changed tap is Pending; the row shows Counts, which the saved line replaces.
+        assertTrue(CheckinCard.asksAtStart(view(mapOf("energy" to e2), mapOf("energy" to TrackState.Pending)), provisional = false, askAtStart = false))
+        assertTrue(CheckinCard.asksAtStart(view(mapOf("energy" to e2), mapOf("energy" to TrackState.Pending)), provisional = true, askAtStart = false))
     }
 
     @Test

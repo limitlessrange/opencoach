@@ -2,8 +2,8 @@ package dev.opencoach.core.port
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.HeartRateSample
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.model.RoutePoint
-import dev.opencoach.core.workout.HeartRateZoneRow
 import dev.opencoach.core.workout.TypeCount
 import dev.opencoach.core.workout.WorkoutCursor
 import dev.opencoach.core.workout.WorkoutActivity

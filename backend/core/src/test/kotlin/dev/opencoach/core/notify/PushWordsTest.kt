@@ -1,6 +1,6 @@
 package dev.opencoach.core.notify
 
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.builder.BodyPartWords
 import dev.opencoach.core.planner.PlannedKind
 import org.assertj.core.api.Assertions.assertThat

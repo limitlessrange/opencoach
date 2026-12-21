@@ -33,7 +33,8 @@ A model that the feature's service also takes in or gives out stays in the featu
 (`ManualWeighIn`).
 
 `core/coach/port` was there already: the language model (ADR 0021), which `planner` and `food` use too. It stores nothing,
-so §2 rule 1 does not hold for it.
+so §2 rule 1 does not hold for it. *ADR 0047 (accepted 2026-12-20) moves it to `core/shared` in its step 3, so that `food`
+and `planner` no longer use `coach`; the exception in `CoreArchitectureTest` that names `coach.port` changes with it.*
 
 `core/port` stays until it is empty. Nothing new goes into it (a test holds the list).
 
@@ -107,6 +108,14 @@ Calculated the same way: moving every port to its feature brings the cycle from 
 Step 1 so far, measured by `CoreArchitectureTest`: after `weight`, `feedback`, `journal` and `insights` (2026-12-17) 19
 packages and 91 dependencies are left. With `insights` also `dashboard` left the cycle: `EffectMetric` and the rule which
 morning follows an activity (`Mornings`, ADR 0007 §1) are words of `dashboard` (§2 rule 2a), and the others use them there.
+On 2026-12-18 `journal` left too (18 packages, 85 dependencies): the catalogue of body parts (`BodyPart`, `BodyView`,
+`BodySide`, ADR 0009 §1) went to `core/model` (§2 rule 2b), as eight features use it and the journal needed nothing else of
+`body`.
+The same day `route` left (17 packages, 83 dependencies). It needed only `HeartRateZoneRow` of `workout`, which went to
+`core/model` next to `HeartRateZones`, the zone configuration that `sync` stores and of which the row is the stored form.
+Only `workout` and `route` use the row itself, so this stretches rule 2b over the family of zone types; rule 2a would have
+put a word about heart rate in `route`. The two ports of the route backfill (`RouteBackfillRepository`, `RouteDecoder`)
+went to `core/sync/port`: `RouteBackfill` in `sync` is their only user in `core`.
 
 ## Alternatives
 - **Leave it.** The tests stop it from getting worse, but the 23 stay one lump.

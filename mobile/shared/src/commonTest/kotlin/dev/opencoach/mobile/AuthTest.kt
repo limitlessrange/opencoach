@@ -5,6 +5,7 @@ import dev.opencoach.mobile.api.ApiException
 import dev.opencoach.mobile.api.ApiJson
 import dev.opencoach.mobile.api.AuthSession
 import dev.opencoach.mobile.api.OpenCoachApi
+import dev.opencoach.mobile.api.ServerInfo
 import dev.opencoach.mobile.auth.InMemoryTokenStore
 import dev.opencoach.mobile.auth.TokenVault
 import dev.opencoach.mobile.auth.VaultRead
@@ -16,6 +17,8 @@ import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.state.AuthState
 import dev.opencoach.mobile.state.AuthStore
 import dev.opencoach.mobile.state.LoginError
+import dev.opencoach.mobile.state.MIN_SERVER
+import dev.opencoach.mobile.state.ServerNeed
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -85,6 +88,7 @@ class AuthTest {
         /** The stored server address; null = a fresh install with none (ADR 0044 D10). */
         storedUrl: String? = URL,
         initialState: AuthState = AuthState.Checking,
+        minServer: ServerNeed = MIN_SERVER,
     ): Fixture {
         val initial = mutableMapOf<String, String>()
         if (storedUrl != null) initial[AppSettings.SERVER_URL] = storedUrl
@@ -94,7 +98,7 @@ class AuthTest {
         val apiFor = { url: String -> OpenCoachApi(url, server.client(), tokens, onUnauthenticated = { store.onUnauthenticated() }, onPasswordChangeRequired = { store.onPasswordChangeRequired() }) }
         store = AuthStore(scope, settings, tokens, apiFor, label = { "iPhone" }, initial = initialState,
             // Virtual time jumps ahead while the mock engine works on a real thread, so a limit would fire at once: only the hanging server gets the 8 s limit.
-            sessionTimeoutMs = if (server.hang) 8_000 else null)
+            sessionTimeoutMs = if (server.hang) 8_000 else null, minServer = minServer)
         return Fixture(server, tokens, settings, store) { apiFor(URL) }
     }
 
@@ -988,6 +992,37 @@ class AuthTest {
     }
 
     @Test
+    fun `a demo server below the minimum ends as a demo failure before any login`() = runAuth {
+        val old = demoServer(sessionDemo.removeSuffix("}") + ",\"server\":{\"version\":\"0.2.0\",\"api\":1}}")
+        val f = fixture(null, old, storedUrl = null, minServer = need2)
+        f.auth.start().join()
+        f.auth.tryDemo("typed.example.nl", "sanne").join()
+        // The same flow with no demo block at all: the reference for "ends as the demo failure does" (state, field, generation).
+        val g = fixture(null, sessionServer(sessionOnAnonymous), storedUrl = null, minServer = need2)
+        g.auth.start().join()
+        g.auth.tryDemo("typed.example.nl", "sanne").join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        assertTrue(f.auth.demoFailed.value)
+        assertEquals("typed.example.nl", f.auth.serverField.value?.address)
+        assertEquals(0, f.server.requests.count { it.url.encodedPath == "/api/auth/login" }, "no login is posted")
+        assertNull(f.tokens.get(), "no token for the demo server")
+        assertEquals("", f.settings.serverUrl.value, "the server is what it was")
+        assertEquals(g.auth.generation.value, f.auth.generation.value, "no generation bump beyond the ordinary demo failure")
+    }
+
+    @Test
+    fun `an invalid address typed on the update screen keeps the update form and flags the field`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionWith("""{"version":"0.2.0","api":1}""")), minServer = need2)
+        f.auth.start().join()
+        f.auth.useServer("not a url").join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0", invalidUrl = true), f.auth.state.value)
+        assertEquals(1, f.server.requests.size, "nothing was asked")
+        assertEquals(URL, f.settings.serverUrl.value)
+        f.auth.recheck().join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value, "the flag ends with the next check")
+    }
+
+    @Test
     fun `the demo password is stored nowhere`() = runAuth {
         val f = fixture(null, demoServer(), storedUrl = null)
         f.auth.start().join()
@@ -1311,6 +1346,150 @@ class AuthTest {
         assertEquals(AuthState.Ready, f.auth.state.value)
         assertTrue(f.auth.logoutAllFailed.value && f.auth.logoutAllRefused.value)
         assertEquals("Niet beschikbaar in de demo.", dev.opencoach.mobile.text.FormText.logoutAllFailed(f.auth.logoutAllRefused.value, Lang.NL))
+    }
+
+    // ---- the server is below the app's minimum (ADR 0044 section 4, BL-005)
+
+    private val need2 = ServerNeed(api = 2, version = "0.3.0")
+    private fun sessionWith(server: String, auth: String = "\"authEnabled\":true,\"authenticated\":true,\"user\":{\"username\":\"alex\",\"role\":\"ADMIN\"}") =
+        "{$auth,\"server\":$server}"
+
+    @Test
+    fun `a server with api 1 below a minimum of 2 shows the update screen and sends no other request`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionWith("""{"version":"0.2.0","api":1}""")), minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+        assertEquals(1, f.server.requests.size)
+        assertEquals("/api/auth/session", f.server.requests.single().url.encodedPath)
+        assertFalse(f.auth.canLogOut.value)
+        assertNull(f.auth.identity())
+        assertNull(f.settings.lastAuthEnabled(URL), "a turned-away server is not remembered as one with or without logins")
+    }
+
+    @Test
+    fun `an absent server block is api 0 and version unknown`() = runAuth {
+        val f = fixture(null, sessionServer(sessionOnAnonymous), minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.ServerTooOld(null, "0.3.0"), f.auth.state.value)
+        assertEquals(1, f.server.requests.size)
+    }
+
+    @Test
+    fun `a server with api 2 takes the normal path`() = runAuth {
+        val f = fixture("tok", sessionServer(sessionWith("""{"version":"0.3.0","api":2}""")), minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        val g = fixture(null, sessionServer(sessionWith("""{"version":"0.3.0","api":2}""", """"authEnabled":true,"authenticated":false""")), minServer = need2)
+        g.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), g.auth.state.value)
+    }
+
+    @Test
+    fun `the 404 stand-in never turns a server away`() = runAuth {
+        val f = fixture(null, server { Triple(HttpStatusCode.NotFound, "", ok) }, minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+    }
+
+    @Test
+    fun `with the default minimum an absent server block gives the normal path`() = runAuth {
+        assertEquals(0, MIN_SERVER.api)
+        val f = fixture("tok", sessionServer(sessionOnUser))
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+    }
+
+    @Test
+    fun `a recheck re-runs the test and leaves the update screen when the server was updated`() = runAuth {
+        var api = 1
+        val f = fixture("tok", server { Triple(HttpStatusCode.OK, sessionWith("""{"version":"0.3.0","api":$api}"""), ok) }, minServer = need2)
+        f.auth.start().join()
+        assertIs<AuthState.ServerTooOld>(f.auth.state.value)
+        f.auth.recheck().join()
+        assertIs<AuthState.ServerTooOld>(f.auth.state.value)
+        assertEquals(2, f.server.requests.size)
+        api = 2
+        f.auth.recheck().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        assertEquals(3, f.server.requests.size)
+    }
+
+    @Test
+    fun `another address from the update screen runs the test on that server`() = runAuth {
+        val f = fixture("tok", server { req ->
+            val api = if (req.url.host == "other.example.com") 2 else 1
+            Triple(HttpStatusCode.OK, sessionWith("""{"version":"0.3.0","api":$api}""", """"authEnabled":true,"authenticated":false"""), ok)
+        }, minServer = need2)
+        f.auth.start().join()
+        assertIs<AuthState.ServerTooOld>(f.auth.state.value)
+        f.auth.useServer("https://other.example.com").join()
+        assertEquals("other.example.com", f.server.requests.last().url.host)
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        f.auth.useServer("https://third.example.com").join()
+        assertEquals(AuthState.ServerTooOld("0.3.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `an address saved in Settings is checked and a server below the minimum is turned away`() = runAuth {
+        val f = fixture("tok", server { req ->
+            val api = if (req.url.host == "old.example.com") 1 else 2
+            Triple(HttpStatusCode.OK, sessionWith("""{"version":"0.2.0","api":$api}"""), ok)
+        }, minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        f.settings.setServerUrl("https://old.example.com")
+        f.auth.serverChanged().join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `a retry from the login screen runs the test`() = runAuth {
+        var api = 2
+        val f = fixture(null, server { Triple(HttpStatusCode.OK, sessionWith("""{"version":"0.2.0","api":$api}""", """"authEnabled":true,"authenticated":false"""), ok) }, minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        api = 1
+        f.auth.retry(URL).join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `after the first password change the session is tested again`() = runAuth {
+        var api = 2
+        val f = fixture("tok", server { Triple(HttpStatusCode.OK, sessionWith("""{"version":"0.2.0","api":$api}"""), ok) }, minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.Ready, f.auth.state.value)
+        api = 1
+        f.auth.passwordChosen().join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `a login whose session read says the server is too old ends on the update screen`() = runAuth {
+        var api = 2
+        val f = fixture(null, server { req ->
+            if (req.url.encodedPath == "/api/auth/login") Triple(HttpStatusCode.OK, """{"token":"t"}""", ok)
+            else Triple(HttpStatusCode.OK, sessionWith("""{"version":"0.2.0","api":$api}""", """"authEnabled":true,"authenticated":false"""), ok)
+        }, minServer = need2)
+        f.auth.start().join()
+        assertEquals(AuthState.LoginRequired(), f.auth.state.value)
+        api = 1
+        f.auth.login(URL, "alex", "pw").join()
+        assertEquals(AuthState.ServerTooOld("0.2.0", "0.3.0"), f.auth.state.value)
+    }
+
+    @Test
+    fun `the update screen words equal the minimum and say unknown when the server told no version`() {
+        assertEquals("Je server draait OpenCoach 0.2.0. Deze app heeft 0.3.0 of nieuwer nodig.", Lang.NL.auth.serverOld("0.2.0", "0.3.0"))
+        assertEquals("Your server runs an older version of OpenCoach. This app needs 0.3.0 or newer.", Lang.EN.auth.serverOld(null, "0.3.0"))
+        assertEquals(Lang.NL.auth.serverOld(null, "0.3.0"), Lang.NL.auth.serverOld("  ", "0.3.0"))
+    }
+
+    @Test
+    fun `the server block decodes with and without a version and an unknown field`() {
+        assertEquals(ServerInfo("0.4.1", 3), decodeSession("""{"authEnabled":true,"authenticated":false,"server":{"version":"0.4.1","api":3,"extra":1}}""").server)
+        assertEquals(ServerInfo(null, 0), decodeSession("""{"authEnabled":true,"authenticated":false,"server":{}}""").server)
+        assertNull(decodeSession(sessionOnAnonymous).server)
     }
 
     // ---- words

@@ -97,11 +97,11 @@ class CheckinCardUiTest {
     }
 
     @Test
-    fun `the link Nog 2 plekken opens all due spots and the focus goes to the first`() = runDesktopComposeUiTest(393, 3000) {
+    fun `the link Nog 2 zere plekken opens all due spots and the focus goes to the first`() = runDesktopComposeUiTest(393, 3000) {
         val writes = mutableListOf<String>()
         setContent { CheckinHarness.Today(read("status"), routes(), writes) }
         ready()
-        assertEquals("Nog 2 plekken", linkText())
+        assertEquals("Nog 2 zere plekken", linkText())
         assertTrue(tagged(TodayTags.CHECK_SPOT + spotA).isEmpty(), "no spot track before the link")
         onNodeWithTag(TodayTags.CHECK_SPOTS, useUnmergedTree = true).performClickAndWait(this)
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SPOT + spotA).isNotEmpty() }
@@ -116,7 +116,7 @@ class CheckinCardUiTest {
         val r = routes(followUp to """500 {"code":"INTERNAL"}""")
         setContent { CheckinHarness.Today(spots(read("status"), 1), r, writes) }
         ready()
-        assertEquals("Nog 1 plek", linkText())
+        assertEquals("Nog 1 zere plek", linkText())
         onNodeWithTag(TodayTags.CHECK_SPOTS, useUnmergedTree = true).performClickAndWait(this)
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECK_SPOT + spotA).isNotEmpty() }
         assertEquals("", textOf(TodayTags.CHECK_SPOT_LINE + spotA), "its line is there from the first moment")

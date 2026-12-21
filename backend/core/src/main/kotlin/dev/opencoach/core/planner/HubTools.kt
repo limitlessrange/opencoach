@@ -1,6 +1,6 @@
 package dev.opencoach.core.planner
 
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.builder.BuilderOutcome
 import dev.opencoach.core.coach.ActionPayload
 import dev.opencoach.core.coach.FoodDeletePayload

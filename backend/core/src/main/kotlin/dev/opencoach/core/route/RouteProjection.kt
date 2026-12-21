@@ -1,8 +1,8 @@
 package dev.opencoach.core.route
 
 import dev.opencoach.core.dashboard.Rounding
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.model.RoutePoint
-import dev.opencoach.core.workout.HeartRateZoneRow
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.cos

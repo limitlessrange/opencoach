@@ -6,7 +6,7 @@ since 2026-12-15). `garmincoach` stays only where data or a running install hang
 and `garmincoach.user_id`, applied migrations, compose project and volumes, the key path, the jar and Gradle project
 names, `app://garmincoach`, storage keys (the keychain service `dev.garmincoach.app.session`: renaming it signs everyone
 out), REST value `GARMINCOACH` (ADR 0039 §2): do not "fix" those. The iOS bundle ID is `com.limitlessrange.opencoach` (owner, 2026-12-14; fixed forever once uploaded to App Store Connect). Env names are `OPENCOACH_*`; the backend still reads `GARMINCOACH_*` (one WARN line at start; `OPENCOACH_`
-wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 0039 phase 2). Product context: `agent-os/product/`. Architecture decisions: `docs/adr/`. Next work: `docs/backlog.md` (the one ordered list, IDs `BL-n`; new open items go there); what was built and why: `docs/next-levels.md`.
+wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 0039 phase 2). Product context: `agent-os/product/`. Architecture decisions: `docs/adr/`. Next work: the repo's GitHub issues (the one list since 2026-12-20, tier labels `P0` to `P6`, old rows keep `BL-n` in the title; new open items are issues the lead files: `process/delegation.md` "Open work"); what was built and why: `docs/next-levels.md`.
 
 ## Layout and module boundaries
 
@@ -133,8 +133,10 @@ and CPU; overload rebooted it.
   Testcontainers run, a Docker stack, `npm run build`. Check first, alone in its own call,
   never behind `|`, `;` or `&&` (a chained command can match itself, and loses exit 75: retro 057, two runs on a busy Mac):
   `tools/verify.sh --machine` (any session's heavy job, load, ≥ 15 GiB free; exit 75 prints why); start the job in the next call. When: the first call of every task AND every resumed round, before any edit, and before each heavy job; the
-  lead before it sends either (retro 050: two fix rounds written at 11 GiB, nothing compiled for 55 min). Busy: wait or do
-  something light; the hand-back names the minutes and the job. Short of disk: prune your own build output; a builder then
+  lead before it sends either (retro 050: two fix rounds written at 11 GiB, nothing compiled for 55 min). Busy: do something
+  light, or wait with this one line, also alone in its own call (the check skips the shell that waits; retro 054):
+  `timeout 590 bash -c 'while :; do <worktree>/tools/verify.sh --machine; rc=$?; [ $rc -eq 75 ] || exit $rc; sleep 30; done'`
+  (0 = free, 124 = still busy: repeat, at most 50 min in all, then hand back; anything else = the check itself failed; give the call itself 600000 ms), never a fixed `sleep`; the hand-back names the minutes and the job. Short of disk: prune your own build output; a builder then
   hands back "disk <n> GiB" before writing code; the lead clears the K/N `$TMPDIR` leftovers (verification.md "Mobile")
   and, still below 15 GiB, may run `docker builder prune -f` while no image builds (build cache only, never `-a`, images, containers or volumes; owner, 2026-12-16), then asks.
   Don't edit what a running full build reads (`reads_of` in `tools/verify.sh`: the ADRs too): it means a re-run (retro 026).
@@ -169,7 +171,7 @@ and CPU; overload rebooted it.
   the lead.
 - Level or plan batch: all tasks done; `tools/verify.sh` green on the merged tree and main pushed (`delegation.md` "To
   main"; publishing follows at night, the next deliverable checks that run); `docker compose --profile app
-  up` smoke test; README/ADR/`docs/next-levels.md` updated; deferred should-fixes and OUT items are `BL-n` rows in `docs/backlog.md`; retro applied and
+  up` smoke test; README/ADR/`docs/next-levels.md` updated; deferred should-fixes and OUT items are issues; retro applied and
   committed. An app change reaches the owner's phone with the normal builds; install it there by hand only to test a real hotfix (owner, 2026-12-17). The
   "done" report lists every user instruction given during the level with its status; any open item
   means not done. Internal codes (B12, one-voice, U9) are explained in plain words.

@@ -1,29 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Journal, Moment } from "@/lib/api";
-import { heartRateClause, journalRow, momentQuestion } from "@/lib/journalText";
-import { entry, journalEmpty, journalFull, momentNap, momentRelaxed, momentStress } from "../fixtures/journal";
+import type { Moment } from "@/lib/api";
+import { heartRateClause, momentQuestion } from "@/lib/journalText";
+import { momentNap, momentRelaxed, momentStress } from "../fixtures/journal";
 
 const withDelta = (delta: number | null): Moment => ({ ...momentRelaxed, heartRate: delta === null ? null : { mean: 64, usual: 64 - delta, delta } });
-
-describe("journal row text", () => {
-  it("says nothing logged when both days are empty", () => {
-    expect(journalRow(journalEmpty)).toBe("Nothing logged yet today");
-  });
-
-  it("lists today only, names only (time and parts are on the sheet)", () => {
-    const j: Journal = { ...journalEmpty, today: { date: "2026-11-22", entries: [entry("SAUNA", "2026-11-22", { time: "08:00" })] } };
-    expect(journalRow(j)).toBe("Today: Sauna");
-  });
-
-  it("lists yesterday after today, in one line", () => {
-    expect(journalRow(journalFull)).toBe("Today: Sauna · Yesterday: Sports massage, Alcohol");
-  });
-
-  it("keeps yesterday when today is empty", () => {
-    const j: Journal = { ...journalEmpty, yesterday: journalFull.yesterday };
-    expect(journalRow(j)).toBe("Nothing logged yet today · Yesterday: Sports massage, Alcohol");
-  });
-});
 
 describe("moment question text", () => {
   it("RELAXED: times, Body Battery and the heart-rate clause", () => {

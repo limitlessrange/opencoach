@@ -43,7 +43,7 @@ object SpotAddTags {
 }
 
 /**
- * "Er doet iets pijn" (D81 B17): the body editor opened from Vandaag's last spot row as a contextual form sheet (shell route `spot-add`),
+ * "Er doet iets pijn" (D81 B17): the body editor opened from the row of Vandaag's check-in card as a contextual form sheet (shell route `spot-add`),
  * at the region picker and dated today (the server's /api/body/today). A region zooms in (its part chips), a part opens the kind and the
  * severity; the bar's Opslaan saves the rating and the sheet closes back to Vandaag, which reads its spots again. One page: the zoom is
  * a state of the sheet, not a push.

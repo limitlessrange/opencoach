@@ -1,7 +1,7 @@
 package dev.opencoach.core.journal
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.insights.port.InsightsQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.JournalRepository

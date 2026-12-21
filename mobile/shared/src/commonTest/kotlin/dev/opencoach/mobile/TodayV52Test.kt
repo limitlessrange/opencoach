@@ -10,7 +10,10 @@ import dev.opencoach.mobile.api.SleepStress
 import dev.opencoach.mobile.api.StressSoFar
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.text.CoachOffText
+import dev.opencoach.mobile.text.HealLine
+import dev.opencoach.mobile.text.HealingLineModel
 import dev.opencoach.mobile.text.LoadChartScale
+import dev.opencoach.mobile.text.Mark
 import dev.opencoach.mobile.text.NoteEyebrow
 import dev.opencoach.mobile.text.SegmentLayout
 import dev.opencoach.mobile.text.SleepRow
@@ -215,5 +218,60 @@ class TodayV52Test {
         assertEquals(13f, TileScale.lineSize(13f, 26f), 0.001f)
         assertEquals(0.7f * 34f, TileScale.lineSize(41f, 34f), 0.001f)
         assertTrue(TileScale.lineSize(60f, 34f) < 34f)
+    }
+
+    // ---- BL-210: large text moves the check-in card (v5 §13.1, §14); BL-265: Je lijf only with an open spot ----
+    private val next = TodayBlock.NEXT
+
+    @Test
+    fun `at large text the check-in card stands right under the hero in goal order and the next-step card keeps its place after the plan`() {
+        assertEquals(listOf(h, check, tiles, plan, next, note, why, body, doors), TodayLayout.column(goalOrder = true, checkinFirst = false, large = true))
+    }
+
+    @Test
+    fun `at large text the check-in card stands right under the hero in day order and the next-step card keeps its place after the tiles`() {
+        assertEquals(listOf(h, check, plan, tiles, next, note, why, body, doors), TodayLayout.column(goalOrder = false, checkinFirst = false, large = true))
+    }
+
+    @Test
+    fun `without large text the orders are the ones of before and the next-step card stays inside the check-in slot`() {
+        assertEquals(listOf(h, tiles, plan, check, note, why, body, doors), TodayLayout.column(goalOrder = true, checkinFirst = false, large = false))
+        assertEquals(listOf(h, plan, tiles, check, note, why, body, doors), TodayLayout.column(goalOrder = false, checkinFirst = false, large = false))
+        assertFalse(next in TodayLayout.column(goalOrder = true, checkinFirst = false, large = false))
+        assertTrue(TodayLayout.nextInCheckin(TodayLayout.column(goalOrder = true, checkinFirst = false)))
+        assertFalse(TodayLayout.nextInCheckin(TodayLayout.column(goalOrder = true, checkinFirst = false, large = true)))
+    }
+
+    @Test
+    fun `without a Garmin large text changes nothing because the check-in is under the hero already and keeps the next-step card`() {
+        for (goal in listOf(true, false)) {
+            assertEquals(TodayLayout.column(goal, checkinFirst = true, large = false), TodayLayout.column(goal, checkinFirst = true, large = true))
+            assertTrue(TodayLayout.nextInCheckin(TodayLayout.column(goal, checkinFirst = true, large = true)))
+        }
+        assertEquals(TodayLayout.wide(checkinFirst = true, large = false), TodayLayout.wide(checkinFirst = true, large = true))
+    }
+
+    @Test
+    fun `wide at large text has hero Even checken why plan and the next-step card on the left and the right column does not change`() {
+        assertEquals(listOf(h, check, why, plan, next) to listOf(note, tiles, body, doors), TodayLayout.wide(checkinFirst = false, large = true))
+        assertEquals(TodayLayout.wide(checkinFirst = false).second, TodayLayout.wide(checkinFirst = false, large = true).second)
+        assertEquals(listOf(h, why, plan, check) to listOf(note, tiles, body, doors), TodayLayout.wide(checkinFirst = false, large = false))
+    }
+
+    @Test
+    fun `the spoken order follows the visual one at large text on the phone and on wide`() {
+        assertEquals(TodayLayout.column(true, false, large = true), TodayLayout.spoken(TodayTier.PHONE, true, false, large = true))
+        assertEquals(TodayLayout.column(false, false, large = true), TodayLayout.spoken(TodayTier.COLUMN, false, false, large = true))
+        assertEquals(listOf(h, check, why, plan, next, note, tiles, body, doors), TodayLayout.spoken(TodayTier.WIDE, goalOrder = true, checkinFirst = false, large = true))
+    }
+
+    private val lines = listOf(
+        HealLine("knee-left", Mark.MILD, "Linkerknie", "stijf", "dag 2", null, "", emptyList(), "Linkerknie"),
+    )
+
+    @Test
+    fun `Je lijf exists only with an open spot`() {
+        assertFalse(TodayLayout.bodyShown(HealingLineModel(emptyList(), null, null)))
+        assertTrue(TodayLayout.bodyShown(HealingLineModel(lines, null, null)))
     }
 }

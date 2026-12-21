@@ -45,7 +45,7 @@ function DueSpotRows({ spots }: { spots: Spot[] }) {
   if (spots.length === 0) return null;
   return (
     <div className="fl-spots">
-      <SpotRows spots={spots} withNew={false} />
+      <SpotRows spots={spots} />
     </div>
   );
 }

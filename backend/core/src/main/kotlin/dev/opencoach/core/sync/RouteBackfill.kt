@@ -2,8 +2,8 @@ package dev.opencoach.core.sync
 
 import dev.opencoach.core.model.RouteStatus
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.RouteBackfillRepository
-import dev.opencoach.core.port.RouteDecoder
+import dev.opencoach.core.sync.port.RouteBackfillRepository
+import dev.opencoach.core.sync.port.RouteDecoder
 import org.slf4j.LoggerFactory
 
 /**

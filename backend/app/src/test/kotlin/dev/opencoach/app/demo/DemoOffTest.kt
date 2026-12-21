@@ -48,7 +48,10 @@ class DemoOffTest {
     @Test
     fun `the raw session JSON has no demo key, and user stays a null key`() {
         val body = mvc.get("/api/auth/session") { fromIp("10.9.0.1") }.andReturn().response.contentAsString
-        assertThat(body).isEqualTo("""{"authEnabled":true,"authenticated":false,"user":null}""")
+        val version = System.getProperty("garmincoach.expected-app-version")
+        assertThat(body).isEqualTo(
+            """{"authEnabled":true,"authenticated":false,"user":null,"server":{"version":"$version","api":${dev.opencoach.app.web.ServerApi.LEVEL}}}""",
+        )
     }
 
     @Test

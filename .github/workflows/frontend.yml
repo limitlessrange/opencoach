@@ -4,7 +4,9 @@
 # When (ADR 0017 D3), as backend.yml: once a night on main when something changed since the last green run; green
 # publishes :latest before the servers' nightly update, red publishes nothing. Pushes start nothing (tools/verify.sh).
 #   Publish now:     gh workflow run frontend.yml --ref main
+#   A release:       gh workflow run frontend.yml --ref vX.Y.Z     (tools/release.sh starts it; ADR 0044 §3)
 #   Test a branch:   gh workflow run frontend.yml --ref <branch>   (never publishes)
+# The image's tags as in backend.yml (tools/image-tags.sh).
 #
 # Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
 # (label `homeserver`, deploy/runner/); a public repo always uses GitHub-hosted runners, so a fork's pull request can
@@ -49,7 +51,7 @@ jobs:
     outputs:
       run: ${{ steps.scan.outputs.run || steps.compare.outputs.run }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,10 +76,25 @@ jobs:
           GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
           GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
         run: |
-          # 1 = vulnerable: rebuild. Anything else is a broken scan: red, but no rebuild for nothing.
+          # :edge, what main publishes. 1 = vulnerable: rebuild. Anything else is a broken scan: red, but no rebuild for nothing.
+          code=0
+          tools/image-scan.sh "ghcr.io/${OWNER,,}/opencoach-frontend:edge" || code=$?
+          if [ "$code" = 1 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else exit "$code"; fi
+      # The newest release, as in backend.yml: a fixable vulnerability in it is red every night until a patch release.
+      - name: Vulnerabilities in the newest release
+        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        env:
+          OWNER: ${{ github.repository_owner }}
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
+        run: |
+          tags=$(tools/image-tags.sh tags refs/heads/main "$GITHUB_SHA")
+          if [ "$tags" != edge ]; then echo "No release yet: :latest is :edge"; exit 0; fi
           code=0
           tools/image-scan.sh "ghcr.io/${OWNER,,}/opencoach-frontend:latest" || code=$?
-          if [ "$code" = 1 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else exit "$code"; fi
+          if [ "$code" = 1 ]; then echo "::error::The newest release has a fixable vulnerability: make a patch release (tools/release.sh)"; fi
+          exit "$code"
 
   verify:
     needs: changed
@@ -91,8 +108,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
@@ -106,10 +123,11 @@ jobs:
   publish:
     needs: verify
     # Published only when verify passed in this run. `!cancelled()`: without it the skipped `changed` job of a manual run
-    # would skip this one too. Never from a pull request, and in a public repo only from the upstream repo (not from a
-    # fork's main).
+    # would skip this one too. Only from main or a release tag (the step `Tags` refuses a tag that is not on main), never
+    # from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      ${{ !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+          && github.event_name != 'pull_request'
           && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
           && needs.verify.result == 'success' }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
@@ -120,7 +138,7 @@ jobs:
       id-token: write       # the two below: the signed proof of where an image was built
       attestations: write
     concurrency:
-      group: publish-frontend
+      group: publish-frontend-${{ github.ref }}   # per ref, as in backend.yml
       cancel-in-progress: false
     steps:
       # ADR 0039 §2: the image is named opencoach-frontend, in the repo owner's namespace (lowercase, as ghcr requires).
@@ -128,20 +146,26 @@ jobs:
         env:
           OWNER: ${{ github.repository_owner }}
         run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-frontend" >> "$GITHUB_ENV"
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Before anything is built: a release tag that is not on main stops here.
+      - name: Tags
+        run: |
+          tags=$(tools/image-tags.sh tags "$GITHUB_REF" "$GITHUB_SHA")
+          echo "TAGS=$tags" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
           driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # :latest is what a server's updater follows; :<sha> lets a server pin a version (FRONTEND_TAG) to roll back.
-      # First only :<sha>; it becomes :latest after the scan.
+      # :latest is what a server's updater follows: main until the first release, then the newest release; :edge is main
+      # (ADR 0044 §3, as in backend.yml); :<sha> lets a server pin a version (FRONTEND_TAG) to roll back. First only
+      # :<sha>; it gets the tags of the step `Tags` after the scan.
       - id: frontend
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: frontend
           platforms: linux/amd64
@@ -170,5 +194,8 @@ jobs:
           subject-digest: ${{ steps.frontend.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
-      - name: The new image becomes latest
-        run: tools/image-latest.sh "$IMAGE" "$GITHUB_SHA"
+      - name: The new image gets its tags
+        run: |
+          read -ra tags <<<"$TAGS"
+          [ ${#tags[@]} -gt 0 ] || { echo "no tags from the step Tags"; exit 1; }
+          tools/image-latest.sh "$IMAGE" "$GITHUB_SHA" "${tags[@]}"

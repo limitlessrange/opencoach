@@ -332,7 +332,7 @@ class CoachActionWordsTest {
 
     @Test
     fun `a journal card names the day, the item in the person's words, the time and the body parts, in NL and EN`() {
-        val p = JournalPayload(LocalDate.parse("2026-11-29"), dev.opencoach.core.journal.JournalItem.SPORTS_MASSAGE, LocalTime.of(14, 30), listOf(dev.opencoach.core.body.BodyPart.LOWER_BACK))
+        val p = JournalPayload(LocalDate.parse("2026-11-29"), dev.opencoach.core.journal.JournalItem.SPORTS_MASSAGE, LocalTime.of(14, 30), listOf(dev.opencoach.core.model.BodyPart.LOWER_BACK))
         val sauna = JournalPayload(LocalDate.parse("2026-11-30"), dev.opencoach.core.journal.JournalItem.SAUNA, null, emptyList())
 
         assertThat(card(p).title).isEqualTo("Dagboek · gisteren")
@@ -393,7 +393,7 @@ class CoachActionWordsTest {
     @Test
     fun `every payload of the A11 kinds survives its stored JSON form`() {
         val payloads = listOf(
-            JournalPayload(LocalDate.parse("2026-11-30"), dev.opencoach.core.journal.JournalItem.PHYSIO, LocalTime.of(9, 5), listOf(dev.opencoach.core.body.BodyPart.KNEE_LEFT)),
+            JournalPayload(LocalDate.parse("2026-11-30"), dev.opencoach.core.journal.JournalItem.PHYSIO, LocalTime.of(9, 5), listOf(dev.opencoach.core.model.BodyPart.KNEE_LEFT)),
             JournalPayload(LocalDate.parse("2026-11-29"), dev.opencoach.core.journal.JournalItem.ALCOHOL, null, emptyList()),
             WorkoutStatusPayload(7, "Duurloop", LocalDate.parse("2026-11-28"), dev.opencoach.core.planner.WorkoutStatus.DONE),
             FoodEditPayload(9, snapshot, FoodPatch(1.0, FoodUnit.GRAM, 160.5, 8.0, null, 5.0, FoodSlot.SNACK), snapshot.copy(amount = 1.0, kcal = 160.5, slot = FoodSlot.SNACK)),

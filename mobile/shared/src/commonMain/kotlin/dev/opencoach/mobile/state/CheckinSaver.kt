@@ -1,5 +1,6 @@
 package dev.opencoach.mobile.state
 
+import dev.opencoach.mobile.api.ApiException
 import dev.opencoach.mobile.api.BodyAnswer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,11 @@ sealed interface TrackState {
     data object Saved : TrackState
     /** [retrying]: "Opnieuw" sent [value] again and has no answer yet (the button stays in place and is not usable). */
     data class Failed(val value: CheckinAnswer, val retrying: Boolean) : TrackState
+    /**
+     * The server refused [value] for good (409 `NO_FOLLOW_UP`: the spot was removed elsewhere meanwhile; v5 section 13.5 "Refused for good"):
+     * no "Opnieuw", and it is not held ([SaverView.heldKeys]), so the next visit is without it. Ends with the next tap on that track, or the next visit.
+     */
+    data class Refused(val value: CheckinAnswer) : TrackState
 }
 
 /** What the card draws: the word selected per track, each track's state, and whether "Meegenomen" may stand. */
@@ -35,7 +41,7 @@ data class SaverView(
     /** A save is running, waiting or failed: the card stays open with its line, whatever the served status says (v5 section 13.5). */
     val holds: Boolean get() = heldKeys.isNotEmpty()
 
-    /** The tracks whose save runs, waits or failed ("held", v5 section 13.5): every one of them is drawn, on the card and on its page. */
+    /** The tracks whose save runs, waits or failed ("held", v5 section 13.5): every one of them is drawn, on the card and on its page. A refused one is not held. */
     val heldKeys: Set<String> get() = tracks.filterValues { it is TrackState.Pending || it is TrackState.Failed }.keys
 
     companion object {
@@ -90,6 +96,8 @@ class CheckinSaver(
     private val mayStart: () -> Boolean = { true },
     /** The counter that orders reads and stores; the store passes the one its status read stamps from. */
     private val clock: ReadClock = ReadClock(),
+    /** True when [send] failed because the server refused the answer for good (409 `NO_FOLLOW_UP`), never by the status alone; any other failure is retried. */
+    private val refused: (Throwable) -> Boolean = { false },
 ) {
     private var picked: Map<String, CheckinAnswer> = initial
     private var stored: Map<String, CheckinAnswer> = initial
@@ -137,8 +145,23 @@ class CheckinSaver(
     /** A visit starts: "Meegenomen" and the "Opgeslagen" lines of the earlier one go. No track is cleared: a save under way, a waiting tap, a failure and the words stay. */
     fun startView() {
         complete = false
+        dropRefusals()
         viewFrom = clock.tick()
         emit()
+    }
+
+    /**
+     * A visit of a page (the spot page, the body page) starts: a refusal is the last visit's, "the next visit of any of the three screens is
+     * without it". Nothing else changes (the page's "Opgeslagen" line is the day's, not the visit's).
+     */
+    fun endRefusals() {
+        if (dropRefusals()) emit()
+    }
+
+    private fun dropRefusals(): Boolean {
+        if (tracks.values.none { it is TrackState.Refused }) return false
+        tracks = tracks.filterValues { it !is TrackState.Refused }
+        return true
     }
 
     /** A read of the status is about to leave: its number, for [serve]. (The store's loader takes it from the same clock.) */
@@ -223,18 +246,20 @@ class CheckinSaver(
         inflight[key] = value
         sentAt[key] = clock.tick()
         scope.launch {
+            var refusedNow = false
             val ok = try {
                 withTimeoutOrNull(timeoutMs) { send(key, value); true } ?: false
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                refusedNow = refused(e)
                 false
             }
-            settle(key, value, ok)
+            settle(key, value, ok, refusedNow)
         }
     }
 
-    private fun settle(key: String, value: CheckinAnswer, ok: Boolean) {
+    private fun settle(key: String, value: CheckinAnswer, ok: Boolean, refusedForGood: Boolean = false) {
         inflight.remove(key)
         if (ended) return
         // Not the session the queue was made in any more (a log-out, another server): the answer that landed counts, nothing that waits is sent.
@@ -246,9 +271,13 @@ class CheckinSaver(
             storedAt[key] = at
             savedAt[key] = at
             dirty = true
+        } else if (refusedForGood) {
+            // The spot is gone on the server: the re-read is planned as for a stored answer, so the served status stops asking the spot.
+            dirty = true
         }
         var next = waiting.remove(key)
         if (next != null && ok && next == value) next = null // the same answer again: nothing to send
+        if (refusedForGood) next = null // the spot is gone: the tap that waited would be refused as well
         if (gone) {
             // The tap that waited is never shown as stored: the card goes back to what the server holds.
             if (next != null) picked = stored[key]?.let { picked + (key to it) } ?: (picked - key)
@@ -264,7 +293,7 @@ class CheckinSaver(
             // A failure goes back to the last answer the server STORED (D3), the line names the one that was lost.
             val back = stored[key]
             picked = if (back == null) picked - key else picked + (key to back)
-            tracks = tracks + (key to TrackState.Failed(value, retrying = false))
+            tracks = tracks + (key to if (refusedForGood) TrackState.Refused(value) else TrackState.Failed(value, retrying = false))
         }
         if (due && !busy()) fire()
         emit()
@@ -301,7 +330,7 @@ class CheckinSaver(
             if (!ok || ended || !attached || tapsThen != taps || busy() || !canComplete()) return@launch
             // Only the questions of this visit count: a spot failed earlier and answered elsewhere since does not hold "Meegenomen" back.
             val questions = ids()
-            if (questions.any { tracks[it] is TrackState.Failed }) return@launch
+            if (questions.any { tracks[it] is TrackState.Failed || tracks[it] is TrackState.Refused }) return@launch
             if (!questions.all { stored.containsKey(it) }) return@launch
             complete = true
             emit()
@@ -321,6 +350,15 @@ class CheckinSaver(
     }
 
     companion object {
+        /** The server's code for "this spot is not open any more" (a 409 on a follow-up PUT). */
+        const val NO_FOLLOW_UP = "NO_FOLLOW_UP"
+
+        /**
+         * A save the server refused for good: a 409 with the code `NO_FOLLOW_UP`. The code decides, never the status alone: a 409 with another
+         * code, a 5xx, a timeout and a missing connection are all retried with "Opnieuw".
+         */
+        fun isRefused(e: Throwable): Boolean = e is ApiException && e.status == 409 && e.code == NO_FOLLOW_UP
+
         /** D2: the verdict is read again 1.2 s after the last tap, so it changes once. */
         const val REREAD_DELAY_MS = 1200L
 

@@ -1,11 +1,8 @@
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { BodyMap } from "@/components/body/BodyMap";
-import { CheckInPanel } from "@/components/home/CheckInPanel";
 import { PageError } from "@/components/home/PageState";
 import { partLabel, partPhrase } from "@/lib/bodyParts";
-import { followUpQuestion, spotState } from "@/lib/followUps";
 import { setActiveLang } from "@/lib/i18n";
 import { bodyLog } from "@/lib/painRows";
 import { groupPatterns, progressText } from "@/lib/patterns";
@@ -24,14 +21,6 @@ describe("Dutch: body wording", () => {
     expect(partPhrase("not-a-part")).toBe("not a part");
   });
 
-  it("asks the check-in question in Dutch word order", () => {
-    setActiveLang("nl");
-    const f = body.followUps[0];
-    expect(followUpQuestion(f, "2026-11-20")).toBe("Gisteren had je onderrug spierpijn (na basketball). Vandaag?");
-    expect(followUpQuestion({ ...f, last: { ...f.last, date: "2026-11-17", kind: "PAIN" } }, "2026-11-20")).toBe("Op dinsdag deed je onderrug pijn (na basketball). Vandaag?");
-    expect(spotState(f, "2026-11-20")).toBe("spierpijn, matig, sinds do");
-  });
-
   it("says the body-log rows and the progress line in Dutch", () => {
     setActiveLang("nl");
     const log = bodyLog([painLowerBack, painCalf], 5);
@@ -43,18 +32,6 @@ describe("Dutch: body wording", () => {
 });
 
 describe("Dutch: components", () => {
-  it("CheckInPanel shows the Dutch card, the answers and the Save label", async () => {
-    setActiveLang("nl");
-    render(<CheckInPanel followUps={body.followUps} tagOptions={body.tagOptions} checkin={null} today="2026-11-20" onSaved={vi.fn().mockResolvedValue(true)} />);
-    expect(screen.getByRole("heading", { name: "Jouw ochtend" })).toBeInTheDocument();
-    expect(screen.getAllByRole("radio").slice(0, 5).map((r) => r.closest("span")?.textContent)).toEqual(["Leeg", "Moe", "Oké", "Fris", "Vol"]);
-    expect(screen.getByText("1 plek om te checken")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Energie opslaan" })).toBeDisabled();
-    expect(screen.getByText("Kies je energie of beantwoord een plek om op te slaan.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Hetzelfde" }));
-    expect(screen.getByRole("button", { name: "Check-in opslaan (1 antwoord)" })).toBeEnabled();
-  });
-
   it("BodyMap speaks Dutch: view switch, hint, marked list and a catalogue label", () => {
     setActiveLang("nl");
     render(<BodyMap entries={body.today} open={body.open} />);

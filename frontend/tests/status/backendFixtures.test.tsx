@@ -135,7 +135,9 @@ describe("backend fixtures (ADR 0014): every page renders in words", () => {
     serve(statuses[0][1], h);
     const { container } = render(<SpotView part={h.part} />);
     await ready();
-    expect(screen.getByText(/fysiotherapeut/)).toBeInTheDocument();
+    // the advice to see a physiotherapist belongs to an open spot; a closed spot's page has none (v5 §13.5, lead 2026-12-18)
+    if (h.open) expect(screen.getByText(/fysiotherapeut/)).toBeInTheDocument();
+    else expect(screen.queryByText(/fysiotherapeut/)).toBeNull();
     expect(container.textContent).not.toMatch(RAW);
   });
 });

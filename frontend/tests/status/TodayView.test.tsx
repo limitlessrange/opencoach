@@ -89,15 +89,20 @@ describe("Today (design v3 §3.1): morning, data in", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Hoe het met je gaat" })).toBeInTheDocument();
   });
 
-  it("B17: with no spot 'Er doet iets pijn' is the only row, a list row to the body editor; the old 'Tik het aan in Lichaam' hint is gone", async () => {
+  it("B17 / BL-265: with no spot there is no Je lijf card and no gap; 'Er doet iets pijn' stands once, in the check-in card, a list row to the body editor; the old 'Tik het aan in Lichaam' hint is gone", async () => {
     setActiveLang("nl");
     const none: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots: [] } };
     serve(none);
     const { container } = render(<TodayView />);
     await ready();
-    const rows = within(container.querySelector(".v4-spots-out .v3-heal") as HTMLElement).getAllByRole("link");
-    expect(rows.map((l) => l.getAttribute("href"))).toEqual(["/body?from=today"]);
+    expect(container.querySelector(".v4-spots-out")).toBeNull();
+    expect(container.querySelector(".v5-body")).toBeNull();
+    const rows = container.querySelectorAll<HTMLAnchorElement>(".v5-new");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].closest(".v4-check")).not.toBeNull();
+    expect(rows[0].getAttribute("href")).toBe("/body?from=today");
     expect(rows[0].querySelector("b")?.textContent).toBe("Er doet iets pijn");
+    expect(rows[0].querySelector("small")?.textContent).toBe("Een nieuwe plek, ook stijf of met spierpijn");
     expect(container.textContent).not.toMatch(/Ergens pijn of stijf/);
     expect(container.textContent).not.toMatch(/Tik het aan in Lichaam/);
   });
@@ -111,9 +116,9 @@ describe("Today (design v3 §3.1): morning, data in", () => {
     const heal = container.querySelector(".v4-spots-out .v3-heal") as HTMLElement;
     expect(container.querySelector(".v3-answer[data-domain=RECOVERY] .v3-heal")).toBeNull();
     const spots = within(heal).getAllByRole("link");
-    // D81 B17: "Er doet iets pijn" is always the LAST row
-    expect(spots.map((l) => l.getAttribute("href"))).toEqual(["/body/gastrocnemius-right", "/body/knee-left", "/body?from=today"]);
-    expect(spots[2]).toHaveTextContent(/^Er doet iets pijnOok als iets stijf is of spierpijn heeft\. Kies waar, dan vragen we elke dag hoe het gaat\.$/);
+    // BL-265: "Er doet iets pijn" left this card for the check-in card; Je lijf is the open spots only
+    expect(spots.map((l) => l.getAttribute("href"))).toEqual(["/body/gastrocnemius-right", "/body/knee-left"]);
+    expect(within(heal).queryByText("Er doet iets pijn")).toBeNull();
     expect(spots[0]).toHaveTextContent(/dag 4 · Op schema/);
     expect(spots[1]).toHaveTextContent(/Gaat beter/);
     expect(heal.closest("a")).toBeNull();
@@ -200,7 +205,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(within(energy).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Leeg", "Moe", "Oké", "Fris", "Vol"]);
     expect(within(panel).queryAllByRole("radio", { checked: true })).toHaveLength(0);
     expect(panel.querySelector(".v5-feel-st")).toHaveTextContent("Telt mee in je advies");
-    expect(within(panel).getByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Nog 2 zere plekken" })).toBeInTheDocument();
     expect(within(panel).queryAllByRole("radiogroup")).toHaveLength(1); // the spots are not open yet
     expect(panel.querySelector(".ui-btn, .ui-btn2, .v3-btn")).toBeNull();
     expect(container.querySelectorAll(".v3-btn, .ui-btn")).toHaveLength(0);
@@ -226,25 +231,25 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       await ready();
       const reads = () => fetch.mock.calls.filter((c) => c[0] === "/api/status").length;
       const before = reads();
-      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
       expect(screen.getAllByRole("radiogroup")).toHaveLength(3);
       act(() => announceRefresh([token]));
       await waitFor(() => expect(reads()).toBe(before + 1));
       // frozen questions were dropped: the card is new, the spots wait behind their link again
-      expect(await screen.findByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Nog 2 zere plekken" })).toBeInTheDocument();
       expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
       unmount();
     }
   });
 
-  it("'Nog 2 plekken' opens all due spots at once under the status line, the link goes, focus moves to the first track: one radio track per question, no Antwoorden / Later / Opslaan", async () => {
+  it("'Nog 2 zere plekken' opens all due spots at once under the status line, the link goes, focus moves to the first track: one radio track per question, no Antwoorden / Later / Opslaan", async () => {
     setActiveLang("nl");
     serve(f.morning);
     const { container } = render(<TodayView />);
     await ready();
-    await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
     const panel = screen.getByRole("heading", { name: "Hoe voel je je?" }).closest("section") as HTMLElement;
-    expect(within(panel).queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(within(panel).queryByRole("button", { name: /^Nog \d zere plek/ })).toBeNull();
     expect(within(panel).getAllByRole("radiogroup")).toHaveLength(3);
     const first = within(within(panel).getByRole("radiogroup", { name: "Rechter bovenste kuit vergeleken met gisteren" })).getAllByRole("radio")[0];
     expect(first).toHaveFocus();
@@ -274,7 +279,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     // the spots link stands beside the status line: the short form
     expect(await screen.findByText("Opgeslagen")).toBeInTheDocument();
     expect(document.querySelector(".v5-feel-st")).toHaveTextContent(/^Opgeslagen$/);
-    await user.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    await user.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
     await user.click(screen.getAllByRole("radio", { name: "Zelfde" })[0]);
     await user.click(screen.getAllByRole("radio", { name: "Beter" })[1]);
     await waitFor(() => expect(putsOf(fetch)).toHaveLength(3));
@@ -323,7 +328,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(line.textContent).toContain(`opgeslagen${String.fromCharCode(0xa0)}· Opnieuw`); // S2: the dot never starts a line
     expect(screen.getByRole("radio", { name: "Moe" })).toHaveAttribute("aria-checked", "false");
     expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
-    expect(screen.getByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nog 2 zere plekken" })).toBeInTheDocument();
     expect(line).not.toHaveTextContent("Opgeslagen");
     await userEvent.click(within(line).getByRole("button", { name: "Opnieuw" }));
     await waitFor(() => expect(putsOf(fetch)).toHaveLength(2));
@@ -335,7 +340,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     const fetch = serveCheckin(true);
     render(<TodayView />);
     await ready();
-    await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
     await userEvent.click(screen.getAllByRole("radio", { name: "Zelfde" })[0]);
     const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
     await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("‘Zelfde’ is niet opgeslagen · Opnieuw"));
@@ -354,7 +359,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     serve(noSpots, { ...home, body: { ...home.body, followUps: [] } }, (method, path) => (method === "PUT" && path.includes("checkin") ? json({ date: f.DATE, energy: 2, updatedAt: f.morning.now }) : undefined));
     const { unmount } = render(<TodayView />);
     await ready();
-    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Nog \d zere plek/ })).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "Moe" }));
     const line = document.querySelector(".v5-feel-st") as HTMLElement;
     await waitFor(() => expect(line).toHaveTextContent("Opgeslagen · telt mee in je advies"));
@@ -394,7 +399,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(document.querySelector(".v5-feel-st")).toHaveTextContent("Telt mee in je advies");
   });
 
-  it("evening: the same card, the journal row stands above the hairline and 'Vraag je coach' in the open state and with the spots open", async () => {
+  it("evening: the same card, 'Er doet iets pijn' under the status line and the journal row LAST (after it, with a hairline) in the open state and with the spots open", async () => {
     setActiveLang("nl");
     const open: Status = { ...f.evening, verdict: { ...f.evening.verdict, checkin: { done: false, energy: null, spotAnswers: [] } } };
     serve(open);
@@ -402,13 +407,19 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     await ready();
     const card = container.querySelector(".v4-check") as HTMLElement;
     const journal = within(card).getByRole("link", { name: /Iets dat je dag kleurde/ });
+    const pain = within(card).getByRole("link", { name: /^Er doet iets pijn/ });
     expect(journal).toHaveAttribute("href", "/journal?from=check-in");
     expect(journal.querySelector(".ui-chev")).not.toBeNull(); // N2: the grey chevron of the other rows, not a bold "›"
     expect(journal.querySelector("b[aria-hidden]")).toBeNull();
-    expect(journal.nextElementSibling).toBe(within(card).getByRole("link", { name: "Vraag je coach" }));
-    expect(card.querySelector(".v5-feel-foot")?.nextElementSibling).toBe(journal);
-    await userEvent.click(within(card).getByRole("button", { name: /^Nog \d plek/ }));
-    expect(within(card).getByRole("link", { name: /Iets dat je dag kleurde/ }).nextElementSibling).toBe(within(card).getByRole("link", { name: "Vraag je coach" }));
+    expect(pain.nextElementSibling).toBe(journal);
+    expect(journal.nextElementSibling).toBeNull();
+    expect(card.querySelector(".v5-feel-foot")?.nextElementSibling).toBe(pain);
+    expect(card.querySelectorAll(".v5-new")).toHaveLength(1);
+    await userEvent.click(within(card).getByRole("button", { name: /^Nog \d zere plek/ }));
+    const painOpen = within(card).getByRole("link", { name: /^Er doet iets pijn/ });
+    expect(painOpen.previousElementSibling).toBe(card.querySelectorAll(".v4-q")[card.querySelectorAll(".v4-q").length - 1]);
+    expect(painOpen.nextElementSibling).toBe(within(card).getByRole("link", { name: /Iets dat je dag kleurde/ }));
+    expect(card.querySelectorAll(".v5-new")).toHaveLength(1);
   });
 
   it("Wijzig opens the words and today's answered spots, all selected, with '✓ Opgeslagen'", async () => {
@@ -420,7 +431,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(screen.getByRole("radio", { name: "Oké" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getAllByRole("radio", { checked: true })).toHaveLength(3);
     expect(document.querySelector(".v5-feel-st")).toHaveTextContent(/^Opgeslagen$/);
-    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Nog \d zere plek/ })).toBeNull();
   });
 
   it("a spot answered gets its own line under its track, and after Opnieuw succeeded the focus is on the selected word", async () => {
@@ -433,7 +444,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     });
     render(<TodayView />);
     await ready();
-    await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
     const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
     await userEvent.click(within(row).getByRole("radio", { name: "Zelfde" }));
     await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("niet opgeslagen"));
@@ -467,6 +478,8 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       sent,
       ok: (i: number) => act(async () => waiting[i](stored(sent[i].body))),
       fail: (i: number) => act(async () => waiting[i](json({}, 500))),
+      /** 409 NO_FOLLOW_UP: the spot was removed elsewhere meanwhile (refused for good). */
+      refuse: (i: number) => act(async () => waiting[i](json({ code: "NO_FOLLOW_UP" }, 409))),
     };
   }
   const noSpots = (s: Status = f.morning): Status => ({ ...s, recovery: { ...s.recovery, spots: [] } });
@@ -578,7 +591,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(word("Moe"));
     await server.ok(0);
-    await user.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+    await user.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
     await user.click(screen.getAllByRole("radio", { name: "Zelfde" })[0]); // slow
     await user.click(screen.getAllByRole("radio", { name: "Beter" })[1]); // fast
     await server.ok(2);
@@ -806,7 +819,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       const server = slowPuts(true, (method, path) => (method === "GET" && path === "/api/healing/gastrocnemius-right" ? json(f.healingCalf) : undefined));
       const card = render(<TodayView />);
       await ready();
-      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
       const row = () => document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
       await userEvent.click(within(row()).getByRole("radio", { name: "Zelfde" }));
       await userEvent.click(within(row()).getByRole("radio", { name: "Slechter" }));
@@ -820,7 +833,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       page.unmount();
       render(<TodayView />);
       await ready();
-      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
       expect(within(row()).getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true");
     });
 
@@ -832,7 +845,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       await ready();
       await userEvent.click(word("Moe"));
       await server.ok(0);
-      await userEvent.click(screen.getByRole("button", { name: /^Nog 1 plek/ }));
+      await userEvent.click(screen.getByRole("button", { name: /^Nog 1 zere plek/ }));
       const row = () => document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
       await userEvent.click(within(row()).getByRole("radio", { name: "Zelfde" }));
       await server.fail(1);
@@ -845,7 +858,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       render(<TodayView />);
       await ready();
       expect(await screen.findByText(/Meegenomen · je advies/, undefined, { timeout: 4000 })).toBeInTheDocument();
-      await userEvent.click(screen.getByRole("button", { name: /^Nog 1 plek/ }));
+      await userEvent.click(screen.getByRole("button", { name: /^Nog 1 zere plek/ }));
       expect(row().querySelector(".v4-saved")).not.toHaveTextContent("niet opgeslagen");
       expect(within(row()).getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "true");
     });
@@ -879,7 +892,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       });
       const first = render(<TodayView />);
       await ready();
-      await userEvent.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
       const row = () => document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
       await userEvent.click(within(row()).getByRole("radio", { name: "Slechter" }));
       first.unmount();
@@ -894,6 +907,43 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       await userEvent.click(within(row()).getByRole("button", { name: "Opnieuw" }));
       expect(server.sent).toHaveLength(2);
       expect(server.sent[1]).toEqual(server.sent[0]); // the same answer again
+    });
+
+    it("§13.5 refused for good: the spot's line says so with no Opnieuw, the track goes back, the tap that waited behind it is dropped; the next visit of the card is without it", async () => {
+      setActiveLang("nl");
+      const server = slowPuts(true);
+      const first = render(<TodayView />);
+      await ready();
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
+      const row = () => document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+      await userEvent.click(within(row()).getByRole("radio", { name: "Slechter" }));
+      await userEvent.click(within(row()).getByRole("radio", { name: "Beter" })); // waits behind it
+      await server.refuse(0);
+      expect(row().querySelector(".v4-saved")).toHaveTextContent("Deze plek staat niet meer open, je antwoord is niet opgeslagen.");
+      expect(within(row()).queryByRole("button", { name: "Opnieuw" })).toBeNull();
+      expect(within(row()).getByRole("radio", { name: "Slechter" })).toHaveAttribute("aria-checked", "false");
+      expect(within(row()).getByRole("radio", { name: "Beter" })).toHaveAttribute("aria-checked", "false");
+      expect(server.sent).toHaveLength(1); // the waiting tap was dropped, not sent
+      first.unmount();
+      render(<TodayView />);
+      await ready();
+      // not held: the card does not open itself for it, and the refusal is gone
+      expect(screen.getByRole("button", { name: "Nog 2 zere plekken" })).toBeInTheDocument();
+      expect(document.querySelector('[data-q="gastrocnemius-right"]')).toBeNull();
+    });
+
+    it("BL-295: a spot reported for the first time today is not counted in the link, even when an older /api/home still lists its follow-up", async () => {
+      setActiveLang("nl");
+      const day1 = { ...f.calf, part: "wrist-left", since: f.morning.date, day: 1 };
+      const s: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots: [...f.morning.recovery.spots, day1] } };
+      const home = f.homeFor(s);
+      const listed = { ...home, body: { ...home.body, followUps: [...home.body.followUps, { part: "wrist-left", last: { date: s.date, kind: day1.kind, severity: day1.severity }, onsetAfter: [], since: s.date }] } };
+      slowPuts(true, (method, path) => (method === "GET" && path === "/api/home" ? json(listed) : undefined), s);
+      render(<TodayView />);
+      await ready();
+      expect(screen.getByRole("button", { name: "Nog 2 zere plekken" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
+      expect(document.querySelector('[data-q="wrist-left"]')).toBeNull();
     });
 
     it("the re-read comes due while the page is still loading: it is not spent there, it runs once when the card is back", async () => {
@@ -934,7 +984,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
       render(<TodayView />);
       await ready();
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      await user.click(screen.getByRole("button", { name: "Nog 2 plekken" }));
+      await user.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
       const knee = document.querySelector('[data-q="knee-left"]') as HTMLElement;
       expect(within(knee).queryAllByRole("radio", { checked: true })).toHaveLength(0);
       await user.click(within(document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement).getByRole("radio", { name: "Zelfde" }));
@@ -1011,7 +1061,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     serve(f.nightPending, f.homeFor(f.nightPending), (method, path) => (method === "PUT" && path.includes("follow-up") ? json(f.homeFor(after).body) : undefined));
     render(<TodayView />);
     await ready();
-    await userEvent.click(screen.getByRole("button", { name: /^Nog \d plek/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Nog \d zere plek/ }));
     const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
     expect(row.querySelector(".v4-saved")).toBeEmptyDOMElement(); // there from the moment its track is open
     await userEvent.click(within(row).getByRole("radio", { name: "Zelfde" }));
@@ -1086,7 +1136,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(radios[2]).toHaveAttribute("aria-checked", "true");
   });
 
-  it("with three spots: 2 rows + 'en 1 andere' under Herstel; 'Nog 3 plekken' opens all three at once, focus on the first track; 'Nog 1 plek' for one", async () => {
+  it("with three spots: 2 rows + 'en 1 andere' under Herstel; 'Nog 3 zere plekken' opens all three at once, focus on the first track; 'Nog 1 plek' for one", async () => {
     setActiveLang("nl");
     serve(f.threeSpots);
     const { container, unmount } = render(<TodayView />);
@@ -1095,17 +1145,17 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     expect(screen.getByRole("link", { name: /^en 1 andere: rechter voorste schouder/ })).toHaveAttribute("href", "/body/front-deltoid-right");
     expect(screen.getByText("Telt mee in je advies")).toBeInTheDocument();
     expect(screen.queryAllByRole("radio", { name: "Weg" })).toHaveLength(0);
-    await userEvent.click(screen.getByRole("button", { name: "Nog 3 plekken" }));
-    expect(screen.getAllByRole("radio", { name: "Weg" })).toHaveLength(3);
-    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
-    expect(within(screen.getAllByRole("radiogroup")[1]).getAllByRole("radio")[0]).toHaveFocus(); // the first spot's track (the energy track is [0])
+    await userEvent.click(screen.getByRole("button", { name: "Nog 3 zere plekken" }));
+    expect(screen.getAllByRole("radio", { name: "Weg" })).toHaveLength(4); // the three spots and the all-spots row above them (BL-264)
+    expect(screen.queryByRole("button", { name: /^Nog \d zere plek/ })).toBeNull();
+    expect(within(screen.getAllByRole("radiogroup")[1]).getAllByRole("radio")[0]).toHaveFocus(); // the all-spots row's first answer (the energy track is [0]); with fewer than three spots the first spot's
     unmount();
     const one: Status = { ...f.morning, recovery: { ...f.morning.recovery, spots: [f.calf] } };
     const home = f.homeFor(one);
     serve(one, { ...home, body: { ...home.body, followUps: home.body.followUps.slice(0, 1) } });
     render(<TodayView />);
     await ready();
-    expect(await screen.findByRole("button", { name: "Nog 1 plek" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Nog 1 zere plek" })).toBeInTheDocument();
   });
 
   it("energy stored earlier, spots due: the five words stand there with the stored word selected and '✓ Opgeslagen' beside the spots link", async () => {
@@ -1116,7 +1166,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     await ready();
     expect(screen.getByRole("radio", { name: "Fris" })).toHaveAttribute("aria-checked", "true");
     expect(document.querySelector(".v5-feel-st")).toHaveTextContent(/^Opgeslagen$/);
-    expect(screen.getByRole("button", { name: "Nog 2 plekken" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nog 2 zere plekken" })).toBeInTheDocument();
   });
 
   it("without /api/home the answers still show; the panel asks only for energy", async () => {
@@ -1125,7 +1175,7 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     render(<TodayView />);
     await ready();
     expect(screen.getByText("Telt mee in je advies")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Nog \d plek/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Nog \d zere plek/ })).toBeNull();
     expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
   });
 });

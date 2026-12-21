@@ -5,6 +5,7 @@ import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.Mornings
 import dev.opencoach.core.model.HeartRateSample
+import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.port.WorkoutQueries
 import dev.opencoach.core.route.Route
 import dev.opencoach.core.route.RouteProjection

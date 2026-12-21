@@ -49,7 +49,6 @@ interface DagboekDict {
     fun zoomTitle(region: String, front: Boolean): String
     val wholeBody: String
     val zoomHint: String
-    val followTitle: String
     fun followQuestion(part: String): String
     val markedTitle: String
     val markedNone: String
@@ -132,7 +131,6 @@ object NlDagboek : DagboekDict {
     override fun zoomTitle(region: String, front: Boolean) = "$region · ${if (front) "voorkant" else "achterkant"}"
     override val wholeBody = "Hele lichaam"
     override val zoomHint = "Tik op de spier die je voelt."
-    override val followTitle = "Vandaag nog te beantwoorden"
     override fun followQuestion(part: String) = "Hoe is je $part vandaag?"
     override val markedTitle = "Gemarkeerd"
     override val markedNone = "Niets gemarkeerd. Dat het goed voelt is ook goed om te weten."
@@ -217,7 +215,6 @@ object EnDagboek : DagboekDict {
     override fun zoomTitle(region: String, front: Boolean) = "$region · ${if (front) "front" else "back"}"
     override val wholeBody = "Whole body"
     override val zoomHint = "Tap the muscle you feel."
-    override val followTitle = "Still to answer today"
     override fun followQuestion(part: String) = "How is your $part today?"
     override val markedTitle = "Marked"
     override val markedNone = "Nothing marked. Feeling fine is good to know too."

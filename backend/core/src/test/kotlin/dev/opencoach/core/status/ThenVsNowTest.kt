@@ -1,7 +1,7 @@
 package dev.opencoach.core.status
 
 import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.rating
 import dev.opencoach.core.dashboard.Dashboard

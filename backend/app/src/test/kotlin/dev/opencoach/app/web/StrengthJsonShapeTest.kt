@@ -3,7 +3,7 @@ package dev.opencoach.app.web
 import dev.opencoach.app.support.WebMvcCurrentUser
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodyLogRow
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.BodySource
 import dev.opencoach.core.TEST_USER

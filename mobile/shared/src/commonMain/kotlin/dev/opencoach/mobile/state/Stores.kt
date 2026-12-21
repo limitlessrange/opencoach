@@ -179,6 +179,9 @@ class TodayStore(
         _visit.value += 1
     }
 
+    /** A visit of the spot page or the body page starts: a refusal of the last visit is gone (v5 section 13.5, "Refused for good"). */
+    fun endRefusals() { queue?.saver?.endRefusals() }
+
     /** PUT /api/checkin/today for one tap (through the day's queue, [checkinQueue]). */
     fun answerEnergy(energy: Int) = queueFor(statusDate()).tap(ENERGY, CheckinAnswer.Energy(energy))
 
@@ -225,6 +228,7 @@ class TodayStore(
             onStored = { key -> onAnswered(); if (key != ENERGY) onSpotStored() },
             mayStart = sessionAlive,
             clock = clock,
+            refused = CheckinSaver::isRefused,
         )
         saver.observe { v ->
             _checkinView.value = v
@@ -629,6 +633,6 @@ class AppStores(
         scope, api, onChanged = { today.status.reload(); today.home.reload(); strength.overview.reload() },
         // v5 section 13.5: the body page's spot answer goes through the day's check-in queue, like the card and the spot page.
         answerVia = { part, answer -> today.answerSpot(part, answer) },
-        queue = BodyQueue(today.checkinView, today.status.state, { today.checkinQueue(it) }, { today.retry(it) }),
+        queue = BodyQueue(today.checkinView, today.status.state, { today.checkinQueue(it) }, { today.retry(it) }, { today.endRefusals() }),
     )
 }

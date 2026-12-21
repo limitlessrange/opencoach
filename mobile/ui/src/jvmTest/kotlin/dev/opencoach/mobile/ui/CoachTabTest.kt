@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
@@ -63,7 +66,7 @@ class CoachTabTest {
     }
 
     @Test
-    fun `the Vandaag line is the last row of the Even checken card and asks the Coach tab with the composer focused`() = runDesktopComposeUiTest(393, 1800) {
+    fun `the Vandaag line is the first row of the doors card and asks the Coach tab with the composer focused`() = runDesktopComposeUiTest(393, 2600) {
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         val shell = Shell()
         setContent {
@@ -72,16 +75,44 @@ class CoachTabTest {
                 TodayScreen(s.today, h.settings.jargon, {}, { token -> shell.pushed += token.substringBefore(':') to token.substringAfter(':', "") }, regular = false, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach)
             }
         }
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.COACH_LINE, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() && onAllNodesWithTag(TodayTags.PROMPT, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.COACH_LINE, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() && onAllNodesWithTag(TodayTags.DOORS, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         waitForIdle()
-        val prompt = onAllNodesWithTag(TodayTags.PROMPT, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val doors = onAllNodesWithTag(TodayTags.DOORS, useUnmergedTree = true).fetchSemanticsNodes().first()
         val line = onAllNodesWithTag(TodayTags.COACH_LINE, useUnmergedTree = true).fetchSemanticsNodes().first()
-        // V5-2 §13.1 row 4: the LAST ROW of the card (inside it, its foot on the card's foot), under the card's header and its Primary.
-        val cardFoot = prompt.positionInRoot.y + prompt.size.height
-        assertTrue(line.positionInRoot.y > prompt.positionInRoot.y + 44f, "the line (${line.positionInRoot.y}) sits under the card's header (${prompt.positionInRoot.y})")
-        assertTrue(line.positionInRoot.y + line.size.height <= cardFoot + 1f, "the line ends inside the card (foot $cardFoot)")
-        assertTrue(cardFoot - (line.positionInRoot.y + line.size.height) <= 1f, "the line is the card's LAST row: its foot ${line.positionInRoot.y + line.size.height} is the card's foot $cardFoot")
-        assertTrue(onAllNodesWithText("Vraag je coach", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(), "the line says chat.placeholderShort")
+        // BL-265 (v5 §13.1 row 9): the FIRST row of the doors card, inside it, above every other row of it (the disclosure row is the last one).
+        assertTrue(line.boundsInRoot.top >= doors.boundsInRoot.top && line.boundsInRoot.bottom <= doors.boundsInRoot.bottom + 1f, "the row is inside the doors card")
+        val others = onAllNodes(hasAnyAncestor(hasTestTag(TodayTags.DOORS)) and hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().filter { it.id != line.id }
+        assertTrue(others.size >= 2, "the other doors are there: ${others.size}")
+        assertTrue(others.all { line.boundsInRoot.bottom <= it.boundsInRoot.top + 1f }, "every other door stands under it")
+        // A list row without a preview line (GcListItem's own minimum; the hairline takes a pixel off the measured box).
+        assertTrue(line.boundsInRoot.height >= 40f, "a list row: ${line.boundsInRoot.height}")
+        // In the check-in card it is gone.
+        assertTrue(onAllNodes(hasText("Vraag je coach") and hasAnyAncestor(hasTestTag(TodayTags.PROMPT)), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "not a row of the check-in card any more")
+        // One button for VoiceOver: one merged node with the label, its children not listed.
+        val merged = onNodeWithTag(TodayTags.COACH_LINE).fetchSemanticsNode()
+        assertEquals("Vraag je coach", merged.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(""), "one spoken label")
+        assertEquals(Role.Button, merged.config.getOrNull(SemanticsProperties.Role), "spoken as a button")
+        onNodeWithTag(TodayTags.COACH_LINE, useUnmergedTree = true).performScrollTo().performClick()
+        assertEquals(listOf("coach" to "focus"), shell.pushed)
+    }
+
+    @Test
+    fun `the Vandaag coach row stays first in the doors card with the coach off`() = runDesktopComposeUiTest(393, 2600) {
+        dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
+        val shell = Shell()
+        val integrationsOff = """{"secretsReady":true,"calendar":{"feeds":[]},"mealie":{"configured":false,"baseUrl":null,"status":null,"errorCode":null,"recipeCount":null,"lastFetchedAt":null},"coach":{"provider":"openai-compatible","providerName":"Google Gemini","available":false,"enabled":false}}"""
+        setContent {
+            Native(shell, mapOf("/api/integrations" to integrationsOff)) { h ->
+                val s = h.stores
+                TodayScreen(s.today, h.settings.jargon, {}, { token -> shell.pushed += token.substringBefore(':') to token.substringAfter(':', "") }, regular = false, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach)
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(TodayTags.COACH_LINE, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        // The coach is off: the doors card's first row stays (the page it opens says so, v5 §15.6).
+        val line = onAllNodesWithTag(TodayTags.COACH_LINE, useUnmergedTree = true).fetchSemanticsNodes().first()
+        val others = onAllNodes(hasAnyAncestor(hasTestTag(TodayTags.DOORS)) and hasClickAction(), useUnmergedTree = true).fetchSemanticsNodes().filter { it.id != line.id }
+        assertTrue(others.all { line.boundsInRoot.bottom <= it.boundsInRoot.top + 1f }, "still first")
         onNodeWithTag(TodayTags.COACH_LINE, useUnmergedTree = true).performScrollTo().performClick()
         assertEquals(listOf("coach" to "focus"), shell.pushed)
     }

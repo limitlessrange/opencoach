@@ -51,6 +51,13 @@ sealed interface AuthState {
     data class Unreachable(val invalidUrl: Boolean = false) : AuthState
 
     /**
+     * A real session answer says the server's api is below [ServerNeed.api] of the app (ADR 0044 section 4, BL-005). The checking frame
+     * shows "Werk je server bij" with [version] (null = not told) and [minimum], "Opnieuw proberen" and "Ander adres"; no stores are
+     * built and no other request is sent. [invalidUrl]: the address typed there was not an address (the form stays, the field is flagged).
+     */
+    data class ServerTooOld(val version: String?, val minimum: String, val invalidUrl: Boolean = false) : AuthState
+
+    /**
      * Show the login screen; [busy] while a login or a re-check runs. [canRetry] stays true after a failed session
      * check, whatever the user types or taps next (R10: the app never ends in a state it cannot leave).
      */
@@ -73,6 +80,8 @@ class AuthStore(
     initial: AuthState = AuthState.Checking,
     /** The session check counts as "unreachable" after this long (R12); null = no limit (tests with virtual time). */
     private val sessionTimeoutMs: Long? = 8_000,
+    /** What the app needs of the server; tests raise it. */
+    private val minServer: ServerNeed = MIN_SERVER,
 ) {
     private val _state = MutableStateFlow(initial)
     val state: StateFlow<AuthState> = _state.asStateFlow()
@@ -197,7 +206,8 @@ class AuthStore(
     fun useServer(serverUrl: String): Job = scope.launch {
         checkSeq++
         if (!settings.setServerUrl(serverUrl)) {
-            _state.value = AuthState.Unreachable(invalidUrl = true)
+            val now = _state.value
+            _state.value = if (now is AuthState.ServerTooOld) now.copy(invalidUrl = true) else AuthState.Unreachable(invalidUrl = true)
             return@launch
         }
         _generation.value += 1
@@ -237,6 +247,11 @@ class AuthStore(
                 ?: throw ApiException(ApiException.Kind.NETWORK)
             if (mine != checkSeq) return
             val session = answer.session
+            // ADR 0044 section 4: a server below the app's minimum is turned away before anything else; only a real answer can do it.
+            if (answer.real && tooOld(session)) {
+                serverTooOld(session)
+                return
+            }
             // Only a real body is remembered per address: the stand-in of a 404 must never make a later outage open the app.
             if (answer.real) settings.rememberAuthEnabled(session.authEnabled, url)
             when {
@@ -254,6 +269,15 @@ class AuthStore(
             if (mine != checkSeq) return
             fail(e)
         }
+    }
+
+    private fun tooOld(session: dev.opencoach.mobile.api.AuthSession): Boolean = (session.server?.api ?: 0) < minServer.api
+
+    private fun serverTooOld(session: dev.opencoach.mobile.api.AuthSession) {
+        _canLogOut.value = false
+        _username.value = null
+        _role.value = null
+        _state.value = AuthState.ServerTooOld(session.server?.version, minServer.version)
     }
 
     private fun fail(e: ApiException) {
@@ -324,7 +348,12 @@ class AuthStore(
             // trouble opens the app; a 403 PASSWORD_CHANGE_REQUIRED on the first data call still ends up on the
             // blocking screen. (The generation was bumped above, so the app builds fresh stores either way.)
             val user = try {
-                api().session().user
+                val answer = api().sessionAnswer()
+                if (answer.real && tooOld(answer.session)) {
+                    serverTooOld(answer.session)
+                    return
+                }
+                answer.session.user
             } catch (e: ApiException) {
                 if (e.status == 401 && e.code == UNAUTHENTICATED) {
                     tokens.clear()
@@ -385,7 +414,8 @@ class AuthStore(
                 }
                 val demo = try {
                     val answer = (if (sessionTimeoutMs == null) api().sessionAnswer(quick = true) else withTimeoutOrNull(sessionTimeoutMs) { api().sessionAnswer(quick = true) })
-                    answer?.takeIf { it.real }?.session?.demo?.takeIf { it.username.isNotBlank() && it.password.isNotEmpty() }
+                    // ADR 0044 section 4: a demo server below the app's minimum ends as any demo failure, before its login.
+                    answer?.takeIf { it.real && !tooOld(it.session) }?.session?.demo?.takeIf { it.username.isNotBlank() && it.password.isNotEmpty() }
                 } catch (_: ApiException) {
                     null
                 }

@@ -209,7 +209,6 @@
 .ui-seg input:not(:checked) + label:hover { color: var(--ink); }
 .ui-seg input:checked + label { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
 .ui-seg input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ui-seg-energy label { min-height: 56px; font-size: var(--fs-subhead); }
 /* The same control as links or buttons (Verloop's Overzicht · Trainingen · Dagboek, a chart's range). */
 .ui-switch { display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 2px; padding: 3px; background: var(--seg-track); border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--hair); }
 .ui-switch a, .ui-switch button { position: relative; display: grid; place-items: center; min-width: var(--tap-min); min-height: max(38px, var(--tap-min)); padding: 0 var(--sp-3); border-radius: var(--r-inner); font-size: var(--fs-footnote); font-weight: 500; color: var(--ink2); background: transparent; border: 0; white-space: nowrap; }
@@ -299,7 +298,7 @@
 :where(input, textarea, select):where(:focus), .cm-pick:focus { border-color: var(--ink2); }
 :where(input, textarea, select):where([aria-invalid="true"]), .cm-pick[data-invalid] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 :where(input, textarea, select):where(:disabled) { color: var(--ink3); }
-.auth-field > label, .cs-field > label:not(.cs-check), .fa-field > label, .settingsForm > label, .kr-field > span, .jr-time > span, .hm-tag > span {
+.auth-field > label, .cs-field > label:not(.cs-check), .fa-field > label, .settingsForm > label, .kr-field > span, .jr-time > span {
   padding-left: var(--sp-4); font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2);
 }
 .cs-field > .cs-err, .fa-field > .fa-err {
@@ -419,10 +418,6 @@ a.ui-tile:hover { background: var(--surface2); }
   .ui-cols > .ui-col { display: flex; }
   .ui-cols > .ui-col > * { order: 0 !important; }
   .ui-cols.ui-wide-l { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-  .ui-phone-only { display: none !important; }
-}
-@media (max-width: 1099.98px) {
-  .ui-wide-only { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) { .ui-shell * { transition: none !important; } }
 

@@ -2,7 +2,7 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.OTHER_USER
 import dev.opencoach.core.TEST_USER
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.coach.ActionCards
 import dev.opencoach.core.coach.ActionPayload
 import dev.opencoach.core.coach.CoachAction

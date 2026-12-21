@@ -58,8 +58,6 @@ export const journal = {
     whatWasIt: "Wat was het?",
     nap: "Dutje",
     other: "Iets anders",
-    yesterdayAdd: "Gisteren: nog iets toe te voegen?",
-    rowTitle: "Dagboek",
     couldNotSave: "Kon dat niet opslaan.",
     notSaved: (base: string) => `${base} Je antwoord is niet opgeslagen; probeer opnieuw.`,
     logged: (name: string, addWhere: boolean) =>
@@ -68,9 +66,6 @@ export const journal = {
     otherNoted: "Genoteerd. Hier vragen we niet meer naar.",
   },
   text: {
-    nothingToday: "Vandaag nog niets genoteerd",
-    todayLine: (list: string) => `Vandaag: ${list}`,
-    yesterdayLine: (list: string) => `Gisteren: ${list}`,
     heartRateGap: (size: string, below: boolean) => `${size} bpm ${below ? "onder" : "boven"}`,
     heartRateClause: (gap: string) => `Hartslag ${gap} normaal voor dat moment.`,
     detailWithHr: (impact: string, gap: string) => `${impact}, hartslag ${gap} normaal`,

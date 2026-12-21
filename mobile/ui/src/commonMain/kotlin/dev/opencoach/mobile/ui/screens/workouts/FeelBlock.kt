@@ -141,7 +141,7 @@ private fun DueSpots(workoutDate: String?, deviceToday: String) {
     if (due.isEmpty()) return
     val model = StatusText.healing(status.copy(recovery = status.recovery.copy(spots = due)), lang)
     Column(Modifier.testTag(FeelTags.SPOTS)) {
-        SpotRows(model, open = { s -> if (s is TodaySub.Spot) door.open(s.part) }, onNew = null)
+        SpotRows(model, open = { s -> if (s is TodaySub.Spot) door.open(s.part) })
     }
 }
 

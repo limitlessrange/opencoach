@@ -1,6 +1,6 @@
 package dev.opencoach.core.strength
 
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.status.Spot
 import java.time.Instant
 import java.time.LocalDate

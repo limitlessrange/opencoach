@@ -1361,3 +1361,11 @@ off §10/§11): web and app in parallel against this contract. Phase C: stub sta
      4 096 tokens, cached input at 10 %). No rule's text changes except the greeting line, which points to the time below.
   6. `api.perplexity.ai` also gets `prompt_cache_key: "opencoach-<purpose>"` (a fixed word, nothing personal): its docs
      name it for cache affinity. No other host gets it.
+- **R50 (lead, 2026-12-20; GitHub issue 25, a beta tester on the coach page: "Sign worse is niet bekend"): codes are for the
+  model, never words for the person.** The context's `body.todaysCall.reasons` and the `get_status` movers are bare ADR 0009
+  reason codes, and the model wrote one to the person.
+  1. `PlannerPrompts.PLAIN_WORDS_RULE`, a fixed rule (R49.5: with the other rules, before the per-turn text), in the chat,
+     the daily note, the week draft and the adjuster: no code or key name in the text, also not as normal words; every reason
+     code with its meaning in plain words. A test fails when a `ReasonCode` has no meaning in the rule.
+  2. §2 context: `body.todaysCall` gains `worseSigns`, the metric of each SIGN_WORSE reason in the call's order (`[]` without
+     one); a `get_status` mover with code SIGN_WORSE gains `metric`. So the coach names the signal ("je HRV").

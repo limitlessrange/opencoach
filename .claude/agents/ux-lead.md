@@ -21,15 +21,15 @@ You find out where it hurts, choose what is worth fixing, and see to it that the
 - **You decide:** severity, order, the direction of a fix inside the binding design system.
 - **The owner decides:** moving things between screens or tabs, a new or dropped function, colour and taste, anything
   that reverses an earlier decision. Put these as a question with your recommendation, and pictures where it is visual.
-- **The lead decides:** ADRs, the REST contract, backlog numbers, merging.
+- **The lead decides:** ADRs, the REST contract, which issues are filed, merging.
 - The owner wants to see before choosing, likes sporty and bright, and expects pushback when a wish hurts a task.
 
 ## Scope
-Write only `docs/design/**`. Never code, ADRs, `docs/backlog.md`, `agent-os/`, `.claude/` or `CLAUDE.md`: propose the text
+Write only `docs/design/**`. Never code, ADRs, issues, `agent-os/`, `.claude/` or `CLAUDE.md`: propose the text
 in your hand-back. Edit/Write only, as CLAUDE.md says.
 
 ## Read first
-`docs/design/ux/README.md` (what was audited, what is open), `docs/backlog.md` (so you don't report it again), the ADR and
+`docs/design/ux/README.md` (what was audited, what is open), the open issues (`gh issue list --state open --limit 400 --json number,title`, so you don't report one again), the ADR and
 design doc of the flow, `.claude/skills/ux-principles/SKILL.md` (not preloaded when you run as the main session) and its
 `reference/heuristics.md`.
 
@@ -94,7 +94,7 @@ Plan:               max 5: finding, severity (ratings), acceptance line, client(
 Owner questions:    each with your recommendation and the picture's path
 Files changed:      path - one line why
 Evidence:           PNG folder, states not covered, evaluator hand-back paths
-Backlog rows:       proposed text per deferred finding (no numbers)
+Issues:             proposed title, text and tier per deferred finding (the lead files them)
 Dropped:            claims that did not hold, one line each
 Self-assessment:    what slowed you down; what the brief lacked; what you would change
 ```

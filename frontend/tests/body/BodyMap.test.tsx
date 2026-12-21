@@ -10,6 +10,12 @@ import { body, openEdge, openLowerBack, openTrendSame } from "../fixtures/home";
 
 const ids = (JSON.parse(readFileSync(join(__dirname, "../../../docs/adr/0009-body-parts.json"), "utf8")) as { parts: { id: string }[] }).parts.map((p) => p.id);
 const noop = () => {};
+/** A part without a rating opens with nothing chosen (BL-262): both questions are answered before Save works. */
+const choose = () => {
+  fireEvent.click(screen.getByRole("radio", { name: "Sore" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Mild" }));
+};
+const checked = () => screen.queryAllByRole("radio").filter((r) => (r as HTMLInputElement).checked);
 
 describe("BodyMap (controlled)", () => {
   it("lists every catalogue id in the list fallback, each a button that opens the picker", () => {
@@ -68,6 +74,46 @@ describe("BodyMap (controlled)", () => {
     await waitFor(() => expect(screen.queryByRole("group", { name: /rotator cuff/i })).not.toBeInTheDocument());
   });
 
+  it("opens an unrated part with nothing chosen: Save waits for both answers, then sends exactly those (BL-262)", () => {
+    const onRate = vi.fn().mockResolvedValue(true);
+    const { container } = render(<BodyMap entries={[]} onRate={onRate} onClear={noop} />);
+    fireEvent.click(container.querySelector('[data-list-part="lower-back"]')!);
+    expect(screen.getAllByRole("radio")).toHaveLength(6);
+    expect(checked()).toHaveLength(0);
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    fireEvent.click(screen.getByRole("radio", { name: "Stiff" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled(); // only one question answered
+    fireEvent.click(screen.getByRole("radio", { name: "Bad" }));
+    expect(onRate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onRate).toHaveBeenCalledTimes(1);
+    expect(onRate).toHaveBeenCalledWith("lower-back", "STIFF", "BAD");
+  });
+
+  it("opens a rated part (today's or an open spot's) with its own values and Save works at once", () => {
+    const onRate = vi.fn().mockResolvedValue(true);
+    const { container } = render(<BodyMap entries={[]} open={[openLowerBack]} onRate={onRate} onClear={noop} />);
+    fireEvent.click(container.querySelector('[data-list-part="lower-back"]')!);
+    expect(checked()).toHaveLength(2);
+    expect(screen.getByRole("radio", { name: "Sore" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Moderate" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onRate).toHaveBeenCalledWith("lower-back", "SORE", "MODERATE");
+  });
+
+  it("never carries a choice over from one part to the next", () => {
+    const { container } = render(<BodyMap entries={[]} onRate={noop} onClear={noop} />);
+    fireEvent.click(container.querySelector('[data-list-part="lower-back"]')!);
+    choose();
+    expect(checked()).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(container.querySelector('[data-list-part="abs"]')!);
+    expect(checked()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
   it("keeps the picker and the selection open and shows the error when saving resolves to false", async () => {
     const onRate = vi.fn().mockResolvedValue(false);
     const { container } = render(<BodyMap entries={[]} onRate={onRate} onClear={noop} error="Request failed (500)" />);
@@ -102,6 +148,7 @@ describe("BodyMap (controlled)", () => {
     const onRate = vi.fn(() => new Promise<boolean>((r) => (finish = r)));
     const { container, rerender } = render(<BodyMap entries={[]} onRate={onRate} onClear={noop} />);
     fireEvent.click(container.querySelector('[data-list-part="lower-back"]')!);
+    choose();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     rerender(<BodyMap entries={[]} onRate={onRate} onClear={noop} busy />);
     fireEvent.click(container.querySelector('[data-list-part="abs"]')!);
@@ -117,6 +164,7 @@ describe("BodyMap (controlled)", () => {
     const onRate = vi.fn(() => new Promise<boolean>((r) => (finish = r)));
     const { container } = render(<BodyMap entries={[]} onRate={onRate} onClear={noop} />);
     fireEvent.click(container.querySelector('[data-list-part="lower-back"]')!);
+    choose();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(container.querySelector('[data-list-part="abs"]')!); // parent did not mark it busy
     await act(async () => finish(false));
@@ -130,6 +178,7 @@ describe("BodyMap (controlled)", () => {
     const onRate = vi.fn(() => new Promise<boolean>((r) => (finish = r)));
     const { container } = render(<BodyMap entries={[]} onRate={onRate} onClear={noop} />);
     fireEvent.click(container.querySelector('[data-list-part="lower-back"]')!);
+    choose();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     fireEvent.click(container.querySelector('[data-list-part="abs"]')!);
     await act(async () => finish(true));

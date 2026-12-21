@@ -2,7 +2,7 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.body.BodyAnswer
 import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.builder.BodyPartWords
 import dev.opencoach.core.builder.BuilderPorts

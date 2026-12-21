@@ -895,7 +895,8 @@ object StatusText {
         val t = lang.v3
         val c = status.verdict.checkin
         val needEnergy = !c.done
-        val open = status.recovery.spots.filter { !it.answeredToday && it.kind != BodyKind.UNKNOWN }
+        // Which spot is asked (BL-263): a spot of day 1 does not count, so it never reopens a finished card.
+        val open = status.recovery.spots.filter { SpotAsk.due(it, status.date) }
         val count = (if (needEnergy) 1 else 0) + open.size
         val spots = open.map { StripSpot(it.part, severityMark(it.severity), "${BodyParts.label(it.part, lang)}, ${lang.dict.home.kind[it.kind] ?: ""}") }
         val questions = mutableListOf<Piece>()

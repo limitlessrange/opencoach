@@ -3,7 +3,7 @@ package dev.opencoach.core.bodycoach
 import dev.opencoach.core.body.BodyAnswer
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodyLogRow
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.answer
 import dev.opencoach.core.body.rating

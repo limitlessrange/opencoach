@@ -107,7 +107,7 @@ internal object TodayTags {
     const val FOOD = "today.readout.food"
     const val WEIGHT = "today.readout.weight"
     const val PROMPT = "today.prompt"
-    /** ADR 0024 §4.2: "Vraag je coach", the quiet field directly under the prompt slot (below the fold's answers). */
+    /** BL-265 (v5 §13.1 row 9): "Vraag je coach", the first row of the doors card. */
     const val COACH_LINE = "today.coachLine"
     /** The blocked-key card in the verdict's place (the check-in under it keeps [PROMPT]). */
     const val BLOCKED = "today.blocked"
@@ -117,7 +117,7 @@ internal object TodayTags {
     const val CHECK_ASK = "today.checkin.askCoach"
     /** v5 §13.5: the status line under the five words (its text node; ".row" the row, ".retry" the "Opnieuw" button). */
     const val CHECK_STATUS = "today.checkin.status"
-    /** v5 §13.5: the link "Nog 3 plekken ›" that opens all due spots. */
+    /** v5 §13.5: the link "Nog 3 zere plekken ›" that opens all due spots. */
     const val CHECK_SPOTS = "today.checkin.spots"
     /** v5 §13.5: a spot's own track and its own line, followed by the body part's id. */
     const val CHECK_SPOT = "today.checkin.spot."
@@ -155,8 +155,27 @@ internal object TodayTags {
     const val MORE_BODY = "today.more.body"
     /** D78: the open spots (outside the disclosure). */
     const val SPOTS = "today.spots"
-    /** D81 B17: "Er doet iets pijn", the last spot row (also without a spot): opens the body editor sheet at the region picker. */
+    /** The thin chevron at the right end of a navigating row of Vandaag's cards (the spot rows, the pain row). */
+    const val CHEVRON = "today.chevron"
+    /** The hairline above an opened spot of the check-in card, followed by its index (0 = under the energy track's status line). */
+    const val CHECK_SPOT_RULE = "today.checkin.spotRule."
+    /** BL-264 (v5 §13.5): the all-spots row (its title and line; "<this>.line" the line, ".rule" the hairline above it) and its outlined control. */
+    const val CHECK_ALL = "today.checkin.all"
+    const val CHECK_ALL_TRACK = "today.checkin.all.track"
+    const val CHECK_ALL_LINE = "today.checkin.all.line"
+    const val CHECK_ALL_RULE = "today.checkin.all.rule"
+    /** The evening's journal row of the check-in card ("Iets dat je dag kleurde?"). */
+    const val CHECK_MOMENT = "today.checkin.moment"
+    /** The collapsed card's "Dagboek ›". */
+    const val CHECK_JOURNAL = "today.checkin.journal"
+    /** The answered card's sentence ("Meegenomen: …"; its drawn tick is "<this>.tick"). */
+    const val CHECKIN_SAVED = "today.checkin.saved"
+    /** BL-265 (v5 §13.2): "Er doet iets pijn", a row of the check-in card in every state of it (also without a spot): opens the body editor sheet at the region picker. */
     const val SPOT_NEW = "today.spots.new"
+    /** The Even checken card (any state), as one box; the check-in's own PROMPT tag is on the card and moves to the next-step card when one stands under it. */
+    const val CHECKIN_CARD = "today.checkin.card"
+    /** The line under "Er doet iets pijn" (its drawn tick is "<this>.tick"). */
+    const val SPOT_NEW_SUB = "today.spots.new.sub"
     /** V5-2 §13.1: the why card ("Vooral door" + Past / Liever niet), the doors card and "Bij jou gezien" card. */
     const val WHY = "today.why"
     const val DOORS = "today.doors"
@@ -473,7 +492,7 @@ internal fun setupCard(coach: CoachStore?, onOpen: (String) -> Unit, quiet: Bool
 }
 
 /** A door of Vandaag's list (Kracht, Fitter of voorzichtig, Alle cijfers, Dagboek): one row with its preview and ›. */
-internal data class TodayDoor(val title: String, val preview: String?, val onOpen: () -> Unit)
+internal data class TodayDoor(val title: String, val preview: String?, val tag: String? = null, val onOpen: () -> Unit)
 
 /**
  * D78: the one disclosure at the end of Vandaag. The row sits in its own plain section; [body] appears BELOW it (nothing above moves, focus
@@ -494,7 +513,7 @@ internal fun MoreDisclosure(
     val reduced = Gc.motion.reduced
     Column(modifier) {
         GcListSection(Modifier.testTag(TodayTags.DOORS)) {
-            doors.forEach { d -> GcListItem(d.title, supporting = d.preview, onClick = d.onOpen) }
+            doors.forEach { d -> GcListItem(d.title, supporting = d.preview, onClick = d.onOpen, modifier = d.tag?.let { Modifier.testTag(it) } ?: Modifier) }
             if (disclosure) GcListItem(
                 r["today.more"], supporting = r["today.more.sub"], disclosure = open, onClick = onToggle,
                 stateDescription = r[if (open) "disclosure.expanded" else "disclosure.collapsed"],

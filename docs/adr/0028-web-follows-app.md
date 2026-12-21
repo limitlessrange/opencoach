@@ -14,7 +14,7 @@ is already on the web. The settings parity audit (2026-11-30) found one web gap:
 ## Decision (round 1)
 1. **Navigation:** Vandaag (`/`) · Coach (`/coach`) · Eten (`/food`) · Week (`/week`) · Verloop (`/verloop`), in this
    order, with the app's words (`nav.today`, `chat.title`, `food.title`, `nav.week`, `nav.days`). The active item covers
-   its sub-routes: Vandaag ← `/check-in`, `/cijfers`, `/presteren`, `/herstel`, `/slaap`, `/insights`; Coach ← `/coach`;
+   its sub-routes: Vandaag ← `/cijfers`, `/presteren`, `/herstel`, `/slaap`, `/insights`; Coach ← `/coach`;
    Eten ← `/food`; Week ← `/week`; Verloop ← `/verloop`, `/day`, `/workouts`, `/journal`, `/body`, `/exercises`.
    Icons: the existing ones where they fit; Coach and Eten get icons in the same style (designer).
 2. **Verloop segments:** a segmented control Overzicht · Trainingen · Dagboek (`verloop.overview`, `nav.workouts`, the
@@ -97,6 +97,10 @@ is already on the web. The settings parity audit (2026-11-30) found one web gap:
 **Amendment 2026-12-05 (ADR 0033 §3.3, §3.5):** the web sidebar follows the functions like the app's tab bar (ADR 0024
 §4.7): Eten and Week are hidden when off, with the header `+` hidden with Eten; a direct URL to an off function shows
 one line with a link to Instellingen › Functies. Instellingen gains the group Functies directly after Account.
+
+**Amendment 2026-12-17 (owner, `docs/design/ux/2026-12-17-check-in.md` question 4; BL-266):** the web's own `/check-in` page is retired;
+nothing linked to it. The address redirects to Vandaag (`/`), for bookmarks. With it goes, on the web, the question after which training a
+spot got worse (`tagActivityId` on the follow-up): the web sends null, the field stays in the contract (ADR 0009 §7).
 
 ## Consequences
 - Web and app share one IA for the five main places; muscle memory carries over.

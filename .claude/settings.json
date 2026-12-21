@@ -14,7 +14,9 @@
       "Bash(git show:*)",
       "Bash(gh run list:*)",
       "Bash(gh run view:*)",
-      "Bash(gh run watch:*)"
+      "Bash(gh run watch:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh issue view:*)"
     ],
     "deny": [
       "Read(~/.config/garmin/**)",
@@ -28,6 +30,9 @@
       "Bash(git remote add:*)",
       "Bash(curl*personal.connectapi.garmin.com*)",
       "Bash(sed -i:*)",
+      "Bash(cat >*)",
+      "Bash(cat <<*)",
+      "Bash(tee *)",
       "Bash(pkill -f*)",
       "Bash(pkill * -f*)",
       "Bash(killall *)"

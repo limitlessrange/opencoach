@@ -1,8 +1,6 @@
 # The dependencies between packages of dev.opencoach.core that are part of a cycle (CoreArchitectureTest). Only ever remove lines.
-body -> journal
 body -> port
 bodycoach -> body
-bodycoach -> journal
 bodycoach -> port
 bodycoach -> status
 bodycoach -> strength
@@ -20,11 +18,9 @@ coach -> body
 coach -> builder
 coach -> checkin
 coach -> food
-coach -> journal
 coach -> notify
 coach -> planner
 coach -> port
-energy -> journal
 energy -> onboarding
 energy -> port
 fitness -> port
@@ -35,7 +31,6 @@ food -> planner
 food -> port
 food -> status
 food -> workout
-journal -> body
 notify -> body
 notify -> energy
 notify -> food
@@ -53,7 +48,6 @@ planner -> checkin
 planner -> coach
 planner -> fitness
 planner -> food
-planner -> journal
 planner -> notify
 planner -> onboarding
 planner -> port
@@ -72,7 +66,6 @@ port -> planner
 port -> strength
 port -> sync
 port -> workout
-route -> workout
 status -> body
 status -> call
 status -> checkin
@@ -89,4 +82,3 @@ sync -> port
 sync -> strength
 workout -> planner
 workout -> port
-workout -> route

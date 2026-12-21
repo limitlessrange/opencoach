@@ -127,7 +127,7 @@ class DagboekTextTest {
     fun `the body row sums up the open spots`() {
         assertEquals("Linkerknie pijn · matig", DagboekText.bodySummary(home.body.open, Lang.NL))
         val calf = OpenPart("gastrocnemius-right", BodyKind.STIFF, BodySeverity.MODERATE, "2026-11-19", "2026-11-22", trend = BodyAnswer.SAME)
-        assertEquals("Linkerknie pijn · matig, rechter bovenste kuit hetzelfde", DagboekText.bodySummary(home.body.open + calf, Lang.NL))
+        assertEquals("Linkerknie pijn · matig, rechter bovenste kuit zelfde", DagboekText.bodySummary(home.body.open + calf, Lang.NL))
         assertNull(DagboekText.bodySummary(emptyList(), Lang.NL))
     }
 

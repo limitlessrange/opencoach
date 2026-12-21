@@ -44,4 +44,6 @@ it: a core type in a field of a web DTO, and a service of `core` that calls a sy
 only when that line runs, so such a path has a test that runs it).
 
 What already broke a rule is listed as known: `architecture/*.txt` (test resources) and the `known` sets in
-`AppArchitectureTest`. These lists only get shorter: a solved line must go, and a new one needs the lead's ruling in an ADR.
+`AppArchitectureTest`. These lists only get shorter: a solved line must go, and a new one needs the lead's ruling in an ADR. The test (`Ratchet`)
+fails on a line too many as on one too few, so a green run proves the whole list exact; its revert check is one removed line
+put back (SOLVED).

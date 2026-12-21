@@ -3,7 +3,10 @@
 OpenCoach is self-hosted: one instance per person or household, invite-only, every user with their own Garmin key (or
 none: it also works without Garmin). There is no hosted service and no instance reports anything to the project
 (ADR 0039). This folder runs the two published images with Docker Compose: `ghcr.io/limitlessrange/opencoach-backend`
-and `ghcr.io/limitlessrange/opencoach-frontend`, each with the tags `:latest` and `:<commit sha>`, plus Postgres. A
+and `ghcr.io/limitlessrange/opencoach-frontend`, plus Postgres. Their tags: `:latest` is the newest release (until the first
+release, the newest main), `:X.Y.Z` and `:X.Y` a release, `:edge` every change on main between releases (for testers),
+`:<commit sha>` one build. What each release changed, and whether it needs more than an image update, is in
+[`CHANGELOG.md`](../CHANGELOG.md). A
 reverse proxy (Nginx Proxy Manager, Caddy, Traefik, …) makes the web app reachable at your domain over HTTPS, and you
 log in there. The decisions are in ADR 0017 (delivery), ADR 0018 (login and public access) and ADR 0039 (self-hosting).
 
@@ -31,7 +34,8 @@ docker compose --env-file backend.env ps          # postgres + backend "healthy"
 compose project name `garmincoach-server` (the first line of `compose.yml`): the data volumes are named after it, so a
 rename makes your data look gone.
 
-**2. Reverse proxy:** send your domain over HTTPS to port `30233` of this host.
+**2. Reverse proxy:** send your domain over HTTPS to port `30233` of this host. No domain, or no open port? See
+"Three ways to reach your server" below (Tailscale, or your own network only).
 - **Where the proxy runs decides one line in `backend.env`.** Both ports answer on this machine only, because they speak
   plain HTTP and a firewall such as ufw does not stop Docker's ports:
 
@@ -68,11 +72,61 @@ The `OPENCOACH_COACH_*` lines in `backend.env` set the first user's model from t
 the native app yourself from `mobile/` with your own Apple team (`mobile/README.md`). In the app, the server address is
 `https://<PUBLIC_HOST>`; log in with the same username and password.
 
+## Three ways to reach your server
+
+The web app needs HTTPS: its login cookie is `Secure` (a browser keeps it only over HTTPS), and the server takes a
+change (a login, a save) only from the page at `https://<PUBLIC_HOST>` or from the app. Push notifications on the web need
+HTTPS as well. Only the iPhone/iPad app may use plain HTTP, and only on your own network.
+
+**Allowed hosts.** `compose.yml` sets the two lists the server checks on every `/api` request (ADR 0002 §6, against DNS
+rebinding and requests from other sites), from `backend.env`:
+
+| Setting | Value |
+|---|---|
+| `OPENCOACH_SECURITY_ALLOWEDHOSTS` | `localhost`, `127.0.0.1`, `backend`, `PUBLIC_HOST` and, if set, `EXTRA_HOST` |
+| `OPENCOACH_SECURITY_ALLOWEDORIGINS` | `https://<PUBLIC_HOST>` and the app (`app://garmincoach`) |
+
+So `PUBLIC_HOST` must be exactly the name in the browser's address bar, without `https://` and without a port. Any other
+name gets "403" and a line such as `Rejected POST /api/auth/login: origin` (or `host`) in the backend's log. Do not set these two lists in
+`backend.env`: `compose.yml` sets them, and its value wins.
+
+**A. A reverse proxy with a certificate** (your own domain; step 2 above). Nginx Proxy Manager is described there. With
+Caddy, which gets and renews the Let's Encrypt certificate itself (ports 80 and 443, TCP and UDP, of the router go to Caddy), the whole
+`Caddyfile` is:
+```
+coach.example.com {
+	reverse_proxy 127.0.0.1:30233
+}
+```
+Caddy in Docker: forward to the address from the table in step 2; without `docker0` (rootless Docker, Docker Desktop),
+connect Caddy's container to the network `garmincoach-server_default` and write `reverse_proxy frontend:3000`. Caddy has no
+body limit, so photos need nothing extra.
+
+**B. Tailscale** (no domain, no open port; only your own devices). Install [Tailscale](https://tailscale.com) on the server
+and on every phone and computer that uses OpenCoach, in one tailnet. In the admin console, under *DNS*: turn on
+*MagicDNS* and, under *HTTPS Certificates*, *Enable HTTPS* (your machine names then appear in the public certificate
+log). On the server:
+```bash
+tailscale serve --bg 30233          # https://<machine>.<tailnet>.ts.net -> 127.0.0.1:30233, also after a reboot
+tailscale serve status              # shows the name
+```
+Set `PUBLIC_HOST=<machine>.<tailnet>.ts.net` in `backend.env` (leave `OPENCOACH_BIND` out, and remove it if step 2 set
+it: Tailscale forwards to `127.0.0.1`) and run
+`docker compose --env-file backend.env up -d`. The web app and the app then use `https://<machine>.<tailnet>.ts.net`,
+while Tailscale is on. To stop: `tailscale serve --https=443 off`.
+
+**C. Your own network only** (the iPhone/iPad app, no HTTPS). Set the server's LAN address twice in `backend.env`,
+`OPENCOACH_BACKEND_BIND=192.168.1.20` and `EXTRA_HOST=192.168.1.20`, run `up -d`, and enter `http://192.168.1.20:30234` in
+the app. `PUBLIC_HOST` is still required: put the same address there; it only has to be set, the app needs no domain. It works only at
+home, and the web app does not work this way: for the browser use A or B. Only on a home or office network behind a
+router: on a rented server the "LAN address" is a public one, and this would put the login and your health data on the
+internet without encryption. There, use A or B.
+
 ## Day to day
 
 | | |
 |---|---|
-| Update | `docker compose --env-file backend.env pull && docker compose --env-file backend.env up -d` (or let a watcher such as Dockwatch or Watchtower follow `:latest`) |
+| Update | read the release in `CHANGELOG.md`, then `docker compose --env-file backend.env pull && docker compose --env-file backend.env up -d` (or let a watcher such as Dockwatch or Watchtower follow `:latest`) |
 | Status | `docker compose --env-file backend.env ps` |
 | Logs | `docker logs -f garmincoach-server-backend-1` (or `-frontend-1`) |
 | Forgotten admin password | set `OPENCOACH_AUTH_RESET=true` in `backend.env`, run `up -d`, log in with the password in that file, then remove the line and run `up -d` again |
@@ -166,8 +220,8 @@ Postgres is not ours and not in these checks. `pull` (see "Update") brings its s
 
 ## Rolling back
 
-In `backend.env`, set `BACKEND_TAG` and/or `FRONTEND_TAG` to the full sha of the last good published version (the
-package's page on GitHub lists them; not every commit on `main` has an image), then run
+In `backend.env`, set `BACKEND_TAG` and/or `FRONTEND_TAG` to the last good release (`0.1.0`), or to the full sha of the
+last good published version (the package's page on GitHub lists them; not every commit on `main` has an image), then run
 `docker compose --env-file backend.env up -d`. A watcher leaves a fixed tag alone until you remove the line again.
 
 There is one limit: Flyway migrates the database on startup, and an older backend refuses to start on a schema that a

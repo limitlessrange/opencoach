@@ -136,13 +136,15 @@ final class ShellSpikeUITests: XCTestCase {
         // Compose exposes only what is on screen and its fling is not linear (a drag of 120 pt moved the page 900 pt on the iPhone 17,
         // where the open check-in pushes the line below the fold), so the line is tapped where it is on screen without a scroll:
         // on the iPad (wide layout, the line sits beside the verdict) or on an iPhone once it is in view.
-        let found = line.waitForExistence(timeout: 20)
-        if !found { shot("coach-line-missing") }
-        XCTAssertTrue(found, "the Vandaag line")
-        for _ in 0..<3 where !line.isHittable {
+        // The line may be below the fold (Compose exposes only what is on screen): swipe first, then check that it exists.
+        _ = line.waitForExistence(timeout: 20)
+        for _ in 0..<3 where !(line.exists && line.isHittable) {
             app.swipeUp()
             sleep(2)
         }
+        let found = line.exists
+        if !found { shot("coach-line-missing") }
+        XCTAssertTrue(found, "the Vandaag line")
         shot("coach-vandaag-line")
         XCTAssertTrue(line.isHittable, "the Vandaag line is on screen (this walk needs a screen tall enough: iPad)")
         line.tap()

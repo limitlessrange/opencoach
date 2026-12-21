@@ -28,6 +28,19 @@ targets:
       - name: Build Kotlin framework
         script: '"$SRCROOT/scripts/build-kotlin.sh"'
         basedOnDependencyAnalysis: false
+    # The build number (CFBundleVersion) is the commit count of the checkout, written into the built Info.plist so an
+    # upload to App Store Connect never needs a hand edit (ADR 0044 section 3). It runs on every build and
+    # configuration; the source plist keeps 5 as fallback. Signing comes after it (observed in the logs: signing is the
+    # target's last step). Archive from a full clone at the tip of main (mobile/README.md "Archive and upload").
+    # The built Info.plist is its input file: Xcode runs tasks by their inputs, not in phase order, and without it one
+    # build (2026-12-21) processed the plist after this phase and put 5 back. The script edits that input on purpose; it
+    # declares no output, and `basedOnDependencyAnalysis: false` runs it on every build.
+    postBuildScripts:
+      - name: Set build number
+        script: '"$SRCROOT/scripts/build-number.sh"'
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        basedOnDependencyAnalysis: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.limitlessrange.opencoach

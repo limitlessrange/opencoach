@@ -69,7 +69,7 @@ const lowerFirst = (n: string) => (/^[A-Z][a-z]/.test(n) ? n.charAt(0).toLowerCa
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const home = {
-  pageTitle: { checkIn: "Check-in", body: "Je lichaam" },
+  pageTitle: { body: "Je lichaam" },
   retry: "Probeer opnieuw",
   today: {
     title: "Vandaag",
@@ -80,11 +80,6 @@ export const home = {
     noDataAfter: ".",
     refreshFailed: "Het advies van vandaag kon niet worden ververst. Laad de pagina opnieuw.",
     why: "Waarom: gereedheid en je laatste slaap",
-  },
-  checkInPage: {
-    title: "Check-in",
-    loading: "Je check-in ophalen…",
-    loadError: "Je check-in kon niet worden geladen. Probeer het zo opnieuw.",
   },
   bodyView: {
     title: "Je lichaam",
@@ -162,47 +157,9 @@ export const home = {
     label: (phrase: string) => cap(phrase),
     unknown: (id: string) => id.replace(/-/g, " "),
   },
+  /** The answer words of a spot (ADR 0025 table, parity test checkinCardWordsParity); the old /check-in page's other words are gone (BL-266). */
   checkIn: {
-    title: "Check-in",
-    energyLegend: "Hoeveel energie heb je?",
-    allLegend: "Alle plekken sinds gisteren",
-    answer: { BETTER: "Beter", SAME: "Hetzelfde", WORSE: "Slechter", GONE: "Weg" },
-    tag: { WORSE: "Dit kwam door", BETTER: "Dit hielp", GONE: "Dit hielp", SAME: "Training die ertoe doet" },
-    tagOptional: (label: string) => `${label} (optioneel)`,
-    noIdea: "geen idee",
-    noSpots: "Geen plekken om te checken",
-    spotsToCheck: (n: number) => `${n} ${n === 1 ? "plek" : "plekken"} om te checken`,
-    valueClosed: "Al gesloten",
-    valueSaved: (answer: string) => `${answer} (opgeslagen)`,
-    valueNotYet: "Nog niet",
-    valueNotSaved: (answer: string) => `${answer} (niet opgeslagen)`,
-    showFewer: "Toon minder",
-    showAll: (n: number) => `Toon alle ${n}`,
-    saveEnergy: "Energie opslaan",
-    saveAnswers: (n: number) => `Check-in opslaan (${n} ${n === 1 ? "antwoord" : "antwoorden"})`,
-    saving: "Opslaan…",
-    hintIdle: "Kies je energie of beantwoord een plek om op te slaan.",
-    hintBusy: "Onbeantwoorde plekken blijven open. Het advies van vandaag wordt bijgewerkt.",
-    yourEnergy: "je energie",
-    keptEnergy: "Je antwoorden blijven staan; met nogmaals opslaan stuur je alleen wat nog niet is opgeslagen.",
-    keptSpots: "Je antwoorden blijven staan; met nogmaals opslaan stuur je alleen die.",
-    problem: (why: string, restSaved: boolean, failures: string, kept: string) =>
-      `${why ? `${why} ` : ""}${restSaved ? "De rest is opgeslagen. " : ""}Opslaan lukte niet voor ${failures}. ${kept}`,
-    statusSaved: "Opgeslagen.",
-    statusClosed: "Al elders gesloten. Hier valt niets op te slaan.",
-    statusUpdated: "Opgeslagen. Het advies van vandaag is bijgewerkt.",
-  },
-  followUps: {
-    yesterday: "Gisteren",
-    onDay: (weekday: string) => `Op ${weekday}`,
-    question: (day: string, part: string, kind: "STIFF" | "SORE" | "PAIN", cause: string | null) => {
-      const why = cause ? ` (na ${cause})` : "";
-      const verb = kind === "STIFF" ? `was je ${part} stijf` : kind === "SORE" ? `had je ${part} spierpijn` : `deed je ${part} pijn`;
-      return `${day} ${verb}${why}. Vandaag?`;
-    },
-    tagWorkout: "Training",
-    sinceToday: "vandaag",
-    since: (when: string) => `sinds ${when}`,
+    answer: { BETTER: "Beter", SAME: "Zelfde", WORSE: "Slechter", GONE: "Weg" },
   },
   pain: {
     footer: "Een patroon in je eigen gegevens, geen diagnose. Pijn die erg is of blijft: ga naar een fysio of huisarts.",

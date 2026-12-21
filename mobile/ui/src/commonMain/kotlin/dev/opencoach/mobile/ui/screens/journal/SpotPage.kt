@@ -1,6 +1,7 @@
 package dev.opencoach.mobile.ui.screens.journal
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,12 +19,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -40,16 +44,20 @@ import dev.opencoach.mobile.i18n.v3
 import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.state.BodyCoachStore
 import dev.opencoach.mobile.state.LoadState
+import dev.opencoach.mobile.state.SaverView
 import dev.opencoach.mobile.state.TodayStore
+import dev.opencoach.mobile.state.TrackState
 import dev.opencoach.mobile.text.CheckinCard
 import dev.opencoach.mobile.text.HealingText
+import dev.opencoach.mobile.text.SpotAsked
+import dev.opencoach.mobile.text.SpotLayout
 import dev.opencoach.mobile.ui.Loaded
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.BackLink
+import dev.opencoach.mobile.ui.components.BreakText
 import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.Hairline
-import dev.opencoach.mobile.ui.components.ResultLine
 import dev.opencoach.mobile.ui.components.SegmentStyle
 import dev.opencoach.mobile.ui.components.GcLede
 import dev.opencoach.mobile.ui.components.MarkGlyph
@@ -60,7 +68,12 @@ import dev.opencoach.mobile.ui.components.WatZieJe
 import dev.opencoach.mobile.ui.components.drawPendingCircle
 import dev.opencoach.mobile.ui.components.drawSeverity
 import dev.opencoach.mobile.ui.components.toSeverity
+import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.screens.coach.WhatHelpsSection
+import dev.opencoach.mobile.ui.screens.today.CheckinStatusRow
+import dev.opencoach.mobile.ui.screens.today.checkinLineText
+import dev.opencoach.mobile.ui.screens.today.rememberRetryFocus
+import dev.opencoach.mobile.ui.screens.today.tickTop
 import dev.opencoach.mobile.ui.theme.Gc
 
 /**
@@ -81,6 +94,8 @@ fun SpotPage(
 ) {
     val lang = LocalLang.current
     val loader = remember(store, part) { store.healing(part) }
+    // A visit of this page starts here: the refusal of the last visit is gone (v5 section 13.5, "Refused for good").
+    remember(store, part) { store.endRefusals() }
     val state by loader.state.collectAsState()
     Loaded(state, lang.dict.v2.loading, lang.dict.v2.errorTitle, onRetry = loader::reload) { h ->
         SpotContent(store, h, onBack, body, onOpenExercise, onOpenStrength, backLabel)
@@ -101,21 +116,32 @@ private fun SpotContent(
     val t = lang.v3
     val c = Gc.colors
     val status by store.status.state.collectAsState()
-    val today = (status as? dev.opencoach.mobile.state.LoadState.Data)?.value?.date ?: h.reports.lastOrNull()?.date ?: ""
+    val served = (status as? LoadState.Data)?.value
+    val today = served?.date ?: h.reports.lastOrNull()?.date ?: ""
     val m = remember(h, lang, today) { HealingText.model(h, today, lang) }
+    // v5 section 13.5: the page keeps no copy of a tap; it draws the day's queue, which it serves the newest status as the card does. The queue
+    // is there before the question is decided: a spot closed by "Weg" keeps its question for the rest of the day, from the queue or the status.
+    served?.let { s -> remember(s) { store.checkinQueue(s) } }
+    val view by store.checkinView.collectAsState()
+    val asked = HealingText.asked(h, today, served?.verdict?.checkin?.spotAnswers?.firstOrNull { it.part == h.part }?.answer, view)
+    // An open spot has its mark, kind, day and curve; one that is not open any more has none of them (its head says so).
+    val open = h.open != null
     Page(maxWidth = 1240.dp) {
         BoxWithConstraints {
             val wide = maxWidth >= 860.dp
             Column {
                 BackLink(t.back(backLabel ?: lang.dict.common.nav.today), onBack)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                    MarkGlyph(m.mark, Modifier.size(13.dp))
+                // The mark stands beside the FIRST line of the eyebrow, however many lines it takes (it floated between lines 2 and 3 at AX5).
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 4.dp)) {
+                    val markTop = tickTop(Gc.type.subhead, 13.dp)
+                    if (open) MarkGlyph(m.mark, Modifier.padding(top = markTop).size(13.dp).testTag(SpotTags.EYEBROW_MARK))
                     Text(
                         buildAnnotatedString {
-                            append("  ${m.eyebrow}")
+                            append(m.eyebrow)
                             m.healingWord?.let { append(" · "); withStyle(SpanStyle(fontWeight = FontWeight(700), color = c.ink)) { append(it) } }
                         },
                         style = Gc.type.subhead, color = c.ink2,
+                        modifier = Modifier.weight(1f).padding(start = if (open) 7.dp else 0.dp).testTag(SpotTags.EYEBROW),
                     )
                 }
                 GcLede(m.ledeHead, m.ledeTail, Modifier.padding(top = 6.dp))
@@ -123,42 +149,58 @@ private fun SpotContent(
                 TwoColumns(
                     wide,
                     left = {
-                        Panel(Modifier.padding(top = 12.dp)) {
+                        if (open) Panel(Modifier.padding(top = 12.dp)) {
                             Text(m.curveTakeaway, style = Gc.type.takeaway, color = c.ink)
                             HealCurve(h, today, Modifier.padding(top = 12.dp))
-                            Hairline(Modifier.padding(top = 12.dp))
+                            // WatZieJe draws the one hairline above its title itself (a second one stood 12 pt above it).
                             WatZieJe(t.watZieJe, t.curveWhat, Modifier.padding(top = 12.dp))
                         }
-                        m.question?.let { q -> Question(store, h.part, q, m.todayAnswer, Modifier.padding(top = 16.dp)) }
+                        asked?.let { a -> Question(store, h.part, m.question, a, view, served?.let { CheckinCard.provisional(it) } == true, Modifier.padding(top = if (open) 16.dp else 12.dp)) }
                         // ADR 0016 section 7: what helps this spot, under the check-in question it belongs with.
-                        if (body != null) WhatHelpsSection(body, h.part, onOpenExercise, onOpenStrength, Modifier.padding(top = 12.dp))
+                        // A spot that is not open has no "Wat helpt" and no strength line (v5 section 13.5).
+                        if (body != null && open) WhatHelpsSection(body, h.part, onOpenExercise, onOpenStrength, Modifier.padding(top = 12.dp))
                     },
                     right = {
-                        GcSectionHeader(t.together, aside = t.fromLog)
-                        Panel {
-                            m.patterns.forEach { p ->
-                                Text(p.line, style = Gc.type.takeaway, color = c.ink)
-                                Text(p.count, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(bottom = 10.dp))
+                        if (m.showTogether) {
+                            GcSectionHeader(t.together, aside = t.fromLog)
+                            Panel {
+                                m.patterns.forEach { p ->
+                                    Text(p.line, style = Gc.type.takeaway, color = c.ink)
+                                    Text(p.count, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(bottom = if (m.showPhysio) 10.dp else 0.dp))
+                                }
+                                if (m.patterns.isNotEmpty() && m.showPhysio) Hairline(Modifier.padding(bottom = 10.dp))
+                                // BreakText: "fysio·therapeut" breaks at its point at an accessibility size instead of anywhere.
+                                if (m.showPhysio) BreakText(t.physio, style = Gc.type.takeaway, color = c.ink2)
                             }
-                            if (m.patterns.isNotEmpty()) Hairline(Modifier.padding(bottom = 10.dp))
-                            Text(t.physio, style = Gc.type.takeaway, color = c.ink2)
                         }
                         if (m.reports.isNotEmpty()) {
                             GcSectionHeader(t.reported, aside = t.withSession)
                             Panel(padding = false) {
                                 m.reports.forEachIndexed { i, r ->
                                     if (i > 0) Hairline()
-                                    Row(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.Top) {
-                                        Text(r.date, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.width(84.dp))
-                                        Box(Modifier.width(24.dp).padding(top = 2.dp)) {
+                                    // At an accessibility size the date is wider than its 84 pt column and ran into the mark: the date takes a line
+                                    // of its own above the mark and the text then (one row of mark + text below it).
+                                    val stacked = Gc.a11y.accessibilitySize
+                                    val mark: @Composable () -> Unit = {
+                                        Box(Modifier.width(24.dp).padding(top = 2.dp).testTag(SpotTags.LOG_MARK + i)) {
                                             val mk = r.mark
                                             if (mk != null) MarkGlyph(mk, Modifier.size(13.dp))
                                             else Canvas(Modifier.size(13.dp)) { drawPendingCircle(Offset(size.width / 2, size.height / 2), size.width / 2 - 1.dp.toPx(), c.ink2) }
                                         }
-                                        Column {
+                                    }
+                                    val text: @Composable (Modifier) -> Unit = { mod ->
+                                        Column(mod) {
                                             Text(r.text, style = Gc.type.subhead, color = c.ink)
                                             r.sub?.let { Text(it, style = Gc.type.footnote, color = c.ink2) }
                                         }
+                                    }
+                                    if (stacked) Column(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { }) {
+                                        Text(r.date, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(SpotTags.LOG_DATE + i))
+                                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Top) { mark(); text(Modifier.weight(1f)) }
+                                    } else Row(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.Top) {
+                                        Text(r.date, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.width(84.dp).testTag(SpotTags.LOG_DATE + i))
+                                        mark()
+                                        text(Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -168,9 +210,14 @@ private fun SpotContent(
                             Panel(padding = false) {
                                 m.past.forEachIndexed { i, p ->
                                     if (i > 0) Hairline()
-                                    Row(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { }) {
-                                        Text(p.range, style = Gc.type.subhead, color = c.ink, modifier = Modifier.weight(1f))
-                                        Text(p.days, style = Gc.type.subheadRegular, color = c.ink2)
+                                    // At an accessibility size the date (short month, as the reports' dates; a month never breaks inside its name)
+                                    // takes a line of its own and the days stand under it, as the reports rows do.
+                                    if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { }) {
+                                        Text(p.rangeShort, style = Gc.type.subhead, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(SpotTags.PAST_DATE + i))
+                                        Text(p.days, style = Gc.type.subhead.copy(fontWeight = FontWeight.Normal), color = c.ink2, modifier = Modifier.fillMaxWidth().testTag(SpotTags.PAST_DAYS + i))
+                                    } else Row(Modifier.fillMaxWidth().padding(16.dp).semantics(mergeDescendants = true) { }) {
+                                        Text(p.range, style = Gc.type.subhead, color = c.ink, modifier = Modifier.weight(1f).testTag(SpotTags.PAST_DATE + i))
+                                        Text(p.days, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.testTag(SpotTags.PAST_DAYS + i))
                                     }
                                 }
                             }
@@ -183,43 +230,48 @@ private fun SpotContent(
 }
 
 /**
- * Today's question (D81 B17): the Vandaag track itself, the same follow-up record (PUT /api/body/today/{part}/follow-up through
- * [TodayStore.answerSpot]). A tap saves, another tap changes it; no Opslaan. Today's answer stays selected after the re-read. A
- * failed save puts the segment back and says "Niet opgeslagen · Opnieuw" (D3); otherwise P3's line says the answer is shared.
+ * Today's question (D81 B17; v5 section 13.5, BL-263): the Vandaag track itself, the same follow-up record (PUT
+ * /api/body/today/{part}/follow-up through [TodayStore.answerSpot]). A tap saves, another tap changes it; no Opslaan. The question stays for
+ * the rest of the day and today's answer stays selected, "Weg" too ([asked], decided in `shared`). Under the track stands the card's own line
+ * ([CheckinStatusRow], its room reserved from the start, so nothing moves when it appears): "Opgeslagen · telt mee in je advies", the failed
+ * answer with "Opnieuw", or the refusal; under that the closing sentence.
  */
 @Composable
-private fun Question(store: TodayStore, part: String, question: String, todayAnswer: BodyAnswer?, modifier: Modifier) {
+private fun Question(store: TodayStore, part: String, question: String, asked: SpotAsked, view: SaverView, provisional: Boolean, modifier: Modifier) {
     val lang = LocalLang.current
     val t = lang.v3
-    val v4 = lang.v4
     val c = Gc.colors
     val order = SPOT_ANSWERS
-    val status by store.status.state.collectAsState()
-    // v5 section 13.5: the page keeps no copy of a tap; it draws the day's queue, which it serves the newest status as the card does.
-    (status as? LoadState.Data)?.value?.let { s -> remember(s) { store.checkinQueue(s) } }
-    val view by store.checkinView.collectAsState()
-    // The same record as Vandaag's: the check-in's answer for this part, else the spot's own entry of today.
-    val fromCheckin = (status as? LoadState.Data)?.value?.verdict?.checkin?.spotAnswers?.firstOrNull { it.part == part }?.answer
-    val selected = CheckinCard.pickedSpot(view, part, fromCheckin ?: todayAnswer)?.let { order.indexOf(it) }?.takeIf { it >= 0 }
+    val selected = asked.answer?.let { order.indexOf(it) }?.takeIf { it >= 0 }
+    val line = CheckinCard.pageSpotLine(view, part, provisional, hasAnswer = selected != null)
     val failed = CheckinCard.failedSpot(view, part)
+    val track = remember { FocusRequester() }
+    val onRetryFocus = rememberRetryFocus(view, part, track)
     Panel(modifier.testTag(SpotTags.QUESTION)) {
-        Row(verticalAlignment = Alignment.Top) {
-            Text(question, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.weight(1f))
-            Text(t.comparedWithYesterday, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(start = 8.dp))
-        }
+        // The question has the full width and its caption stands under it, a line of its own, at every text size (BL-260; as the card).
+        Text(question, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(SpotTags.QUESTION_TEXT))
+        Text(lang.v4.comparedWithYesterday, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.fillMaxWidth().padding(top = 2.dp).testTag(SpotTags.CAPTION))
+        // The compact control keeps the four words in one row on a phone (as the card's); at an accessibility size one answer a row.
         GcSegmented(
             t.answerWords,
             selected,
             { i -> store.answerSpot(part, order[i]) },
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(top = 12.dp).testTag(SpotTags.ANSWERS).focusGroup(),
             a11yLabel = question,
             style = SegmentStyle.Answer,
+            compact = !Gc.a11y.accessibilitySize,
+            selectedFocus = track,
         )
-        if (failed != null) {
-            ResultLine(v4.notSaved, action = v4.retry, onAction = { store.retry(part) }, rule = false)
-        } else {
-            Text(t.sameQuestion, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 12.dp))
-        }
+        CheckinStatusRow(
+            checkinLineText(line, lang, ""), retrying = failed?.retrying == true,
+            onRetry = { store.retry(part) }, onRetryFocus = onRetryFocus, more = null, tag = SpotTags.LINE, done = false, reserve = CheckinCard.spotReserve(provisional),
+        )
+        // After a refusal there is no closing sentence: the refused sentence stands alone (v5 section 13.5).
+        val closing = HealingText.closing(selected != null, refused = view.tracks[part] is TrackState.Refused)
+        if (closing.isNotEmpty()) Text(
+            closing.joinToString(" ") { lang.redesign[it] },
+            style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 4.dp).testTag(SpotTags.CLOSING),
+        )
     }
 }
 
@@ -228,6 +280,21 @@ private val SPOT_ANSWERS = listOf(BodyAnswer.BETTER, BodyAnswer.SAME, BodyAnswer
 /** Test tags of the spot page. */
 object SpotTags {
     const val QUESTION = "spot-question"
+    const val QUESTION_TEXT = "spot-question-text"
+    const val CAPTION = "spot-question-caption"
+    const val ANSWERS = "spot-answers"
+    /** The line under the track (`CheckinStatusRow`'s text node; ".row" its row, ".retry" its button). */
+    const val LINE = "spot-question-line"
+    const val CLOSING = "spot-question-closing"
+    const val EYEBROW_MARK = "spot-eyebrow-mark"
+    const val EYEBROW = "spot-eyebrow"
+    const val AXIS = "spot-axis-"
+    const val CHART = "spot-chart"
+    const val DAY = "spot-day-"
+    const val LOG_DATE = "spot-log-date-"
+    const val LOG_MARK = "spot-log-mark-"
+    const val PAST_DATE = "spot-past-date-"
+    const val PAST_DAYS = "spot-past-days-"
 }
 
 /**
@@ -256,10 +323,17 @@ private fun HealCurve(h: Healing, today: String, modifier: Modifier = Modifier) 
         (d.epochDay - since.epochDay + 1).toInt() to sev
     }
     val todayIndex = since?.let { CalendarDate.parse(today)?.let { d -> (d.epochDay - it.epochDay + 1).toInt() } }
-    Column(modifier.fillMaxWidth().semantics { contentDescription = t.curveWhat }) {
+    // The axis column is as wide as its widest label (at least 52 pt): "ernstig" broke inside the word at AX5 in a fixed 52 pt.
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val chartStyle = Gc.type.chart
+    val axisW = remember(t.severityAxis, density, chartStyle) {
+        SpotLayout.axisWidth(t.severityAxis.maxOf { with(density) { measurer.measure(it, chartStyle, softWrap = false).size.width.toDp().value } }).dp
+    }
+    Column(modifier.fillMaxWidth().testTag(SpotTags.CHART).semantics { contentDescription = t.curveWhat }) {
         Row {
-            Column(Modifier.width(52.dp).height(150.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                t.severityAxis.reversed().forEach { Text(it, style = Gc.type.chart, color = c.ink2) }
+            Column(Modifier.width(axisW).height(150.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                t.severityAxis.reversed().forEachIndexed { i, w -> Text(w, style = Gc.type.chart, color = c.ink2, modifier = Modifier.testTag(SpotTags.AXIS + i)) }
             }
             Canvas(Modifier.weight(1f).height(150.dp)) {
                 val top = 8.dp.toPx()
@@ -290,13 +364,14 @@ private fun HealCurve(h: Healing, today: String, modifier: Modifier = Modifier) 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = axisW, top = 4.dp)) {
             (1..last).forEach { d ->
-                Text("$d", style = if (d == todayIndex) Gc.type.caption else Gc.type.chart, color = if (d == todayIndex) c.ink else c.ink3, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+                // Today's number is the chart's own size in bold: the caption style grew past its neighbours at AX5.
+                Text("$d", style = if (d == todayIndex) chartStyle.copy(fontWeight = FontWeight(700)) else chartStyle, color = if (d == todayIndex) c.ink else c.ink3, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).testTag(SpotTags.DAY + d))
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            usual?.let { Text("▭ ${t.usuallyGoneLabel}", style = Gc.type.chart, color = c.ink2, modifier = Modifier.weight(1f).padding(start = 52.dp)) } ?: Box(Modifier.weight(1f))
+            usual?.let { Text("▭ ${t.usuallyGoneLabel}", style = Gc.type.chart, color = c.ink2, modifier = Modifier.weight(1f).padding(start = axisW)) } ?: Box(Modifier.weight(1f))
             Text(t.curveAxis, style = Gc.type.chart, color = c.ink2)
         }
     }

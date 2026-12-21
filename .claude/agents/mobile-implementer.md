@@ -19,7 +19,7 @@ You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build
 - Fixtures: the ADR's contract fixtures, copied verbatim; never real data.
 - Every new screen or state gets a JVM snapshot in the same commit (`Snapshots.render(auth = …)`, as `LoginSnapshotTest`);
   a flow, sheet or overlay shot passes `onScreenTag = <its root tag>`, else a render of the wrong tab passes (retro 028
-  S7); look at the AX5 shot of every changed state, in screen-high parts, and list what you did not open: the design review
+  S7); look at the AX5 shot of every changed state, in screen-high parts (crop with ffmpeg as `ui-ux-designer.md`), and list what you did not open: the design review
   opens those first (retro 050: both design musts were there). A snapshot proves only that the state
   renders (a size check): every decision a screen makes (filter, cap, show/hide) is a pure function in `shared` with a
   content test and a revert check. A design line "X stays in place" is a UI test on X's `boundsInRoot.top` across every
@@ -50,7 +50,7 @@ You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build
 First the fast gates: `cd mobile && (set -x; ./gradlew :shared:jvmTest --tests '*ParityTest' --tests '*LintTest' --rerun
 --console=plain) > <scratch>/gates.log 2>&1; rc=$?; echo exit=$rc; exit $rc` (NBSP lint and word parity in about a minute instead of after
 a 9-minute build, retro 023). Then the changed classes per task (`:shared:jvmTest --rerun --tests X :mobile-ui:jvmTest
---rerun --tests Y --max-workers=2`); `iosMain` changed: `:shared:compileKotlinIosSimulatorArm64`; `ui/components/` or `ui/theme/` changed: the final run
+--rerun --tests Y --max-workers=2`); `iosMain` or a sealed type changed: `:shared:compileKotlinIosSimulatorArm64` and `:mobile-ui:compileKotlinIosSimulatorArm64` (iOS `when`s over `AuthState` live in mobile-ui iosMain; retro 061); `ui/components/` or `ui/theme/` changed: the final run
 includes all of `:mobile-ui:jvmTest --rerun` (callers' tests rarely name the control; retro 032: GcSegmented broke
 NoGarminFix2UiTest); a changed string in `i18n/`: `TodayFoldTest` too (a new long word breaks anywhere at AX5 until it stands in `SoftHyphens`;
 retro 056: "opgeschreven" made the full check red after 14 minutes). The full build
@@ -58,8 +58,9 @@ retro 056: "opgeschreven" made the full check red after 14 minutes). The full bu
 ONE final run naming every test class changed since the ADR SHA in your brief (an earlier task's in this tree too: `git diff --name-only <sha> -- mobile/shared/src mobile/ui/src | grep Test`) plus the gates, and, as the very last command (after every revert restore), the `:mobile-ui:snapshots` run; the hand-back quotes `find mobile/ui/build/snapshots/<dir> -name '*.png' ! -newer <newest edited source>` (empty = fresh) (retro 040: A1a's PNGs predated FoodDay.kt; retro 041: PNGs 13:36, FoodAdd.kt 13:39), `--rerun` after EACH task (a trailing `--rerun` binds only
 to the last task; retro 034: `:shared:jvmTest` stayed UP-TO-DATE): `./gradlew :shared:jvmTest --rerun --tests
 '*ParityTest' --tests '*LintTest' --tests '<X>' :mobile-ui:jvmTest --rerun --tests '<Y>' --max-workers=2
---console=plain`; nothing is edited after it. Copy the XMLs to `<scratch>/xml-<area>-<round>/` at once and name that
-folder: the next run, another builder's too, deletes them (retros 026, 028, 050).
+--console=plain`; nothing is edited after it. Copy the XMLs with `cp -p` (keeps the run's mtime, which the reviewer audits) to `<scratch>/xml-<area>-<round>/` at once and name that
+folder, after the snapshot run too (`mobile/ui/build/test-results/snapshots/` into `<…>/snapshots/`: snapshot tests never
+write under `jvmTest`; retro 060: two false "not shown to run" musts): the next run, another builder's too, deletes them (retros 026, 028, 050).
 Report each command's real result and counts from
 `mobile/*/build/test-results/**/*.xml`. Swift changed (`iosApp/**`): `swiftc -parse` is not a compile and ShellLogic
 compiles only ShellModel.swift; if the brief allows it run ONE `xcodebuild build -scheme OpenCoach` (simulator) and

@@ -1,7 +1,8 @@
 # Next Levels
 
-**What to do next and in which order: `docs/backlog.md`** (since 2026-12-14). This file is the record of what was
-built, ruled and deferred; open items below are mirrored there as `BL-n` rows.
+**What to do next and in which order: the repo's GitHub issues** (since 2026-12-20, labels `P0` to `P6`;
+`docs/backlog.md` from 2026-12-14 to 2026-12-20, its rows became issues with `BL-n` in the title). This file is the
+record of what was built, ruled and deferred; open items below are mirrored there as issues.
 
 ## Beta, then launch (ADR 0044): STARTED 2026-12-14
 Owner: a long beta through TestFlight, then live (decided after the beta). The app is a client of a self-hosted
@@ -9,17 +10,33 @@ server; releases instead of "main is production"; a demo server and a push relay
 - [x] Paid Apple Developer account (individual), App ID `com.limitlessrange.opencoach` with Push, App Store Connect
   app "OpenCoach" (2026-12-14). Bundle ID changed in `project.yml` (68f00437, ADR 0039 §2 amended).
 - [x] B0: first archive and upload from the owner's Mac, 2026-12-14: 0.1.0 (1) uploaded through Xcode Organizer
-  (the Release archive first ran out of Java heap: fixed in `build-kotlin.sh`, f75fd891). Every next upload needs a
-  higher `CFBundleVersion` in `Info.plist`.
+  (the Release archive first ran out of Java heap: fixed in `build-kotlin.sh`, f75fd891). Since 2026-12-21 (#32) the
+  build number is the commit count of the archiving checkout, set by the "Set build number" phase; archive from a full
+  clone at the tip of main (`mobile/README.md` "Archive and upload"). Not yet seen on a Release archive: check the
+  number in the Organizer at the next upload.
 - [x] B0: Beta App Review approved 0.1.0 (1) (owner, 2026-12-15). 0.1.0 (2) (demo
   button, OpenCoach project name) uploaded and live the same day, public link on (BL-011). Build 3 is next.
 - [ ] B0: the owner invites testers.
 - [ ] B0: the household phones move from the old `dev.garmincoach.app` install to the TestFlight app (server address
   and login once more), then delete the old app.
-- [ ] Before the first release tag: the owner's server `backend.env` gets `BACKEND_TAG=edge` and `FRONTEND_TAG=edge`
-  (ADR 0044 §3), and CI publishes `:edge` from main.
-- [ ] B1: releases (tags, image tags, changelog, upgrade check), the `server` block in `/api/auth/session` + the app's
-  "werk je server bij" screen, HTTPS self-host docs.
+- [x] CI publishes `:edge` from main next to `:latest` (2026-12-21, BL-003 #30; `tools/image-latest.sh <image> <sha>
+  latest edge`): the same scanned and attested digest gets both, so nothing changes for a server until it moves.
+- [ ] Before the first release tag: the owner's server follows `:edge` (ADR 0044 §3). It does not read `BACKEND_TAG`: the
+  homelab repo pins `opencoach-*:latest@sha256:…` and its updater follows `:latest`, so the move is there (owner, homelab
+  repo; `docs/private/own-server.md` "Updates"), once the first green night after the merge has made `:edge` for backend,
+  stub and frontend (check: `docker buildx imagetools inspect ghcr.io/<owner>/opencoach-backend:edge`).
+- [x] B1: HTTPS self-host docs (2026-12-21, #35): `deploy/README.md` "Three ways to reach your server" (a proxy with a
+  certificate, Tailscale, the app on your own network); what was tested is in ADR 0044 §7.
+- [x] B1: releases, the tooling (2026-12-21, #31): `tools/release.sh` (checks, prepare, `--push` after the owner's yes),
+  `tools/image-tags.sh` (main `:edge`, a release `:X.Y.Z`/`:X.Y`/`:latest`), `tools/upgrade-check.sh`, `CHANGELOG.md`
+  with 0.1.0; ADR 0044 §3 "Built".
+- [ ] B1: the first release, 0.1.0: once the owner's server follows `:edge` (above) and the owner says yes
+  (`delegation.md` "A release").
+- [x] B1 version check (BL-005, ADR 0044 §4), built 2026-12-19: `GET /api/auth/session` always says
+  `server: {version, api}` (api 1, no build sha). The app carries a minimum pair (api 0, so nobody is turned away yet);
+  below it, the "cannot reach" frame shows "Werk je server bij" with the versions, a link to the update docs, a line for
+  whoever does not run the server, retry and another address, and makes no other call (the demo button too). Open:
+  remember "too old" per address before the minimum is first raised (BL-314), the link in the in-app Safari (BL-316).
 - [x] TestFlight public link open since 2026-12-15 (BL-011, ahead of the rest of B1); both home pages of the site use it.
 - [x] Public site `opencoach.nl` built 2026-12-15 (BL-009; ADR 0044 §8 amendment): top-level `site/`, plain HTML/CSS,
   no JavaScript, no external requests. The owner picked direction C "Dag en nacht" of three
@@ -85,7 +102,16 @@ yes to both questions (the reason directly under the advice; check in with one t
   page and the body page, also after leaving and coming back; in the app a spot answered "Weg" can be changed again under "Wijzig". App build 4.
 - [x] Second audit (2026-12-17, retro 054): the check-in and the sore spots, app and web (`docs/design/ux/2026-12-17-check-in.md`). The card on Vandaag
   is good; the pages around it are not yet. Five plan items, four questions to the owner.
-- [ ] From that audit: BL-260 to BL-263 to build, BL-210 and BL-264 to BL-266 wait for the owner, BL-267 to BL-269 later. From the first: BL-227 to BL-232, BL-234.
+- [x] From that audit, built 2026-12-18 (the owner said yes to the plan and the four questions, 2026-12-17), web and app:
+  - A new sore spot on the web opens with nothing chosen (BL-262).
+  - The spot page and the body page can be read at the largest text size: the question, then its caption, one whole answer a row; "Eerdere
+    keren" with short months (BL-260, part of BL-046).
+  - A spot's question stays on its page after an answer, "Weg" too, so it can be corrected; "Opnieuw" shows that it sends and the focus
+    moves to the stored word; a spot first reported today is not asked "vergeleken met gisteren" (BL-263, BL-261, BL-295).
+  - From three sore spots on, one row answers them all ("Alle 3 opgeslagen"); it shows only what the spots show (BL-264).
+  - "Er doet iets pijn" is in the check-in card, "Vraag je coach" in the list below it (BL-265); at large text the check-in stands directly
+    under the advice (BL-210); the web page `/check-in` is gone and its address goes to Vandaag (BL-266); small ends (part of BL-268).
+- [ ] Still open from it: BL-267, BL-268 (rest), BL-269, BL-296 to BL-298, BL-304 to BL-310. From the first audit: BL-227 to BL-232, BL-234.
 
 ## Gegeten en verbrand: what you ate next to what you burned (ADR 0022 F37, design D98): built 2026-12-17 (retro 053)
 GitHub issue 11. On Gewicht one week of days stands where "De laatste 8 weken" was: eaten above burned, the difference in words ("420 minder"), and
@@ -147,6 +173,11 @@ Owner: built very fast, missing guardrails and good choices in the backend, abov
 - [x] BL-216, the fourth: `insights` has its own ports, and `insights` and `dashboard` are in no cycle any more (19 packages
   left, 91 dependencies). The five daily values (`EffectMetric`) and the rule which morning follows an activity (`Mornings`)
   went to `dashboard`, which measures them. Only moves: no answer, query or rule changed.
+- [x] BL-216, the fifth: `journal` is in no cycle any more (18 packages left, 85 dependencies). The list of body parts
+  (`BodyPart`) went to `core/model`, as eight features use it. Only a move.
+- [x] BL-216, the sixth: `route` (the map of a workout) is in no cycle any more (17 packages left, 83 dependencies). The
+  heart-rate zone row went to `core/model`, next to the zone settings it stores; the two ports of the route backfill went
+  to `sync`, which is their only user. Only moves.
 - [ ] BL-216 (the next features, then `planner`), BL-217, BL-218, BL-220, BL-221.
 
 ## A named brand is looked up in Open Food Facts, and you choose the product (ADR 0029 P5, P6): built 2026-12-16 (retro 048)

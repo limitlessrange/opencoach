@@ -1,8 +1,6 @@
-import { CheckInView } from "@/components/home/CheckInView";
-import { titleMeta } from "@/lib/i18n/server";
+import { redirect } from "next/navigation";
 
-export const generateMetadata = () => titleMeta((t) => t.home.pageTitle.checkIn);
-
+/** The old check-in page is retired (ADR 0028 amendment 2026-12-17, BL-266): the check-in lives on Vandaag. Old links land there. */
 export default function CheckInPage() {
-  return <CheckInView />;
+  redirect("/");
 }

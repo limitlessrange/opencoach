@@ -22,7 +22,8 @@ every morning. Goal: a great app that does NOT look AI-generated.
 ## Read first
 The binding design system, newest first: `docs/design/v5/v5-3-floodlight-cobalt.md`, `docs/design/v5/system.md`,
 `docs/design/v4/system.md` (older versions are history). `agent-os/standards/frontend/*` (esp. `design-anti-patterns.md`),
-`frontend/AGENTS.md`, ADR 0004 §4-5 (what the data means). An open audit of your flow in `docs/design/ux/`.
+`frontend/AGENTS.md`, ADR 0004 §4-5 (what the data means). An open audit of your flow in `docs/design/ux/`. For app shots:
+`mobile/README.md` "Snapshots on the JVM" (what the harness does not draw).
 
 ## Craft (2026 practice)
 Visual hierarchy with one clear first read; typography with a voice (scale, weight, tabular numerals for data);
@@ -49,7 +50,7 @@ not your edits: to shoot your changes run `cd frontend && BACKEND_URL=http://127
 ```bash
 node tools/screenshot.mjs http://localhost:<port>/<route> --wait-for '<selector that renders only with data>' --widths 360,1440 --schemes light,dark --out <dir>
 ```
-Read every PNG yourself; shoot only changed routes, 3440 only for layout changes. Exit code 1 = horizontal overflow: fix it. Name an overflow's cause only after hiding that element and re-measuring scrollWidth (retro 025: `fieldset.ui-seg` was blamed and deferred; the consent card's action row was the cause). Compare against `design-anti-patterns.md` and the
+Read every PNG yourself; crop a tall PNG with `ffmpeg -v error -i <in>.png -vf crop=iw:<h>:0:<y> <out>.png` (exact offsets; `sips --cropOffset` cost six agents re-crops, retro 060); shoot only changed routes, 3440 only for layout changes. Exit code 1 = horizontal overflow: fix it. Name an overflow's cause only after hiding that element and re-measuring scrollWidth (retro 025: `fieldset.ui-seg` was blamed and deferred; the consent card's action row was the cause). Compare against `design-anti-patterns.md` and the
 direction; add newly spotted anti-patterns to the standard.
 A sign-off amendment that states what existing code does ("as Gegeten's") or names an API to use cites the file:line
 read or the API's current doc (retro 041: the web Gegeten line is `role="alert"`; `confirmValueChange` is deprecated).

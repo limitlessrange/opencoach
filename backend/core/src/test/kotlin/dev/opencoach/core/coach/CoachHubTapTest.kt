@@ -1,7 +1,7 @@
 package dev.opencoach.core.coach
 
 import dev.opencoach.core.TEST_USER
-import dev.opencoach.core.body.BodyPart
+import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.food.FakeFoodRepository
 import dev.opencoach.core.food.FakePlannedMeals
 import dev.opencoach.core.food.FakeProductSource
