@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "trainingAdjustKcal": 200, "floorApplied": false, "weightGrip": { "state": "OK", "weighIns": 5 } },
+  "totals": { "kcal": 636, "proteinG": 18.1, "carbsG": 91.2, "fatG": 6.2, "alcoholG": 19.7 },
+  "remaining": { "kcal": 1614, "proteinG": 125.9 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 31, "date": "2026-12-01", "slot": "BREAKFAST", "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8.0, "carbsG": 38.0, "fatG": 4.0, "alcoholG": null, "productCode": "8710400000001", "ownProductId": null, "recipeId": null, "plannedMealId": null, "per100": { "kcal": 375, "proteinG": 13.3, "carbsG": 63.3, "fatG": 6.7 }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 41, "date": "2026-12-01", "slot": "LUNCH", "source": "OWN", "name": "Speltbrood van de bakker", "brand": null, "amount": 80, "unit": "g", "kcal": 196, "proteinG": 7.6, "carbsG": 35.2, "fatG": 2.2, "alcoholG": null, "productCode": null, "ownProductId": 1, "recipeId": null, "plannedMealId": null, "per100": { "kcal": 245, "proteinG": 9.5, "carbsG": 44.0, "fatG": 2.8, "alcoholG": null }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 42, "date": "2026-12-01", "slot": "DINNER", "source": "ESTIMATE", "name": "Pils", "brand": null, "amount": 500, "unit": "ml", "kcal": 215, "proteinG": 2.5, "carbsG": 18.0, "fatG": 0.0, "alcoholG": 19.7, "productCode": null, "ownProductId": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": true
+}

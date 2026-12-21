@@ -1,0 +1,14 @@
+{ "date": "2026-11-30",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null, "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 1960, "proteinG": 118, "carbsG": 210, "fatG": 70 },
+  "remaining": { "kcal": 290, "proteinG": 26 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": true,
+  "entries": [
+    { "id": 71, "date": "2026-11-30", "slot": "BREAKFAST", "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8.0, "carbsG": 36.0, "fatG": 4.0, "productCode": "8710400000011", "recipeId": null, "plannedMealId": null, "per100": { "kcal": 375, "proteinG": 13.3, "carbsG": 60.0, "fatG": 6.7 }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 72, "date": "2026-11-30", "slot": "LUNCH", "source": "ESTIMATE", "name": "Broodje kaas", "brand": null, "amount": 2, "unit": "serving", "kcal": 520, "proteinG": 24.0, "carbsG": 62.0, "fatG": 18.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 73, "date": "2026-11-30", "slot": "DINNER", "source": "PLANNED", "name": "Linzensoep", "brand": null, "amount": 2, "unit": "serving", "kcal": 840, "proteinG": 44.0, "carbsG": 90.0, "fatG": 28.0, "productCode": null, "recipeId": "r-linzensoep", "plannedMealId": 38, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 74, "date": "2026-11-30", "slot": "SNACK", "source": "QUICK", "name": "Koekje", "brand": null, "amount": 1, "unit": "serving", "kcal": 375, "proteinG": 42.0, "carbsG": 22.0, "fatG": 20.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": true }

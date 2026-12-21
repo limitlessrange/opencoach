@@ -1,0 +1,7 @@
+**/build/
+**/.gradle/
+**/.kotlin/
+.git
+*api-key*
+*.key
+.env*

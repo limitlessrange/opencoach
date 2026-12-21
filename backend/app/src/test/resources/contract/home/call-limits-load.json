@@ -1,0 +1,95 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 4,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [],
+    "today": [],
+    "followUps": [],
+    "tagOptions": []
+  },
+  "call": {
+    "status": "OK",
+    "level": "EASY",
+    "reasons": [
+      {
+        "code": "LOAD_HIGH",
+        "effect": "LIMITS",
+        "cap": "EASY",
+        "ratio": 1.42
+      },
+      {
+        "code": "READINESS",
+        "effect": "SUPPORTS",
+        "cap": null,
+        "score": 85,
+        "band": "READY"
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "IN_LINE",
+        "value": 58,
+        "usual": 58.0,
+        "delta": 0.0
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "IN_LINE",
+        "value": 50,
+        "usual": 50.0,
+        "delta": 0.0
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": null,
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": []
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": []
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": []
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

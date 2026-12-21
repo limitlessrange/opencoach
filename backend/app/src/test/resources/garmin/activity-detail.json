@@ -1,0 +1,4 @@
+{"activityId":21000000001,"activityUUID":{"uuid":"6f1c1a52-1c2e-4a5b-9a53-0d7f3b1d9a11"},"activityName":"Morning Run",
+ "activityTypeDTO":{"typeId":1,"typeKey":"running","parentTypeId":17},
+ "summaryDTO":{"startTimeLocal":"2026-11-16T07:30:12.0","startTimeGMT":"2026-11-16T06:30:12.0","distance":10250.4,"duration":3012.7,"averageHR":152.0,"maxHR":174.0,
+   "trainingEffect":3.4,"anaerobicTrainingEffect":0.8,"trainingEffectLabel":"TEMPO","activityTrainingLoad":142.6,"recoveryHeartRate":31,"differenceBodyBattery":-14}}

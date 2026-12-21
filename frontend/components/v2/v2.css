@@ -1,0 +1,150 @@
+/*
+ * The instrument components of design v2 (docs/design/v2/system.md §7, §8; mock final/gc.css): call panel with the
+ * word scale, readout panel with mini band charts, readiness receipt, explained chart, effect strip, frequency strip,
+ * trend squares. Tokens only; the metric colour arrives as --m from the .m-<metric> class.
+ */
+
+/* ---------------------------------------------------------------- CallPanel */
+.v2-call { padding: 18px var(--sp-4) var(--sp-4); }
+.v2-call > * + * { margin-top: 0; }
+.v2-wscale { display: grid; grid-template-columns: 0.8fr 1fr 1fr 1.3fr; gap: 2px; font-size: var(--fs-caption); font-weight: 600; color: var(--ink3); }
+.v2-wscale span { min-height: 28px; display: flex; align-items: center; justify-content: center; text-align: center; border-top: 2px solid var(--hair); padding: 4px 2px 0; line-height: 1.15; }
+.v2-wscale span[data-on] { color: var(--ink); border-top: 3px solid var(--ink); font-weight: 750; }
+.v2-advies { font-size: var(--fs-footnote); color: var(--ink2); font-weight: 600; margin-top: var(--sp-3) !important; }
+.v2-headline { font-size: var(--fs-call); line-height: 1.15; font-weight: 750; margin: 2px 0 var(--sp-3) !important; text-wrap: balance; }
+.v2-reasons { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-subhead); color: var(--ink2); }
+.v2-reasons li { display: flex; gap: var(--sp-2); align-items: baseline; }
+.v2-reasons .mk { position: relative; top: 1px; }
+.v2-reasons .bodyglyph { position: relative; top: 2px; }
+.v2-reasons b { color: var(--ink); font-weight: 600; }
+.v2-nomark { display: inline-block; width: 10px; height: 2px; background: var(--ink3); flex: none; position: relative; top: -3px; }
+.v2-why { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: max(48px, var(--tap-min)); margin: var(--sp-3) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)) !important; padding: 0 var(--sp-4); border-top: 1px solid var(--hair); font-size: var(--fs-subhead); font-weight: 600; color: var(--ink); border-radius: 0 0 var(--r-panel) var(--r-panel); }
+.v2-why:hover { background: var(--surface2); }
+
+/* ---------------------------------------------------------------- ReadoutPanel */
+.v2-readouts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--hair); }
+.v2-readout { background: var(--surface); padding: var(--sp-3) 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--ink); }
+.v2-readout:hover { background: var(--surface2); }
+.v2-readout-lab { display: flex; align-items: center; gap: 6px; font-size: var(--fs-footnote); font-weight: 600; color: var(--ink2); }
+.v2-readout-val { font-size: var(--fs-readout); font-weight: 650; line-height: 1.05; white-space: nowrap; }
+.v2-readout-word { font-size: var(--fs-footnote); color: var(--ink2); display: flex; gap: 4px; align-items: center; margin-bottom: 6px; line-height: 1.25; }
+.v2-readout-word b { color: var(--ink); font-weight: 600; }
+.v2-readouts-see { padding: 0 var(--sp-4) 14px; }
+.v2-mini { position: relative; display: block; height: 40px; margin-top: auto; }
+.v2-mini svg { width: 100%; height: 100%; }
+.v2-mini-today { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px var(--surface); }
+.v2-mini-today.di { transform: translate(-50%, -50%) rotate(45deg) scale(0.84); }
+.v2-mini-today.tr { box-shadow: none; }
+@media (min-width: 1100px) {
+  .v2-readout { padding: 14px var(--sp-4); }
+  .v2-readout-val { font-size: 2.375rem; }
+  .v2-mini { height: 48px; }
+}
+/* 200 % zoom / large text: one column of readouts (§5 AX1+). */
+@media (max-width: 299px) { .v2-readouts { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------------------------------- check-in (§7 CheckIn) */
+.v2-q { font-size: var(--fs-subhead); font-weight: 600; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.v2-q .ui-dim { font-weight: 500; }
+
+/* ---------------------------------------------------------------- last workout, body, moment on Today */
+.v2-wk { display: grid; grid-template-columns: minmax(0, 1fr) 112px; gap: var(--sp-3); align-items: center; }
+.v2-wk-name { font-weight: 650; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-body); }
+.v2-wk-after { padding-top: 10px; border-top: 1px solid var(--hair); font-size: var(--fs-subhead); }
+.v2-bodymini { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--sp-4); align-items: center; }
+.v2-bodymini-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.v2-bodymini-figs svg { width: 100%; height: auto; display: block; }
+.v2-spots { display: grid; gap: 4px; font-size: var(--fs-footnote); color: var(--ink2); }
+.v2-spots li { display: flex; gap: 6px; align-items: baseline; }
+.v2-spots .sev { position: relative; top: 2px; }
+.v2-spots b { color: var(--ink); font-weight: 650; }
+
+/* ---------------------------------------------------------------- ReadinessReceipt (§7) */
+.day-receipt-top { padding: var(--sp-4); display: grid; gap: var(--sp-3); }
+.day-receipt-top > * + * { margin-top: 0; }
+.day-receipt .day-instruction { font-size: var(--fs-takeaway); }
+.day-score { display: flex; align-items: flex-end; gap: var(--sp-3); margin: 0; }
+.day-score > b { font-size: var(--fs-score); font-weight: 700; line-height: 0.9; }
+.day-score-of { font-size: var(--fs-body); color: var(--ink2); font-weight: 500; padding-bottom: 6px; }
+.day-bandword { margin-left: auto; text-align: right; font-size: var(--fs-subhead); color: var(--ink2); padding-bottom: 4px; }
+.day-bandword b { display: block; font-size: var(--fs-title3); color: var(--ink); font-weight: 700; }
+.day-wsum { font-size: var(--fs-footnote); color: var(--ink2); line-height: 1.45; margin: 0; font-variant-numeric: tabular-nums; }
+.day-thresh { display: grid; gap: 4px; }
+.day-thresh-bar { position: relative; display: flex; gap: 2px; height: 6px; }
+.day-thresh-bar i { display: block; height: 6px; background: var(--surface2); border-radius: 1px; box-shadow: inset 0 0 0 1px var(--hair); }
+.day-thresh-bar b { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+.day-thresh-labels { display: flex; gap: 2px; font-size: var(--fs-caption); color: var(--ink2); }
+.day-thresh-labels span { min-width: 0; }
+.day-slots { display: grid; gap: 6px; }
+.day-slotbar { display: flex; gap: 2px; }
+.day-slot { position: relative; display: block; height: 16px; flex-basis: 0; border-radius: 2px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--hair); overflow: hidden; }
+.day-slot i { position: absolute; inset: 0 auto 0 0; background: var(--m); }
+.day-slotlab { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.day-slotlab span { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--fs-caption); color: var(--ink2); white-space: nowrap; }
+.day-slotlab b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.day-slotlab .mk:not(.di):not(.ba) { width: 8px; height: 8px; }
+.day-slotlab .mk.di { transform: rotate(45deg) scale(0.7); }
+.day-slotlab .mk.ba { width: 4px; height: 10px; }
+.day-receipt .ui-bands { border-top: 1px solid var(--hair); }
+.day-receipt .ui-bands > li { padding: 0 var(--sp-4); }
+.day-receipt .slotMissing { padding: var(--sp-2) var(--sp-4); }
+.day-sumrow { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding: var(--sp-3) var(--sp-4); border-top: 2px solid var(--ink); font-weight: 700; font-size: var(--fs-body); }
+.day-sumrow .num { font-size: 1.25rem; }
+.day-receipt-foot { padding: 0 var(--sp-4); }
+.day-answer[data-state="insufficient"] .day-nocall { font-size: var(--fs-call); }
+
+/* ---------------------------------------------------------------- ExplainedChart (§7, §8) */
+.v2-xc { display: grid; gap: var(--sp-3); }
+.v2-xc > * + * { margin-top: 0; }
+.v2-xc-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.v2-xc-plot { position: relative; height: 180px; margin-right: 30px; }
+.v2-xc-plot svg { width: 100%; height: 100%; }
+.v2-xc-lab { position: absolute; font-size: var(--fs-caption); line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.v2-xc-ax { color: var(--ink3); left: calc(100% + 6px); transform: translateY(-50%); }
+.v2-xc-band { color: var(--ink2); font-weight: 600; left: 4px; transform: translateY(-115%); }
+.v2-xc-x { color: var(--ink3); bottom: -18px; transform: translateX(-50%); }
+.v2-xc-pill { background: var(--ink); color: var(--surface); font-weight: 650; font-size: var(--fs-caption); padding: 2px 7px; border-radius: 999px; transform: translate(-100%, -50%); }
+.v2-xc-today { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 2.5px var(--surface); }
+.v2-xc-today.ci { width: 12px; height: 12px; }
+.v2-xc-axis { height: 18px; }
+.v2-xc-name { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-subhead); font-weight: 650; }
+.v2-xc-dot { fill: none; stroke: var(--m); stroke-linecap: round; opacity: 0.5; vector-effect: non-scaling-stroke; }
+.v2-key-dot { opacity: 0.5; width: 8px; height: 8px; }
+.v2-key-line { display: inline-block; width: 16px; height: 2.5px; border-radius: 2px; background: var(--m); }
+.v2-key-band { display: inline-block; width: 16px; height: 10px; background: var(--mt, var(--surface2)); border-block: 1px dashed var(--m, var(--edge)); }
+.v2-key-pill { display: inline-block; width: 18px; height: 10px; border-radius: 999px; background: var(--ink); }
+.v2-xc-state { min-height: 180px; display: grid; place-items: center; color: var(--ink2); font-size: var(--fs-subhead); text-align: center; }
+.v2-xc-state.ui-skel { border-radius: var(--r-inner); }
+
+/* ---------------------------------------------------------------- EffectStrip (§7) */
+.v2-es { display: grid; gap: 4px; padding: var(--sp-2) 4px 0; }
+.v2-es-plot { position: relative; height: 64px; }
+.v2-es-band { position: absolute; top: 24px; bottom: 0; background: var(--surface2); border-inline: var(--edge-w) solid var(--edge); }
+.v2-es-axis { position: absolute; left: 0; right: 0; top: 38px; border-top: 1px solid var(--hair); }
+.v2-es-zero { position: absolute; left: 50%; top: 26px; height: 12px; border-left: 1px solid var(--ink3); }
+.v2-es-normal { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); font-size: var(--fs-caption); color: var(--ink3); white-space: nowrap; line-height: 1.1; }
+.v2-es-mean { position: absolute; top: 20px; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); }
+.v2-es-pill { position: absolute; top: 0; width: max-content; font-size: var(--fs-caption); font-weight: 650; color: var(--surface); background: var(--ink); border-radius: 999px; padding: 2px 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v2-es-words { display: grid; grid-template-columns: 1fr auto 1fr; font-size: var(--fs-caption); color: var(--ink2); font-weight: 600; }
+.v2-es-words span:last-child { text-align: right; }
+
+/* ---------------------------------------------------------------- HowToRead (§7) */
+.v2-howto > summary { display: flex; justify-content: space-between; align-items: center; min-height: max(28px, var(--tap-min)); font-size: var(--fs-subhead); font-weight: 700; list-style: none; }
+.v2-howto > summary::-webkit-details-marker { display: none; }
+.v2-howto > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: -4px 4px 0 0; }
+.v2-howto[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.v2-howto ul { display: grid; gap: 6px; margin-top: 10px; font-size: var(--fs-subhead); }
+.v2-howto li { display: grid; grid-template-columns: 28px 1fr; gap: var(--sp-2); align-items: center; }
+.v2-howto-key { display: grid; place-items: center; }
+.v2-howto-arrows { font-size: var(--fs-footnote); font-weight: 700; color: var(--ink2); }
+.v2-howto-guard { font-size: var(--fs-footnote); color: var(--ink2); margin-top: 10px !important; padding-top: 10px; border-top: 1px solid var(--hair); }
+
+/* ---------------------------------------------------------------- small multiples (§8.6) */
+.v2-sm { display: grid; gap: 0; }
+.v2-sm-row { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem; gap: var(--sp-3); align-items: center; padding: var(--sp-2) 0; }
+.v2-sm-row + .v2-sm-row { border-top: 1px solid var(--hair); }
+.v2-sm-lab { display: flex; align-items: center; gap: 6px; font-size: var(--fs-footnote); font-weight: 600; color: var(--ink2); grid-column: 1 / -1; }
+.v2-sm-plot { position: relative; height: 40px; }
+.v2-sm-plot svg { width: 100%; height: 100%; }
+.v2-sm-val { text-align: right; font-size: var(--fs-footnote); color: var(--ink2); line-height: 1.25; }
+.v2-sm-val b { display: block; color: var(--ink); font-size: var(--fs-body); font-weight: 650; font-variant-numeric: tabular-nums; font-stretch: 84%; }

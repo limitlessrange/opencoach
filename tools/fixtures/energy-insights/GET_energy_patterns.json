@@ -1,0 +1,77 @@
+{
+  "state" : "OK",
+  "loggingDays" : 30,
+  "since" : "2026-09-14",
+  "cards" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "status" : "OK",
+    "strength" : "CLEAR",
+    "headline" : {
+      "metric" : "LOWEST_SAME",
+      "delta" : -6.8,
+      "effectSd" : -3.3,
+      "valence" : "WORSE"
+    },
+    "sampleSize" : 8,
+    "withDays" : 8,
+    "withoutDays" : 22
+  } ],
+  "progress" : [ {
+    "item" : {
+      "kind" : "OWN",
+      "code" : null,
+      "ownCategory" : 1,
+      "name" : "Wandelen"
+    },
+    "sampleSize" : 4
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "NAP",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "sampleSize" : 3
+  }, {
+    "item" : {
+      "kind" : "GARMIN",
+      "code" : "GARMIN_NAP",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "sampleSize" : 3
+  } ],
+  "momentEffects" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "extraMean" : -6,
+    "n" : 8
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "NAP",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "extraMean" : 0,
+    "n" : 3
+  }, {
+    "item" : {
+      "kind" : "OWN",
+      "code" : null,
+      "ownCategory" : 1,
+      "name" : "Wandelen"
+    },
+    "extraMean" : 0,
+    "n" : 4
+  } ]
+}

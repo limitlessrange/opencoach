@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- The link-preview image (site/assets/share-{nl,en}.png, 1200 x 630). Open with ?en for English; site/README.md "Share
+     image" has the command. The card is centred in the 900 px page, so a centred crop to 630 px is exactly the card. -->
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Archivo; src: url("../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+body { margin: 0; height: 900px; display: grid; align-content: center; background: #0B0E14; color: #F2F5FA; font-family: Archivo; }
+main { box-sizing: border-box; width: 1200px; height: 630px; padding: 76px 84px; display: flex; flex-direction: column; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 16px; font-size: 44px; font-weight: 720; font-stretch: 90%; letter-spacing: -.01em; }
+svg { width: 50px; height: 50px; fill: #CBFF33; }
+h1 { margin: 0; font-size: 84px; line-height: 1.06; letter-spacing: -.018em; }
+b { display: block; font-weight: 760; font-stretch: 86%; word-spacing: .07em; }
+span { display: block; font-weight: 440; text-wrap: balance; }
+html[lang="nl"] .en, html[lang="en"] .nl { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><svg viewBox="0 0 100 100"><path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/><path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/></svg>OpenCoach</div>
+  <h1 class="nl"><b>Een trainingscoach</b><span>die weet hoe je geslapen hebt</span></h1>
+  <h1 class="en"><b>A training coach</b><span>that knows how you slept</span></h1>
+</main>
+<script>if (location.search === '?en') document.documentElement.lang = 'en';</script>
+</body>
+</html>

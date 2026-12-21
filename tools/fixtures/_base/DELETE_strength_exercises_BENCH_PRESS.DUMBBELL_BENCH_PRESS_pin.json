@@ -1,0 +1,1 @@
+{ "$extends": "_base/GET_strength_exercises_BENCH_PRESS.DUMBBELL_BENCH_PRESS.json", "$merge": { "pinned": false } }

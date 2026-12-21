@@ -1,0 +1,153 @@
+{
+  "advice": [
+    {
+      "id": "UPDATE_WORKOUT:BENCH_PRESS.DUMBBELL_BENCH_PRESS:24801123073",
+      "kind": "UPDATE_WORKOUT",
+      "reason": "TARGET_REACHED",
+      "exerciseKey": "BENCH_PRESS.DUMBBELL_BENCH_PRESS",
+      "category": "BENCH_PRESS",
+      "exerciseName": "DUMBBELL_BENCH_PRESS",
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "sessionDate": "2026-11-21",
+      "activityId": 24801123073,
+      "fromKg": 18.0,
+      "toKg": 20.0,
+      "evidence": {
+        "sets": 3,
+        "repsPerSet": [
+          12,
+          12,
+          12
+        ],
+        "weightKg": 18.0,
+        "repHigh": 12
+      },
+      "part": null
+    },
+    {
+      "id": "HOLD:DEADLIFT.ROMANIAN_DEADLIFT:99002075511",
+      "kind": "HOLD",
+      "reason": "PART_SORE",
+      "exerciseKey": "DEADLIFT.ROMANIAN_DEADLIFT",
+      "category": "DEADLIFT",
+      "exerciseName": "ROMANIAN_DEADLIFT",
+      "workoutName": "Kracht Blok 1 - Dag B",
+      "sessionDate": "2026-11-21",
+      "activityId": 99002075511,
+      "fromKg": 30.0,
+      "toKg": 30.0,
+      "evidence": {
+        "sets": 3,
+        "repsPerSet": [
+          12,
+          12,
+          12
+        ],
+        "weightKg": 30.0,
+        "repHigh": 12
+      },
+      "part": "lower-back"
+    },
+    {
+      "id": "HOLD:SQUAT.GOBLET_SQUAT:24781100000",
+      "kind": "HOLD",
+      "reason": "PART_SORE",
+      "exerciseKey": "SQUAT.GOBLET_SQUAT",
+      "category": "SQUAT",
+      "exerciseName": "GOBLET_SQUAT",
+      "workoutName": null,
+      "sessionDate": "2026-11-18",
+      "activityId": 24781100000,
+      "fromKg": 16.0,
+      "toKg": 16.0,
+      "evidence": {
+        "sets": 3,
+        "repsPerSet": [
+          12,
+          12,
+          13
+        ],
+        "weightKg": 16.0,
+        "repHigh": 12
+      },
+      "part": "lower-back"
+    }
+  ],
+  "exercises": [
+    {
+      "exerciseKey": "BENCH_PRESS.DUMBBELL_BENCH_PRESS",
+      "category": "BENCH_PRESS",
+      "exerciseName": "DUMBBELL_BENCH_PRESS",
+      "sessions": 9,
+      "lastDate": "2026-11-21",
+      "topKg": 18.0,
+      "plannedKg": 18.0,
+      "nextKg": 20.0,
+      "trend": "UP",
+      "openAdvice": true,
+      "pinned": false,
+      "e1rmKg": 25.0,
+      "recent": []
+    },
+    {
+      "exerciseKey": "DEADLIFT.ROMANIAN_DEADLIFT",
+      "category": "DEADLIFT",
+      "exerciseName": "ROMANIAN_DEADLIFT",
+      "sessions": 6,
+      "lastDate": "2026-11-21",
+      "topKg": 30.0,
+      "plannedKg": 30.0,
+      "nextKg": 30.0,
+      "trend": "FLAT",
+      "openAdvice": true,
+      "pinned": false,
+      "e1rmKg": 42.0,
+      "recent": []
+    },
+    {
+      "exerciseKey": "ROW.DUMBBELL_ROW",
+      "category": "ROW",
+      "exerciseName": "DUMBBELL_ROW",
+      "sessions": 9,
+      "lastDate": "2026-11-21",
+      "topKg": 22.0,
+      "plannedKg": 22.0,
+      "nextKg": 22.0,
+      "trend": "FLAT",
+      "openAdvice": false,
+      "pinned": false,
+      "e1rmKg": 31.0,
+      "recent": []
+    },
+    {
+      "exerciseKey": "SQUAT.GOBLET_SQUAT",
+      "category": "SQUAT",
+      "exerciseName": "GOBLET_SQUAT",
+      "sessions": 2,
+      "lastDate": "2026-11-18",
+      "topKg": 16.0,
+      "plannedKg": null,
+      "nextKg": 16.0,
+      "trend": "NOT_ENOUGH",
+      "openAdvice": true,
+      "pinned": false,
+      "e1rmKg": 22.5,
+      "recent": []
+    },
+    {
+      "exerciseKey": "PLANK",
+      "category": "PLANK",
+      "exerciseName": null,
+      "sessions": 5,
+      "lastDate": "2026-11-14",
+      "topKg": null,
+      "plannedKg": null,
+      "nextKg": null,
+      "trend": "NOT_ENOUGH",
+      "openAdvice": false,
+      "pinned": false,
+      "e1rmKg": null,
+      "recent": []
+    }
+  ]
+}

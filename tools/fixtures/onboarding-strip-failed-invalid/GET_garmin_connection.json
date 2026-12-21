@@ -1,0 +1,1 @@
+{ "$extends": "_base/GET_garmin_connection.json", "$merge": { "state": "INVALID", "rejectedAt": "2026-12-05T09:10:07Z", "rejectedReason": "Garmin rejected the key (401)" } }

@@ -1,0 +1,107 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 4,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [],
+    "today": [],
+    "followUps": [],
+    "tagOptions": []
+  },
+  "call": {
+    "status": "OK",
+    "level": "EASY",
+    "reasons": [
+      {
+        "code": "SIGN_WORSE",
+        "effect": "LIMITS",
+        "cap": "EASY",
+        "metric": "HRV",
+        "value": 52,
+        "usual": 58.0,
+        "delta": -6.0
+      },
+      {
+        "code": "SIGN_WORSE",
+        "effect": "LIMITS",
+        "cap": "EASY",
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "value": 61,
+        "usual": 75.0,
+        "delta": -14.0
+      },
+      {
+        "code": "READINESS",
+        "effect": "LIMITS",
+        "cap": "EASY",
+        "score": 48,
+        "band": "TAKE_IT_EASY"
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "WORSE",
+        "value": 52,
+        "usual": 58.0,
+        "delta": -6.0
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "IN_LINE",
+        "value": 51,
+        "usual": 51.0,
+        "delta": 0.0
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "BETTER",
+        "value": 88,
+        "usual": 80.0,
+        "delta": 8.0
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "WORSE",
+        "value": 61,
+        "usual": 75.0,
+        "delta": -14.0
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": null,
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": []
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": []
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": []
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

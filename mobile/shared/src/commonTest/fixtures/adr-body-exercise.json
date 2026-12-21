@@ -1,0 +1,35 @@
+{
+  "id": "Seated_Floor_Hamstring_Stretch",
+  "name": "Seated Floor Hamstring Stretch",
+  "role": "STRETCH",
+  "gentle": true,
+  "level": "beginner",
+  "equipment": null,
+  "force": "static",
+  "mechanic": null,
+  "primaryMuscles": [
+    "hamstrings"
+  ],
+  "secondaryMuscles": [
+    "calves"
+  ],
+  "instructions": {
+    "en": [
+      "Sit on a mat with your right leg extended in front of you and your left leg bent with your foot against your right inner thigh.",
+      "Lean forward from your hips and reach for your ankle until you feel a stretch in your hamstring. Hold for 15 seconds, then repeat for your other side."
+    ],
+    "nl": [
+      "Ga op een mat zitten met je rechterbeen gestrekt voor je en je linkerbeen gebogen, je voet tegen de binnenkant van je rechterbovenbeen.",
+      "Leun naar voren vanuit je heupen en reik naar je enkel tot je een rek in je hamstring voelt. Hou de rek 15 seconden vast en doe daarna de andere kant."
+    ]
+  },
+  "photos": [
+    "/api/exercises/Seated_Floor_Hamstring_Stretch/photos/0",
+    "/api/exercises/Seated_Floor_Hamstring_Stretch/photos/1"
+  ],
+  "garmin": null,
+  "source": {
+    "library": "free-exercise-db",
+    "commit": "f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5"
+  }
+}

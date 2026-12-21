@@ -1,0 +1,61 @@
+{
+  "date" : "2026-12-06",
+  "state" : "NO_DATA_YET",
+  "consentVersion" : "energie-2",
+  "threshold" : 25,
+  "now" : null,
+  "usual" : {
+    "low" : null,
+    "high" : null,
+    "days" : 0,
+    "valid" : false,
+    "comparison" : null
+  },
+  "wake" : null,
+  "lowest" : null,
+  "curve" : {
+    "source" : null,
+    "firstOwnAt" : null,
+    "points" : [ ]
+  },
+  "moments" : [ ],
+  "ownCategories" : [ ],
+  "garminEvents" : [ ],
+  "check" : {
+    "level" : 4,
+    "overLimit" : true,
+    "answeredAt" : "2026-12-06T19:00:00Z"
+  },
+  "rows" : {
+    "sleepMinutes" : null,
+    "sleep" : null,
+    "restingHr" : null,
+    "restingHrCmp" : null,
+    "hrv" : null,
+    "hrvCmp" : null,
+    "stressAvg" : null,
+    "stress" : null
+  },
+  "heartRateMedication" : null,
+  "greyed" : [ ],
+  "outlook" : {
+    "state" : "WAITING",
+    "level" : null,
+    "signals" : [ {
+      "key" : "SLEEP",
+      "cmp" : null
+    }, {
+      "key" : "HRV",
+      "cmp" : null
+    }, {
+      "key" : "RESTING_HR",
+      "cmp" : null
+    }, {
+      "key" : "BODY_BATTERY_AT_WAKE",
+      "cmp" : null
+    } ],
+    "likeToday" : null,
+    "learningDays" : null
+  },
+  "batteries" : null
+}

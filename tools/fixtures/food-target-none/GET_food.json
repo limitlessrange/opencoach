@@ -1,0 +1,12 @@
+{ "$extends": "_base/GET_food.json", "$merge": {
+  "target": null,
+  "remaining": null,
+  "totals": { "kcal": 1430, "proteinG": 102.2, "carbsG": 153, "fatG": 44.1 },
+  "entries": [
+    { "id": 31, "date": "2026-12-01", "slot": "BREAKFAST", "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8.0, "carbsG": 38.0, "fatG": 4.0,
+      "productCode": "8710400000001", "recipeId": null, "plannedMealId": null, "per100": { "kcal": 375, "proteinG": 13.3, "carbsG": 63.3, "fatG": 6.7 }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 34, "date": "2026-12-01", "slot": "LUNCH", "source": "OFF", "name": "Volkoren brood", "brand": "Albert Heijn", "amount": 70, "unit": "g", "kcal": 170, "proteinG": 7.2, "carbsG": 28.0, "fatG": 2.1,
+      "productCode": "8710400000003", "recipeId": null, "plannedMealId": null, "per100": { "kcal": 243, "proteinG": 10.3, "carbsG": 40.0, "fatG": 3.0 }, "servingG": 35, "servingLabel": "1 boterham (35 g)", "editable": true, "hidden": false, "invalid": false },
+    { "id": 38, "date": "2026-12-01", "slot": "SNACK", "source": "ESTIMATE", "name": "Pasta bolognese", "brand": null, "amount": 450, "unit": "g", "kcal": 1035, "proteinG": 87.0, "carbsG": 87.0, "fatG": 38.0,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false } ],
+  "plannedMeals": [] } }

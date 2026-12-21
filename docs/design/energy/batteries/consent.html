@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Energie: afspraken energie-2 (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="../../../../frontend/app/globals.css">
+<link rel="stylesheet" href="../../../../frontend/app/ui.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/energy.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/day.css">
+<link rel="stylesheet" href="batteries.css">
+<link rel="stylesheet" href="mock.css">
+<script src="bt.js"></script>
+</head>
+<body class="mock-static">
+<div id="app"></div>
+<script>
+// ?view=sheet (the consent sheet with energie-2, opened from "Afspraken lezen" or from Functies) | ?view=day (the CONSENT_MISSING day)
+const view = Q.get('view') || 'sheet';
+const f = (dt, dd, changed) => `<div${changed ? ' data-changed' : ''}><dt>${dt}</dt><dd>${dd}</dd></div>`;
+document.getElementById('app').innerHTML = view === 'day'
+  ? `<div class="ui-shell"><div class="ui-content"><header class="ui-head"><div class="ui-head-lead"><h1>Energie</h1></div></header>
+    <main class="ui-main ed-narrow" data-state="consent-missing"><section class="ed-now">
+      <div class="ed-date"><span>Maandag 7 december</span></div>
+      <p class="en-p">Er zijn nieuwe afspraken over je energiegegevens. Lees ze om verder te gaan.</p>
+      <button type="button" class="en-primary" aria-haspopup="dialog">Afspraken lezen</button>
+      <p class="en-p2">Tot je akkoord geeft, bewaren we je gegevens, maar zie je ze hier niet.</p>
+    </section>${cap('the day after the deploy for everyone who agreed to energie-1 (ADR 0035 §4.1): unchanged E8 state, no new words.')}</main></div></div>`
+  : `<div class="en-scrim"><div class="en-sheet" role="dialog" aria-modal="true" aria-labelledby="t"><div class="en-sheet-in">
+    <div class="en-sheet-bar"><h1 id="t" tabindex="-1">Voordat je begint</h1></div>
+    <p class="en-p en-rule" role="status">De afspraken zijn net veranderd. Lees ze opnieuw.</p>
+    <dl class="en-facts">
+      ${f('Geen medisch hulpmiddel', 'Energie is geen medisch hulpmiddel. Het stelt geen diagnose en geeft geen behandeladvies. Twijfel je over je gezondheid? Vraag het je arts of therapeut.')}
+      ${f('Wat we bewaren', W.consentWhat, true)}
+      ${f('Waar het staat', 'Dat staat op de eigen server waar deze app draait, niet in een cloud. Alleen jij ziet het in de app. De beheerder van de server kan er technisch bij.')}
+      ${f('Wie het krijgt', 'We sturen het niet naar de coach en niet naar anderen.')}
+      ${f('Stoppen', 'Je kunt Energie altijd uitzetten, en alles wissen in Instellingen › Energie.')}
+    </dl>
+    <div class="en-actions"><button class="en-primary" type="button">Ik ga akkoord</button><button class="en-secondary" type="button">Niet nu</button></div>
+    ${cap('energie-2: the ConsentFacts list with battery.consent.what in the "Wat we bewaren" row; every other row unchanged. "De afspraken zijn net veranderd" shows whenever the person agreed to an earlier version (consent OUTDATED), not only after a version mismatch.')}
+  </div></div></div>`;
+</script>
+</body>
+</html>

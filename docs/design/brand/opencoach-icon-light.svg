@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="OpenCoach app icon">
+  <!-- Light rendition of frontend/app/icon.svg (the dark one is the shipped icon): the mark in the dark `bg` on the light `bg`, same 19.5% padding. -->
+  <rect width="1024" height="1024" fill="#F1F2EE"/>
+  <g transform="translate(200 200) scale(6.24)" fill="#0A0B0A">
+    <path d="M64 2L40 26A26 26 0 1 0 74.85 57.65L97.65 34.85A50 50 0 1 1 64 2Z"/>
+    <path d="M78.02 0H100V20.48L76 44.48V21H57.02Z"/>
+  </g>
+</svg>

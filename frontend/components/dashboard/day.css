@@ -1,0 +1,83 @@
+/* Day details (system.md section 5): the header with the date picker, the readiness first read and the rows of the
+   sections. Everything else is the shared vocabulary in app/ui.css. Tokens only. */
+.dp { align-items: center; }
+.dp-lead { flex-direction: row; }
+.dp-lead { flex-wrap: nowrap; column-gap: var(--sp-1); align-items: center; }
+.dp-lead h1 { min-width: 0; }
+.dayShort { display: none; }
+@media (max-width: 47.99rem) {
+  .dayLong { display: none; }
+  .dayShort { display: inline; }
+}
+.dayStep {
+  flex: none; width: var(--tap-min); height: var(--tap-min); padding: 0; display: grid; place-items: center; border: 0; background: none;
+  font-size: var(--fs-title3); line-height: 1; color: var(--ink); border-radius: 50%;
+}
+.dayStep:hover:not(:disabled) { background: var(--surface2); }
+.dayStep:disabled { opacity: 1; color: var(--ink3); }
+.dp-meta { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+.dp-meta:empty { display: none; }
+/* "Vandaag": the Plain verb (app/ui.css), quieter here: 400 and underlined at rest. */
+/* `.ui-shell` raises these placement overrides above the shared Plain role in ui.css, so they never depend on which
+   stylesheet loads first (review, ADR 0028 round 3). Plain = underline on hover only, as everywhere. */
+.ui-shell .dp-today { padding: 0 var(--sp-2); font-weight: 400; font-size: var(--fs-subhead); }
+.dp-meta:has(.dp-today) .syncLine { margin-top: -0.5rem; padding-bottom: var(--sp-1); }
+@media (min-width: 30rem) {
+  .dp-meta { flex-direction: row; align-items: center; gap: var(--sp-3); }
+  .dp-meta:has(.dp-today) .syncLine { margin: 0; padding: 0; }
+}
+
+/* Readiness: the first read. Band word in the verdict colour (the band is a verdict), the factors as bars. */
+.day-answer[data-state="loading"] { min-height: 14rem; }
+.ui-score b { font-weight: inherit; }
+.day-answer[data-band="MODERATE"] .ui-score span { color: var(--ink); }
+.day-answer[data-band="TAKE_IT_EASY"] .ui-score span { color: var(--ink); }
+.day-answer .ui-score .ui-sr { margin: 0; }
+.day-instruction { font-size: var(--fs-title3); line-height: 1.3; max-width: 34rem; }
+.day-nocall { font-family: var(--font-text); font-size: 1.75rem; line-height: 1.15; font-weight: 700; }
+.ui-factors { display: grid; gap: var(--sp-1); }
+.ui-factors li { display: grid; grid-template-columns: 7.5rem 1fr 5.5rem; align-items: center; gap: var(--sp-3); min-height: 1.75rem; }
+.ui-factors b { text-align: right; font-weight: 600; }
+.day-answer[data-state="insufficient"] { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4); }
+.day-answer .ui-factors { gap: var(--sp-1); }
+.day-answer .ui-factors li { min-height: 1.75rem; }
+.day-plainfactors li { grid-template-columns: minmax(0, 1fr) auto; }
+.day-plainfactors li[data-status="MISSING"] b { font-weight: 400; color: var(--ink2); }
+.slotMissing { display: grid; gap: 2px; }
+.day-scoring > .ui-sub { padding-bottom: var(--sp-1); }
+.scoringList { display: grid; gap: var(--sp-3); padding: var(--sp-2) 0 var(--sp-3); }
+.scoringList li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-3); font-size: var(--fs-subhead); }
+.scoringList .factorName { font-weight: 600; }
+.scoringList .factorValue { text-align: right; font-weight: 600; }
+.scoringList .factorMeta { grid-column: 1 / -1; color: var(--ink2); }
+
+.dayEmpty { color: var(--ink2); font-size: var(--fs-title3); max-width: 34rem; }
+.day-error { gap: var(--sp-3); grid-column: 1 / -1; }
+.day-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+
+/* That day: workout rows are one link with the chevron; the body entries open as a plain list. */
+.dayWorkout { gap: var(--sp-3); }
+.dayWorkoutText { display: grid; min-width: 0; }
+.dayWorkoutTitle { font-weight: 600; }
+.dayBodyList { display: grid; padding: 0 0 var(--sp-2); }
+.dayBodyList li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); min-height: 2.25rem; border-top: 1px solid var(--hair); padding: var(--sp-1) 0; }
+.dayBodyList li:first-child { border-top: 0; }
+.day-main .ui-list > li:has(.ui-rowlink) { padding: 0; }
+.day-main { gap: var(--sp-3); }
+.day-main { gap: var(--sp-2); }
+.day-main > .ui-sec { padding-top: var(--sp-2); }
+.ciOpen > summary { gap: var(--sp-3); justify-content: flex-start; }
+.ciOpen > summary > .ui-sub { margin-left: auto; margin-right: var(--sp-2); }
+.day-feedback { margin-bottom: var(--sp-2); max-width: 34rem; }
+.day-trend-list { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; }
+.day-trend-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-3); align-items: baseline; }
+.day-trend-list li > .ui-sub { grid-column: 1 / -1; }
+.day-trend-list b { font-weight: 600; text-align: right; }
+.day-trend-list .day-trend-wait { grid-column: 2; text-align: right; }
+
+/* v2 Dagen: phone order of the blocks (ui.css dissolves the two columns below 1100 px). */
+.ui-col-block { display: flex; flex-direction: column; gap: var(--sp-5); min-width: 0; }
+.day-o1 { order: 1; } .day-o2 { order: 2; } .day-o3 { order: 3; } .day-o4 { order: 4; } .day-o5 { order: 5; } .day-o6 { order: 6; } .day-o7 { order: 7; }
+.day-pad { padding: var(--sp-3) var(--sp-4); }
+.day-main .ui-flush .ui-list > li { padding-inline: var(--sp-4); }
+.dp h1 { font-size: var(--fs-large-title); }

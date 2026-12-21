@@ -1,0 +1,8 @@
+{ "items": [
+  { "name": "Kalkoenfilet", "brand": null, "source": "ESTIMATE", "productCode": null, "recipeId": null, "amount": 20, "unit": "g", "kcal": 22, "proteinG": 4.5, "carbsG": 0.2, "fatG": 0.4, "per100": null, "servingG": null, "servingLabel": null,
+    "portion": { "name": "plakje", "grams": 10, "ml": null }, "count": 2 },
+  { "name": "Volkoren brood", "brand": "Bakkerij Dekker", "source": "OFF", "productCode": "8710400000000", "recipeId": null, "amount": 70, "unit": "g", "kcal": 170, "proteinG": 7.2, "carbsG": 28.0, "fatG": 2.1, "per100": { "kcal": 243, "proteinG": 10.3, "carbsG": 40.0, "fatG": 3.0 }, "servingG": 35, "servingLabel": "1 snee (35 g)",
+    "portion": { "name": "boterham", "grams": 35, "ml": null }, "count": 2 },
+  { "name": "Griekse yoghurt 10%", "brand": "Huismerk", "source": "OFF", "productCode": "8710400000035", "recipeId": null, "amount": 150, "unit": "g", "kcal": 180, "proteinG": 13.0, "carbsG": 6.0, "fatG": 12.0, "per100": { "kcal": 120, "proteinG": 8.7, "carbsG": 4.0, "fatG": 8.0 }, "servingG": 150, "servingLabel": "1 bakje (150 g)",
+    "portion": null, "count": null }
+] }

@@ -1,0 +1,10 @@
+{ "from": "2026-11-21", "to": "2026-11-22",
+  "days": [ { "date": "2026-11-21", "readinessScore": null, "readinessBand": null, "readinessStatus": "INSUFFICIENT_DATA",
+              "sleepScore": 80, "sleepSeconds": 27900, "hrv": 58, "restingHr": 51, "bodyBatteryAtWake": 70, "loadRatio": 1.02 },
+            { "date": "2026-11-22", "readinessScore": 66, "readinessBand": "MODERATE", "readinessStatus": "OK",
+              "sleepScore": 64, "sleepSeconds": 26700, "hrv": 46, "restingHr": 55, "bodyBatteryAtWake": 52, "loadRatio": 1.18 } ],
+  "bands": { "SLEEP": {"status": "IN_RANGE", "low": 66.0, "high": 82.0, "source": "SD28"},
+             "HRV": {"status": "BELOW", "low": 52.0, "high": 71.0, "source": "GARMIN_BALANCED"},
+             "RESTING_HR": {"status": "ABOVE", "low": 48.7, "high": 54.3, "source": "SD28"},
+             "BODY_BATTERY": {"status": "BELOW", "low": 55.0, "high": 80.0, "source": "SD28"},
+             "LOAD": {"status": "IN_RANGE", "low": 0.8, "high": 1.3, "source": "SAFE_RANGE"} } }

@@ -1,0 +1,11 @@
+{ "$extends": "none/GET_week.json",
+  "$merge": { "week": "2026-W50", "from": "2026-12-07", "to": "2026-12-13",
+    "days": [
+      { "date": "2026-12-07", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+      { "date": "2026-12-08", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+      { "date": "2026-12-09", "busy": [ { "start": "09:00", "end": "17:00" } ], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+      { "date": "2026-12-10", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+      { "date": "2026-12-11", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+      { "date": "2026-12-12", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+      { "date": "2026-12-13", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null }
+    ] } }

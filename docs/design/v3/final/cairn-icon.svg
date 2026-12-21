@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="GarminCoach app icon">
+  <!-- App icon (1024, no rounding: the OS masks it). Ink ground, surface stones, one cool hairline ground. No gradient. -->
+  <rect width="1024" height="1024" fill="#0E1116"/>
+  <g transform="translate(152 140) scale(30)" fill="#F2F4F7">
+    <path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/>
+    <path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/>
+    <path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/>
+  </g>
+  <rect x="200" y="784" width="624" height="10" rx="5" fill="#7D8793"/>
+</svg>

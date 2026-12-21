@@ -1,0 +1,31 @@
+// ADR 0032 section 8: keys exactly as in the ADR tables (tests/feedbackWordsParity.test.ts parses 8.1). {n} {max} {limit} are placeholders.
+export const feedback = {
+  words: {
+    "feedback.group": "Feedback",
+    "feedback.title": "Feedback geven",
+    "feedback.intro": "Wat valt je op, wat werkt niet, wat kan beter? Je feedback komt als issue op GitHub bij de maker van OpenCoach.",
+    "feedback.text": "Je feedback",
+    "feedback.counter": "{n}/{max}",
+    "feedback.counterSpoken": "{n} van {max} tekens",
+    "feedback.sends": "Meegestuurd: je gebruikersnaam, de pagina waar je was en de versie van de app. Verder alleen wat je hier typt of toevoegt.",
+    "feedback.screenshot.add": "Screenshot toevoegen",
+    "feedback.screenshot.remove": "Screenshot weghalen",
+    "feedback.screenshot.preparing": "Screenshot voorbereiden…",
+    "feedback.screenshot.alt": "Je screenshot",
+    "feedback.screenshot.warning": "Een screenshot kan gezondheidsgegevens laten zien. Hij gaat niet naar GitHub: alleen de beheerder van OpenCoach kan hem bekijken, en na 30 dagen wordt hij gewist.",
+    "feedback.send": "Versturen",
+    "feedback.sending": "Versturen…",
+    "feedback.sent": "Bedankt, je feedback is binnen.",
+    "feedback.again": "Nog iets sturen",
+    "feedback.error.FEEDBACK_DAILY_LIMIT": "Je hebt vandaag al {limit} keer feedback gestuurd. Morgen kan het weer.",
+    "feedback.error.FEEDBACK_FAILED": "Versturen lukte niet. Je tekst staat er nog; probeer het straks opnieuw.",
+    "feedback.error.FEEDBACK_UNAVAILABLE": "Feedback geven staat op deze server niet aan.",
+    "feedback.error.PHOTO_INVALID": "Deze afbeelding kan ik niet lezen. Kies een andere.",
+  },
+  viewWords: {
+    "feedback.view.title": "Screenshot bij feedback",
+    "feedback.view.alt": "Screenshot bij een feedback-issue",
+    "feedback.view.gone": "Deze screenshot is er niet meer. Screenshots worden na 30 dagen gewist.",
+    "feedback.view.adminOnly": "Alleen een beheerder kan deze screenshot zien.",
+  },
+};

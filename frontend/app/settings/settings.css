@@ -1,0 +1,72 @@
+/* Settings (docs/design/system.md 4.4, 5): the sections, buttons and disclosure come from ui.css; this file holds
+   what only Settings has: facts, notes, the key form and the tables. Ink only, no tinted boxes, no pills. */
+.settingsStatusLine { font-size: var(--fs-body); }
+.settingsEmpty, .settingsHint { color: var(--ink2); font-size: var(--fs-subhead); max-width: 36rem; }
+.settingsHint a { color: var(--ink); }
+
+/* Text with a 3 px left rule; the leading word (Problem / Done / Heads up / Confirm) carries the meaning, so the rule
+   is ink and the same for all of them. */
+.settingsNote { padding-left: var(--sp-3); border-left: 3px solid var(--ink2); max-width: 36rem; }
+.settingsNote-error { border-left-color: var(--ink); }
+.settingsNote p + p, .settingsNote > .settingsButtons { margin-top: var(--sp-1); }
+.settingsNote strong { font-weight: 600; }
+
+.settingsFacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); font-size: var(--fs-subhead); }
+.settingsFacts dt { color: var(--ink2); }
+.settingsFacts dd { overflow-wrap: anywhere; }
+.settingsErrorText { color: var(--ink); font-weight: 600; }
+
+.settingsAction, .settingsButtons { display: grid; gap: var(--sp-2); }
+.settingsButtons { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+@media (min-width: 48rem) {
+  .settingsButtons { grid-template-columns: repeat(auto-fit, minmax(9rem, 12rem)); }
+  .settingsAction { justify-items: start; }
+}
+.ui-shell button:disabled { background: var(--surface2); border: 1px solid var(--edge); color: var(--ink2); cursor: not-allowed; opacity: 1; }
+
+/* The key form: label above each field, both drawn by ui.css ("Text fields", ADR 0028 item 15); this places them. */
+.settingsForm { display: grid; gap: var(--sp-2); max-width: 28rem; }
+.settingsForm > input { margin-bottom: var(--sp-2); }
+
+/* v4 §5 Instellingen as a page with the sheet's groups: one column (the iPad form sheet is 580), quiet 13 px group
+   titles, rows of 48 between hairlines, actions as ink 600 text rows; the destructive group last, set apart. */
+.ui-main.st-main { max-width: 38rem; margin: 0; gap: var(--sp-6); }
+.st-main .ui-sec-h h2 { font-size: var(--fs-foot); font-weight: 560; }
+.st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: max(48px, var(--tap-min)); padding: 0; border: 0; box-shadow: inset 0 1px 0 var(--hair); border-radius: 0; background: transparent; font-size: var(--fs-body); font-weight: 400; color: var(--ink); text-align: left; }
+.st-act { font-weight: 600; }
+.st-row:hover:not(:disabled) span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.ui-shell button.st-row:disabled { background: transparent; border: 0; color: var(--ink2); }
+.st-chev { color: var(--ink3); font-size: 1.25rem; }
+.st-formrow { display: flex; justify-content: space-between; gap: var(--sp-3); }
+.st-formrow-start { justify-content: flex-start; }
+/* the commit ends the row (Annuleren left, Opslaan right); Settings commits with the outline capsule (D6, D49) */
+.st-formrow > button[type="submit"] { margin-left: auto; }
+.st-danger { margin-top: var(--sp-4); padding-top: var(--sp-6); border-top: 1px solid var(--hair); display: grid; gap: var(--sp-2); }
+.st-verb { justify-self: stretch; min-height: max(48px, var(--tap-min)); padding: 0 var(--sp-4); border: 0; border-radius: var(--r-panel); background: var(--surface); color: var(--ink); font-weight: 600; text-align: left; }
+.st-verb:hover:not(:disabled) { background: var(--surface2); }
+.st-confirm { display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface); border-radius: var(--r-panel); }
+.st-note { font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); padding: 0 var(--sp-4); }
+
+/* The data disclosure and its tables: scroll inside the wrapper, never widen the page. */
+.settingsData { min-width: 0; }
+.settingsTables { display: grid; gap: var(--sp-4); min-width: 0; padding-bottom: var(--sp-3); }
+.settingsBlock { display: grid; gap: var(--sp-2); min-width: 0; }
+.settingsBlock h3 { margin-top: 0; }
+.tableWrap { overflow-x: auto; }
+.settingsTable { width: 100%; border-collapse: collapse; font-size: var(--fs-footnote); font-variant-numeric: tabular-nums lining-nums; }
+.settingsTable th, .settingsTable td { padding: var(--sp-2) var(--sp-3); text-align: left; white-space: nowrap; border-bottom: 1px solid var(--hair); }
+.settingsTable th { color: var(--ink2); font-weight: 400; }
+.settingsTable .settingsNum { text-align: right; }
+
+/* Taal: the one segmented look (ui.css, D23) at the settings label size. */
+.st-main .ui-seg label { font-size: var(--fs-sub); }
+
+/* The header and the 38rem column share one left edge (a centred 75rem header sat ~6 px right of the column at 1440). */
+.ui-head:has(+ .ui-main.st-main) { margin-left: 0; }
+
+/* ADR 0028 item 9: a group header over several cards (Gegevens, Beheer), and Over. */
+.st-group { display: grid; gap: var(--sp-4); min-width: 0; }
+.st-group-h { margin: 0; padding-top: var(--sp-4); border-top: 1px solid var(--hair); font-size: var(--fs-body); font-weight: 640; }
+.st-about-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: max(48px, var(--tap-min)); margin: 0; font-size: var(--fs-body); }
+.st-about-note { padding: 0; margin: 0 0 var(--sp-3); }
+.st-about-privacy { margin: 0; font-size: var(--fs-sub); color: var(--ink); }

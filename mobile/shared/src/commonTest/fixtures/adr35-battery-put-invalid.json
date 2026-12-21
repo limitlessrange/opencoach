@@ -1,0 +1,8 @@
+{
+  "detail" : "The batteries have a value that is out of range",
+  "instance" : "/api/energy/batteries/2026-12-07",
+  "status" : 400,
+  "title" : "Bad Request",
+  "code" : "BATTERY_INVALID",
+  "field" : "item"
+}

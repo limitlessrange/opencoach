@@ -1,0 +1,103 @@
+spring:
+  application:
+    name: garmincoach
+  datasource:
+    url: jdbc:postgresql://localhost:5432/garmincoach
+    username: garmincoach
+    password: garmincoach
+    hikari:
+      # A laptop that sleeps (and Docker/NAT idle limits) kills idle sockets behind Hikari's back, which shows up as
+      # housekeeper "thread starvation / clock leap" warnings and a failed first query after wake-up. A keepalive ping
+      # every 2 min and a connection lifetime of 10 min (default 30) keep the pool from holding dead connections.
+      keepalive-time: 120000
+      max-lifetime: 600000
+      data-source-properties:
+        # pgjdbc puts bound parameter values and the server's Detail line into exception messages; Garmin values must
+        # not reach last_error or the logs. A datasource property, so it also applies when the URL is overridden.
+        logServerErrorDetail: false
+  task:
+    scheduling:
+      # The snapshot tick makes Garmin HTTP calls on its scheduler thread; with Spring's default single thread that
+      # delayed the daily/frequent/Sunday crons. Each @Scheduled method never overlaps itself, the sync work itself
+      # stays on the single sync executor and the `submitted` flag, so more threads only keep the crons on time.
+      pool:
+        size: 4
+  jackson:
+    datatype:
+      datetime:
+        write-dates-as-timestamps: false
+
+server:
+  port: 8080
+  # ADR 0018 R13: no RemoteIpValve. The login throttle reads the rightmost X-Forwarded-For entry itself (web/ClientIp).
+  forward-headers-strategy: none
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+garmincoach:
+  auth:
+    # ADR 0018. Off by default: local development, the stub stack and the tests run without login.
+    enabled: false
+    cookie-secure: true
+    # Bootstrap (empty user table) and reset: OPENCOACH_AUTH_USERNAME / OPENCOACH_AUTH_PASSWORD / OPENCOACH_AUTH_RESET
+  garmin:
+    base-url: https://personal.connectapi.garmin.com
+    request-timeout: 30s
+    min-request-interval: 250ms
+    max-rate-limit-retries: 3
+    initial-backoff: 2s
+    max-backoff: 60s
+  sync:
+    enabled: true
+    # zone: Europe/Amsterdam   # default: the system zone
+    backfill-days: 180
+    per-day-backfill-days: 14
+    overlap-days: 3
+    activity-page-size: 100
+    max-activity-enrichments-per-run: 50
+    max-activity-enrichment-attempts: 3
+    run-on-startup: true
+    # ADR 0001 A2 (backlog batch 9 U-3): a restart within this time of a user's last completed run starts no full sync for them
+    # (0 = never skip); the food log of a user without Garmin food in food-log-quiet-days (1-365) is fetched once a day.
+    startup-skip-within: 30m
+    food-log-quiet-days: 30
+    # ADR 0034 3.1: `chunks` of every Body Battery report request (intervals per day, Garmin answers the low and the high of each).
+    # 0 = do not send the parameter (the switch-off if Garmin refuses it); otherwise 1..288. Env: OPENCOACH_SYNC_BODY_BATTERY_CHUNKS.
+    body-battery-chunks: 96
+    daily-cron: "0 30 7 * * *"
+    frequent-cron: "0 0 */2 * * *"
+    snapshot-check-interval: 5m
+    snapshot-max-age: 55m
+    snapshot-failure-backoff: 15m
+    # ADR 0001 A1 (backlog N7): between full runs, a daytime poll of the activity list only, on the 5-minute tick.
+    # OPENCOACH_SYNC_ACTIVITYPOLL_ENABLED=false turns it off.
+    activity-poll:
+      enabled: true
+      interval: 20m        # at least 10m: the least time between two polls of a user and after their full run
+      from: "06:00"        # local times in garmincoach.sync.zone, from before until, no wrap past midnight
+      until: "23:00"
+      max-enrichments: 3   # 0-10 pending activities whose detail and FIT file one poll fetches
+  scheduling:
+    enabled: true
+  coach:
+    # ADR 0021 R43 (backlog B12), temporary: count the days on which an open adjust card disagrees with Vandaag's call. Counts and codes
+    # only (column coach_proposal.one_voice, one INFO line). Off unless OPENCOACH_ONE_VOICE_CHECK=true; see deploy/README.md.
+    # (the placeholder keeps the old name: OpenCoachEnvironment aliases OPENCOACH_* to it)
+    one-voice-check: ${GARMINCOACH_ONE_VOICE_CHECK:false}
+  push:
+    # ADR 0031 section 4: the VAPID `sub` (mailto: or https); unset = the origin each subscription was made from.
+    # subject: mailto:you@example.org
+    # Optional: a file with the VAPID private key (base64url, 32 bytes); unset = generated on first use, kept sealed.
+    vapid-private-key-file: ${GARMINCOACH_VAPID_PRIVATE_KEY_FILE:}
+    # A3.2: push endpoints must be on a push-service host: fcm.googleapis.com, web.push.apple.com, *.push.apple.com,
+    # *.push.services.mozilla.com, *.notify.windows.com. More (exact, or *.domain) here:
+    # extra-hosts: push.example.org
+    send-timeout: 10s

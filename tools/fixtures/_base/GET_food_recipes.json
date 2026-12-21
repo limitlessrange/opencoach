@@ -1,0 +1,3 @@
+{ "recipes": [
+  { "recipeId": "r-pasta", "name": "Pasta pesto", "kcalPerServing": 190, "proteinPerServingG": 6.0, "carbsPerServingG": 24.0, "fatPerServingG": 7.0 },
+  { "recipeId": "r-chia", "name": "Chiapudding", "kcalPerServing": null, "proteinPerServingG": null, "carbsPerServingG": null, "fatPerServingG": null } ] }

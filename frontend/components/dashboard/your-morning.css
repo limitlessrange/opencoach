@@ -1,0 +1,36 @@
+/* "Your morning" on Day details (system.md 4.4, 4.5): a Section with the answer sentence, the energy form on today and
+   the 14-day you-vs-Garmin strip behind a disclosure. Tokens only. */
+.yourMorning .ciForm, .yourMorning .ciResult { display: grid; gap: var(--sp-3); min-width: 0; }
+.ciResult { gap: var(--sp-1); }
+.ciSentence { font-size: var(--fs-title3); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.ciAnchors { display: flex; justify-content: space-between; max-width: 28rem; margin-top: calc(var(--sp-2) * -1); }
+.ciActions { display: grid; gap: var(--sp-2); max-width: 28rem; }
+.ciActions .ui-btn2 { min-height: 2.75rem; }
+.ciSave[aria-disabled="true"] { cursor: default; background: var(--ink3); }
+.ciError { padding-left: var(--sp-3); border-left: 3px solid var(--ink); color: var(--ink); max-width: 34rem; }
+button.ciText { min-height: var(--tap-min); padding: 0 var(--sp-2); background: none; border: 0; color: var(--ink); text-decoration: underline; font-size: var(--fs-subhead); font-weight: 400; }
+.ciStatus:empty { display: none; }
+.ciHidden { position: absolute; left: 0; top: 0; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* The strip: two rows on one day axis, each from its own zero. */
+.ciStripWrap { display: grid; gap: var(--sp-1); min-width: 0; max-width: 36rem; padding-bottom: var(--sp-3); }
+.ciStrip { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px 0; font-size: var(--fs-footnote); }
+.ciStrip th[scope="row"] { width: 4.5rem; text-align: left; font-weight: 600; color: var(--ink2); padding-right: var(--sp-2); }
+.ciStrip .ciCorner { width: 4.5rem; }
+.ciStrip th[scope="col"] { position: relative; color: var(--ink2); font-weight: 400; height: 1.25rem; }
+.ciStrip th.ciHeadHidden { font-size: 0; }
+.ciStrip th.ciShown { overflow: visible; white-space: nowrap; }
+/* The two visible day labels are wider than their 18 px cell at 360: positioned labels hang from the cell edge, "7 Nov"
+   growing right from the first bar, "Today" growing left from the last, so nothing spills past the viewport. */
+.ciStrip th.ciShown .ciHeadLabel { position: absolute; bottom: 0; white-space: nowrap; }
+.ciCorner + th.ciShown .ciHeadLabel { left: 0; }
+.ciStrip th.ciShown:last-child .ciHeadLabel { right: 0; }
+.ciStrip td { text-align: center; padding: 0 0 var(--sp-1); vertical-align: bottom; position: relative; }
+.ciBox { display: flex; align-items: flex-end; justify-content: center; height: 24px; border-bottom: 1px solid var(--edge); }
+.ciBar { display: block; width: min(12px, 80%); background: var(--ink); }
+.ciTick { display: block; width: 6px; height: 1px; }
+.ciNum { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); font-variant-numeric: tabular-nums; color: var(--ink2); }
+@media (min-width: 30rem) {
+  .ciNum { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none; }
+}
+.ciOpen .ciForm { padding-bottom: var(--sp-3); } .ciOpen > summary { font-weight: 600; }

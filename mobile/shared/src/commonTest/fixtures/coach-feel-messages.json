@@ -1,0 +1,6 @@
+{ "messages": [
+    { "id": 5, "role": "USER", "text": "De hardloopronde van gisteren ging goed.", "createdAt": "2026-12-01T08:10:00Z", "proposalIds": [], "kind": "TEXT", "actions": [], "links": [] },
+    { "id": 6, "role": "COACH", "text": "Fijn om te horen. Ik heb het klaargezet; tik op Opslaan om het bij je training te bewaren.", "createdAt": "2026-12-01T08:10:20Z", "proposalIds": [], "kind": "TEXT",
+      "actions": [ { "id": 71, "kind": "FEEL", "status": "OPEN", "title": "Hoe ging het? · Hardlopen, gisteren", "lines": ["Ging goed"], "confirmLabel": "Opslaan", "dismissLabel": "Niet nu", "doneText": null, "refresh": ["today"] } ],
+      "links": [] }
+  ], "hasMore": false }

@@ -1,0 +1,6 @@
+[
+{"date":"2026-11-16","charged":64,"drained":71,"startTimestampGMT":"2026-11-15T23:00:00.000","endTimestampGMT":"2026-11-16T23:00:00.000","startTimestampLocal":"2026-11-16T00:00:00.000","endTimestampLocal":"2026-11-17T00:00:00.000",
+ "bodyBatteryValuesArray":[[1794780600000,32],[1794807900000,36],[1794809340000,58],[1794812100000,70],[1794830000000,96]],
+ "bodyBatteryValueDescriptorDTOList":[{"bodyBatteryValueDescriptorIndex":0,"bodyBatteryValueDescriptorKey":"timestamp"},{"bodyBatteryValueDescriptorIndex":1,"bodyBatteryValueDescriptorKey":"bodyBatteryLevel"}],
+ "bodyBatteryActivityEvent":[{"eventType":"ACTIVITY","eventStartTimeGmt":"2026-11-16T17:00:00.000","timezoneOffset":3600000,"durationInMilliseconds":3000000,"bodyBatteryImpact":-12,"feedbackType":"EXERCISE_TRAINING_EFFECT_3","shortFeedback":"HARD_WORKOUT"}]}
+]

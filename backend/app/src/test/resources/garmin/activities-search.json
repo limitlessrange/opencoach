@@ -1,0 +1,12 @@
+[
+{"activityId":21000000001,"activityUUID":"6f1c1a52-1c2e-4a5b-9a53-0d7f3b1d9a11","activityName":"Morning Run","startTimeLocal":"2026-11-16 07:30:12","startTimeGMT":"2026-11-16 06:30:12",
+ "activityType":{"typeId":1,"typeKey":"running","parentTypeId":17},"eventType":{"typeId":9,"typeKey":"uncategorized"},
+ "distance":10250.4,"duration":3012.7,"elapsedDuration":3100.2,"movingDuration":3001.0,"calories":720.0,"averageHR":152.0,"maxHR":174.0,
+ "aerobicTrainingEffect":3.4,"anaerobicTrainingEffect":0.8,"activityTrainingLoad":142.6,
+ "hrTimeInZone_1":120.5,"hrTimeInZone_2":600.0,"hrTimeInZone_3":1500.2,"hrTimeInZone_4":700.0,"hrTimeInZone_5":92.0},
+{"activityId":21000000002,"activityName":"Evening Ride","startTimeLocal":"2026-11-17 18:05:00","startTimeGMT":"2026-11-17 17:05:00",
+ "activityType":{"typeId":2,"typeKey":"cycling","parentTypeId":17},
+ "distance":30500.0,"duration":4800.0,"calories":900.0,"averageHR":138.0,"maxHR":165.0,
+ "aerobicTrainingEffect":2.9,"anaerobicTrainingEffect":0.0,"activityTrainingLoad":98.3,
+ "hrTimeInZone_1":300.0,"hrTimeInZone_2":2400.0,"hrTimeInZone_3":1800.0,"hrTimeInZone_4":300.0,"hrTimeInZone_5":0.0}
+]

@@ -1,0 +1,33 @@
+/*
+ * Workout builder (ADR 0026): the workout page and the Settings > Coach "Workouts" and "Focus" groups.
+ * Prefix `wb-`. Tokens only (app/globals.css), light and dark follow the tokens.
+ */
+.wb-main { display: grid; gap: var(--sp-4); }
+.wb-steps { display: grid; gap: var(--sp-3); list-style: none; padding: 0; margin: 0; }
+.wb-step { display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface); border-radius: var(--r-panel); }
+.wb-stephead { display: grid; gap: 2px; }
+.wb-stephead h3 { margin: 0; font-size: var(--fs-body); font-weight: 640; line-height: 1.3; overflow-wrap: anywhere; }
+.wb-stephead a { color: var(--ink); }
+.wb-dose { margin: 0; font-size: var(--fs-subhead); color: var(--ink2); }
+.wb-dose b { color: var(--ink); font-weight: 640; font-variant-numeric: tabular-nums; }
+.wb-spot { margin: 0; font-size: var(--fs-footnote); line-height: 1.4; color: var(--ink); font-weight: 600; }
+.wb-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); max-width: 32rem; }
+.wb-photos[data-count="1"] { grid-template-columns: minmax(0, 1fr); max-width: 16rem; }
+.wb-photos img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: contain; border-radius: var(--r-control); background: var(--surface2); }
+.wb-how h4, .wb-why h4 { margin: 0 0 2px; font-size: var(--fs-footnote); font-weight: 600; color: var(--ink2); }
+.wb-how p, .wb-why p { margin: 0; font-size: var(--fs-subhead); line-height: 1.45; color: var(--ink); }
+.wb-how ol { margin: 0; padding-left: 1.25rem; list-style: decimal; display: grid; gap: var(--sp-1); font-size: var(--fs-subhead); line-height: 1.45; color: var(--ink); }
+
+/* Settings > Coach: the workout and focus rows. */
+.wb-list { display: grid; gap: 0; list-style: none; padding: 0; margin: 0; }
+.wb-list > li { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; }
+.wb-list > li + li { border-top: 1px solid var(--hair); }
+.wb-rowhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.wb-rowhead a { color: var(--ink); font-weight: 600; min-height: var(--tap-min); display: inline-flex; align-items: center; }
+.wb-sub { font-size: var(--fs-footnote); color: var(--ink2); }
+.wb-edit { display: grid; gap: var(--sp-3); }
+.wb-editstep { display: grid; gap: var(--sp-2); padding: var(--sp-2) 0; border-top: 1px solid var(--hair); }
+.wb-editstep b { font-weight: 600; overflow-wrap: anywhere; }
+.wb-dosein { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.wb-dosein input { width: 4.5rem; }
+.wb-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

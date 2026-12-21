@@ -1,0 +1,7 @@
+{ "messages": [
+    { "id": 3, "role": "USER", "text": "Ik at net havermout met een banaan.", "createdAt": "2026-12-01T08:10:00Z", "proposalIds": [], "kind": "TEXT", "actions": [], "links": [] },
+    { "id": 4, "role": "COACH", "text": "Dat heb ik voor je klaargezet. Ik schat het zo in.", "createdAt": "2026-12-01T08:10:20Z", "proposalIds": [], "kind": "TEXT",
+      "actions": [ { "id": 41, "kind": "FOOD_LOG", "status": "OPEN", "title": "Eten loggen · ontbijt, vandaag", "lines": ["Havermout · 60 g · 220 kcal", "Banaan · 1 stuk · 105 kcal", "Samen 325 kcal, 9 g eiwit"], "confirmLabel": "Toevoegen", "dismissLabel": "Niet nu", "doneText": null, "refresh": ["food"] },
+                   { "id": 42, "kind": "PROFILE", "status": "DONE", "title": "Je profiel bijwerken", "lines": ["Eten: geen noten"], "confirmLabel": "Opslaan", "dismissLabel": "Niet nu", "doneText": "Opgeslagen in je profiel.", "refresh": ["profile"] } ],
+      "links": [ { "route": "food", "label": "Open Eten" }, { "route": "week", "label": "Bekijk je week" } ] }
+  ], "hasMore": false }

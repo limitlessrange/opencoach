@@ -1,0 +1,5 @@
+{ "$status": 201, "$body": {
+  "id": 901, "date": "2026-12-01", "slot": "SNACK", "source": "QUICK", "name": "Reep", "brand": null, "amount": 1,
+  "unit": "serving", "kcal": 190, "proteinG": 3.0, "carbsG": 24.0, "fatG": 9.0, "productCode": null, "recipeId": null,
+  "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false,
+  "invalid": false } }

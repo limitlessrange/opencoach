@@ -1,0 +1,17 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null,
+              "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 335, "proteinG": 7.0, "carbsG": 39.0, "fatG": 1.0, "alcoholG": 19.7 },
+  "remaining": { "kcal": 1915, "proteinG": 137.0 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 41, "date": "2026-12-01", "slot": "LUNCH", "source": "OWN", "name": "Speltbrood van de bakker", "brand": null, "amount": 50, "unit": "g",
+      "kcal": 120, "proteinG": 4.5, "carbsG": 21.0, "fatG": 1.0, "alcoholG": null, "productCode": null, "ownProductId": 3, "recipeId": null, "plannedMealId": null,
+      "per100": { "kcal": 240, "proteinG": 9.0, "carbsG": 42.0, "fatG": 2.0, "alcoholG": null }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 42, "date": "2026-12-01", "slot": "DINNER", "source": "ESTIMATE", "name": "Pils", "brand": null, "amount": 500, "unit": "ml",
+      "kcal": 215, "proteinG": 2.5, "carbsG": 18.0, "fatG": 0.0, "alcoholG": 19.7, "productCode": null, "ownProductId": null, "recipeId": null, "plannedMealId": null,
+      "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": false }

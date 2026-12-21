@@ -1,0 +1,71 @@
+package dev.opencoach.mobile.ui.theme
+
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+// Material 3 is the engine of the standard components (redesign R18); the v4 tokens are the only source. Nothing here
+// is a new design: every slot is read from [GcColors], [GcType] or the v4 radii, and no metric hue ever enters the scheme.
+
+/**
+ * The full M3 `ColorScheme` of one v5 palette (docs/design/v5/system.md §2.7). The accent fills only the one primary and the selected
+ * tab, drawn by GcButton and the tab bar from [GcColors.accent] (V5-3 §2.5), never through M3: M3's `primary` is `ink` with a `surface` label,
+ * so a stock M3 control reads as an ink chip and never as a Primary; links and focus use `accentText`; no valence; errors are words and a heavier ink border (never red);
+ * `outline` = [GcColors.edge] (3:1 on the
+ * grounds it is drawn on, WCAG 1.4.11; the hairline is 1.4:1 and stays `outlineVariant`, decorative only), and
+ * `surfaceTint` is transparent so no component takes a tonal tint.
+ */
+fun gcColorScheme(c: GcColors): ColorScheme {
+    // Every role is set, so the light/dark base of the factory only matters for the Fixed roles, which nothing reads.
+    val base = if (c.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = c.ink, onPrimary = c.surface, primaryContainer = c.surface2, onPrimaryContainer = c.ink, inversePrimary = c.surface,
+        secondary = c.ink2, onSecondary = c.surface,
+        // Selected SegmentedButton / FilterChip = ink fill (v4: selected is ink, never a tint).
+        secondaryContainer = c.ink, onSecondaryContainer = c.surface,
+        tertiary = c.ink, onTertiary = c.surface, tertiaryContainer = c.surface2, onTertiaryContainer = c.ink,
+        background = c.bg, onBackground = c.ink,
+        surface = c.surface, onSurface = c.ink, surfaceVariant = c.surface2, onSurfaceVariant = c.ink2,
+        surfaceTint = Color.Transparent,
+        inverseSurface = c.ink, inverseOnSurface = c.surface,
+        error = c.ink, onError = c.surface, errorContainer = c.surface2, onErrorContainer = c.ink,
+        outline = c.edge, outlineVariant = c.hair, scrim = Color.Black,
+        surfaceBright = c.surface, surfaceDim = c.bg,
+        surfaceContainerLowest = c.surface, surfaceContainerLow = c.surface, surfaceContainer = c.surface,
+        surfaceContainerHigh = c.surface2, surfaceContainerHighest = c.surface2,
+    )
+}
+
+/** The v4 radii on the M3 shape slots: 7 selected switch segment, 12 fields and controls, 20 grouped sections, 22 sheets (unused). */
+fun gcMaterialShapes(): Shapes = Shapes(
+    extraSmall = RoundedCornerShape(7.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(22.dp),
+)
+
+/** Buttons and chips are capsules (R18). */
+val GcCapsule = CircleShape
+
+/**
+ * Material's 15 type slots, every one taken from the already scaled [GcType] roles, so Dynamic Type reaches every Material
+ * component. (`GcTheme` forces `fontScale = 1`: a slot copied from Material's own sizes would stay at 1× and ignore the
+ * text size setting.) display* = the verdict, headline* = the lede, titleLarge/Medium = the title, titleSmall = subheadline
+ * strong, body* = body / subheadline / footnote, labelLarge = button, labelMedium = footnote strong, labelSmall = caption.
+ * The display, headline, titleSmall and label* slots stop growing at AX3 (design pass S2: a label never outgrows the headline);
+ * title*, body* keep growing to AX5.
+ */
+fun gcMaterialTypography(t: GcType): Typography = Typography(
+    displayLarge = t.verdict, displayMedium = t.verdict, displaySmall = t.verdict,
+    headlineLarge = t.lede, headlineMedium = t.lede, headlineSmall = t.lede,
+    titleLarge = t.takeaway, titleMedium = t.takeaway, titleSmall = t.subhead,
+    bodyLarge = t.body, bodyMedium = t.subheadRegular, bodySmall = t.footnote,
+    labelLarge = t.button, labelMedium = t.footnoteStrong, labelSmall = t.caption,
+)

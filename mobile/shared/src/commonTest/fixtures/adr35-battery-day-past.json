@@ -1,0 +1,115 @@
+{
+  "date" : "2026-12-03",
+  "state" : "NO_DATA_YET",
+  "consentVersion" : "energie-2",
+  "threshold" : 25,
+  "now" : null,
+  "usual" : {
+    "low" : null,
+    "high" : null,
+    "days" : 0,
+    "valid" : false,
+    "comparison" : null
+  },
+  "wake" : null,
+  "lowest" : null,
+  "curve" : {
+    "source" : null,
+    "firstOwnAt" : null,
+    "points" : [ ]
+  },
+  "moments" : [ ],
+  "ownCategories" : [ ],
+  "garminEvents" : [ ],
+  "check" : null,
+  "rows" : {
+    "sleepMinutes" : null,
+    "sleep" : null,
+    "restingHr" : null,
+    "restingHrCmp" : null,
+    "hrv" : null,
+    "hrvCmp" : null,
+    "stressAvg" : null,
+    "stress" : null
+  },
+  "heartRateMedication" : null,
+  "greyed" : [ ],
+  "outlook" : {
+    "state" : "WAITING",
+    "level" : null,
+    "signals" : [ {
+      "key" : "SLEEP",
+      "cmp" : null
+    }, {
+      "key" : "HRV",
+      "cmp" : null
+    }, {
+      "key" : "RESTING_HR",
+      "cmp" : null
+    }, {
+      "key" : "BODY_BATTERY_AT_WAKE",
+      "cmp" : null
+    } ],
+    "likeToday" : null,
+    "learningDays" : null
+  },
+  "batteries" : {
+    "editable" : false,
+    "items" : [ {
+      "key" : "BODY_STRENGTH",
+      "battery" : "BODY",
+      "anchor" : true,
+      "answer" : 2
+    }, {
+      "key" : "BODY_WOKE_RESTED",
+      "battery" : "BODY",
+      "anchor" : false,
+      "answer" : 3
+    }, {
+      "key" : "BODY_WALK",
+      "battery" : "BODY",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "FEELING_CALM",
+      "battery" : "FEELING",
+      "anchor" : true,
+      "answer" : 4
+    }, {
+      "key" : "FEELING_CONTACT",
+      "battery" : "FEELING",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "FEELING_TOMORROW",
+      "battery" : "FEELING",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "MIND_CLEAR",
+      "battery" : "MIND",
+      "anchor" : true,
+      "answer" : 1
+    }, {
+      "key" : "MIND_STIMULI",
+      "battery" : "MIND",
+      "anchor" : false,
+      "answer" : null
+    }, {
+      "key" : "MIND_PLAN",
+      "battery" : "MIND",
+      "anchor" : false,
+      "answer" : null
+    } ],
+    "scores" : {
+      "BODY" : 63,
+      "FEELING" : null,
+      "MIND" : null
+    },
+    "overLimit" : false,
+    "answered" : 5,
+    "total" : 10,
+    "complete" : false,
+    "updatedAt" : "2026-12-03T18:30:00Z"
+  }
+}

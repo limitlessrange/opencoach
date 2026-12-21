@@ -1,0 +1,502 @@
+{
+ "version": "V5-3 Floodlight & Cobalt, Goed a (volt); owner choice 2026-12-08; light Primary 'Ink & volt' (owner, 2026-12-09, spec §2.5); spec docs/design/v5/v5-3-floodlight-cobalt.md",
+ "modes": [
+  "dark",
+  "light",
+  "darkIC",
+  "lightIC"
+ ],
+ "neutrals": {
+  "bg": {
+   "dark": "#0B0E14",
+   "light": "#F2F5F8",
+   "darkIC": "#000000",
+   "lightIC": "#EBEFF4"
+  },
+  "surface": {
+   "dark": "#131822",
+   "light": "#FFFFFF",
+   "darkIC": "#0E1219",
+   "lightIC": "#FFFFFF"
+  },
+  "surface2": {
+   "dark": "#1C2230",
+   "light": "#E6EBF1",
+   "darkIC": "#181E29",
+   "lightIC": "#E0E6EE"
+  },
+  "hair": {
+   "dark": "#252C3B",
+   "light": "#D5DCE5",
+   "darkIC": "#66718A",
+   "lightIC": "#8A94A3"
+  },
+  "edge": {
+   "dark": "#6E7A90",
+   "light": "#74808F",
+   "darkIC": "#BFC8D6",
+   "lightIC": "#454E5D"
+  },
+  "ink": {
+   "dark": "#F2F5FA",
+   "light": "#0B0E14",
+   "darkIC": "#FFFFFF",
+   "lightIC": "#000000"
+  },
+  "ink2": {
+   "dark": "#B8C1D1",
+   "light": "#444C5C",
+   "darkIC": "#DCE2EC",
+   "lightIC": "#2A303C"
+  },
+  "ink3": {
+   "dark": "#929CAE",
+   "light": "#5A6374",
+   "darkIC": "#C5CCD8",
+   "lightIC": "#3A4250"
+  }
+ },
+ "accent": {
+  "accent": {
+   "dark": "#CBFF33",
+   "light": "#0B0E14",
+   "darkIC": "#CBFF33",
+   "lightIC": "#000000"
+  },
+  "on-accent": {
+   "dark": "#0B0E14",
+   "light": "#CBFF33",
+   "darkIC": "#000000",
+   "lightIC": "#CBFF33"
+  },
+  "accent-text": {
+   "dark": "#CBFF33",
+   "light": "#3D5C00",
+   "darkIC": "#D6FF5C",
+   "lightIC": "#273A00"
+  },
+  "accent-tint": {
+   "dark": "#262E0E",
+   "light": "#EEF8D2",
+   "darkIC": "#2B350C",
+   "lightIC": "#E6F3C2"
+  }
+ },
+ "days": {
+  "rust": {
+   "fill": {
+    "dark": "#161B26",
+    "light": "#E6EAF2",
+    "darkIC": "#10151F",
+    "lightIC": "#E6EAF2"
+   },
+   "ink": {
+    "dark": "#F2F5FA",
+    "light": "#0B0E14",
+    "darkIC": "#FFFFFF",
+    "lightIC": "#000000"
+   },
+   "ink2": {
+    "dark": "#ADB1B9",
+    "light": "#3F424A",
+    "darkIC": "#C9CACD",
+    "lightIC": "#131314"
+   },
+   "sig": {
+    "dark": "#7E8BAE",
+    "light": "#4C6294",
+    "darkIC": "#AFBEDF",
+    "lightIC": "#384A75"
+   }
+  },
+  "rustig": {
+   "fill": {
+    "dark": "#112238",
+    "light": "#DCEBFA",
+    "darkIC": "#0B1B2F",
+    "lightIC": "#DCEBFA"
+   },
+   "ink": {
+    "dark": "#F2F5FA",
+    "light": "#0B0E14",
+    "darkIC": "#FFFFFF",
+    "lightIC": "#000000"
+   },
+   "ink2": {
+    "dark": "#ACB4C0",
+    "light": "#3D434B",
+    "darkIC": "#C8CCD2",
+    "lightIC": "#111315"
+   },
+   "sig": {
+    "dark": "#5CB8FF",
+    "light": "#175D9B",
+    "darkIC": "#9CD4FC",
+    "lightIC": "#07447C"
+   }
+  },
+  "gewoon": {
+   "fill": {
+    "dark": "#0E2930",
+    "light": "#D6F3F5",
+    "darkIC": "#07222A",
+    "lightIC": "#D6F3F5"
+   },
+   "ink": {
+    "dark": "#F2F5FA",
+    "light": "#0B0E14",
+    "darkIC": "#FFFFFF",
+    "lightIC": "#000000"
+   },
+   "ink2": {
+    "dark": "#ACB7BC",
+    "light": "#3B444A",
+    "darkIC": "#C8CED0",
+    "lightIC": "#101415"
+   },
+   "sig": {
+    "dark": "#A6E6EE",
+    "light": "#0E5C63",
+    "darkIC": "#ABE6ED",
+    "lightIC": "#16434B"
+   }
+  },
+  "goed": {
+   "fill": {
+    "dark": "#1D2E08",
+    "light": "#E4FAAD",
+    "darkIC": "#182806",
+    "lightIC": "#E4FAAD"
+   },
+   "ink": {
+    "dark": "#F2F5FA",
+    "light": "#0B0E14",
+    "darkIC": "#FFFFFF",
+    "lightIC": "#000000"
+   },
+   "ink2": {
+    "dark": "#B0B9B0",
+    "light": "#3E463B",
+    "darkIC": "#CBD0C8",
+    "lightIC": "#12150B"
+   },
+   "sig": {
+    "dark": "#CBFF33",
+    "light": "#355202",
+    "darkIC": "#CBFF33",
+    "lightIC": "#273D03"
+   }
+  }
+ },
+ "tones": {
+  "lime": {
+   "line": {
+    "dark": "#96DC2C",
+    "light": "#4C7C00",
+    "darkIC": "#96DC2C",
+    "lightIC": "#2C5C0A"
+   },
+   "tint": {
+    "dark": "#223121",
+    "light": "#F2F6EF",
+    "darkIC": "#1E2A22",
+    "lightIC": "#F6F8F5"
+   }
+  },
+  "cyan": {
+   "line": {
+    "dark": "#23D4D4",
+    "light": "#077A87",
+    "darkIC": "#2AC3BB",
+    "lightIC": "#005E66"
+   },
+   "tint": {
+    "dark": "#172F35",
+    "light": "#F0F5F6",
+    "darkIC": "#16272C",
+    "lightIC": "#F5F8F8"
+   }
+  },
+  "cobalt": {
+   "line": {
+    "dark": "#7099FF",
+    "light": "#194BCE",
+    "darkIC": "#87B1FD",
+    "lightIC": "#0D37AB"
+   },
+   "tint": {
+    "dark": "#1D263B",
+    "light": "#EEF3FD",
+    "darkIC": "#1C2533",
+    "lightIC": "#F4F7FC"
+   }
+  }
+ },
+ "metrics": {
+  "sleep": "cobalt",
+  "hrv": "cyan",
+  "rhr": "lime",
+  "bb": "cobalt",
+  "load": "lime",
+  "food": "lime",
+  "weight": "cobalt"
+ },
+ "themes": {
+  "flare": {
+   "accent": {
+    "dark": "#FF7A1A",
+    "light": "#0B0E14",
+    "darkIC": "#F08944",
+    "lightIC": "#000000"
+   },
+   "on-accent": {
+    "dark": "#0B0E14",
+    "light": "#FF7A1A",
+    "darkIC": "#000000",
+    "lightIC": "#F08944"
+   },
+   "accent-text": {
+    "dark": "#F08944",
+    "light": "#91380E",
+    "darkIC": "#F2AF90",
+    "lightIC": "#5F2D16"
+   },
+   "accent-tint": {
+    "dark": "#33200F",
+    "light": "#FDE9D9",
+    "darkIC": "#3A240F",
+    "lightIC": "#FCE3CF"
+   }
+  },
+  "pulse": {
+   "accent": {
+    "dark": "#FD70A7",
+    "light": "#0B0E14",
+    "darkIC": "#FF5C89",
+    "lightIC": "#000000"
+   },
+   "on-accent": {
+    "dark": "#0B0E14",
+    "light": "#FD70A7",
+    "darkIC": "#000000",
+    "lightIC": "#FF5C89"
+   },
+   "accent-text": {
+    "dark": "#FD70A7",
+    "light": "#C2185F",
+    "darkIC": "#FF9ACB",
+    "lightIC": "#76183C"
+   },
+   "accent-tint": {
+    "dark": "#36142A",
+    "light": "#FCE4EF",
+    "darkIC": "#3D1630",
+    "lightIC": "#FADCE9"
+   }
+  }
+ },
+ "rules": {
+  "data_pair": 12,
+  "data_pair_deut": 10,
+  "data_vs_accent": 10,
+  "data_vs_accent_deut": 6,
+  "day_vs_accent_deut_dark": 10,
+  "day_vs_data": 8,
+  "day_vs_data_deut": 4,
+  "ladder_pair": 5,
+  "ladder_pair_deut": 4,
+  "ladder_step_dark": 0.04,
+  "ladder_step_light": 0.025,
+  "press_vs_fill": 10,
+  "tint_vs_ground": 3
+ },
+ "primary": {
+  "_doc": "V5-3 §2.5 'Ink & volt' (owner, 2026-12-09). How the one Primary and the selected tab / sidebar item are drawn, per mode, for EVERY theme. A value is a hex or the name of one of the four accent tokens of the active theme. press / press-label = the fill and the label while pressed (web --accent-press / --on-accent-press; app primaryFill / primaryLabel). Dark, dark IC and light IC (lead ruling R1, 2026-12-09: no hue flash on white): the fill stays, the 0.97 scale is the cue. Only light changes its fill while pressed. No edge in any mode: --accent-edge and the app's primaryEdge go.",
+  "press": {
+   "dark": "accent",
+   "light": "#2A303C",
+   "darkIC": "accent",
+   "lightIC": "accent"
+  },
+  "press-label": {
+   "dark": "on-accent",
+   "light": "on-accent",
+   "darkIC": "on-accent",
+   "lightIC": "on-accent"
+  }
+ },
+ "rules_ic": {
+  "data_pair": 10,
+  "data_pair_deut": 8,
+  "day_vs_data": 6
+ },
+ "screens": {
+  "Today (phone and wide; web + app)": {
+   "metrics": [
+    "food",
+    "weight",
+    "load",
+    "hrv",
+    "sleep"
+   ],
+   "adjacent": [
+    [
+     "food",
+     "weight"
+    ],
+    [
+     "load",
+     "hrv"
+    ],
+    [
+     "hrv",
+     "sleep"
+    ]
+   ],
+   "accepted": {
+    "food+load": "Eten tile (lime tint panel, hexagon, word Eten, kcal bar) vs the plan badge (36 px lime-tint chip with the sport glyph, 'Gepland' header): a tile vs a chip, different shape and word; never in one plot",
+    "weight+sleep": "Gewicht tile (cobalt tint panel, down-triangle, word Gewicht) vs the Slaap mini inside the disclosure (square mark, 'Slaap & stress' row label): far apart, different shape and word; never in one plot"
+   }
+  },
+  "Herstel (domain page; web + app)": {
+   "metrics": [
+    "hrv",
+    "rhr",
+    "bb"
+   ],
+   "adjacent": [
+    [
+     "hrv",
+     "rhr"
+    ],
+    [
+     "rhr",
+     "bb"
+    ],
+    [
+     "hrv",
+     "bb"
+    ]
+   ]
+  },
+  "Cijfers / Dag: readiness slot bar + legend (web ReadinessCard, app DayDetail/Receipt)": {
+   "metrics": [
+    "sleep",
+    "hrv",
+    "rhr",
+    "bb",
+    "load"
+   ],
+   "adjacent": [
+    [
+     "sleep",
+     "hrv"
+    ],
+    [
+     "hrv",
+     "rhr"
+    ],
+    [
+     "rhr",
+     "bb"
+    ],
+    [
+     "bb",
+     "load"
+    ]
+   ],
+   "accepted": {
+    "sleep+bb": "slots 1 and 4 of the bar, never touching; square vs triangle in the legend, each with name and value (system.md \u00a715.4)",
+    "rhr+load": "slots 3 and 5, never touching; diamond vs bar mark in the legend, each with name and value"
+   }
+  },
+  "Verloop (small multiples, one row per metric; web SmallMultiples, app VerloopScreen)": {
+   "metrics": [
+    "sleep",
+    "hrv",
+    "rhr",
+    "bb",
+    "load"
+   ],
+   "adjacent": [
+    [
+     "sleep",
+     "hrv"
+    ],
+    [
+     "hrv",
+     "rhr"
+    ],
+    [
+     "rhr",
+     "bb"
+    ],
+    [
+     "bb",
+     "load"
+    ]
+   ],
+   "accepted": {
+    "sleep+bb": "rows 1 and 4, each its own plot with shape + word label at the start",
+    "rhr+load": "rows 3 and 5, each its own plot with shape + word label at the start"
+   }
+  },
+  "Wat werkt (effect strips, one per metric)": {
+   "metrics": [
+    "sleep",
+    "hrv",
+    "rhr",
+    "bb"
+   ],
+   "adjacent": [
+    [
+     "sleep",
+     "hrv"
+    ],
+    [
+     "hrv",
+     "rhr"
+    ],
+    [
+     "rhr",
+     "bb"
+    ]
+   ],
+   "accepted": {
+    "sleep+bb": "separate strips with their own title (shape + word), never one plot; in the 'Per sessietype' list a sleep row can touch a bb row, allowed by the list-row rule (spec §3): each row has its own shape and its sentence names the metric, also the 'unclear' one"
+   }
+  },
+  "Workout detail (web + app)": {
+   "metrics": [
+    "rhr",
+    "load"
+   ],
+   "accepted": {
+    "rhr+load": "heart-rate line and zones 4-5 (rhr) vs the 7 x 24 load marker in the header (load): a line/zone bars vs one bar glyph, different places; never one plot"
+   }
+  },
+  "Week / Plan (web week page, app WeekPage, PlanScreen)": {
+   "metrics": [
+    "load",
+    "weight"
+   ]
+  },
+  "Energie (day, patterns)": {
+   "metrics": [
+    "bb"
+   ]
+  }
+ },
+ "accepted": [
+  {
+   "check": "day goed \u2013 volt accent",
+   "mode": "dark",
+   "why": "Lead ruling V5-3 (owner choice 'Goed a'): Goed om te gaan IS the volt floodlight. The hero's controls stay readable: --focus inside the hero = day ink; no accent fill inside a day panel (spec \u00a74)."
+  },
+  {
+   "check": "day goed \u2013 volt accent",
+   "mode": "darkIC",
+   "why": "As dark: the accepted Goed = volt collision."
+  }
+ ]
+}

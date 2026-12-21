@@ -1,0 +1,99 @@
+/* The first-login flow (ADR 0033 section 2, design D94). Prefix `ob-`. A short form in the app's own voice: the 38rem column at the
+   reading position, flat on `bg`, the Primary and its quiet button at the END of the content (never pinned), one ink per view.
+   Wide: the real sidebar as an inert preview and, on step 2, the person's real Vandaag in a third area. */
+.ob-flow { container: ob / inline-size; padding: var(--sp-6) var(--gutter) var(--sp-8); min-width: 0; }
+.ob-cols { display: grid; gap: var(--sp-7); grid-template-columns: minmax(0, 38rem); align-items: start; }
+.ob-col { display: grid; gap: var(--sp-4); min-width: 0; align-content: start; justify-items: stretch; }
+@media (prefers-reduced-motion: no-preference) {
+  .ob-col { animation: ob-in 150ms ease-out; } /* the step crossfade; a cut under Reduce Motion */
+}
+@keyframes ob-in { from { opacity: 0; } to { opacity: 1; } }
+
+.ob-back { justify-self: start; min-height: var(--tap-min); margin-inline-start: -8px; margin-bottom: calc(-1 * var(--sp-3)); color: var(--ink); font-weight: 600; }
+.ob-caption { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ob-h1 { margin: 0; font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; text-wrap: balance; outline: none; }
+.ob-h1:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (min-width: 700px) { .ob-h1 { font-size: 2.25rem; line-height: 1.1111; } }
+.ob-h2 { margin: 0; font-size: var(--fs-title); line-height: 1.35; font-weight: 680; }
+.ob-lede { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--ink2); }
+.ob-lede.ob-ink { color: var(--ink); }
+.ob-sub { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+.ob-foot { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
+.ob-today { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); display: none; }
+@media (min-width: 700px) { @container ob (max-width: 899.98px) { .ob-today { display: block; } } }
+
+/* Welkom: the three steps as a plain ruled list: no numerals, no icons, no checkmarks */
+.ob-steps { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
+.ob-steps li { padding: var(--sp-3) 0; border-bottom: 1px solid var(--hair); font-size: var(--fs-body); line-height: 1.4; color: var(--ink); }
+
+/* the buttons: the Primary and its quiet neighbour sit at the end of the content */
+.ob-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); }
+.ob-primary { min-height: max(52px, var(--tap-min)); }
+.ob-plain { min-height: var(--tap-min); font-weight: 600; color: var(--ink); }
+.ob-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); }
+.ob-err { margin-top: calc(-1 * var(--sp-2)); }
+.ob-result { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); }
+.ob-retry { padding-inline: var(--sp-1); }
+
+/* step 1: the part under the track swaps in place */
+.ob-swap { display: grid; gap: var(--sp-4); animation: none; }
+@media (prefers-reduced-motion: no-preference) { .ob-swap { animation: ob-in 150ms ease-out; } }
+.ob-facts { margin: 0; display: grid; gap: var(--sp-3); }
+.ob-facts > div { display: flex; flex-wrap: wrap; column-gap: var(--sp-3); row-gap: var(--sp-1); }
+.ob-facts dt { flex: 0 0 9rem; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2); }
+.ob-facts dd { flex: 1 1 14rem; min-width: 0; margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--ink); }
+@media (max-width: 480px) { .ob-facts dt { flex-basis: 100%; } }
+.ob-form { display: grid; gap: var(--sp-3); }
+/* the fields themselves are the app's FormField look in ui.css (`.cs-field`, ADR 0028 item 15): nothing drawn here; only the
+   label and the error sit flush with the fact labels above them (W13) */
+.ob-form .cs-field > label, .ob-form .cs-field > .cs-err { padding-left: 0; }
+/* step 3: the page is the card (D94), no raised panel around the consent text */
+.ob-flow .ch-optin-flow { background: none; padding: 0; border-radius: 0; }
+.ob-foot.ob-ink2 { color: var(--ink2); }
+/* V10: the consent rows take the facts' geometry (label column 9rem, stacked on a phone); chat and Settings keep theirs */
+.ob-flow .ch-optin-dl { gap: var(--sp-3); }
+.ob-flow .ch-optin-dl dt { flex: 0 0 9rem; }
+.ob-flow .ch-optin-dl dd { flex: 1 1 14rem; }
+@media (max-width: 480px) { .ob-flow .ch-optin-dl dt { flex-basis: 100%; } }
+
+/* step 2: the direction track under the panel */
+.ob-dir { display: grid; gap: var(--sp-3); }
+
+/* the loading skeleton keeps the heading's and the lede's height */
+.ob-skel-h { height: 40px; max-width: 24rem; }
+.ob-skel-p { height: 76px; }
+
+/* the preview chrome: below 700 px only step 2 draws the tab bar (opaque, inert), with its caption and line above it */
+.ob-nav { pointer-events: none; }
+@media (max-width: 699.98px) {
+  .ob-nav:not(.ob-nav-phone) { display: none; }
+  .ob-nav .ui-tabs li { transition: flex-grow 220ms var(--ease), opacity 160ms ease-out; }
+  .ob-nav .ui-tabs li[data-on="false"] { flex-grow: 0; opacity: 0; overflow: hidden; }
+  .ob-flow[data-step="FUNCTIONS"] { padding-bottom: 9rem; }
+  .ob-tabcap { position: fixed; inset: auto 0 var(--dock-h, calc(60px + env(safe-area-inset-bottom))) 0; z-index: 4; padding: var(--sp-2) var(--gutter); background: var(--bg); }
+  .ob-preview { display: none; }
+}
+.ob-tabcap-cap { margin: 0; font-size: var(--fs-caption); line-height: 1.2; font-weight: 560; color: var(--ink3); }
+.ob-tabcap-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+@media (min-width: 700px) {
+  .ob-tabcap { display: none; }
+  .ob-nav .ui-tabs li { transition: max-height 220ms var(--ease), opacity 160ms ease-out; max-height: 44px; }
+  .ob-nav .ui-tabs li[data-on="false"] { max-height: 0; opacity: 0; overflow: hidden; }
+  .ob-nav .ui-tabs { gap: 0; }
+}
+
+/* wide (the content box, not the viewport, is 900 px or more): step 2 gets its third area, the live Vandaag */
+.ob-preview { display: none; }
+@container ob (min-width: 900px) {
+  .ob-flow[data-step="FUNCTIONS"] .ob-cols { grid-template-columns: minmax(0, 38rem) minmax(0, 1fr); }
+  .ob-preview { display: block; position: sticky; top: var(--sp-2); }
+  .ob-today { display: none !important; }
+}
+/* E63 / D6: the preview is a picture, so Vandaag's own ink capsule (the prompt slot) is not drawn in it */
+/* R3 MUST 1: the preview page sits in the app shell's grid (228px sidebar + content from 700px) without a content slot, so it spans both
+   columns (as auth.css does for /login); the frame beside the column keeps Vandaag's own 1240px cap */
+[data-ob-preview] { grid-column: 1 / -1; min-width: 0; }
+.ob-preview { max-width: 1240px; }
+[data-ob-preview] .v3-btn { display: none; } /* defensive: CheckInPanel already draws its ask as the outline capsule in the picture (V1) */
+.ob-preview-cap { margin: 0 0 var(--sp-2); font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2); }
+.ob-frame { display: block; width: 100%; height: calc(100vh - 64px); border: 0; border-radius: var(--r-panel); background: var(--bg); box-shadow: 0 0 0 1px var(--hair); pointer-events: none; }

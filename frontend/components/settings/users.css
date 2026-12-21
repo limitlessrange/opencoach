@@ -1,0 +1,79 @@
+/* Settings > Users (ADR 0019). Tokens only; prefix usr-. Design review 2026-11-24 (docs/design/v4/system.md §4-5).
+
+   Settings is one 38rem column at every width (v4: the iPad form sheet), so a seven-column table never fits: it
+   scrolled sideways at 1440 with the verbs off-screen, and widened the whole page at 360. One user is one ruled row
+   instead, the same layout at every width:
+     name (+ "jij", + the initial-password line)
+     Rol | Status | Garmin-sleutel | Laatst opgehaald | Aangemaakt   <- label over value, one shared grid, so the
+                                                                        facts line up down the list (3 columns from a
+                                                                        28rem row, 2 below; the panel is 31rem wide)
+     Uitschakelen   Nieuw beginwachtwoord                Verwijderen <- ink 600 text verbs, the destructive one last
+                                                                        and set apart
+   It stays a <table> for screen readers (row header per user, header per fact); the header row is visually hidden
+   because every value carries its label. */
+.usr-table { display: block; container-type: inline-size; width: 100%; position: relative; }
+.usr-table tbody { display: block; }
+.usr-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-4) 0; box-shadow: inset 0 1px 0 var(--hair);
+}
+.usr-row:first-child { padding-top: 0; box-shadow: none; }
+.usr-row > * { display: block; text-align: left; font-weight: 400; min-width: 0; }
+@container (min-width: 28rem) {
+  .usr-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Who: the one first read of the row. */
+.usr-who { grid-column: 1 / -1; font-size: var(--fs-body); line-height: 1.4; }
+.usr-name { font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.usr-you { color: var(--ink2); }
+/* "Heeft het beginwachtwoord nog niet gewijzigd": a state of this person, said as a line of text in ink under the
+   name, not a pill (anti-patterns: pill badges, tinted boxes for routine information). */
+.usr-badge { display: block; margin-top: 2px; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink); }
+
+/* Facts: label over value; tabular for the dates so they line up. */
+.usr-fact { display: grid; gap: 2px; }
+.usr-k { font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.usr-v { font-size: var(--fs-sub); line-height: 1.4; color: var(--ink); font-variant-numeric: tabular-nums lining-nums; }
+
+/* A disabled account: the name steps back to ink2 and the status word steps forward (the one thing that changed). */
+.usr-off .usr-name { color: var(--ink2); }
+.usr-off .usr-status .usr-v { font-weight: 650; }
+
+/* Verbs: ink 600 text rows as elsewhere in Settings (v4 §5), >= 44 px tall, >= 8 px apart. Delete goes last and to the
+   far end, apart from the everyday verbs (v4: destructive = ink verb, last, set apart, consequence in the confirm). */
+.usr-actions { grid-column: 1 / -1; }
+.usr-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-5); margin-top: calc(-1 * var(--sp-2)); }
+.ui-shell button.usr-act {
+  min-height: var(--tap-min); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink);
+  font-size: var(--fs-sub); font-weight: 600; cursor: pointer;
+}
+.ui-shell button.usr-del { margin-left: auto; }
+/* The verb whose confirm is open stays underlined, so the well below reads as its answer. */
+.usr-act:hover:not(:disabled), .usr-act[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 3px; }
+/* Your own row (ADR 0019 U17: the web disables these): ink3 AND weight 400, so they read as words, not verbs; ink3
+   alone is too close to ink at 600. The note under them says why. */
+.ui-shell button.usr-act:disabled { background: transparent; border: 0; color: var(--ink3); font-weight: 400; cursor: default; }
+.usr-note { color: var(--ink2); font-size: var(--fs-foot); line-height: 1.4; }
+
+/* The open confirm: a well in the canvas colour under the verbs, Annuleren first. */
+.usr-actions .usr-confirm { margin-top: var(--sp-2); background: var(--bg); border-radius: var(--r-control); }
+.usr-confirm p { font-size: var(--fs-sub); line-height: 1.4; max-width: 34rem; }
+.usr-actions > .auth-notice { margin-top: var(--sp-3); }
+
+.usr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Add user: a row that opens the form (as "Wachtwoord wijzigen"), caret as .auth-disc. */
+.usr-add { display: grid; }
+.usr-addrow::after {
+  content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3);
+  transform: rotate(45deg); margin: -4px 4px 0 0;
+}
+.usr-addrow[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: 4px; }
+.usr-add > [hidden] { display: none; }
+.usr-add .auth-form { padding-top: var(--sp-2); }
+.ui-panel > .usr-table + .auth-notice { margin-top: var(--sp-4); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .usr-addrow::after { transition: transform var(--motion) ease-out; }
+}

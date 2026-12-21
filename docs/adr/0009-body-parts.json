@@ -1,0 +1,508 @@
+{
+  "adr": "0009",
+  "note": "Canonical body-part catalogue (ADR 0009 section 1). Order = head-to-toe display order. Ids are stored in body_log.part; never rename an id without a migration. Names are default English labels; design may reword them.",
+  "regions": [
+    "neck",
+    "shoulders",
+    "arms",
+    "chest-core",
+    "back",
+    "hips",
+    "thighs",
+    "knees",
+    "lower-legs",
+    "feet"
+  ],
+  "parts": [
+    {
+      "id": "neck-front",
+      "region": "neck",
+      "view": "front",
+      "side": null,
+      "name": "Front of neck"
+    },
+    {
+      "id": "neck-back",
+      "region": "neck",
+      "view": "back",
+      "side": null,
+      "name": "Back of neck"
+    },
+    {
+      "id": "upper-trapezius-left",
+      "region": "neck",
+      "view": "back",
+      "side": "left",
+      "name": "Left upper trapezius"
+    },
+    {
+      "id": "upper-trapezius-right",
+      "region": "neck",
+      "view": "back",
+      "side": "right",
+      "name": "Right upper trapezius"
+    },
+    {
+      "id": "front-deltoid-left",
+      "region": "shoulders",
+      "view": "front",
+      "side": "left",
+      "name": "Left front shoulder (front deltoid)"
+    },
+    {
+      "id": "front-deltoid-right",
+      "region": "shoulders",
+      "view": "front",
+      "side": "right",
+      "name": "Right front shoulder (front deltoid)"
+    },
+    {
+      "id": "side-deltoid-left",
+      "region": "shoulders",
+      "view": "front",
+      "side": "left",
+      "name": "Left side shoulder (side deltoid)"
+    },
+    {
+      "id": "side-deltoid-right",
+      "region": "shoulders",
+      "view": "front",
+      "side": "right",
+      "name": "Right side shoulder (side deltoid)"
+    },
+    {
+      "id": "rear-deltoid-left",
+      "region": "shoulders",
+      "view": "back",
+      "side": "left",
+      "name": "Left rear shoulder (rear deltoid)"
+    },
+    {
+      "id": "rear-deltoid-right",
+      "region": "shoulders",
+      "view": "back",
+      "side": "right",
+      "name": "Right rear shoulder (rear deltoid)"
+    },
+    {
+      "id": "rotator-cuff-left",
+      "region": "shoulders",
+      "view": "back",
+      "side": "left",
+      "name": "Left rotator cuff"
+    },
+    {
+      "id": "rotator-cuff-right",
+      "region": "shoulders",
+      "view": "back",
+      "side": "right",
+      "name": "Right rotator cuff"
+    },
+    {
+      "id": "biceps-left",
+      "region": "arms",
+      "view": "front",
+      "side": "left",
+      "name": "Left biceps"
+    },
+    {
+      "id": "biceps-right",
+      "region": "arms",
+      "view": "front",
+      "side": "right",
+      "name": "Right biceps"
+    },
+    {
+      "id": "triceps-left",
+      "region": "arms",
+      "view": "back",
+      "side": "left",
+      "name": "Left triceps"
+    },
+    {
+      "id": "triceps-right",
+      "region": "arms",
+      "view": "back",
+      "side": "right",
+      "name": "Right triceps"
+    },
+    {
+      "id": "forearm-flexors-left",
+      "region": "arms",
+      "view": "front",
+      "side": "left",
+      "name": "Left inner forearm"
+    },
+    {
+      "id": "forearm-flexors-right",
+      "region": "arms",
+      "view": "front",
+      "side": "right",
+      "name": "Right inner forearm"
+    },
+    {
+      "id": "forearm-extensors-left",
+      "region": "arms",
+      "view": "back",
+      "side": "left",
+      "name": "Left outer forearm"
+    },
+    {
+      "id": "forearm-extensors-right",
+      "region": "arms",
+      "view": "back",
+      "side": "right",
+      "name": "Right outer forearm"
+    },
+    {
+      "id": "wrist-left",
+      "region": "arms",
+      "view": "front",
+      "side": "left",
+      "name": "Left wrist"
+    },
+    {
+      "id": "wrist-right",
+      "region": "arms",
+      "view": "front",
+      "side": "right",
+      "name": "Right wrist"
+    },
+    {
+      "id": "hand-left",
+      "region": "arms",
+      "view": "front",
+      "side": "left",
+      "name": "Left hand"
+    },
+    {
+      "id": "hand-right",
+      "region": "arms",
+      "view": "front",
+      "side": "right",
+      "name": "Right hand"
+    },
+    {
+      "id": "pec-left",
+      "region": "chest-core",
+      "view": "front",
+      "side": "left",
+      "name": "Left chest (pec)"
+    },
+    {
+      "id": "pec-right",
+      "region": "chest-core",
+      "view": "front",
+      "side": "right",
+      "name": "Right chest (pec)"
+    },
+    {
+      "id": "abs",
+      "region": "chest-core",
+      "view": "front",
+      "side": null,
+      "name": "Abs"
+    },
+    {
+      "id": "obliques-left",
+      "region": "chest-core",
+      "view": "front",
+      "side": "left",
+      "name": "Left side of the belly (obliques)"
+    },
+    {
+      "id": "obliques-right",
+      "region": "chest-core",
+      "view": "front",
+      "side": "right",
+      "name": "Right side of the belly (obliques)"
+    },
+    {
+      "id": "middle-trapezius-left",
+      "region": "back",
+      "view": "back",
+      "side": "left",
+      "name": "Left upper back (between the shoulder blades)"
+    },
+    {
+      "id": "middle-trapezius-right",
+      "region": "back",
+      "view": "back",
+      "side": "right",
+      "name": "Right upper back (between the shoulder blades)"
+    },
+    {
+      "id": "lats-left",
+      "region": "back",
+      "view": "back",
+      "side": "left",
+      "name": "Left side of the back (lats)"
+    },
+    {
+      "id": "lats-right",
+      "region": "back",
+      "view": "back",
+      "side": "right",
+      "name": "Right side of the back (lats)"
+    },
+    {
+      "id": "lower-back",
+      "region": "back",
+      "view": "back",
+      "side": null,
+      "name": "Lower back"
+    },
+    {
+      "id": "hip-flexor-left",
+      "region": "hips",
+      "view": "front",
+      "side": "left",
+      "name": "Left hip flexor"
+    },
+    {
+      "id": "hip-flexor-right",
+      "region": "hips",
+      "view": "front",
+      "side": "right",
+      "name": "Right hip flexor"
+    },
+    {
+      "id": "adductors-left",
+      "region": "hips",
+      "view": "front",
+      "side": "left",
+      "name": "Left groin (adductors)"
+    },
+    {
+      "id": "adductors-right",
+      "region": "hips",
+      "view": "front",
+      "side": "right",
+      "name": "Right groin (adductors)"
+    },
+    {
+      "id": "glute-max-left",
+      "region": "hips",
+      "view": "back",
+      "side": "left",
+      "name": "Left glute"
+    },
+    {
+      "id": "glute-max-right",
+      "region": "hips",
+      "view": "back",
+      "side": "right",
+      "name": "Right glute"
+    },
+    {
+      "id": "glute-medius-left",
+      "region": "hips",
+      "view": "back",
+      "side": "left",
+      "name": "Left side of the hip (glute medius)"
+    },
+    {
+      "id": "glute-medius-right",
+      "region": "hips",
+      "view": "back",
+      "side": "right",
+      "name": "Right side of the hip (glute medius)"
+    },
+    {
+      "id": "quad-outer-left",
+      "region": "thighs",
+      "view": "front",
+      "side": "left",
+      "name": "Left outer quad"
+    },
+    {
+      "id": "quad-outer-right",
+      "region": "thighs",
+      "view": "front",
+      "side": "right",
+      "name": "Right outer quad"
+    },
+    {
+      "id": "quad-middle-left",
+      "region": "thighs",
+      "view": "front",
+      "side": "left",
+      "name": "Left middle quad"
+    },
+    {
+      "id": "quad-middle-right",
+      "region": "thighs",
+      "view": "front",
+      "side": "right",
+      "name": "Right middle quad"
+    },
+    {
+      "id": "quad-inner-left",
+      "region": "thighs",
+      "view": "front",
+      "side": "left",
+      "name": "Left inner quad (above the knee)"
+    },
+    {
+      "id": "quad-inner-right",
+      "region": "thighs",
+      "view": "front",
+      "side": "right",
+      "name": "Right inner quad (above the knee)"
+    },
+    {
+      "id": "it-band-left",
+      "region": "thighs",
+      "view": "front",
+      "side": "left",
+      "name": "Left IT band (outer thigh)"
+    },
+    {
+      "id": "it-band-right",
+      "region": "thighs",
+      "view": "front",
+      "side": "right",
+      "name": "Right IT band (outer thigh)"
+    },
+    {
+      "id": "hamstring-outer-left",
+      "region": "thighs",
+      "view": "back",
+      "side": "left",
+      "name": "Left outer hamstring"
+    },
+    {
+      "id": "hamstring-outer-right",
+      "region": "thighs",
+      "view": "back",
+      "side": "right",
+      "name": "Right outer hamstring"
+    },
+    {
+      "id": "hamstring-inner-left",
+      "region": "thighs",
+      "view": "back",
+      "side": "left",
+      "name": "Left inner hamstring"
+    },
+    {
+      "id": "hamstring-inner-right",
+      "region": "thighs",
+      "view": "back",
+      "side": "right",
+      "name": "Right inner hamstring"
+    },
+    {
+      "id": "knee-left",
+      "region": "knees",
+      "view": "front",
+      "side": "left",
+      "name": "Left knee"
+    },
+    {
+      "id": "knee-right",
+      "region": "knees",
+      "view": "front",
+      "side": "right",
+      "name": "Right knee"
+    },
+    {
+      "id": "back-of-knee-left",
+      "region": "knees",
+      "view": "back",
+      "side": "left",
+      "name": "Left back of the knee"
+    },
+    {
+      "id": "back-of-knee-right",
+      "region": "knees",
+      "view": "back",
+      "side": "right",
+      "name": "Right back of the knee"
+    },
+    {
+      "id": "shin-left",
+      "region": "lower-legs",
+      "view": "front",
+      "side": "left",
+      "name": "Left shin"
+    },
+    {
+      "id": "shin-right",
+      "region": "lower-legs",
+      "view": "front",
+      "side": "right",
+      "name": "Right shin"
+    },
+    {
+      "id": "gastrocnemius-left",
+      "region": "lower-legs",
+      "view": "back",
+      "side": "left",
+      "name": "Left upper calf (gastrocnemius)"
+    },
+    {
+      "id": "gastrocnemius-right",
+      "region": "lower-legs",
+      "view": "back",
+      "side": "right",
+      "name": "Right upper calf (gastrocnemius)"
+    },
+    {
+      "id": "soleus-left",
+      "region": "lower-legs",
+      "view": "back",
+      "side": "left",
+      "name": "Left lower calf (soleus)"
+    },
+    {
+      "id": "soleus-right",
+      "region": "lower-legs",
+      "view": "back",
+      "side": "right",
+      "name": "Right lower calf (soleus)"
+    },
+    {
+      "id": "achilles-left",
+      "region": "lower-legs",
+      "view": "back",
+      "side": "left",
+      "name": "Left Achilles"
+    },
+    {
+      "id": "achilles-right",
+      "region": "lower-legs",
+      "view": "back",
+      "side": "right",
+      "name": "Right Achilles"
+    },
+    {
+      "id": "ankle-left",
+      "region": "feet",
+      "view": "front",
+      "side": "left",
+      "name": "Left ankle"
+    },
+    {
+      "id": "ankle-right",
+      "region": "feet",
+      "view": "front",
+      "side": "right",
+      "name": "Right ankle"
+    },
+    {
+      "id": "foot-sole-left",
+      "region": "feet",
+      "view": "back",
+      "side": "left",
+      "name": "Left sole of the foot"
+    },
+    {
+      "id": "foot-sole-right",
+      "region": "feet",
+      "view": "back",
+      "side": "right",
+      "name": "Right sole of the foot"
+    }
+  ]
+}

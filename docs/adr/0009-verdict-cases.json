@@ -1,0 +1,310 @@
+{
+  "adr": "0009",
+  "note": "Recovery verdict parity cases (ADR 0009 section 5.2). Inputs are the serialized (rounded) API values. Core StrainSigns and frontend lib/verdict.ts must both pass every case.",
+  "fixedMargins": {
+    "SLEEP_SCORE": 2,
+    "SLEEP_DURATION": 1200,
+    "HRV": 3,
+    "RESTING_HR": 2,
+    "BODY_BATTERY_AT_WAKE": 5
+  },
+  "cases": [
+    {
+      "metric": "HRV",
+      "value": 52,
+      "deltaVs7d": -6.0,
+      "baseline7dValid": true,
+      "sd": 4.0,
+      "hrvBand": null,
+      "expected": "WORSE",
+      "why": "below by >= sd"
+    },
+    {
+      "metric": "HRV",
+      "value": 52,
+      "deltaVs7d": -6.0,
+      "baseline7dValid": true,
+      "sd": 4.0,
+      "hrvBand": {
+        "balancedLow": 50,
+        "balancedUpper": 70
+      },
+      "expected": "IN_LINE",
+      "why": "inside Garmin balanced band (P2), whatever the delta"
+    },
+    {
+      "metric": "HRV",
+      "value": 52,
+      "deltaVs7d": -3.9,
+      "baseline7dValid": true,
+      "sd": 4.0,
+      "hrvBand": null,
+      "expected": "IN_LINE",
+      "why": "just under sd"
+    },
+    {
+      "metric": "HRV",
+      "value": 52,
+      "deltaVs7d": -4.0,
+      "baseline7dValid": true,
+      "sd": 4.0,
+      "hrvBand": null,
+      "expected": "WORSE",
+      "why": "exactly at sd"
+    },
+    {
+      "metric": "HRV",
+      "value": 75,
+      "deltaVs7d": 6.0,
+      "baseline7dValid": true,
+      "sd": 4.0,
+      "hrvBand": {
+        "balancedLow": 50,
+        "balancedUpper": 70
+      },
+      "expected": "BETTER",
+      "why": "above the band, beyond sd"
+    },
+    {
+      "metric": "RESTING_HR",
+      "value": 51,
+      "deltaVs7d": 3.0,
+      "baseline7dValid": true,
+      "sd": null,
+      "hrvBand": null,
+      "expected": "WORSE",
+      "why": "sd null: fixed margin 2 bpm; higher is worse"
+    },
+    {
+      "metric": "RESTING_HR",
+      "value": 46,
+      "deltaVs7d": -2.0,
+      "baseline7dValid": true,
+      "sd": 0.0,
+      "hrvBand": null,
+      "expected": "BETTER",
+      "why": "sd 0 (R22): fixed margin 2, exactly at"
+    },
+    {
+      "metric": "SLEEP_DURATION",
+      "value": 22320,
+      "deltaVs7d": -6480.0,
+      "baseline7dValid": true,
+      "sd": 2400.0,
+      "hrvBand": null,
+      "expected": "WORSE",
+      "why": "seconds"
+    },
+    {
+      "metric": "SLEEP_DURATION",
+      "value": 27700,
+      "deltaVs7d": -1100.0,
+      "baseline7dValid": true,
+      "sd": null,
+      "hrvBand": null,
+      "expected": "IN_LINE",
+      "why": "fixed margin 1200 s"
+    },
+    {
+      "metric": "SLEEP_SCORE",
+      "value": null,
+      "deltaVs7d": null,
+      "baseline7dValid": true,
+      "sd": 5.0,
+      "hrvBand": null,
+      "expected": "NO_DATA",
+      "why": "no value"
+    },
+    {
+      "metric": "SLEEP_SCORE",
+      "value": 80,
+      "deltaVs7d": 0.0,
+      "baseline7dValid": true,
+      "sd": null,
+      "hrvBand": null,
+      "expected": "IN_LINE",
+      "why": "zero delta"
+    },
+    {
+      "metric": "BODY_BATTERY_AT_WAKE",
+      "value": 60,
+      "deltaVs7d": -10.0,
+      "baseline7dValid": false,
+      "sd": null,
+      "hrvBand": null,
+      "expected": "NO_DATA",
+      "why": "7-day baseline not valid"
+    },
+    {
+      "metric": "BODY_BATTERY_AT_WAKE",
+      "value": 80,
+      "deltaVs7d": 6.0,
+      "baseline7dValid": true,
+      "sd": 5.5,
+      "hrvBand": null,
+      "expected": "BETTER",
+      "why": "above by >= sd"
+    }
+  ],
+  "rangeCases": [
+    {
+      "value": 70.0,
+      "low": 60.0,
+      "high": 70.0,
+      "expected": "IN_RANGE",
+      "why": "exactly at high is inside"
+    },
+    {
+      "value": 60.0,
+      "low": 60.0,
+      "high": 70.0,
+      "expected": "IN_RANGE",
+      "why": "exactly at low is inside"
+    },
+    {
+      "value": 59.0,
+      "low": 60.0,
+      "high": 70.0,
+      "expected": "BELOW",
+      "why": "below low"
+    },
+    {
+      "value": 71.0,
+      "low": 60.0,
+      "high": 70.0,
+      "expected": "ABOVE",
+      "why": "above high"
+    },
+    {
+      "value": null,
+      "low": 60.0,
+      "high": 70.0,
+      "expected": "NO_DATA",
+      "why": "no value, band known"
+    },
+    {
+      "value": 1.31,
+      "low": 0.8,
+      "high": 1.3,
+      "expected": "ABOVE",
+      "why": "load ratio over the safe maximum"
+    },
+    {
+      "value": 0.79,
+      "low": 0.8,
+      "high": 1.3,
+      "expected": "BELOW",
+      "why": "load ratio under 0.8"
+    }
+  ],
+  "restPaidOffCases": [
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [],
+      "todayBand": "MODERATE",
+      "todayWorseSigns": 0,
+      "expected": true,
+      "why": "easy yesterday, no activity, back in range"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [],
+      "todayBand": "READY",
+      "todayWorseSigns": 0,
+      "expected": true,
+      "why": "READY counts as back in range"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [
+        {
+          "aerobic": 1.9,
+          "anaerobic": 0.9
+        }
+      ],
+      "todayBand": "MODERATE",
+      "todayWorseSigns": 0,
+      "expected": true,
+      "why": "light activity just under both limits"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [
+        {
+          "aerobic": 2.0,
+          "anaerobic": 0.0
+        }
+      ],
+      "todayBand": "MODERATE",
+      "todayWorseSigns": 0,
+      "expected": false,
+      "why": "aerobic effect exactly 2.0 is not light"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [
+        {
+          "aerobic": 1.0,
+          "anaerobic": 1.0
+        }
+      ],
+      "todayBand": "MODERATE",
+      "todayWorseSigns": 0,
+      "expected": false,
+      "why": "anaerobic effect exactly 1.0 is not light"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [
+        {
+          "aerobic": null,
+          "anaerobic": null
+        }
+      ],
+      "todayBand": "MODERATE",
+      "todayWorseSigns": 0,
+      "expected": false,
+      "why": "unknown effect counts as not light"
+    },
+    {
+      "yesterdayBand": "MODERATE",
+      "yesterdayActivities": [],
+      "todayBand": "READY",
+      "todayWorseSigns": 0,
+      "expected": false,
+      "why": "yesterday was not an easy day"
+    },
+    {
+      "yesterdayBand": null,
+      "yesterdayActivities": [],
+      "todayBand": "READY",
+      "todayWorseSigns": 0,
+      "expected": false,
+      "why": "yesterday had no readiness"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [],
+      "todayBand": "TAKE_IT_EASY",
+      "todayWorseSigns": 0,
+      "expected": false,
+      "why": "not back in range yet"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [],
+      "todayBand": null,
+      "todayWorseSigns": 0,
+      "expected": false,
+      "why": "today has no readiness"
+    },
+    {
+      "yesterdayBand": "TAKE_IT_EASY",
+      "yesterdayActivities": [],
+      "todayBand": "MODERATE",
+      "todayWorseSigns": 1,
+      "expected": false,
+      "why": "a worse sign today"
+    }
+  ]
+}

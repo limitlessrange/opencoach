@@ -1,0 +1,23 @@
+{
+  "week": "2026-W49", "from": "2026-11-30", "to": "2026-12-06", "view": "NONE", "accepted": null, "draft": null,
+  "days": [
+    { "date": "2026-11-30", "busy": [ { "start": "09:00", "end": "17:30" } ], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": 3, "callLevel": null },
+    { "date": "2026-12-01", "busy": [ { "start": "09:00", "end": "17:30" } ], "allDayBusy": false, "workouts": [
+      { "id": -1000000000007, "occurrenceId": "ov:7", "kind": "RUN", "title": "Hardlopen", "intensity": "EASY", "start": "16:30", "minutes": 30, "why": null, "status": "PLANNED", "adjustedBy": [], "activityId": null, "fixed": false, "statusManual": false, "workoutId": null },
+      { "id": -29935890, "occurrenceId": "fx:2026-12-01:19:30", "kind": "BASKETBALL", "title": "Basketbal", "intensity": "HARD", "start": "19:30", "minutes": 90, "why": null, "status": "PLANNED", "adjustedBy": [], "activityId": null, "fixed": true, "statusManual": false, "workoutId": null }
+    ], "meals": [], "checkinEnergy": 2, "callLevel": "EASY" },
+    { "date": "2026-12-02", "busy": [ { "start": "09:00", "end": "17:00" } ], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2026-12-03", "busy": [ { "start": "09:00", "end": "12:00" }, { "start": "13:00", "end": "17:30" } ], "allDayBusy": false, "workouts": [
+      { "id": -29938680, "occurrenceId": "fx:2026-12-03:18:00", "kind": "STRENGTH", "title": "Kracht", "intensity": "NORMAL", "start": "18:00", "minutes": 60, "why": null, "status": "SKIPPED", "adjustedBy": [], "activityId": null, "fixed": true, "statusManual": true, "workoutId": null }
+    ], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2026-12-04", "busy": [], "allDayBusy": true, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2026-12-05", "busy": [ { "start": "10:00", "end": "11:30" } ], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null },
+    { "date": "2026-12-06", "busy": [], "allDayBusy": false, "workouts": [], "meals": [], "checkinEnergy": null, "callLevel": null }
+  ],
+  "proposals": [],
+  "acceptedToday": [
+    { "id": -1000000000007, "occurrenceId": "ov:7", "kind": "RUN", "title": "Hardlopen", "intensity": "EASY", "start": "16:30", "minutes": 30, "why": null, "status": "PLANNED", "adjustedBy": [], "activityId": null, "fixed": false, "statusManual": false, "workoutId": null },
+    { "id": -29935890, "occurrenceId": "fx:2026-12-01:19:30", "kind": "BASKETBALL", "title": "Basketbal", "intensity": "HARD", "start": "19:30", "minutes": 90, "why": null, "status": "PLANNED", "adjustedBy": [], "activityId": null, "fixed": true, "statusManual": false, "workoutId": null }
+  ],
+  "coach": { "available": true, "enabled": true, "providerName": "Google Gemini" }
+}

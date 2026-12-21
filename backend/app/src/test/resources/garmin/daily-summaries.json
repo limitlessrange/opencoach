@@ -1,0 +1,15 @@
+{"data":[
+{"uuid":"6f1c1a52-1c2e-4a5b-9a53-0d7f3b1d9a01","userProfilePk":12345678,"calendarDate":"2026-11-16","source":"garmin","includesWellnessData":true,"includesActivityData":true,
+ "movement":{"steps":{"goal":10000,"value":11234,"distanceInMeters":8921.5}},
+ "calories":{"burnedResting":1750,"burnedActive":640,"burnedTotal":2390},
+ "heartRate":{"minValue":46,"maxValue":158,"restingValue":50},
+ "intensityMinutes":{"goal":150,"moderate":32,"vigorous":18},
+ "stress":{"avgLevel":28,"maxLevel":87,"qualifier":"balanced","restDurationInMillis":30000000,"lowStressDurationInMillis":12000000,"mediumStressDurationInMillis":4000000,"highStressDurationInMillis":900000},
+ "bodyBattery":{"minValue":12,"maxValue":96,"chargedValue":64,"drainedValue":71,"latestValue":38,"endOfDayValue":35}},
+{"uuid":"6f1c1a52-1c2e-4a5b-9a53-0d7f3b1d9a02","userProfilePk":12345678,"calendarDate":"2026-11-17","source":"garmin","includesWellnessData":true,"includesActivityData":false,
+ "movement":{"steps":{"goal":10000,"value":6402,"distanceInMeters":5011.2}},
+ "heartRate":{"minValue":47,"maxValue":121,"restingValue":49},
+ "intensityMinutes":{"goal":150,"moderate":10,"vigorous":0},
+ "stress":{"avgLevel":31,"maxLevel":79},
+ "bodyBattery":{"minValue":20,"maxValue":88,"chargedValue":58,"drainedValue":60}}
+]}

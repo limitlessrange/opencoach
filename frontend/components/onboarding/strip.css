@@ -1,0 +1,15 @@
+/* The week strip (ADR 0033 section 4, D94): flat on `bg`, no box, no percentage, no spinner, nothing loops. Ticks fill from the
+   right (newest first) in ink2; the rest is `band-bg` (decorative). */
+.ob-strip { display: grid; gap: var(--sp-1); min-width: 0; justify-items: start; }
+.ob-ticks { display: flex; gap: 2px; width: 100%; height: 12px; margin-bottom: var(--sp-2); }
+.ob-ticks i { flex: 1 1 0; min-width: 0; border-radius: 1px; background: var(--surface2); }
+.ob-ticks i[data-on] { background: var(--ink2); }
+.ob-strip-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ob-strip-sub { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+.ob-strip .ob-plain { justify-content: flex-start; padding-left: 0; min-height: var(--tap-min); font-weight: 600; }
+.ob-strip[data-where="today"] { margin: 0 0 var(--sp-4); } /* V6: .v3-today already pads, so no second gutter */
+/* Vandaag during the first sync: the coach's wait as one plain line in the note's place (the app speaking, not a CoachNoteCard, D41) */
+.v3-reading { margin: 0 0 var(--sp-4); font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+@media (prefers-reduced-motion: no-preference) {
+  .ob-ticks i { transition: background-color 150ms ease-out; }
+}

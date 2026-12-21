@@ -1,0 +1,12 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2310, "proteinG": 144, "source": "ADAPTIVE", "expenditureKcal": 2560, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null, "trainingAdjustKcal": 300, "floorApplied": false, "weightGrip": { "state": "NOISY", "weighIns": 9 } },
+  "totals": { "kcal": 1430, "proteinG": 96, "carbsG": 150, "fatG": 48 },
+  "remaining": { "kcal": 880, "proteinG": 48 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 91, "date": "2026-12-01", "slot": "BREAKFAST", "source": "QUICK", "name": "Ontbijt", "brand": null, "amount": 1, "unit": "serving", "kcal": 520, "proteinG": 30.0, "carbsG": 58.0, "fatG": 17.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 92, "date": "2026-12-01", "slot": "LUNCH", "source": "QUICK", "name": "Lunch", "brand": null, "amount": 1, "unit": "serving", "kcal": 910, "proteinG": 66.0, "carbsG": 92.0, "fatG": 31.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [],
+  "offAttribution": false }

@@ -1,0 +1,17 @@
+# opencoach.nl on the home server (ADR 0044 §8, amendment 2026-12-15). Copy this file to its own folder on the server and
+# `docker compose up -d`; a Cloudflare tunnel brings opencoach.nl and www.opencoach.nl to port 30240 (site/README.md
+# "Deploy"). OPENCOACH_IMAGE_PREFIX: another registry or fork; SITE_TAG: a commit sha to roll back.
+name: opencoach-site
+
+services:
+  site:
+    image: ${OPENCOACH_IMAGE_PREFIX:-ghcr.io/limitlessrange}/opencoach-site:${SITE_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      - "30240:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

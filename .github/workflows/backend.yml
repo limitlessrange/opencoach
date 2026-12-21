@@ -1,0 +1,339 @@
+# Backend pipeline (ADR 0017): test, then publish the image to ghcr.io. A server runs it with deploy/compose.yml
+# and pulls :latest. GitHub never connects to a server.
+#
+# When (ADR 0017 D3): once a night on main, and only when something it depends on changed since the last green run. All
+# gates run on Linux; green publishes :latest before the servers' nightly update, red publishes nothing. Pushes start
+# nothing: main is verified on the developer's machine before the push (tools/verify.sh + the pre-push hook).
+#   Publish now:     gh workflow run backend.yml --ref main
+#   A release:       gh workflow run backend.yml --ref vX.Y.Z     (tools/release.sh starts it; ADR 0044 §3)
+#   Test a branch:   gh workflow run backend.yml --ref <branch>   (never publishes)
+# Which tags the images get (tools/image-tags.sh): main gives :<sha> and :edge, and :latest until the first release; a
+# release tag on main gives :<sha>, :X.Y.Z, :X.Y and, when it is the newest release, :latest.
+#
+# Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
+# (label `homeserver`, deploy/runner/), capped hard at 3 GB RAM, no swap, 2 cores; a public repo always uses
+# GitHub-hosted runners, so a fork's pull request can never reach a self-hosted machine. To fit the 3 GB, each test job
+# compiles first with a big Gradle heap, stops that daemon, then tests with a small daemon next to the 1.5 GB test JVM.
+#
+# Two test jobs, and BOTH must pass before anything is published:
+#   verify     compile (warnings = errors) + every test that is not tagged `scenario`; builds the jar that is published
+#   scenarios  every module's scenarioTest: the Spring + Postgres scenario/seed gates (StatusScenarios, *SeedScenarios)
+#              and the garmin-stub scenarios and determinism. One job, so the code compiles once (Actions minutes);
+#              it stays shorter than verify, so the wall clock does not grow.
+# `./gradlew build` locally still runs all of it: `check` depends on `scenarioTest` (backend/build.gradle.kts).
+# Publish does not compile again: it puts the jar that `verify` built and tested into the image (Dockerfile, JAR_STAGE),
+# and the stub distribution into the demo server's opencoach-stub image (garmin-stub/Dockerfile, DIST_STAGE; ADR 0044 §5.1).
+name: backend
+
+on:
+  schedule:
+    - cron: '17 23 * * *'   # UTC: 00:17 or 01:17 in Amsterdam; GitHub may start it late, the servers update at 04:00
+  # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
+  pull_request:
+    paths:   # the same paths as in the `changed` job and, for main, in tools/verify.sh
+      - backend/**
+      - docs/adr/**   # core/app tests load the shared case files there
+      - docs/design/v4/*.md   # word tables (PushWordsTest)
+      - tools/stub/**   # the seed scenarios' SQL
+      - deploy/compose.yml   # ServerComposeTest checks its ports, networks and rights (ADR 0046 §1)
+      - deploy/demo/compose.yml   # DemoComposeTest checks its backend environment (ADR 0044 §5.1)
+      - .github/workflows/backend.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Fit the 3 GB runner: no parallel modules, one worker, the Kotlin compiler inside the Gradle daemon (no second JVM).
+  GRADLE_CI: --console=plain --max-workers=1 -Dorg.gradle.parallel=false -Pkotlin.compiler.execution.strategy=in-process
+  COMPILE_HEAP: -Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8
+  TEST_HEAP: -Dorg.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8
+  # The test JVM and its Postgres (app/build.gradle.kts): with a 1.5 GB heap, 32 cached contexts of 10 connections each
+  # and every test database in tmpfs, the job was killed at the cap (exit 137, twice on 2026-12-06). Here: 1 GB heap,
+  # 6 cached contexts, 3 connections per pool, Postgres data on disk.
+  TEST_JVM: -Pgc.testHeap=1g -Pgc.testContextCache=6 -Pgc.testDbPool=3 -Pgc.testPgTmpfs=false
+
+jobs:
+  # The nightly run only: `run=false` when nothing this pipeline depends on changed since its last green run on main, so
+  # the servers don't restart for nothing. A failing lookup leaves it true (never skips a gate). A manual run always runs.
+  # Also true when the published images have a high or critical vulnerability with a fix. A rebuild takes the newest packages of
+  # the base image; what that does not solve turns the scan in `publish` red, every night until it is fixed (ADR 0046 §1.6).
+  changed:
+    if: github.event_name == 'schedule'
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    outputs:
+      run: ${{ steps.scan.outputs.run || steps.compare.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          run=true
+          last=$(gh api "repos/$REPO/actions/workflows/backend.yml/runs?branch=main&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")][0].head_sha // empty') || last=""
+          if [ -n "$last" ] && git fetch -q --depth 1 origin "$last" \
+              && git diff --quiet "$last" HEAD -- backend docs/adr docs/design/v4 tools/stub deploy/compose.yml deploy/demo/compose.yml .github/workflows/backend.yml; then
+            run=false
+          fi
+          echo "Last green run on main: ${last:-none}. Run the gates: $run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - name: Vulnerabilities in the published images
+        id: scan
+        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        env:
+          OWNER: ${{ github.repository_owner }}
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
+        run: |
+          # :edge, what main publishes. 1 = vulnerable: rebuild. Anything else is a broken scan: red, but no rebuild for nothing.
+          code=0
+          tools/image-scan.sh "ghcr.io/${OWNER,,}/opencoach-backend:edge" "ghcr.io/${OWNER,,}/opencoach-stub:edge" || code=$?
+          if [ "$code" = 1 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else exit "$code"; fi
+      # ADR 0044 §3: once there is a release, :latest is that release, and a rebuild of main does not change it. A fixable
+      # vulnerability in it turns this run red every night until a patch release (tools/release.sh) replaces it.
+      - name: Vulnerabilities in the newest release
+        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        env:
+          OWNER: ${{ github.repository_owner }}
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
+        run: |
+          tags=$(tools/image-tags.sh tags refs/heads/main "$GITHUB_SHA")
+          if [ "$tags" != edge ]; then echo "No release yet: :latest is :edge"; exit 0; fi
+          code=0
+          tools/image-scan.sh "ghcr.io/${OWNER,,}/opencoach-backend:latest" "ghcr.io/${OWNER,,}/opencoach-stub:latest" || code=$?
+          if [ "$code" = 1 ]; then echo "::error::The newest release has a fixable vulnerability: make a patch release (tools/release.sh)"; fi
+          exit "$code"
+
+  verify:
+    needs: changed
+    # Dependabot's pull requests in the private repo are tested on the developer's machine, like every branch.
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' && !(github.event.repository.private && github.actor == 'dependabot[bot]') }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 70   # GitHub's 2-core runner: 23 min at most; the capped home runner is slower (first runs: measure)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      # Garmin's spec is fetched from its public docs site and pinned by the .sha256 (ADR 0039 phase 3 P1): CI only
+      # contacts that site when the pin changes.
+      - name: Cache the fetched Garmin spec
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/garmin-client/build/openapi/garmin-personal-api.upstream.json
+          key: garmin-spec-${{ hashFiles('backend/garmin-client/src/main/openapi/garmin-personal-api.sha256') }}
+      # ADR 0044 §3: the version the jar reports as `server.version`: X.Y.Z on a release tag, else the newest release
+      # plus +edge.<sha> (main) or +dev.<sha>.
+      - name: Version
+        run: |
+          version=$(tools/image-tags.sh version "$GITHUB_REF" "$GITHUB_SHA")
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      # Compile (warnings = errors) with a big heap, then stop that daemon so the tests get the memory.
+      - name: Compile
+        working-directory: backend
+        run: ./gradlew assemble testClasses $GRADLE_CI "$COMPILE_HEAP" "-PappVersion=$APP_VERSION" && ./gradlew --stop
+      # All tests except the `scenario` ones, which the scenarios job runs. app tests use Testcontainers: the runner has
+      # its own Docker engine inside its capped container.
+      - name: Build and test
+        working-directory: backend
+        run: ./gradlew build -x scenarioTest $GRADLE_CI "$TEST_HEAP" $TEST_JVM "-PappVersion=$APP_VERSION"
+      # Always kept: the XML has the time per test class, to see what makes this job slow on the runner.
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-test-reports
+          path: |
+            backend/*/build/reports/tests/
+            backend/*/build/test-results/*/*.xml
+          retention-days: 7
+      # The jar that publish puts in the image: built here, by the build whose tests just passed. 1 day (45 MB each,
+      # artifact storage quota): only this run's publish job reads it.
+      - name: Upload the jar
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-jar
+          path: backend/app/build/libs/garmincoach.jar
+          if-no-files-found: error
+          retention-days: 1
+      # ADR 0044 §5.1 D8: the stub distribution `assemble` built above, for the demo server's opencoach-stub image.
+      - name: Upload the stub distribution
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stub-dist
+          path: backend/garmin-stub/build/distributions/garmin-stub.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  scenarios:
+    needs: changed
+    # Dependabot's pull requests in the private repo are tested on the developer's machine, like every branch.
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' && !(github.event.repository.private && github.actor == 'dependabot[bot]') }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 60   # GitHub: app 11.7 + stub 6.4 min at most; the capped home runner is slower
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Cache the fetched Garmin spec
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/garmin-client/build/openapi/garmin-personal-api.upstream.json
+          key: garmin-spec-${{ hashFiles('backend/garmin-client/src/main/openapi/garmin-personal-api.sha256') }}
+      - name: Compile
+        working-directory: backend
+        run: ./gradlew testClasses $GRADLE_CI "$COMPILE_HEAP" && ./gradlew --stop
+      - name: Scenario tests
+        working-directory: backend
+        # --continue: a red module still lets the other modules' scenarios run, as the two former jobs did.
+        run: ./gradlew scenarioTest --continue $GRADLE_CI "$TEST_HEAP" -Pgc.testDbPool=3 -Pgc.testPgTmpfs=false
+      - name: Test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-scenarios-reports
+          path: |
+            backend/*/build/reports/tests/
+            backend/*/build/test-results/*/*.xml
+          retention-days: 7
+
+  publish:
+    needs: [verify, scenarios]
+    # Published only when both gates passed in this run. `!cancelled()`: without it the skipped `changed` job of a manual
+    # run would skip this one too. Only from main or a release tag (the step `Tags` refuses a tag that is not on main), never
+    # from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
+    if: >-
+      ${{ !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+          && github.event_name != 'pull_request'
+          && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
+          && needs.verify.result == 'success' && needs.scenarios.result == 'success' }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write       # the two below: the signed proof of where an image was built
+      attestations: write
+    concurrency:
+      # Per ref: GitHub keeps one waiting run per group, so a release must not wait behind main's publish (or a nightly
+      # run would cancel it).
+      group: publish-backend-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      # ADR 0039 §2: the image is named opencoach-backend, in the repo owner's namespace (lowercase, as ghcr requires).
+      - name: Image name
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-backend" >> "$GITHUB_ENV"
+          echo "STUB_IMAGE=ghcr.io/${OWNER,,}/opencoach-stub" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Before anything is built: a release tag that is not on main stops here.
+      - name: Tags
+        run: |
+          tags=$(tools/image-tags.sh tags "$GITHUB_REF" "$GITHUB_SHA")
+          echo "TAGS=$tags" >> "$GITHUB_ENV"
+      - name: Jar of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: backend-jar
+          path: backend/ci-jar
+      - name: Stub distribution of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stub-dist
+          path: backend/ci-stub
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
+          driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # :latest is what a server's updater follows: main until the first release, then the newest release; :edge is main
+      # (ADR 0044 §3). :<sha> lets a server pin a version (BACKEND_TAG).
+      # JAR_STAGE=prebuilt: the runtime image is made from the verified jar, Gradle does not run again.
+      # First only :<sha>; it gets the tags of the step `Tags` after the scan.
+      - id: backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          platforms: linux/amd64
+          push: true
+          no-cache-filters: runtime   # its package updates must be today's
+          build-args: |
+            JAR_STAGE=prebuilt
+            BUILD_SHA=${{ github.sha }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      # ADR 0044 §5.1 D8: the synthetic Garmin server for the demo server, from the verified distribution (DIST_STAGE).
+      # Own cache scope, so it never evicts the backend image's layers.
+      - id: stub
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          file: backend/garmin-stub/Dockerfile
+          platforms: linux/amd64
+          push: true
+          no-cache-filters: runtime
+          build-args: |
+            DIST_STAGE=prebuilt
+          tags: ${{ env.STUB_IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=stub
+          cache-to: type=gha,scope=stub,mode=max
+      # ADR 0046 §1.6: no high or critical vulnerability that has a fix, and (public repo only: GitHub does not offer it for
+      # this private one) a signed statement that this workflow built the image from this commit (deploy/README.md "Check an image").
+      - name: Vulnerabilities in the new images
+        env:
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
+        run: tools/image-scan.sh "$IMAGE:$GITHUB_SHA" "$STUB_IMAGE:$GITHUB_SHA"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.repository == 'limitlessrange/opencoach'
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.backend.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.repository == 'limitlessrange/opencoach'
+        with:
+          subject-name: ${{ env.STUB_IMAGE }}
+          subject-digest: ${{ steps.stub.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: The new images get their tags
+        run: |
+          read -ra tags <<<"$TAGS"
+          [ ${#tags[@]} -gt 0 ] || { echo "no tags from the step Tags"; exit 1; }
+          tools/image-latest.sh "$IMAGE" "$GITHUB_SHA" "${tags[@]}"
+          tools/image-latest.sh "$STUB_IMAGE" "$GITHUB_SHA" "${tags[@]}"

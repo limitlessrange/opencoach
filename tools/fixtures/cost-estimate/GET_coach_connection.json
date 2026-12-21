@@ -1,0 +1,5 @@
+{"provider": "openai-compatible", "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai/", "model": "gemini-3.5-flash-lite",
+ "fallbackModel": "gemini-3.1-flash-lite", "providerName": "Google Gemini", "apiKeySet": true, "structuredOutput": true, "managedBy": "UI",
+ "lastCheck": {"ok": true, "at": "2026-12-13T08:00:00Z", "errorCode": null}, "price": {"inputUsdPerMillion": 0.35, "outputUsdPerMillion": 2.80},
+ "cost": {"basis": "ESTIMATE", "state": "PRICED", "eurPerMonth": 1.47, "days": null, "calls": null, "priceSource": "USER",
+          "inputUsdPerMillion": 0.35, "outputUsdPerMillion": 2.80, "pricesAsOf": "2026-12-13", "usdToEur": 0.9242}}

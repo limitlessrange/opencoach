@@ -1,0 +1,40 @@
+{
+  "part": "knee-left",
+  "open": true,
+  "spot": {
+    "part": "knee-left",
+    "kind": "PAIN",
+    "severity": "MODERATE",
+    "since": "2026-11-22",
+    "mode": "GENTLE",
+    "physio": false,
+    "recurring": true,
+    "exercises": [
+      {
+        "id": "quad-stretch",
+        "role": "STRETCH",
+        "name": "Standing quad stretch",
+        "level": "beginner",
+        "equipment": null,
+        "primaryMuscles": ["quadriceps"],
+        "garmin": null,
+        "photo": "/api/exercises/quad-stretch/photos/0",
+        "doneToday": false
+      },
+      {
+        "id": "hip-circles",
+        "role": "MOBILITY",
+        "name": "Hip circles",
+        "level": "beginner",
+        "equipment": null,
+        "primaryMuscles": ["abductors"],
+        "garmin": null,
+        "photo": "/api/exercises/hip-circles/photos/0",
+        "doneToday": true
+      }
+    ]
+  },
+  "held": [
+    { "adviceId": "ADD_WEIGHT:BENCH_PRESS.DUMBBELL_BENCH_PRESS:99002077801", "exerciseKey": "BENCH_PRESS.DUMBBELL_BENCH_PRESS", "part": "knee-left", "kind": "PAIN", "severity": "MODERATE", "stayKg": 22.5 }
+  ]
+}

@@ -1,0 +1,20 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "trainingAdjustKcal": 200, "floorApplied": false, "weightGrip": { "state": "OK", "weighIns": 5 } },
+  "totals": { "kcal": 732, "proteinG": 21.6, "carbsG": 96.6, "fatG": 24.8 },
+  "remaining": { "kcal": 1518, "proteinG": 122.4 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 501, "date": "2026-12-01", "slot": "BREAKFAST", "source": "QUICK", "name": "Koffie met melk", "brand": null, "amount": 1, "unit": "serving", "kcal": 40, "proteinG": null, "carbsG": 3.0, "fatG": 2.0,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 502, "date": "2026-12-01", "slot": "LUNCH", "source": "ESTIMATE", "name": "Boterham met kaas", "brand": null, "amount": 2, "unit": "serving", "kcal": 330, "proteinG": 14.4, "carbsG": 44.0, "fatG": 9.6,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 503, "date": "2026-12-01", "slot": "LUNCH", "source": "ESTIMATE", "name": "Boterham met pindakaas", "brand": null, "amount": 1, "unit": "serving", "kcal": 190, "proteinG": null, "carbsG": 20.0, "fatG": 10.0,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 504, "date": "2026-12-01", "slot": "LUNCH", "source": "ESTIMATE", "name": "Appel", "brand": null, "amount": 1, "unit": "serving", "kcal": 80, "proteinG": 0.4, "carbsG": 20.0, "fatG": 0.2,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 505, "date": "2026-12-01", "slot": "LUNCH", "source": "ESTIMATE", "name": "Glas melk", "brand": null, "amount": 200, "unit": "ml", "kcal": 92, "proteinG": 6.8, "carbsG": 9.6, "fatG": 3.0,
+      "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false } ],
+  "plannedMeals": [
+    { "plannedMealId": null, "fixedMealId": "6f1c0a52-0000-4000-8000-0000000000a1", "slot": "BREAKFAST", "recipeName": "Havermout, melk en banaan", "kcalPerServing": 422, "proteinPerServingG": 16.1, "logged": false } ],
+  "offAttribution": false }

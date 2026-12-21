@@ -1,0 +1,119 @@
+{
+  "enabled" : true,
+  "disabledReason" : null,
+  "running" : false,
+  "lastRun" : null,
+  "streams" : [ {
+    "stream" : "DAILY_SUMMARY",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "SLEEP",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "HRV",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "BODY_BATTERY",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "STRESS",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "VO2_MAX",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "DAILY_HEART_RATE",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "ACTIVITIES",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "FITNESS_AGE",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "HEART_RATE_ZONES",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "WEIGHT",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "WEIGHT_GOAL",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  }, {
+    "stream" : "FOOD_LOG",
+    "oldestSyncedDate" : "2026-06-09",
+    "newestSyncedDate" : "2026-12-05",
+    "backfillComplete" : true,
+    "lastAttemptAt" : null,
+    "lastSuccessAt" : null,
+    "lastError" : null
+  } ],
+  "backfill" : {
+    "daysPlanned" : 180,
+    "daysIn" : 180,
+    "daysWithData" : 150,
+    "normalNeeds" : 14,
+    "complete" : true,
+    "active" : false
+  }
+}

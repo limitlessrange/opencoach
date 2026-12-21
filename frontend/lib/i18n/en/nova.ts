@@ -1,0 +1,36 @@
+// ADR 0042 section 8 (words: NOVA group and the day's ultra-processed share), English column; see ../nl/nova.ts.
+export const nova = {
+  words: {
+    // BEGIN GENERATED words (tools/words.mjs from ADR 0042 section 8; do not edit by hand)
+    "food.nova.title": "Ultra-processed food",
+    "food.nova.share": "{pct} % of your kcal came from ultra-processed food",
+    "food.nova.atLeast": "At least {pct} % of your kcal came from ultra-processed food",
+    "food.nova.zeroFull": "No ultra-processed food on this day",
+    "food.nova.zeroPartial": "No ultra-processed food in what is known",
+    "food.nova.coverage": "NOVA group known for {pct} % of your kcal",
+    "food.nova.coverageAll": "NOVA group known for all your kcal",
+    "food.nova.none": "No NOVA group known for this day yet. It comes with food you log from a photo or a description, or scan; you can also choose it yourself on an item.",
+    "food.nova.source": "NOVA classification after Monteiro et al., from Open Food Facts or estimated.",
+    "food.nova.chip": "NOVA {group}",
+    "food.nova.chipEstimate": "± NOVA {group}",
+    "food.nova.spoken": "NOVA group {group}, {name}",
+    "food.nova.spokenEstimate": "NOVA group {group}, {name}, estimated",
+    "food.nova.field": "NOVA group",
+    "food.nova.option": "{group} · {name}",
+    "food.nova.unknown": "Unknown",
+    "food.nova.from.OFF": "From Open Food Facts",
+    "food.nova.from.ESTIMATE": "Estimated",
+    "food.nova.from.USER": "Chosen by you",
+    "food.nova.group.1": "Unprocessed",
+    "food.nova.group.2": "Culinary ingredient",
+    "food.nova.group.3": "Processed",
+    "food.nova.group.4": "Ultra-processed",
+    "food.nova.explainToggle": "What are the NOVA groups?",
+    "food.nova.explainIntro": "NOVA sorts food into four groups by how much it is processed.",
+    "food.nova.explain.1": "1 Unprocessed or minimally processed: vegetables, fruit, meat, fish, eggs, milk, rice and what you cook from them yourself.",
+    "food.nova.explain.2": "2 Culinary ingredients: oil, butter, sugar and salt.",
+    "food.nova.explain.3": "3 Processed: made or preserved with salt, sugar or oil, such as cheese, fresh bread and canned vegetables.",
+    "food.nova.explain.4": "4 Ultra-processed: made in a factory with ingredients you would not use at home, such as soft drinks, crisps, biscuits, sweets and ready meals.",
+    // END GENERATED words
+  },
+};

@@ -1,0 +1,5 @@
+{ "$extends": "_base/GET_food.json", "$merge": { "plannedMeals": [
+  { "plannedMealId": 39, "fixedMealId": null, "slot": "LUNCH", "recipeName": "Pasta pesto", "kcalPerServing": 190, "proteinPerServingG": 6, "logged": true },
+  { "plannedMealId": 40, "fixedMealId": null, "slot": "DINNER", "recipeName": "Linzensoep", "kcalPerServing": 420, "proteinPerServingG": 22, "logged": false },
+  { "plannedMealId": null, "fixedMealId": "6f1c0a52-0000-4000-8000-000000000001", "slot": "SNACK", "recipeName": "Kwark met fruit", "kcalPerServing": 180, "proteinPerServingG": 20, "logged": false }
+] } }

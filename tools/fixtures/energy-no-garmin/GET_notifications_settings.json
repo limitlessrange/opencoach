@@ -1,0 +1,1 @@
+{"enabled":true,"types":{"workout":true,"weighIn":true,"bodyCheck":true,"garmin":true,"week":false,"energyLow":true},"weighCadence":"WEEKLY","suggestedWeighCadence":"WEEKLY","weighDays":[],"hidden":[],"quietFrom":"21:30","quietTo":"07:00","dailyCap":2,"details":false,"pausedUntil":null,"language":"nl"}

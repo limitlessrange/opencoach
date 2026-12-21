@@ -1,0 +1,36 @@
+// ADR 0026 section 6, the CLIENT words table: copied verbatim (see lib/i18n/nl/builder.ts).
+import type { Dict } from "../nl";
+
+export const builder: Dict["builder"] = {
+  words: {
+    "workout.title": "Workout",
+    "workout.list": "Workouts",
+    "workout.empty": "No workouts of your own yet. Tell the coach what you want to improve; together you'll put one together.",
+    "workout.focus": "For: {topic}",
+    "workout.why": "Why",
+    "workout.how": "How to do it",
+    "workout.ownStep": "The coach's description",
+    "workout.rest": "{seconds} s rest",
+    "workout.perSide": "per side",
+    "workout.done": "Done",
+    "workout.askCoach": "Ask the coach to change this",
+    "workout.askCoachText": "Could you change my workout \"{name}\"?",
+    "workout.rename": "Rename",
+    "workout.remove": "Remove workout",
+    "workout.removeNote": "It also leaves your fixed sessions.",
+    "workout.reorder": "Reorder",
+    "workout.removeStep": "Remove exercise",
+    "workout.edit": "Edit",
+    "workout.sets": "Sets",
+    "workout.reps": "Reps",
+    "workout.seconds": "Seconds",
+    "workout.notFound": "This workout doesn't exist (any more).",
+    "workout.loadsSpot": "Loads your {part}. Ask the coach for an alternative.",
+    "focus.title": "Focus",
+    "focus.active": "What you're working on",
+    "focus.closed": "Done",
+    "focus.review": "Look back on {date}",
+    "focus.close": "Close",
+    "focus.empty": "No focus yet. It comes out of a talk with the coach.",
+  },
+};

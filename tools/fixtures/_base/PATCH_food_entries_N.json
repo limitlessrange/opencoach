@@ -1,0 +1,4 @@
+{ "id": 31, "date": "2026-12-01", "slot": "BREAKFAST", "source": "OFF", "name": "Havermout", "brand": "Huismerk",
+  "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8.0, "carbsG": 35.0, "fatG": 4.2, "productCode": "8710400000000",
+  "recipeId": null, "plannedMealId": null, "per100": { "kcal": 375, "proteinG": 13.3, "carbsG": 58.3, "fatG": 7.0 },
+  "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }

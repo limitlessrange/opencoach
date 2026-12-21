@@ -1,0 +1,62 @@
+{
+  "state" : "OK",
+  "loggingDays" : 56,
+  "since" : "2026-09-14",
+  "cards" : [ {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "GROCERIES",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "status" : "OK",
+    "strength" : "CLEAR",
+    "headline" : {
+      "metric" : "MIND_SAME",
+      "delta" : -48.7,
+      "effectSd" : -3.2,
+      "valence" : "WORSE"
+    },
+    "sampleSize" : 6,
+    "withDays" : 6,
+    "withoutDays" : 49
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "THERAPY",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "status" : "OK",
+    "strength" : "CLEAR",
+    "headline" : {
+      "metric" : "FATIGUE_NEXT",
+      "delta" : 1.9,
+      "effectSd" : 3.2,
+      "valence" : "WORSE"
+    },
+    "sampleSize" : 5,
+    "withDays" : 5,
+    "withoutDays" : 50
+  }, {
+    "item" : {
+      "kind" : "CATEGORY",
+      "code" : "VISIT",
+      "ownCategory" : null,
+      "name" : null
+    },
+    "status" : "OK",
+    "strength" : "CLEAR",
+    "headline" : {
+      "metric" : "BODY_NEXT",
+      "delta" : -50.0,
+      "effectSd" : -3.0,
+      "valence" : "WORSE"
+    },
+    "sampleSize" : 8,
+    "withDays" : 8,
+    "withoutDays" : 47
+  } ],
+  "progress" : [ ],
+  "momentEffects" : [ ]
+}

@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before you paste anything: remove keys, tokens, passwords, your server's address and personal health data.
+        A security problem? Do not file it here; see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version or commit shown under Instellingen › Over (or the image tag you run).
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Web app, iPhone/iPad app (self-built), Server / deploy, Stub stack]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Ideally on the stub stack, so nobody needs real data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: "`docker logs garmincoach-server-backend-1`, with keys and personal data removed."
+      render: text

@@ -1,0 +1,10 @@
+/* Level 5 home: the body log wrapper. The "Saving" / "Saved" text is for screen readers; the picker shows it visually. */
+.bl-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

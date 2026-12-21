@@ -1,0 +1,112 @@
+{
+  "adr": "0014",
+  "note": "Client rules of the amendment 2026-12-16 (Vandaag: the sign on the plan row, the reason line in the hero, the headline beside a heavier session, the 7-day clause on Herstel). Both clients compute them; frontend (Vitest) and mobile (shared jvmTest) must each pass every case. The backend does not read this file (its cases are 0014-status-cases.json).",
+  "derivation": "Every input and expected value was derived by hand from the rules S29-S32 of the amendment and from the existing words of both clients; none is copied from a running server. `intensity: null` = a step the client does not know (in the app: UNKNOWN). Inputs hold only the fields the rule reads; what is left out has the value in `defaults`.",
+  "kindTypeKeys": {
+    "why": "Copy of backend core PlanModels.kt:38-51 (kind -> Garmin type keys). OTHER has none, so it never gets `Liever niet`.",
+    "STRENGTH": ["strength_training"],
+    "RUN": ["running", "treadmill_running", "trail_running"],
+    "BASKETBALL": ["basketball"],
+    "YOGA": ["yoga"],
+    "CYCLING": ["cycling", "indoor_cycling", "road_biking", "mountain_biking"],
+    "WALK": ["walking", "hiking"],
+    "MOBILITY": ["yoga", "pilates", "breathwork"],
+    "SWIM": ["lap_swimming", "open_water_swimming"],
+    "OTHER": []
+  },
+  "planSign": {
+    "about": "One planned item of today beside today's call. `sign`: HARDER, BETTER_NOT or null. Steps: REST 1, EASY 2, NORMAL 3, HARD and GO 4.",
+    "defaults": { "callStatus": "OK", "basis": "GARMIN", "night": "IN", "status": "PLANNED", "avoid": [] },
+    "cases": [
+      { "why": "easy day, heavy session", "level": "EASY", "kind": "BASKETBALL", "intensity": "HARD", "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 2 },
+      { "why": "easy day, normal session", "level": "EASY", "kind": "RUN", "intensity": "NORMAL", "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 2 },
+      { "why": "rest day, an easy walk", "level": "REST", "kind": "WALK", "intensity": "EASY", "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 1 },
+      { "why": "normal day, heavy session", "level": "NORMAL", "kind": "BASKETBALL", "intensity": "HARD", "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 3 },
+      { "why": "equal steps fit", "level": "EASY", "kind": "YOGA", "intensity": "EASY", "sign": null },
+      { "why": "normal session on a normal day fits", "level": "NORMAL", "kind": "STRENGTH", "intensity": "NORMAL", "sign": null },
+      { "why": "nothing is heavier than go", "level": "GO", "kind": "BASKETBALL", "intensity": "HARD", "sign": null },
+      { "why": "go, the sport of a sore spot", "level": "GO", "kind": "BASKETBALL", "intensity": "HARD", "avoid": [{ "typeKey": "basketball", "because": "PATTERN", "part": "lower-back" }], "sign": "BETTER_NOT", "nl": "Liever niet: je onderrug", "en": "Better not: your lower back", "part": "lower-back" },
+      { "why": "an easy run of the sport of a sore spot on an easy day", "level": "EASY", "kind": "RUN", "intensity": "EASY", "avoid": [{ "typeKey": "trail_running", "because": "PATTERN", "part": "lower-back" }], "sign": "BETTER_NOT", "nl": "Liever niet: je onderrug", "en": "Better not: your lower back", "part": "lower-back" },
+      { "why": "both true: only the first", "level": "EASY", "kind": "BASKETBALL", "intensity": "HARD", "avoid": [{ "typeKey": "basketball", "because": "PATTERN", "part": "lower-back" }], "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 2 },
+      { "why": "a LEVEL avoid is no sign", "level": "EASY", "kind": "BASKETBALL", "intensity": "EASY", "avoid": [{ "typeKey": "basketball", "because": "LEVEL", "part": null }], "sign": null },
+      { "why": "another sport is avoided", "level": "GO", "kind": "RUN", "intensity": "HARD", "avoid": [{ "typeKey": "basketball", "because": "PATTERN", "part": "lower-back" }], "sign": null },
+      { "why": "OTHER has no type keys", "level": "GO", "kind": "OTHER", "intensity": "NORMAL", "avoid": [{ "typeKey": "tennis", "because": "PATTERN", "part": "lower-back" }], "sign": null },
+      { "why": "done", "level": "EASY", "kind": "BASKETBALL", "intensity": "HARD", "status": "DONE", "sign": null },
+      { "why": "skipped", "level": "EASY", "kind": "BASKETBALL", "intensity": "HARD", "status": "SKIPPED", "sign": null },
+      { "why": "moved to today counts as planned", "level": "EASY", "kind": "BASKETBALL", "intensity": "HARD", "status": "MOVED", "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 2 },
+      { "why": "no step known", "level": "EASY", "kind": "BASKETBALL", "intensity": null, "sign": null },
+      { "why": "a call without a level", "callStatus": "INSUFFICIENT_DATA", "level": null, "kind": "BASKETBALL", "intensity": "HARD", "sign": null },
+      { "why": "the night is not in: the stair shows no step, so nothing is compared", "level": "EASY", "night": "PENDING", "kind": "BASKETBALL", "intensity": "HARD", "sign": null },
+      { "why": "no sleep received: the advice stands", "level": "EASY", "night": "MISSING", "kind": "BASKETBALL", "intensity": "HARD", "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 2 },
+      { "why": "a check-in call counts too, also with the night pending", "level": "EASY", "basis": "CHECKIN", "night": "PENDING", "kind": "RUN", "intensity": "NORMAL", "sign": "HARDER", "nl": "Zwaarder dan je advies", "en": "Harder than your advice", "stairStep": 2 }
+    ]
+  },
+  "plannedHeadline": {
+    "about": "Sentence 2 on a NORMAL call beside today's items. `lead` BEHIND = the S8c caution. `checkinPlain` = a CHECKIN call without reasons (ADR 0033 §5.2).",
+    "defaults": { "level": "NORMAL", "lead": "RECOVERED", "checkinPlain": false },
+    "cases": [
+      { "why": "one session that fits", "items": [{ "intensity": "NORMAL", "status": "PLANNED" }], "nl": "Train zoals gepland.", "en": "Train as planned." },
+      { "why": "a heavier session", "items": [{ "intensity": "HARD", "status": "PLANNED" }], "nl": "Je kunt gewoon trainen.", "en": "You can train as usual." },
+      { "why": "one fits, one is heavier", "items": [{ "intensity": "EASY", "status": "PLANNED" }, { "intensity": "HARD", "status": "PLANNED" }], "nl": "Je kunt gewoon trainen.", "en": "You can train as usual." },
+      { "why": "the heavier one is skipped", "items": [{ "intensity": "EASY", "status": "PLANNED" }, { "intensity": "HARD", "status": "SKIPPED" }], "nl": "Train zoals gepland.", "en": "Train as planned." },
+      { "why": "the heavier one is done: the headline does not turn back", "items": [{ "intensity": "HARD", "status": "DONE" }], "nl": "Je kunt gewoon trainen.", "en": "You can train as usual." },
+      { "why": "no step known counts as fitting", "items": [{ "intensity": null, "status": "PLANNED" }], "nl": "Train zoals gepland.", "en": "Train as planned." },
+      { "why": "nothing planned", "items": [], "nl": "Je kunt gewoon trainen.", "en": "You can train as usual." },
+      { "why": "behind, a session that fits", "lead": "BEHIND", "items": [{ "intensity": "NORMAL", "status": "PLANNED" }], "nl": "Train zoals gepland; houd het rustig als het zwaar voelt.", "en": "Train as planned; keep it easy if it feels hard." },
+      { "why": "behind, a heavier session", "lead": "BEHIND", "items": [{ "intensity": "HARD", "status": "PLANNED" }], "nl": "Je kunt gewoon trainen; houd het rustig als het zwaar voelt.", "en": "You can train as usual; keep it easy if it feels hard." },
+      { "why": "check-in only, nothing capping, a session that fits", "checkinPlain": true, "items": [{ "intensity": "NORMAL", "status": "PLANNED" }], "nl": "Doe wat je van plan was.", "en": "Do what you planned." },
+      { "why": "check-in only, nothing capping, a heavier session", "checkinPlain": true, "items": [{ "intensity": "HARD", "status": "PLANNED" }], "nl": "Je kunt gewoon trainen.", "en": "You can train as usual." }
+    ]
+  },
+  "heroReason": {
+    "about": "The reason line in the hero and what the why card's because slot then holds. `metrics`: IN_ORDER, OFF, FAR (off and farOff) or NOT_JUDGED. `nl`/`en` null = no line. The trailing ` ›` is drawn, not part of the text. `web`/`app` null with a text = plain text, no link. `card`: NONE = the slot is empty, MOVERS = `cardNl` (linked as S9a), OWN = the card as it is today on that client.",
+    "defaults": { "date": "2026-12-16", "basis": "GARMIN", "night": "IN", "phase": "MORNING", "disagreement": null, "because": [], "recoveryState": "RECOVERED", "metrics": { "HRV": "IN_ORDER", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" } },
+    "cases": [
+      { "why": "easy day, two reasons", "level": "EASY", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "OFF", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "SIGN_WORSE", "metric": "HRV" }, { "code": "SIGN_WORSE", "metric": "RESTING_HR" }], "nl": "Door lagere HRV en hogere rusthartslag", "en": "Because of lower HRV and higher resting heart rate", "web": "/herstel#herstel-hrv", "app": "herstel:hrv", "card": "NONE" },
+      { "why": "behind under an easy call names no metric, so both reasons stay", "level": "EASY", "lead": { "domain": "RECOVERY", "state": "BEHIND" }, "recoveryState": "BEHIND", "metrics": { "HRV": "FAR", "RESTING_HR": "OFF", "BODY_BATTERY_AT_WAKE": "OFF" }, "because": [{ "code": "SIGN_WORSE", "metric": "HRV" }, { "code": "SIGN_WORSE", "metric": "RESTING_HR" }], "nl": "Door lagere HRV en hogere rusthartslag", "en": "Because of lower HRV and higher resting heart rate", "web": "/herstel#herstel-hrv", "app": "herstel:hrv", "card": "NONE" },
+      { "why": "the link follows the first mover", "level": "EASY", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "IN_ORDER", "RESTING_HR": "OFF", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "SIGN_WORSE", "metric": "RESTING_HR" }, { "code": "SIGN_WORSE", "metric": "SLEEP_DURATION" }], "nl": "Door hogere rusthartslag en korte slaap", "en": "Because of higher resting heart rate and a short sleep", "web": "/herstel#herstel-rhr", "app": "herstel:rhr", "card": "NONE" },
+      { "why": "the headline `Je sliep kort.` is the whole cause", "level": "NORMAL", "lead": { "domain": "SLEEP_STRESS", "state": "SHORT" }, "because": [{ "code": "SIGN_WORSE", "metric": "SLEEP_DURATION" }], "nl": null, "en": null, "card": "MOVERS", "cardNl": "Vooral door korte slaap.", "cardEn": "Mostly because of a short sleep." },
+      { "why": "the headline names the calf, the HRV is the other cause", "level": "EASY", "lead": { "domain": "BODY", "state": "ON_TRACK", "part": "gastrocnemius-right" }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "COMPLAINT", "part": "gastrocnemius-right", "kind": "STIFF" }, { "code": "SIGN_WORSE", "metric": "HRV" }], "nl": "Ook door lagere HRV", "en": "Also because of lower HRV", "web": "/herstel#herstel-hrv", "app": "herstel:hrv", "card": "NONE" },
+      { "why": "the calf alone", "level": "EASY", "lead": { "domain": "BODY", "state": "ON_TRACK", "part": "gastrocnemius-right" }, "because": [{ "code": "COMPLAINT", "part": "gastrocnemius-right", "kind": "STIFF" }], "nl": null, "en": null, "card": "MOVERS" },
+      { "why": "a normal day says what keeps it from being a hard one", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "SIGN_WORSE", "metric": "HRV" }], "nl": "Niet voluit door lagere HRV", "en": "Not all out because of lower HRV", "web": "/herstel#herstel-hrv", "app": "herstel:hrv", "card": "NONE" },
+      { "why": "the headline `Je HRV ligt vandaag flink onder je normaal.` is the whole cause", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "BEHIND" }, "recoveryState": "BEHIND", "metrics": { "HRV": "FAR", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "SIGN_WORSE", "metric": "HRV" }], "nl": null, "en": null, "card": "MOVERS", "cardNl": "Vooral door lagere HRV.", "cardEn": "Mostly because of lower HRV." },
+      { "why": "the same headline with a second cause", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "BEHIND" }, "recoveryState": "BEHIND", "metrics": { "HRV": "FAR", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "SIGN_WORSE", "metric": "HRV" }, { "code": "SIGN_WORSE", "metric": "SLEEP_DURATION" }], "nl": "Ook door korte slaap", "en": "Also because of a short sleep", "web": "/slaap", "app": "slaap", "card": "NONE" },
+      { "why": "the headline names all three values", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "BEHIND" }, "recoveryState": "BEHIND", "metrics": { "HRV": "OFF", "RESTING_HR": "OFF", "BODY_BATTERY_AT_WAKE": "OFF" }, "nl": null, "en": null, "card": "NONE" },
+      { "why": "`Je lijf is nog bezig met dinsdag.` names yesterday's hard session", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": "2026-12-15" }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "HARD_YESTERDAY", "typeKey": "basketball" }], "nl": null, "en": null, "card": "MOVERS", "cardNl": "Vooral door zwaar basketbal dinsdag.", "cardEn": "Mostly because of hard basketball Tuesday." },
+      { "why": "the same without a session in the headline", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "HARD_YESTERDAY", "typeKey": "basketball" }], "nl": "Niet voluit door zwaar basketbal dinsdag", "en": "Not all out because of hard basketball Tuesday", "web": "/presteren", "app": "presteren", "card": "NONE" },
+      { "why": "the weekly verdict holds the day back", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "RECOVERED" }, "because": [{ "code": "WEEK_CAREFUL", "early": false }], "nl": "Niet voluit door je laatste weken", "en": "Not all out because of your recent weeks", "web": "/presteren", "app": "presteren", "card": "NONE" },
+      { "why": "`Je trainde veel meer dan normaal.` names the load", "level": "EASY", "lead": { "domain": "PERFORMING", "state": "MUCH_MORE" }, "because": [{ "code": "LOAD_HIGH" }], "nl": null, "en": null, "card": "MOVERS", "cardNl": "Vooral door veel belasting deze week.", "cardEn": "Mostly because of a lot of load this week." },
+      { "why": "what is left is the low energy: text, no link", "level": "EASY", "lead": { "domain": "PERFORMING", "state": "MUCH_MORE" }, "because": [{ "code": "LOAD_HIGH" }, { "code": "ENERGY_LOW" }], "nl": "Ook door weinig energie", "en": "Also because of low energy", "web": null, "app": null, "card": "NONE" },
+      { "why": "a load the headline does not name", "level": "EASY", "lead": { "domain": "RECOVERY", "state": "RECOVERED" }, "because": [{ "code": "LOAD_HIGH" }], "nl": "Door veel belasting deze week", "en": "Because of a lot of load this week", "web": "/presteren", "app": "presteren", "card": "NONE" },
+      { "why": "good day, all in order", "level": "GO", "lead": { "domain": "RECOVERY", "state": "RECOVERED" }, "nl": "HRV en rusthartslag zijn in orde", "en": "HRV and resting heart rate look good", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "good day, the first two judged values count", "level": "GO", "lead": { "domain": "RECOVERY", "state": "RECOVERED" }, "metrics": { "HRV": "NOT_JUDGED", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "nl": "Rusthartslag en Body Battery zijn in orde", "en": "Resting heart rate and Body Battery look good", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "good day, one value off", "level": "GO", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "IN_ORDER", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "OFF" }, "nl": "Body Battery lager, de rest in orde", "en": "Body Battery lower, the rest looks good", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "good day, one value off and one not measured: the other is named, never `the rest`", "level": "GO", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "NOT_JUDGED" }, "nl": "HRV lager, rusthartslag in orde", "en": "HRV lower, resting heart rate looks good", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "the same with the HRV not measured", "level": "GO", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "NOT_JUDGED", "RESTING_HR": "OFF", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "nl": "Rusthartslag hoger, Body Battery in orde", "en": "Resting heart rate higher, Body Battery looks good", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "good day, two values off", "level": "GO", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "OFF", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "nl": "HRV lager, rusthartslag hoger", "en": "HRV lower, resting heart rate higher", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "go, the headline names the far resting heart rate, the Body Battery is off too", "level": "GO", "lead": { "domain": "RECOVERY", "state": "BEHIND" }, "recoveryState": "BEHIND", "metrics": { "HRV": "IN_ORDER", "RESTING_HR": "FAR", "BODY_BATTERY_AT_WAKE": "OFF" }, "nl": "Ook lagere Body Battery", "en": "Also lower Body Battery", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "go, the headline names the only value that is off", "level": "GO", "lead": { "domain": "RECOVERY", "state": "BEHIND" }, "recoveryState": "BEHIND", "metrics": { "HRV": "IN_ORDER", "RESTING_HR": "FAR", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "nl": null, "en": null, "card": "NONE" },
+      { "why": "normal day from the readiness alone", "level": "NORMAL", "lead": { "domain": "RECOVERY", "state": "RECOVERED" }, "nl": "HRV en rusthartslag zijn in orde", "en": "HRV and resting heart rate look good", "web": "/herstel", "app": "herstel", "card": "NONE" },
+      { "why": "easy day from the readiness alone: the number above the headline is the reason", "level": "EASY", "lead": { "domain": "RECOVERY", "state": "RECOVERED" }, "nl": null, "en": null, "card": "NONE" },
+      { "why": "no recovery word yet", "level": "GO", "lead": { "domain": "SLEEP_STRESS", "state": "GOOD" }, "recoveryState": null, "nl": null, "en": null, "card": "NONE" },
+      { "why": "sleep not in", "level": "EASY", "night": "PENDING", "lead": { "domain": "NIGHT_PENDING" }, "recoveryState": null, "because": [{ "code": "LOAD_HIGH" }], "nl": null, "en": null, "card": "OWN" },
+      { "why": "no sleep received", "level": "NORMAL", "night": "MISSING", "lead": { "domain": "PERFORMING", "state": "HOLDING" }, "recoveryState": null, "nl": null, "en": null, "card": "OWN" },
+      { "why": "still learning", "level": "GO", "lead": { "domain": "LEARNING" }, "recoveryState": null, "nl": null, "en": null, "card": "OWN" },
+      { "why": "your feeling lowered the advice", "level": "NORMAL", "disagreement": "FEEL_LOWER", "lead": { "domain": "FEEL", "state": "LOW" }, "because": [{ "code": "ENERGY_LOW" }], "nl": null, "en": null, "card": "OWN" },
+      { "why": "evening", "level": "EASY", "phase": "EVENING", "lead": { "domain": "RECOVERY", "state": "IN_PROGRESS", "sessionDate": null }, "recoveryState": "IN_PROGRESS", "metrics": { "HRV": "OFF", "RESTING_HR": "IN_ORDER", "BODY_BATTERY_AT_WAKE": "IN_ORDER" }, "because": [{ "code": "SIGN_WORSE", "metric": "HRV" }], "nl": null, "en": null, "card": "OWN" },
+      { "why": "after a session today", "level": "NORMAL", "phase": "AFTER_SESSION", "todaySessions": 1, "lead": { "domain": "RECOVERY", "state": "RECOVERED" }, "nl": null, "en": null, "card": "OWN" },
+      { "why": "a check-in call", "level": "EASY", "basis": "CHECKIN", "night": "MISSING", "lead": { "domain": "FEEL", "state": "LOW" }, "recoveryState": null, "because": [{ "code": "ENERGY_LOW" }], "nl": null, "en": null, "card": "OWN" }
+    ]
+  },
+  "lastSevenDays": {
+    "about": "The clause behind the take sentence of a Herstel metric card. `clause` null = the sentence as it is.",
+    "cases": [
+      { "why": "in the 28-day range, worse than the last 7 days", "metric": "RESTING_HR", "range": "IN_RANGE", "sign": "WORSE", "nl": ", maar hoger dan de laatste 7 dagen", "en": ", but higher than the last 7 days" },
+      { "why": "the same for the HRV", "metric": "HRV", "range": "IN_RANGE", "sign": "WORSE", "nl": ", maar lager dan de laatste 7 dagen", "en": ", but lower than the last 7 days" },
+      { "why": "the same for the Body Battery", "metric": "BODY_BATTERY_AT_WAKE", "range": "IN_RANGE", "sign": "WORSE", "nl": ", maar lager dan de laatste 7 dagen", "en": ", but lower than the last 7 days" },
+      { "why": "outside the range already says it", "metric": "HRV", "range": "BELOW", "sign": "WORSE", "clause": null },
+      { "why": "in line", "metric": "HRV", "range": "IN_RANGE", "sign": "IN_LINE", "clause": null },
+      { "why": "no range yet", "metric": "HRV", "range": "WARMING_UP", "sign": "WORSE", "clause": null }
+    ]
+  }
+}

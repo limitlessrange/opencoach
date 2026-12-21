@@ -1,0 +1,55 @@
+{
+  "part": "lower-back",
+  "open": true,
+  "spot": {
+    "part": "lower-back",
+    "kind": "SORE",
+    "severity": "MODERATE",
+    "since": "2026-11-21",
+    "mode": "STRETCH",
+    "physio": false,
+    "recurring": false,
+    "exercises": [
+      {
+        "id": "Hug_Knees_To_Chest",
+        "role": "STRETCH",
+        "name": "Hug Knees To Chest",
+        "level": "beginner",
+        "equipment": null,
+        "primaryMuscles": [
+          "lower back"
+        ],
+        "garmin": null,
+        "photo": "/api/exercises/Hug_Knees_To_Chest/photos/0",
+        "doneToday": true
+      },
+      {
+        "id": "Pyramid",
+        "role": "STRETCH",
+        "name": "Pyramid",
+        "level": "beginner",
+        "equipment": "exercise ball",
+        "primaryMuscles": [
+          "lower back"
+        ],
+        "garmin": null,
+        "photo": "/api/exercises/Pyramid/photos/0",
+        "doneToday": false
+      },
+      {
+        "id": "Standing_Pelvic_Tilt",
+        "role": "MOBILITY",
+        "name": "Standing Pelvic Tilt",
+        "level": "beginner",
+        "equipment": null,
+        "primaryMuscles": [
+          "lower back"
+        ],
+        "garmin": null,
+        "photo": "/api/exercises/Standing_Pelvic_Tilt/photos/0",
+        "doneToday": false
+      }
+    ]
+  },
+  "held": []
+}

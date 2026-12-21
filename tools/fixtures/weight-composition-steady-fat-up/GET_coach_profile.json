@@ -1,0 +1,7 @@
+{ "enabled": true, "weighDays": [], "intakeDone": true, "goalText": "Fitter worden", "weightGoalKg": 84.5, "weightGoalDate": "2027-05-01",
+  "sessionsPerWeek": 4,
+  "fixedSessions": [
+    { "weekday": "TUESDAY", "start": "19:30", "minutes": 90, "kind": "BASKETBALL", "intensity": "HARD", "title": "Basketbal" },
+    { "weekday": "THURSDAY", "start": "07:00", "minutes": 45, "kind": "STRENGTH", "intensity": "NORMAL", "title": "Kracht" } ],
+  "earliest": "06:30", "latestEnd": "21:30", "bufferMinutes": 30, "mealSlots": ["DINNER"],
+  "dislikes": "Champignons", "notes": null, "language": "nl", "setupDismissedAt": null, "weightDirection": "HOLD", "weightPaceKgPerWeek": 0 }

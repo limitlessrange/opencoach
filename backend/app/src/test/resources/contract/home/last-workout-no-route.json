@@ -1,0 +1,147 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 4,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [],
+    "today": [],
+    "followUps": [],
+    "tagOptions": []
+  },
+  "call": {
+    "status": "OK",
+    "level": "NORMAL",
+    "reasons": [
+      {
+        "code": "ALL_IN_LINE",
+        "effect": "SUPPORTS",
+        "cap": null
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": {
+    "workout": {
+      "id": 1234567892,
+      "name": null,
+      "typeKey": null,
+      "startTime": "2026-11-19T17:05:00Z",
+      "startTimeLocal": null,
+      "durationSeconds": null,
+      "distanceMeters": null,
+      "averageHeartRate": null,
+      "maxHeartRate": null,
+      "aerobicTrainingEffect": null,
+      "anaerobicTrainingEffect": null,
+      "trainingEffectLabel": null,
+      "trainingLoad": null,
+      "hasHeartRate": false,
+      "hasRoute": false,
+      "endTime": "2026-11-19T18:05:00Z",
+      "calories": null,
+      "bodyBatteryDifference": null
+    },
+    "response": {
+      "window": {
+        "start": "2026-11-19T17:05:00Z",
+        "end": "2026-11-21T17:05:00Z"
+      },
+      "before": {
+        "date": "2026-11-19",
+        "readiness": null
+      },
+      "mornings": [
+        {
+          "index": 1,
+          "date": "2026-11-20",
+          "status": "NOT_YET",
+          "readiness": null,
+          "sleepScore": null,
+          "sleepDuration": null,
+          "hrv": null,
+          "hrvBand": null,
+          "restingHeartRate": null,
+          "bodyBatteryAtWake": null,
+          "overlaps": []
+        },
+        {
+          "index": 2,
+          "date": "2026-11-21",
+          "status": "NOT_YET",
+          "readiness": null,
+          "sleepScore": null,
+          "sleepDuration": null,
+          "hrv": null,
+          "hrvBand": null,
+          "restingHeartRate": null,
+          "bodyBatteryAtWake": null,
+          "overlaps": []
+        }
+      ]
+    },
+    "route": null
+  },
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": []
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": []
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": []
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

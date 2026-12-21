@@ -1,0 +1,1045 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welkom bij GarminCoach</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
+<style>
+/* Kleuren: de v4-tokens van GarminCoach ("Steen en inkt"). Licht, donker via het systeem, en donker/licht via data-theme. */
+:root {
+  color-scheme: light dark;
+  --bg: #eeece9;
+  --surface: #ffffff;
+  --surface2: #f5f3f0;
+  --hair: #dddad6;
+  --band: #e9e6e1;
+  --edge: #83807a;
+  --edge-bg: #6f6b65;
+  --ink: #161310;
+  --ink2: #514c46;
+  --ink3: #67635c;
+  --hrv: #0d736a;
+  --seg-track: #f5f3f0;
+  --seg-knob: #ffffff;
+  --on-ink: #ffffff;
+  --frame: #dddad6;
+  --focus: #161310;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f0e0c;
+    --surface: #1b1917;
+    --surface2: #262421;
+    --hair: #32302c;
+    --band: #2d2b27;
+    --edge: #898680;
+    --edge-bg: #8e8b85;
+    --ink: #f3f1ee;
+    --ink2: #bebab3;
+    --ink3: #9f9b94;
+    --hrv: #5ddabc;
+    --seg-track: #0f0e0c;
+    --seg-knob: #262421;
+    --on-ink: #0f0e0c;
+    --frame: #32302c;
+    --focus: #f3f1ee;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f0e0c;
+  --surface: #1b1917;
+  --surface2: #262421;
+  --hair: #32302c;
+  --band: #2d2b27;
+  --edge: #898680;
+  --edge-bg: #8e8b85;
+  --ink: #f3f1ee;
+  --ink2: #bebab3;
+  --ink3: #9f9b94;
+  --hrv: #5ddabc;
+  --seg-track: #0f0e0c;
+  --seg-knob: #262421;
+  --on-ink: #0f0e0c;
+  --frame: #32302c;
+  --focus: #f3f1ee;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Archivo", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 17px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+a { color: var(--ink); text-underline-offset: 3px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.page { max-width: 1180px; margin: 0 auto; padding: 32px 16px 64px; }
+@media (min-width: 900px) { .page { padding: 56px 40px 96px; } }
+
+/* Kop */
+.eyebrow { margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--ink2); }
+h1.title { margin: 0; font-size: 36px; line-height: 1.06; font-weight: 760; font-stretch: 86%; letter-spacing: -0.015em; }
+h1.title span { font-weight: 440; font-stretch: 100%; }
+@media (min-width: 900px) { h1.title { font-size: 56px; } }
+.intro { display: grid; gap: 24px; margin-top: 20px; }
+@media (min-width: 900px) { .intro { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 56px; align-items: start; } }
+.intro p { margin: 0 0 12px; max-width: 62ch; }
+.intro .lead { font-size: 20px; line-height: 1.4; }
+.points { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
+.points li { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.points b { font-weight: 640; }
+.points span { color: var(--ink2); font-size: 15px; }
+@media (max-width: 420px) { .points li { grid-template-columns: minmax(0, 1fr); } }
+
+h2.sec { margin: 72px 0 8px; font-size: 28px; line-height: 1.14; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; }
+@media (min-width: 900px) { h2.sec { font-size: 36px; margin-top: 96px; } }
+.sec-lede { margin: 0 0 24px; color: var(--ink2); max-width: 64ch; }
+
+/* Demo: telefoon + uitleg */
+.demo { display: grid; gap: 24px; }
+@media (min-width: 900px) { .demo { grid-template-columns: 390px minmax(0, 1fr); gap: 48px; align-items: start; } .side { position: sticky; top: 24px; } }
+
+.phone {
+  width: 100%; max-width: 390px; margin: 0 auto; min-height: 760px;
+  display: flex; flex-direction: column;
+  background: var(--bg); border: 10px solid var(--frame); border-radius: 46px; overflow: hidden;
+}
+@media (max-width: 400px) { .phone { border-width: 6px; border-radius: 36px; min-height: 700px; } }
+.ph-status { display: flex; justify-content: space-between; padding: 12px 24px 4px; font-size: 14px; font-weight: 600; }
+.ph-screen { flex: 1 1 auto; display: flex; flex-direction: column; padding: 8px 16px 20px; min-width: 0; }
+.ph-screen > * { min-width: 0; }
+.ph-foot { margin-top: auto; padding-top: 20px; display: grid; gap: 4px; }
+
+.cap { margin: 8px 0 6px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.h { margin: 0 0 8px; font-size: 28px; line-height: 1.14; font-weight: 760; font-stretch: 86%; letter-spacing: -0.012em; }
+.h:focus { outline: none; }
+.h:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.lede { margin: 0 0 16px; font-size: 16px; line-height: 1.42; color: var(--ink2); }
+.small { font-size: 13px; line-height: 1.38; color: var(--ink2); margin: 8px 0 0; }
+
+.btn {
+  display: block; width: 100%; min-height: 50px; padding: 12px 20px; border: 0; border-radius: 999px;
+  background: var(--ink); color: var(--on-ink); font-size: 17px; font-weight: 640; cursor: pointer;
+  transition: transform 100ms ease-out;
+}
+.btn:active { transform: scale(.97); }
+.quiet { display: block; width: 100%; min-height: 44px; border: 0; background: none; font-size: 16px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.back { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; font-size: 16px; font-weight: 600; cursor: pointer; }
+
+.panel { background: var(--surface); border-radius: 18px; padding: 4px 14px; }
+.panel > :last-child { border-bottom: 0; }
+.ol { margin: 0 0 16px; padding: 0; list-style: none; counter-reset: s; }
+.ol li { counter-increment: s; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.ol li:last-child { border-bottom: 0; }
+.ol li::before { content: counter(s); font-weight: 640; font-stretch: 84%; color: var(--ink2); }
+.ol b { font-weight: 640; display: block; }
+.ol span { font-size: 14px; color: var(--ink2); }
+
+/* Feitenlijst (label boven / naast waarde) */
+.facts { margin: 0 0 14px; }
+.facts div { padding: 10px 0; border-bottom: 1px solid var(--hair); }
+.facts div:last-child { border-bottom: 0; }
+.facts dt { font-size: 15px; font-weight: 640; }
+.facts dd { margin: 2px 0 0; font-size: 14px; line-height: 1.38; color: var(--ink2); }
+
+.field-l { display: block; margin: 4px 0 6px; font-size: 14px; font-weight: 600; }
+.field { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface2); color: var(--ink); font: inherit; font-size: 16px; letter-spacing: .08em; }
+details.how { margin-top: 10px; font-size: 15px; }
+details.how summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+details.how ol { margin: 6px 0 0; padding-left: 20px; color: var(--ink2); font-size: 14px; }
+.result { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
+
+/* Strookje van het eerste ophalen */
+.strip { margin: 4px 0 14px; padding: 10px 12px; background: var(--surface); border-radius: 14px; }
+.strip-line { margin: 0; font-size: 14px; font-weight: 640; }
+.strip-line .n { font-stretch: 84%; }
+.ticks { display: grid; grid-template-columns: repeat(26, minmax(0, 1fr)); gap: 2px; margin: 8px 0 4px; }
+.ticks i { display: block; height: 10px; border: 1px solid var(--edge); border-radius: 2px; background: transparent; transition: background-color 150ms ease-out, border-color 150ms ease-out; }
+.ticks i.on { background: var(--ink); border-color: var(--ink); }
+.strip-key { display: flex; justify-content: space-between; font-size: 11px; color: var(--ink3); }
+.strip-sub { margin: 4px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink2); }
+
+/* Functies: rijen met schakelaar */
+.always { margin: 10px 0 0; font-size: 13px; line-height: 1.38; color: var(--ink2); }
+.fn { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 12px 0; border-bottom: 1px solid var(--hair); }
+.fn:last-child { border-bottom: 0; }
+.fn-text { flex: 1 1 11rem; min-width: 0; display: grid; gap: 2px; }
+.fn-name { font-size: 17px; font-weight: 640; }
+.fn-line { font-size: 14px; line-height: 1.36; color: var(--ink2); transition: opacity 150ms ease-out; }
+.fn-line.off { color: var(--ink); }
+.fn-why { font-size: 13px; line-height: 1.34; color: var(--ink3); }
+.fn-val { font-size: 15px; font-weight: 600; color: var(--ink2); }
+.sw { flex: none; position: relative; width: 48px; height: 28px; margin: 0; padding: 0; border: 1.5px solid var(--edge); border-radius: 999px; background: var(--surface2); cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 21px; height: 21px; border-radius: 50%; background: var(--ink2); transition: transform 150ms cubic-bezier(.2,.7,.2,1), background-color 150ms; }
+.sw[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
+.sw[aria-checked="true"]::after { transform: translateX(20px); background: var(--surface); }
+.linkbtn { min-height: 32px; padding: 0; border: 0; background: none; font-size: inherit; font-weight: 640; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.rowbtn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 0; border: 0; border-bottom: 1px solid var(--hair); background: none; text-align: left; cursor: pointer; }
+
+/* Keuze (D72: knop iets lichter dan het spoor, rand, vinkje) */
+.dir { padding: 4px 0 12px; border-bottom: 1px solid var(--hair); }
+.dir[hidden] { display: none; }
+.dir-q { margin: 6px 0 8px; font-size: 15px; font-weight: 640; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; background: var(--seg-track); border: 1px solid var(--hair); border-radius: 12px; }
+.seg button { min-height: 44px; padding: 4px 2px; white-space: nowrap; border: 1px solid transparent; border-radius: 9px; background: none; font-size: 14px; color: var(--ink2); cursor: pointer; }
+.seg button[aria-checked="true"] { background: var(--seg-knob); border-color: var(--edge); color: var(--ink); font-weight: 640; }
+.seg button[aria-checked="true"]::before { content: "✓ "; }
+.saved { min-height: 18px; margin: 8px 0 0; font-size: 13px; font-weight: 600; }
+
+/* Toestemming */
+.consent { background: var(--surface); border-radius: 18px; padding: 14px; }
+.consent h3 { margin: 0 0 6px; font-size: 17px; font-weight: 640; }
+.consent p { margin: 0 0 10px; font-size: 14px; line-height: 1.4; color: var(--ink2); }
+.kv { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr); gap: 8px 12px; margin: 0 0 12px; font-size: 14px; line-height: 1.38; }
+.kv dt { font-weight: 640; }
+.kv dd { margin: 0; color: var(--ink2); }
+.kv dd.new { color: var(--ink); }
+
+/* Vandaag */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 10px; font-size: 14px; color: var(--ink2); }
+.gear { width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); display: grid; place-items: center; cursor: pointer; flex: none; }
+.verdict { margin: 0 0 14px; font-size: 31px; line-height: 1.07; font-weight: 760; font-stretch: 86%; letter-spacing: -0.012em; }
+.verdict span { display: block; font-weight: 440; font-stretch: 100%; }
+.note { margin: 0 0 14px; padding: 10px 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: 15px; }
+.note b { display: block; font-size: 13px; color: var(--ink2); font-weight: 600; }
+.ans { margin: 0 0 14px; }
+.ans div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--hair); }
+.ans dt { color: var(--ink2); font-size: 15px; }
+.ans dd { margin: 0; font-weight: 640; font-stretch: 90%; text-align: right; }
+.blk { height: 38px; margin: 0 0 6px; border-radius: 8px; background: var(--band); }
+.card { margin: 0 0 12px; padding: 12px 14px; background: var(--surface); border-radius: 18px; }
+.card-h { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+.card-h b { font-size: 16px; font-weight: 640; }
+.card-h span { font-size: 13px; color: var(--ink2); }
+.learn { margin: 0; }
+.learn div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--hair); font-size: 14px; }
+.learn div:last-child { border-bottom: 0; }
+.learn dt { color: var(--ink2); }
+.learn dd { margin: 0; font-weight: 600; text-align: right; }
+.door { display: flex; justify-content: space-between; width: 100%; min-height: 44px; align-items: center; padding: 0; border: 0; border-bottom: 1px solid var(--hair); background: none; font-size: 15px; text-align: left; cursor: pointer; }
+.composer { margin-top: 16px; min-height: 46px; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 14px; color: var(--ink3); font-size: 15px; }
+
+/* Tabbalk (het echte voorbeeld) */
+.ph-tabs { padding: 0 12px 14px; }
+.ph-tabs[hidden] { display: none; }
+.tabcap { margin: 0 4px 6px; font-size: 12px; font-weight: 600; color: var(--ink2); }
+.tabbar { display: flex; padding: 4px; background: var(--surface); border: 1px solid var(--hair); border-radius: 999px; }
+.tab {
+  flex: 1 1 0; max-width: 120px; min-width: 0; overflow: hidden; display: grid; justify-items: center; gap: 2px;
+  padding: 6px 0 5px; border: 0; border-radius: 999px; background: none; color: var(--ink2); font-size: 10px; font-weight: 600; cursor: pointer;
+  transition: max-width 220ms cubic-bezier(.2,.7,.2,1), flex-grow 220ms cubic-bezier(.2,.7,.2,1), opacity 160ms ease-out, padding 220ms;
+  white-space: nowrap;
+}
+.tab svg { width: 20px; height: 20px; }
+.tab.cur { background: var(--surface2); color: var(--ink); }
+.tab.gone { max-width: 0; flex-grow: 0; opacity: 0; padding-left: 0; padding-right: 0; }
+.tabbar.preview .tab { pointer-events: none; }
+.parts { margin: 6px 4px 0; font-size: 12px; color: var(--ink2); }
+
+/* Zijpaneel */
+.side h3 { margin: 0 0 6px; font-size: 22px; line-height: 1.2; font-weight: 760; font-stretch: 86%; }
+.side p { margin: 0 0 10px; max-width: 60ch; }
+.side .why { color: var(--ink2); font-size: 15px; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 18px; padding: 0; list-style: none; }
+.steps button { min-height: 36px; padding: 6px 12px; border: 1px solid var(--hair); border-radius: 999px; background: none; font-size: 14px; color: var(--ink2); cursor: pointer; }
+.steps button[aria-current="step"] { background: var(--surface); border-color: var(--edge); color: var(--ink); font-weight: 640; }
+.nav2 { display: flex; gap: 8px; margin: 16px 0 0; }
+.nav2 button { flex: 1 1 0; min-height: 44px; border: 1px solid var(--edge); border-radius: 999px; background: none; font-size: 15px; font-weight: 600; cursor: pointer; }
+.play { margin-top: 24px; padding: 16px; background: var(--surface); border-radius: 18px; }
+.play h4 { margin: 0 0 4px; font-size: 16px; font-weight: 640; }
+.play p { font-size: 14px; color: var(--ink2); margin: 0 0 10px; }
+.chk { display: flex; gap: 10px; align-items: flex-start; min-height: 40px; padding: 6px 0; font-size: 15px; cursor: pointer; }
+.chk input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--ink); flex: none; }
+.range { display: grid; gap: 4px; margin-top: 8px; font-size: 15px; }
+.range input { width: 100%; accent-color: var(--ink); }
+.range output { font-weight: 640; }
+.reset { margin-top: 10px; min-height: 40px; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+/* Tabel met functies */
+.ftable { width: 100%; border-collapse: collapse; font-size: 15px; }
+.ftable th, .ftable td { text-align: left; vertical-align: top; padding: 12px 14px 12px 0; border-bottom: 1px solid var(--hair); }
+.ftable thead th { font-size: 13px; font-weight: 600; color: var(--ink2); border-bottom-color: var(--edge); }
+.ftable tbody th { font-size: 17px; font-weight: 640; white-space: nowrap; }
+.ftable td { color: var(--ink2); }
+.ftable td.def { color: var(--ink); font-weight: 600; }
+@media (max-width: 760px) {
+  .ftable, .ftable tbody, .ftable tr, .ftable th, .ftable td { display: block; width: 100%; }
+  .ftable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .ftable tr { padding: 14px 0; border-bottom: 1px solid var(--hair); }
+  .ftable tbody th, .ftable td { border: 0; padding: 2px 0; }
+  .ftable tbody th { padding-bottom: 6px; }
+  .ftable td::before { content: attr(data-l); display: block; font-size: 12px; font-weight: 600; color: var(--ink3); margin-top: 6px; }
+}
+.after { margin: 14px 0 0; color: var(--ink2); max-width: 70ch; }
+
+/* Afgekeken + vragen */
+.list2 { display: grid; gap: 0 48px; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
+@media (min-width: 900px) { .list2 { grid-template-columns: 1fr 1fr; border-top: 0; } .list2 li:nth-child(-n+2) { border-top: 1px solid var(--hair); } }
+.list2 li { padding: 14px 0; border-bottom: 1px solid var(--hair); }
+.list2 b { font-weight: 640; }
+.list2 p { margin: 4px 0 0; color: var(--ink2); font-size: 15px; }
+.qs { margin: 0; padding: 0; list-style: none; counter-reset: q; border-top: 1px solid var(--hair); }
+.qs li { counter-increment: q; display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 12px; padding: 16px 0; border-bottom: 1px solid var(--hair); }
+.qs li::before { content: counter(q); font-size: 22px; font-weight: 760; font-stretch: 84%; color: var(--ink3); line-height: 1.2; }
+.qs b { display: block; font-size: 18px; font-weight: 640; line-height: 1.3; }
+.qs p { margin: 6px 0 0; color: var(--ink2); max-width: 70ch; }
+.qs p strong { color: var(--ink); font-weight: 640; }
+.foot { margin-top: 72px; font-size: 13px; color: var(--ink3); }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+.opts button { min-height: 44px; max-width: 100%; padding: 9px 16px; border: 1px solid var(--edge); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.3; text-align: left; cursor: pointer; transition: background-color 120ms ease-out, color 120ms ease-out; }
+.opts button[aria-checked="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 640; }
+.opts button[aria-checked="true"]::before { content: "✓ "; }
+.opts .rec { margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--ink3); }
+.opts button[aria-checked="true"] .rec { color: inherit; opacity: .75; }
+.qnote-l { display: block; margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--ink2); }
+.qnote { display: block; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; resize: vertical; }
+.abar { position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 16px; padding: 10px 10px 10px 18px; background: var(--surface); border: 1px solid var(--hair); border-radius: 999px; box-shadow: 0 6px 24px rgba(0,0,0,.12); font-size: 15px; }
+.abar b { font-weight: 640; }
+#aStatus { color: var(--ink2); }
+#aStatus:not(:empty)::before { content: "· "; }
+.abar button { min-height: 44px; padding: 8px 18px; border: 0; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 15px; font-weight: 640; cursor: pointer; }
+@media (max-width: 480px) { .abar { border-radius: 18px; padding: 10px 12px; } .abar button { width: 100%; } }
+.split { display: grid; gap: 0 40px; border-top: 1px solid var(--hair); }
+@media (min-width: 900px) { .split { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.split > div { padding: 16px 0; border-bottom: 1px solid var(--hair); }
+.split h3 { margin: 0 0 6px; font-size: 18px; font-weight: 640; }
+.split p { margin: 0; color: var(--ink2); font-size: 15px; }
+.split b { color: var(--ink); font-weight: 640; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+  <p class="eyebrow">Voorstel · nieuwe gebruikers · 5 december 2026</p>
+  <h1 class="title">Welkom bij GarminCoach. <span>Drie stappen, en je kiest zelf wat je gebruikt.</span></h1>
+
+  <div class="intro">
+    <div>
+      <p class="lead">Wie je uitnodigt, logt in met het beginwachtwoord en kiest een eigen wachtwoord. Daarna komen drie korte stappen: Garmin koppelen, kiezen wat je wilt gebruiken, en of de coach mag meedenken.</p>
+      <p>Het ophalen van je Garmin-gegevens begint meteen bij de eerste stap en loopt door terwijl je verder klikt. Daarom werkt Vandaag al na een paar minuten, en kun je Even checken direct invullen.</p>
+      <p>Wat je uitzet, zie je niet meer en de coach begint er niet over. Er gaat niets verloren: we blijven alles ophalen, dus later aanzetten werkt meteen, met je hele geschiedenis. Dezelfde schakelaars staan daarna in Instellingen, gewoon in de app.</p>
+      <p>Geen Garmin? De eerste stap vraagt het gewoon. Wie nee zegt, ziet eerlijk wat zonder Garmin werkt en wat niet, en kan later altijd nog een Garmin koppelen.</p>
+    </div>
+    <ul class="points" aria-label="In het kort">
+      <li><b>Kort</b><span>Welkom en drie stappen, een paar minuten. Alles mag je overslaan.</span></li>
+      <li><b>Zelf kiezen</b><span>Weekplan, Eten en Gewicht aan of uit. De tabbalk verandert mee terwijl je kiest.</span></li>
+      <li><b>Slim, met reden</b><span>Houd je in Garmin al eten of gewicht bij? Dan staat het aan, en staat erbij waarom.</span></li>
+      <li><b>Coach uit tot ja</b><span>De coach gaat pas aan als je toestemming geeft. Je ziet precies wat er meegaat.</span></li>
+      <li><b>Eerlijk wachten</b><span>Geen draaiend rondje: je ziet hoeveel dagen er binnen zijn en wat we al kennen.</span></li>
+      <li><b>Ook zonder Garmin</b><span>Even checken, je weekplan, eten bijhouden en de coach werken. Nooit een verzonnen score.</span></li>
+    </ul>
+  </div>
+
+  <h2 class="sec" id="demo-h">Klik er zelf doorheen</h2>
+  <p class="sec-lede">Alles hieronder werkt: de knoppen in de telefoon, de schakelaars, de tabbalk en Even checken. De gegevens zijn verzonnen.</p>
+
+  <section class="demo" aria-labelledby="demo-h">
+    <div>
+      <div class="phone" role="region" aria-label="Voorbeeld op een telefoon">
+        <div class="ph-status" aria-hidden="true"><span id="clock">9:41</span><span>100%</span></div>
+        <div class="ph-screen" id="screen"></div>
+        <div class="ph-tabs" id="tabsWrap" hidden>
+          <p class="tabcap" id="tabCap">Zo wordt je tabbalk</p>
+          <nav class="tabbar" id="tabbar" aria-label="Tabbladen">
+            <button class="tab" data-tab="vandaag" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 19h16M7 19l3-6 3 3 4-8"/></svg>Vandaag</button>
+            <button class="tab" data-tab="coach" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 5h14v10H10l-4 4v-4H5z"/></svg>Coach</button>
+            <button class="tab" data-tab="eten" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 3v8M5 3v5a3 3 0 0 0 6 0V3M8 11v10M17 3c-2 2-2 7 0 9v9"/></svg>Eten</button>
+            <button class="tab" data-tab="week" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Week</button>
+            <button class="tab" data-tab="verloop" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8"/></svg>Verloop</button>
+          </nav>
+          <p class="parts" id="parts"></p>
+        </div>
+      </div>
+      <p class="sr" aria-live="polite" id="announce"></p>
+    </div>
+
+    <aside class="side" aria-label="Uitleg bij dit scherm">
+      <ol class="steps" id="steps" aria-label="Schermen"></ol>
+      <h3 id="sideTitle"></h3>
+      <div id="sideText"></div>
+      <div class="nav2">
+        <button type="button" id="prev">Vorig scherm</button>
+        <button type="button" id="next">Volgend scherm</button>
+      </div>
+      <div class="play">
+        <h4>Speel met het voorbeeld</h4>
+        <p>Wie is deze persoon, en wat staat er al in de Garmin? Een wijziging begint het voorbeeld opnieuw.</p>
+        <label class="chk"><input type="checkbox" id="optGarmin" checked> Heeft een Garmin</label>
+        <label class="chk"><input type="checkbox" id="optWeight" checked> Weegmomenten in de laatste 90 dagen</label>
+        <label class="chk"><input type="checkbox" id="optFood"> Eten bijgehouden in Garmin</label>
+        <label class="chk"><input type="checkbox" id="optModel" checked> Er is een taalmodel voor de coach</label>
+        <div class="range">
+          <label for="days">Eerste keer ophalen: <output id="daysOut">0 van 180 dagen</output></label>
+          <input type="range" id="days" min="0" max="180" step="1" value="0">
+        </div>
+        <button type="button" class="reset" id="reset">Opnieuw beginnen</button>
+      </div>
+    </aside>
+  </section>
+
+  <h2 class="sec" id="tabel">Wat je aan en uit kunt zetten</h2>
+  <p class="sec-lede">Uitzetten verbergt en maakt stil. Het wist nooit iets en het ophalen uit Garmin gaat gewoon door.</p>
+  <table class="ftable">
+    <thead><tr><th scope="col">Functie</th><th scope="col">Staat standaard</th><th scope="col">Zonder Garmin</th><th scope="col">Uit: wat verdwijnt</th><th scope="col">Uit: de coach</th><th scope="col">Uit: meldingen</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Weekplan</th><td class="def" data-l="Staat standaard">Aan. Werkt ook zonder coach.</td><td data-l="Zonder Garmin">Aan. Alleen je vaste trainingen; afvinken doe je zelf.</td><td data-l="Uit: wat verdwijnt">Tab Week en het plan op Vandaag</td><td data-l="Uit: de coach">Maakt geen weekplan en stelt niets voor</td><td data-l="Uit: meldingen">Geen "Je week" op zondag</td></tr>
+      <tr><th scope="row">Eten</th><td class="def" data-l="Staat standaard">Aan als je in Garmin al eten bijhoudt (7 van de laatste 28 dagen), anders uit</td><td data-l="Zonder Garmin">Uit. Aan kan: bijhouden werkt, nog zonder dagdoel.</td><td data-l="Uit: wat verdwijnt">Tab Eten, de + en eten op Vandaag</td><td data-l="Uit: de coach">Krijgt niets over je eten en begint er niet over</td><td data-l="Uit: meldingen">—</td></tr>
+      <tr><th scope="row">Gewicht</th><td class="def" data-l="Staat standaard">Aan als Garmin een weegmoment heeft in de laatste 90 dagen, anders uit</td><td data-l="Zonder Garmin">Kan nog niet: gewicht komt nu alleen uit Garmin.</td><td data-l="Uit: wat verdwijnt">Gewicht op Vandaag</td><td data-l="Uit: de coach">Begint niet over je gewicht</td><td data-l="Uit: meldingen">Geen weegmoment</td></tr>
+      <tr><th scope="row">De coach</th><td class="def" data-l="Staat standaard">Uit, tot je toestemming geeft</td><td data-l="Zonder Garmin">Uit, dezelfde toestemming. Kent je check-ins, plekken, plan en eten.</td><td data-l="Uit: wat verdwijnt">Tab Coach blijft, met "Coach aanzetten". Geen notitie op Vandaag.</td><td data-l="Uit: de coach">Er gaat niets naar buiten</td><td data-l="Uit: meldingen">—</td></tr>
+    </tbody>
+  </table>
+  <p class="after">Altijd aan: je advies op Vandaag, Even checken, Pijn en stijfheid, en Verloop met je trainingen, Kracht en je dagboek. Die kosten niets zolang je ze niet gebruikt, en Pijn en stijfheid houdt je advies veilig. Bij Eten of Gewicht vragen we, als je wilt, wat je met je gewicht wilt: afvallen, houden of aankomen. Er staat niets vooraf aangevinkt.</p>
+
+  <h2 class="sec" id="zonder">Voor mensen zonder Garmin</h2>
+  <p class="sec-lede">De eerste stap vraagt: heb je een Garmin? Bij nee laten we eerlijk zien wat werkt en wat niet. Geen grijze score, geen lege tegels, en één vaste plek om later toch een Garmin te koppelen: Instellingen › Koppelingen. Je geschiedenis komt dan gewoon mee.</p>
+  <div class="split">
+    <div><h3>Werkt nu al</h3><p>Even checken, Pijn en stijfheid, je weekplan met je vaste trainingen, eten bijhouden (zonder dagdoel), agenda's, Mealie en de coach. Een lage energie of een plek die pijn doet geeft al een rustig advies.</p></div>
+    <div><h3>Kleine aanvulling voor de eerste versie</h3><p>Onthouden dat iemand geen Garmin heeft, zodat de app er niet steeds om vraagt. Eerlijke woorden op Vandaag in plaats van "je horloge". En <b>zelf je gewicht invullen</b>: dan werkt Gewicht, en na 14 bijgehouden dagen ook het dagdoel voor eten.</p></div>
+    <div><h3>Later, als jij dat wilt</h3><p>Een dagadvies op basis van alleen je check-in, een caloriestart uit lengte, leeftijd en geslacht, trainingen zelf invoeren, en Apple Gezondheid als tweede bron. Samen is dat bijna een tweede app.</p></div>
+  </div>
+  <p class="after">Afgekeken: <a href="https://support.apple.com/en-asia/guide/iphone/iph9a08e004e/16.0/ios">Apple Fitness</a> laat zonder Watch één ring zien in plaats van drie lege; <a href="https://support.runna.com/en/collections/17371745-integrations-recordings">Runna</a> coacht ook als je opneemt met je telefoon; <a href="https://macrofactor.com/welcome/">MacroFactor</a> heeft helemaal geen horloge nodig, alleen wat je eet en weegt; <a href="https://apps.apple.com/us/app/bevel-all-in-one-health-app/id6456176249">Bevel</a> zegt welke onderdelen alleen met een Watch werken.</p>
+
+  <h2 class="sec">Wat we hebben afgekeken</h2>
+  <p class="sec-lede">Drie ontwerpers bekeken samen ruim twintig apps. Dit zijn de zes die het meest hebben bepaald.</p>
+  <ul class="list2">
+    <li><b><a href="https://support.apple.com/104997">Apple Gezondheid</a></b><p>Eén lijst met functies die na de eerste keer gewoon je instellingen is. Wat uit staat, staat er met de weg om het aan te zetten.</p></li>
+    <li><b><a href="https://macrofactor.com/welcome/">MacroFactor</a></b><p>Eerlijk over de eerste weken: wat het getal nu is, wanneer het van jou wordt. En wisselen zonder iets kwijt te raken.</p></li>
+    <li><b><a href="https://review.firstround.com/superhuman-onboarding-playbook.md">Superhuman</a></b><p>Eén keuze per scherm. Daarmee maakten bijna alle nieuwe gebruikers hun instellingen af.</p></li>
+    <li><b><a href="https://candu.ai/blog/how-notion-crafts-a-personalized-onboarding-experience-6-lessons-to-guide-new-users">Notion</a></b><p>Je ziet het resultaat veranderen terwijl je kiest. Bij ons is dat de echte tabbalk, geen plaatje.</p></li>
+    <li><b><a href="https://plaid.com/docs/link/data-transparency-messaging-migration-guide/">Plaid</a></b><p>Eerst zeggen wat er wel en niet gedeeld wordt, dan pas om toegang vragen. Zo doen wij de Garmin-sleutel en de coach.</p></li>
+    <li><b><a href="https://forums.garmin.com/apps-software/mobile-apps-web/f/garmin-connect-mobile-andriod/320902/when-opening-garmin-connect-i-cant-see-some-of-the-items-like-training-readiness-i-must-have-hidden-them-how-do-i-get-them-back-i-have-checked-the-edit-my-day-but-still-not-showing">Garmin Connect</a>, hoe het niet moet</b><p>Kaartjes verbergen zonder te weten hoe je ze terugkrijgt. Bij ons heeft alles wat je uitzet één vaste plek om terug te zetten.</p></li>
+  </ul>
+
+  <h2 class="sec">Wat we je willen vragen</h2>
+  <p class="sec-lede">Zeven keuzes die bij jou liggen, elk met ons advies. Tik je keuze aan en zet er gerust een toelichting bij. Je antwoorden worden bewaard, zodat we er meteen mee verder kunnen.</p>
+  <div class="qwrap">
+  <ol class="qs" id="qs">
+    <li data-q="q1"><div><b id="q1t">Hoe ver gaan we voor mensen zonder Garmin?</b><p><strong>Ons advies: een eerlijke weg nu, plus zelf je gewicht invullen in de eerste versie.</strong> Even checken, Pijn en stijfheid, eten bijhouden, het weekplan en de coach werken al. Een dagadvies uit alleen je check-in, een caloriestart uit je lichaamsgegevens, trainingen zelf invoeren en Apple Gezondheid laten we liggen tot jij zegt dat je dat wilt: GarminCoach blijft in de eerste plaats een app voor Garmin-gebruikers.</p>
+      <div class="opts" role="radiogroup" aria-labelledby="q1t"><button type="button" role="radio" aria-checked="false" data-v="advies">Eerlijke weg plus zelf gewicht invullen<span class="rec">advies</span></button><button type="button" role="radio" aria-checked="false" data-v="alleen-eerlijk">Alleen een eerlijke weg</button><button type="button" role="radio" aria-checked="false" data-v="verder">Verder: ook dagadvies, caloriestart en trainingen invoeren</button><button type="button" role="radio" aria-checked="false" data-v="geen">Geen aparte weg, alleen voor Garmin</button></div>
+      <label class="qnote-l" for="q1n">Toelichting (mag leeg)</label><textarea class="qnote" id="q1n" rows="2"></textarea></div></li>
+    <li data-q="q2"><div><b id="q2t">Staat Eten alleen aan voor wie al eten bijhoudt in Garmin?</b><p><strong>Ons advies: ja.</strong> Eten bijhouden is dagelijks werk. Wie het al doet, krijgt het meteen; de rest zet het met één tik aan, en het dagdoel werkt dan direct.</p>
+      <div class="opts" role="radiogroup" aria-labelledby="q2t"><button type="button" role="radio" aria-checked="false" data-v="advies">Ja, alleen als we eten in Garmin zien<span class="rec">advies</span></button><button type="button" role="radio" aria-checked="false" data-v="altijd-aan">Altijd aan</button><button type="button" role="radio" aria-checked="false" data-v="altijd-uit">Altijd uit</button></div>
+      <label class="qnote-l" for="q2n">Toelichting (mag leeg)</label><textarea class="qnote" id="q2n" rows="2"></textarea></div></li>
+    <li data-q="q3"><div><b id="q3t">Staat Gewicht alleen aan als Garmin een weegmoment heeft in de laatste 90 dagen?</b><p><strong>Ons advies: ja</strong>, met de reden erbij op het scherm. Niet iedereen heeft een weegschaal die naar Garmin stuurt, en gewicht is gevoelig.</p>
+      <div class="opts" role="radiogroup" aria-labelledby="q3t"><button type="button" role="radio" aria-checked="false" data-v="advies">Ja, alleen bij een weegmoment<span class="rec">advies</span></button><button type="button" role="radio" aria-checked="false" data-v="altijd-aan">Altijd aan</button><button type="button" role="radio" aria-checked="false" data-v="altijd-uit">Altijd uit</button></div>
+      <label class="qnote-l" for="q3n">Toelichting (mag leeg)</label><textarea class="qnote" id="q3n" rows="2"></textarea></div></li>
+    <li data-q="q4"><div><b id="q4t">Verdwijnen de tabs Eten en Week als ze uit staan, en blijft de tab Coach altijd?</b><p><strong>Ons advies: ja.</strong> Uitzetten moet ook echt weg betekenen. De tab Coach is de plek waar je de coach aanzet zonder Instellingen te kennen.</p>
+      <div class="opts" role="radiogroup" aria-labelledby="q4t"><button type="button" role="radio" aria-checked="false" data-v="advies">Ja<span class="rec">advies</span></button><button type="button" role="radio" aria-checked="false" data-v="tabs-blijven">Nee, de tabs blijven, met een knop om aan te zetten</button></div>
+      <label class="qnote-l" for="q4n">Toelichting (mag leeg)</label><textarea class="qnote" id="q4n" rows="2"></textarea></div></li>
+    <li data-q="q5"><div><b id="q5t">Moet elke nieuwe gebruiker een eigen sleutel voor het taalmodel meebrengen?</b><p><strong>Ons advies: ja, voorlopig</strong>, zoals nu. Stap 3 heeft "Later", en Vandaag en het weekplan werken ook zonder coach.</p>
+      <div class="opts" role="radiogroup" aria-labelledby="q5t"><button type="button" role="radio" aria-checked="false" data-v="advies">Ja, voorlopig<span class="rec">advies</span></button><button type="button" role="radio" aria-checked="false" data-v="gedeeld">Nee, één sleutel op de server voor iedereen</button></div>
+      <label class="qnote-l" for="q5n">Toelichting (mag leeg)</label><textarea class="qnote" id="q5n" rows="2"></textarea></div></li>
+    <li data-q="q6"><div><b id="q6t">Vragen we om meldingen pas later, en niet in de stappen?</b><p><strong>Ons advies: later</strong>, als de eerste training binnen is en een melding echt iets oplevert (zonder Garmin: na de eerste plek die pijn doet of het eerste weekplan). De app op de telefoon kan ze nu nog niet ontvangen.</p>
+      <div class="opts" role="radiogroup" aria-labelledby="q6t"><button type="button" role="radio" aria-checked="false" data-v="advies">Later, op het goede moment<span class="rec">advies</span></button><button type="button" role="radio" aria-checked="false" data-v="in-stappen">In de stappen</button></div>
+      <label class="qnote-l" for="q6n">Toelichting (mag leeg)</label><textarea class="qnote" id="q6n" rows="2"></textarea></div></li>
+    <li data-q="q7"><div><b id="q7t">Zie jij als bestaande gebruiker deze stappen?</b><p><strong>Ons advies: nee.</strong> Voor jou blijft alles aan. Je krijgt wel Instellingen › Functies om zelf iets uit te zetten.</p>
+      <div class="opts" role="radiogroup" aria-labelledby="q7t"><button type="button" role="radio" aria-checked="false" data-v="advies">Nee<span class="rec">advies</span></button><button type="button" role="radio" aria-checked="false" data-v="een-keer">Ja, één keer</button></div>
+      <label class="qnote-l" for="q7n">Toelichting (mag leeg)</label><textarea class="qnote" id="q7n" rows="2"></textarea></div></li>
+  </ol>
+  <div class="abar" role="group" aria-label="Je antwoorden">
+    <span><b id="aCount">0 van 7 gekozen</b> <span id="aStatus" role="status"></span></span>
+    <button type="button" id="aAll">Neem ons advies over</button>
+  </div>
+  </div>
+
+  <p class="foot">Alle namen en cijfers in dit voorstel zijn verzonnen. Later, niet nu: de coach vragen om iets aan of uit te zetten, vooraf instellen door de beheerder, een uitnodigingslink.</p>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var ORDER = ["welkom", "garmin", "functies", "coach", "vandaag", "instellingen"];
+  var STEP_LABEL = { welkom: "Welkom", garmin: "1 Garmin", functies: "2 Functies", coach: "3 De coach", vandaag: "Vandaag", instellingen: "Instellingen" };
+  var FN = {
+    week: { name: "Weekplan", tab: "Week", on: "Een plan voor je week, rond je vaste trainingen. Werkt ook zonder coach.", off: "Uit: geen tab Week en geen plan op Vandaag." },
+    food: { name: "Eten", tab: "Eten", on: "Bijhouden wat je eet, met een dagdoel uit je verbruik in Garmin.", off: "Uit: geen tab Eten en geen +. Wat je bijhield blijft bewaard." },
+    weight: { name: "Gewicht", tab: null, on: "Je gewicht uit Garmin op Vandaag, met je weegdagen.", off: "Uit: geen gewicht op Vandaag en geen weegmoment." }
+  };
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var S;
+  function fresh() {
+    return {
+      step: "welkom", screen: null, key: false, days: 0, syncing: false,
+      persona: el("optGarmin").checked, garmin: null,
+      hasWeight: el("optWeight").checked, hasFood: el("optFood").checked, model: el("optModel").checked,
+      fn: { week: true, food: false, weight: false }, snap: false, why: { food: "", weight: "" },
+      dir: null, coach: false, coachJust: false, checkin: null, saved: ""
+    };
+  }
+  function el(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function say(t) { var a = el("announce"); a.textContent = ""; setTimeout(function () { a.textContent = t; }, 30); }
+
+  /* Bewijs uit de Garmin-geschiedenis: positief bekend na de eerste weken, negatief pas als het venster binnen is. */
+  function nee() { return S.garmin === "nee"; }
+  /* Zonder Garmin: Eten kan, nog zonder dagdoel; Gewicht kan nog niet (alleen uit Garmin). */
+  function fnOn(k) { return k === "food" && nee() ? "Bijhouden wat je eet. Zonder Garmin nog zonder dagdoel." : FN[k].on; }
+  function evidence(kind) {
+    if (nee()) return "none";
+    if (!S.key) return "nokey";
+    if (kind === "weight") { if (S.hasWeight && S.days >= 14) return "yes"; if (!S.hasWeight && S.days >= 90) return "no"; return "wait"; }
+    if (S.hasFood && S.days >= 14) return "yes"; if (!S.hasFood && S.days >= 28) return "no"; return "wait";
+  }
+  function whyText(kind) {
+    var e = evidence(kind);
+    if (e === "none") return "";
+    if (e === "nokey") return "Nog geen Garmin gekoppeld.";
+    if (e === "wait") return "We kijken nog in je Garmin.";
+    if (e === "no") return kind === "weight" ? "We zien nog geen gewicht in je Garmin." : "We zien geen eten in je Garmin.";
+    var isOn = S.fn[kind], snapYes = S.why[kind] === "yes";
+    if (kind === "weight") return snapYes || isOn ? "Aan, want we zien 11 weegmomenten in 90 dagen." : "We zien nu 11 weegmomenten. Zet hem aan als je wilt.";
+    return snapYes || isOn ? "Aan, want je hield in Garmin op 19 van de 28 dagen eten bij." : "We zien nu 19 dagen met eten. Zet hem aan als je wilt.";
+  }
+  /* De standaard wordt één keer vastgelegd, als je het scherm voor het eerst opent. Een schakelaar beweegt nooit vanzelf. */
+  function snapshot() {
+    if (S.snap) return;
+    S.snap = true;
+    ["food", "weight"].forEach(function (k) { var e = evidence(k); S.why[k] = e; S.fn[k] = e === "yes"; });
+  }
+
+  function syncLine() {
+    if (!S.key) return { line: "Nog geen Garmin gekoppeld", sub: "Koppel later in Instellingen › Koppelingen." };
+    if (S.days >= 180) return { line: "Alles binnen · 180 dagen", sub: "Je normaal is bekend, en Verloop is compleet." };
+    var sub = S.days === 0 ? "Je nieuwste dagen eerst, dus je eerste advies staat er over een paar minuten."
+      : S.days < 14 ? "Voor je normaal zijn 14 dagen nodig, er zijn er " + S.days + ". Hoe jij je voelt telt al mee."
+      : "Je normaal is bekend. De rest is voor Verloop.";
+    return { line: "Ophalen · <span class=n>" + S.days + "</span> van 180 dagen", sub: sub };
+  }
+  function stripHTML() {
+    if (nee()) return "";
+    var l = syncLine(), ticks = "", on = Math.ceil(S.days / 7);
+    for (var i = 0; i < 26; i++) ticks += "<i class='" + (i >= 26 - on && S.key ? "on" : "") + "'></i>";
+    return "<div class='strip' role='status' aria-label='" + esc(l.line.replace(/<[^>]+>/g, "")) + "'>" +
+      "<p class='strip-line' id='stripLine'>" + l.line + "</p>" +
+      (S.key ? "<div class='ticks' id='ticks' aria-hidden='true'>" + ticks + "</div><div class='strip-key' aria-hidden='true'><span>juni</span><span>nu</span></div>" : "") +
+      "<p class='strip-sub' id='stripSub'>" + l.sub + "</p></div>";
+  }
+
+  function fnRow(k, ctx) {
+    var f = FN[k], on = S.fn[k];
+    if (k === "weight" && nee()) {
+      return "<div class='fn'><div class='fn-text'><span class='fn-name'>" + f.name + "</span><span class='fn-line off'>Kan nog niet zonder Garmin: je gewicht komt nu alleen uit Garmin.</span></div></div>";
+    }
+    var wt = whyText(k);
+    var why = (k === "week" || !wt) ? "" : "<span class='fn-why' data-why='" + k + "'>" + esc(wt) + "</span>";
+    return "<div class='fn'><div class='fn-text'><span class='fn-name' id='n-" + ctx + k + "'>" + f.name + "</span>" +
+      "<span class='fn-line" + (on ? "" : " off") + "' data-line='" + k + "' id='d-" + ctx + k + "'>" + esc(on ? fnOn(k) : f.off) + "</span>" + why + "</div>" +
+      "<button type='button' class='sw' role='switch' data-fn='" + k + "' data-k='sw-" + k + "' aria-checked='" + on + "' aria-labelledby='n-" + ctx + k + "' aria-describedby='d-" + ctx + k + "'></button></div>";
+  }
+  function dirHTML() {
+    var opts = [["LOSE", "Afvallen"], ["HOLD", "Houden"], ["GAIN", "Aankomen"]];
+    return "<div class='dir' id='dirRow'" + (S.fn.food || S.fn.weight ? "" : " hidden") + "><p class='dir-q' id='dirQ'>Wat wil je met je gewicht? <span style='font-weight:400;color:var(--ink2)'>Mag later.</span></p>" +
+      "<div class='seg' role='radiogroup' aria-labelledby='dirQ'>" + opts.map(function (o) {
+        return "<button type='button' role='radio' data-dir='" + o[0] + "' data-k='dir-" + o[0] + "' aria-checked='" + (S.dir === o[0]) + "'>" + o[1] + "</button>";
+      }).join("") + "</div></div>";
+  }
+
+  function sendsList() {
+    var p = nee() ? ["hoe je je voelde"] : ["je herstel", "hoe je je voelde", "je trainingen en hoe ze gingen (zonder je notities)"];
+    if (S.fn.weight) p.push("je gewicht");
+    p.push("plekken die je meldde", "je dagboek", "je doelen");
+    if (S.fn.week) p.push("je vrije tijden (zonder agendatitels)");
+    if (S.fn.food) p.push("wat je at met de calorieën", "wat je beschrijft of fotografeert om te laten schatten");
+    p.push("wat je de coach vertelt");
+    return join(p);
+  }
+  function offList() {
+    var p = [];
+    if (!S.fn.food) p.push("wat je eet");
+    if (!S.fn.weight && !nee()) p.push("je gewicht");
+    if (!S.fn.week) p.push("je vrije tijden");
+    return p.length ? join(p) : "";
+  }
+  function join(p) { return p.length < 2 ? p.join("") : p.slice(0, -1).join(", ") + " en " + p[p.length - 1]; }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  function screenHTML() {
+    var s = S.screen || S.step, h = "";
+    if (s === "welkom") {
+      h = "<p class='cap'>&nbsp;</p><h2 class='h' tabindex='-1'>Welkom bij GarminCoach</h2>" +
+        "<p class='lede'>Elke ochtend in één zin wat je lijf vandaag aankan, en waarom.</p>" +
+        "<div class='panel'><ol class='ol'><li><div><b>Je Garmin koppelen, als je er een hebt</b><span>Daar komen je slaap, herstel en trainingen vandaan.</span></div></li>" +
+        "<li><div><b>Kiezen wat je gebruikt</b><span>Weekplan, eten en gewicht: aan of uit.</span></div></li>" +
+        "<li><div><b>De coach, als je wilt</b><span>Jij kiest of hij meedenkt.</span></div></li></ol></div>" +
+        "<p class='small'>Een paar minuten. Alles kun je later aanpassen in Instellingen.</p>" +
+        "<div class='ph-foot'><button type='button' class='btn' data-act='go' data-to='garmin' data-k='p'>Beginnen</button><button type='button' class='quiet' data-act='go' data-to='vandaag'>Later</button></div>";
+    } else if (s === "garmin") {
+      h = "<button type='button' class='back' data-act='go' data-to='welkom'>‹ Terug</button>" +
+        "<p class='cap' id='cap'>Stap 1 van 3 · Garmin</p><h2 class='h' tabindex='-1' aria-describedby='cap' id='garQ'>Heb je een Garmin?</h2>" +
+        "<p class='lede'>Je slaap, herstel en trainingen komen uit Garmin Connect. Zonder Garmin werkt een deel van de app; je ziet zo welk deel.</p>" +
+        "<div class='seg' role='radiogroup' aria-labelledby='garQ' style='margin-bottom:16px'>" +
+        "<button type='button' role='radio' data-gar='ja' data-k='gar-ja' aria-checked='" + (S.garmin === "ja") + "'>Ja</button>" +
+        "<button type='button' role='radio' data-gar='nee' data-k='gar-nee' aria-checked='" + (S.garmin === "nee") + "'>Nee</button></div>";
+      if (S.garmin === "nee") {
+        h += "<div class='consent'><h3>Zonder Garmin</h3><dl class='kv'><dt>Dit werkt</dt><dd>Even checken, pijn en stijfheid, je weekplan, eten bijhouden en de coach.</dd>" +
+          "<dt>Dit niet</dt><dd class='new'>Je herstel, slaap en trainingen, een dagdoel voor eten en je gewicht. Die komen uit Garmin.</dd></dl>" +
+          "<p style='margin:0'>Krijg je later een Garmin? Koppel hem in Instellingen › Koppelingen. Je geschiedenis komt dan mee.</p></div>" +
+          "<div class='ph-foot'><button type='button' class='btn' data-act='go' data-to='functies' data-k='p'>Verder zonder Garmin</button></div>";
+        return h;
+      }
+      if (S.garmin !== "ja") {
+        return h + "<div class='ph-foot'><button type='button' class='quiet' data-act='go' data-to='vandaag'>Later</button></div>";
+      }
+      h += "<p class='lede' style='margin-bottom:10px'>Koppel je Garmin. Daarvoor is je eigen sleutel nodig.</p>" +
+        "<div class='panel'><dl class='facts'>" +
+        "<div><dt>Alleen lezen</dt><dd>We halen je gegevens op. We zetten nooit iets in Garmin.</dd></div>" +
+        "<div><dt>Alleen van jou</dt><dd>Je sleutel en je gegevens horen bij jouw account. Anderen op deze server zien ze niet.</dd></div>" +
+        "<div><dt>Daarna onzichtbaar</dt><dd>Na het opslaan tonen we de sleutel niet meer, ook niet aan jou. Hij gaat nooit naar de coach.</dd></div>" +
+        "<div><dt>Altijd in te trekken</dt><dd>Verwijder hem in Instellingen › Koppelingen of in Garmin Connect.</dd></div></dl></div>" +
+        (S.key ? "<p class='result'>✓ Gekoppeld. We halen je gegevens op, de nieuwste eerst. Dat loopt door terwijl jij verder gaat.</p>" + stripHTML() :
+          "<label class='field-l' for='keyIn' style='margin-top:14px'>Garmin Personal API-sleutel</label><input class='field' id='keyIn' type='password' autocomplete='off' placeholder='Plak je sleutel' data-k='key'>" +
+          "<details class='how'><summary>Hoe maak ik een sleutel? <span aria-hidden='true'>&nbsp;⌄</span></summary><ol><li>Open de Garmin Connect-instellingen.</li><li>Maak een sleutel en kies hoe lang hij geldig blijft.</li><li>Plak hem hier. Garmin toont hem maar één keer.</li></ol></details>") +
+        "<div class='ph-foot'>" + (S.key ? "<button type='button' class='btn' data-act='go' data-to='functies' data-k='p'>Verder</button>" :
+          "<button type='button' class='btn' data-act='connect' data-k='p'>Koppelen</button><button type='button' class='quiet' data-act='go' data-to='functies'>Later koppelen</button>") + "</div>";
+    } else if (s === "functies") {
+      h = "<button type='button' class='back' data-act='go' data-to='garmin'>‹ Terug</button>" + stripHTML() +
+        "<p class='cap' id='cap'>Stap 2 van 3 · Functies</p><h2 class='h' tabindex='-1' aria-describedby='cap'>Wat wil je gebruiken?</h2>" +
+        "<p class='lede'>Wat uit staat, zie je niet en hoor je niet van de coach. " + (nee() ? "Wat je bijhield blijft bewaard, dus later aanzetten kan altijd." : "We halen alles wel op, dus later aanzetten werkt meteen.") + "</p>" +
+        "<div class='panel'>" + fnRow("week", "o") + fnRow("food", "o") + fnRow("weight", "o") + dirHTML() + "</div>" +
+        "<p class='always'>Altijd aan: je advies, Even checken, Pijn en stijfheid, en Verloop met je trainingen.</p>" +
+        "<p class='saved' id='saved' aria-hidden='true'></p>" +
+        "<div class='ph-foot'><button type='button' class='btn' data-act='go' data-to='coach' data-k='p'>Verder</button></div>";
+    } else if (s === "coach" || s === "coachsheet") {
+      var sheet = s === "coachsheet";
+      h = "<button type='button' class='back' data-act='go' data-to='" + (sheet ? "coachtab" : "functies") + "'>‹ " + (sheet ? "Coach" : "Terug") + "</button>" +
+        (sheet ? "<p class='cap'>&nbsp;</p>" : "<p class='cap' id='cap'>Stap 3 van 3 · De coach</p>") +
+        "<h2 class='h' tabindex='-1'" + (sheet ? "" : " aria-describedby='cap'") + ">" + (S.coach ? "De coach staat aan" : "De coach") + "</h2>";
+      if (S.coach) {
+        h += "<p class='result'>✓ De coach staat aan.</p><p class='lede' style='margin-top:8px'>Terwijl je gegevens binnenkomen, kan hij je leren kennen: wat je wilt bereiken, je vaste trainingen, wanneer je kunt.</p>" +
+          "<div class='ph-foot'><button type='button' class='btn' data-act='meet' data-k='p'>Kennismaken</button><button type='button' class='quiet' data-act='go' data-to='vandaag'>Naar Vandaag</button></div>";
+      } else if (!S.model) {
+        h += "<p class='lede'>Voor de coach is een sleutel van een taalmodel nodig. Dat kan nu, of later in Instellingen › Coach.</p>" +
+          "<div class='panel' style='padding:12px 14px'><p class='small' style='margin:0'>Hier opent het bestaande formulier voor het taalmodel, in de app zelf.</p></div>" +
+          "<div class='ph-foot'><button type='button' class='btn' data-act='model' data-k='p'>Taalmodel koppelen</button><button type='button' class='quiet' data-act='go' data-to='vandaag'>Later</button></div>";
+      } else {
+        var off = offList();
+        h += "<div class='consent'><h3>Coach aanzetten</h3><p>De coach gebruikt Google Gemini. Om je week te plannen en je vragen te beantwoorden, krijgt hij een samenvatting van je gegevens.</p>" +
+          "<dl class='kv'><dt>Gaat mee</dt><dd>" + esc(sendsList()) + "</dd>" +
+          (off ? "<dt>Staat uit</dt><dd class='new'>" + esc(cap(off)) + ": die gaan niet mee zolang ze uit staan.</dd>" : "") +
+          "<dt>Nooit</dt><dd>je Garmin-gegevens zelf, je naam of e-mailadres, sleutels, wachtwoorden en agendalinks</dd></dl>" +
+          "<p style='margin:0'>Je kunt hem altijd uitzetten. Zonder coach maken we je week uit je vaste trainingen en je gewone ritme, en gaat er niets naar buiten.</p></div>" +
+          "<div class='ph-foot'><button type='button' class='btn' data-act='coachOn' data-k='p'>Zet aan</button><button type='button' class='quiet' data-act='go' data-to='vandaag'>Zonder coach verder</button></div>";
+      }
+    } else if (s === "vandaag") {
+      h = vandaagHTML();
+    } else if (s === "instellingen") {
+      var n = (S.fn.week ? 1 : 0) + (S.fn.food ? 1 : 0) + (S.fn.weight ? 1 : 0) + (S.coach ? 1 : 0);
+      h = "<button type='button' class='back' data-act='go' data-to='vandaag'>‹ Instellingen</button>" +
+        "<h2 class='h' tabindex='-1'>Functies</h2><p class='lede'>Wat uit staat, zie je niet en hoor je niet van de coach. Je gegevens blijven bewaard, dus aanzetten kan altijd. <span id='fnCount'>" + n + " van 4 aan.</span></p>" +
+        (nee() ? "<p class='small' style='margin:0 0 12px'>Je gebruikt GarminCoach zonder Garmin. <button type='button' class='linkbtn' data-act='connectLater'>Garmin koppelen ›</button></p>" : "") +
+        "<div class='panel'>" + fnRow("week", "s") + fnRow("food", "s") + fnRow("weight", "s") + dirHTML() +
+        "<button type='button' class='rowbtn' data-act='coachRow' style='border-bottom:0'><span class='fn-text'><span class='fn-name'>De coach</span><span class='fn-line'>" + (S.coach ? "Gebruikt Google Gemini." : "Uit: er gaat niets naar buiten.") + "</span></span><span class='fn-val'>" + (S.coach ? "Aan" : "Uit") + " ›</span></button></div>" +
+        "<p class='saved' id='saved' role='status'>" + esc(S.saved) + "</p>" +
+        "<p class='always'>Meldingen die bij een functie horen gaan mee aan en uit. De rest regel je bij Meldingen ›.</p>";
+    } else if (s === "coachtab") {
+      h = "<h2 class='h' tabindex='-1' style='margin-top:10px'>Coach</h2>";
+      if (S.coach) {
+        h += "<div style='margin-top:12px'><p style='margin:0 0 4px;font-weight:640'>De coach leert je eerst kennen.</p><p class='lede'>Hij vraagt naar je doelen, je vaste trainingen, wanneer je kunt en wat je eet. Je antwoorden staan daarna in Instellingen › Coach.</p></div>" +
+          "<p class='small'>Het eerste bericht schrijft de coach zelf. In dit voorstel tonen we geen verzonnen coachtekst.</p><div class='ph-foot'><div class='composer'>Vraag je coach</div></div>";
+      } else {
+        h += "<p style='margin:12px 0 4px;font-weight:640'>De coach staat uit.</p><p class='lede'>Met de coach aan kun je hier vragen stellen, en past hij je plan aan als je week verandert.</p>" +
+          "<div class='ph-foot'><button type='button' class='btn' data-act='go' data-to='coachsheet' data-k='p'>Coach aanzetten</button></div>";
+      }
+    } else if (s === "eten") {
+      h = "<h2 class='h' tabindex='-1' style='margin-top:10px'>Eten</h2><p class='lede'>Nog 820 kcal · nog 48 g eiwit</p><p class='small'>Dit scherm verandert niet; het verschijnt alleen als Eten aan staat.</p>";
+    } else if (s === "week") {
+      h = "<h2 class='h' tabindex='-1' style='margin-top:10px'>Je week</h2><p class='lede'>Kies je vaste trainingen, dan maken we er een plan omheen.</p><p class='small'>Dit scherm verandert niet; het verschijnt alleen als Weekplan aan staat.</p>";
+    } else if (s === "verloop") {
+      h = "<h2 class='h' tabindex='-1' style='margin-top:10px'>Verloop</h2>" + (nee()
+        ? "<p class='lede'>Zonder Garmin zijn er geen trainingen of cijfers. Je dagboek en je plekken staan hier wel.</p>"
+        : "<p class='lede'>Je trainingen, je herstel en je dagboek. Altijd aan.</p>");
+    }
+    return h;
+  }
+
+  function checkinCard() {
+    var opts = ["Leeg", "Moe", "Oké", "Fris", "Top"];
+    return "<div class='card'><div class='card-h'><b id='ckq'>Even checken</b><span>telt mee in je advies</span></div>" +
+      "<p style='margin:0 0 8px;font-size:15px;color:var(--ink2)'>Hoe voel je je?</p><div class='seg' role='radiogroup' aria-labelledby='ckq'>" +
+      opts.map(function (o) { return "<button type='button' role='radio' data-ck='" + o + "' data-k='ck-" + o + "' aria-checked='" + (S.checkin === o) + "'>" + o + "</button>"; }).join("") + "</div>" +
+      (S.checkin ? "<p class='saved' role='status'>✓ Meegenomen · telt mee in je advies</p>" : "") + "</div>";
+  }
+  /* Vandaag zonder Garmin: Even checken is het eerste wat je leest. Je eigen antwoord kan het advies alleen verlagen
+     (lage energie, een plek die pijn doet); een goed gevoel geeft geen verzonnen oordeel over je herstel. */
+  function vandaagNee() {
+    var energy = { Leeg: 1, Moe: 2, "Oké": 3, Fris: 4, Top: 5 }[S.checkin];
+    var h = "<div class='top'><span>Zaterdag 5 december · Zonder Garmin</span>" +
+      "<button type='button' class='gear' data-act='go' data-to='instellingen' aria-label='Instellingen'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' aria-hidden='true'><circle cx='12' cy='12' r='3'/><path d='M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'/></svg></button></div>";
+    if (!energy) h += "<h2 class='verdict' tabindex='-1'>Hoe voel je je vandaag?<span>Je antwoord bepaalt je advies.</span></h2>";
+    else if (energy === 1) h += "<h2 class='verdict' tabindex='-1'>Rustige dag.<span>Beweeg vandaag licht.</span></h2><p class='small' style='margin:-6px 0 14px'>Vooral door je lage energie.</p>";
+    else if (energy === 2) h += "<h2 class='verdict' tabindex='-1'>Gewone dag.<span>Train zoals gepland, niet harder.</span></h2><p class='small' style='margin:-6px 0 14px'>Vooral door je lage energie.</p>";
+    else h += "<h2 class='verdict' tabindex='-1'>Je voelt je goed.<span>Volg je plan.</span></h2><p class='small' style='margin:-6px 0 14px'>Zonder Garmin zeggen we niets over je herstel of je slaap.</p>";
+    h += checkinCard();
+    if (S.fn.food) h += "<dl class='ans'><div><dt>Eten</dt><dd>1.240 kcal bijgehouden</dd></div></dl>";
+    if (S.fn.week) h += "<button type='button' class='door' data-act='tab' data-to='week'>Je week · vaste trainingen kiezen <span aria-hidden='true'>›</span></button>";
+    return h;
+  }
+
+  function vandaagHTML() {
+    if (nee()) return vandaagNee();
+    var ready = S.key && S.days >= 14, done = S.days >= 180;
+    var h = "<div class='top'><span>Zaterdag 5 december · " + (!S.key ? "Nog niet gekoppeld" : done ? "Bijgewerkt 07:12" : "Ophalen…") + "</span>" +
+      "<button type='button' class='gear' data-act='go' data-to='instellingen' aria-label='Instellingen'><svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.7' aria-hidden='true'><circle cx='12' cy='12' r='3'/><path d='M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1'/></svg></button></div>";
+    if (!S.key) {
+      h += "<h2 class='verdict' tabindex='-1'>Nog geen gegevens.<span>Koppel je Garmin, dan staat hier elke ochtend je advies.</span></h2>" +
+        "<div class='card'><div class='card-h'><b>Garmin koppelen</b></div><button type='button' class='door' data-act='go' data-to='garmin' style='border:0'>Sleutel invullen <span aria-hidden='true'>›</span></button></div>";
+    } else if (!ready) {
+      h += "<h2 class='verdict' tabindex='-1'>Je eerste advies komt eraan.<span>Zodra je slaap binnen is.</span></h2>";
+    } else {
+      h += "<h2 class='verdict' tabindex='-1'>Je lijf is klaar voor een zware dag.<span>" + (S.fn.week ? "Train zoals gepland." : "Kies gerust iets pittigs.") + "</span></h2>";
+    }
+    if (S.key && !done) h += stripHTML();
+    if (S.coach && S.key && !ready) h += "<p class='note'><b>Coach</b>De coach leest nog mee. Over een paar minuten kent hij je laatste week.</p>";
+    if (S.key) {
+      if (ready) h += "<dl class='ans'><div><dt>Presteren</dt><dd>Klaar</dd></div><div><dt>Herstel</dt><dd>Goed</dd></div><div><dt>Slaap</dt><dd>7 u 40</dd></div></dl>";
+      else h += "<div aria-hidden='true' style='margin:0 0 14px'><div class='blk'></div><div class='blk'></div><div class='blk'></div></div>";
+    }
+    var rows = "";
+    if (S.fn.food) rows += "<div><dt>Eten</dt><dd>" + (S.key && S.days >= 7 ? "nog 820 kcal · nog 48 g eiwit" : "dagdoel volgt zo") + "</dd></div>";
+    if (S.fn.weight) rows += "<div><dt>Gewicht</dt><dd>" + (S.key && S.days >= 14 ? "78,4 kg" : "volgt zo") + "</dd></div>";
+    if (rows) h += "<dl class='ans'>" + rows + "</dl>";
+    h += checkinCard();
+    if (S.key && !done) {
+      h += "<div class='card'><div class='card-h'><b>Wat we al kennen</b></div><dl class='learn'>" +
+        "<div><dt>Slaap</dt><dd>" + (S.days >= 1 ? "werkt al" : "komt zo") + "</dd></div>" +
+        "<div><dt>Je normaal</dt><dd>" + Math.min(S.days, 28) + " van 28 dagen</dd></div>" +
+        (S.fn.food ? "<div><dt>Dagdoel</dt><dd>leert na 14 dagen</dd></div>" : "") + "</dl></div>";
+    }
+    if (S.fn.week) h += "<button type='button' class='door' data-act='tab' data-to='week'>Je week · vaste trainingen kiezen <span aria-hidden='true'>›</span></button>";
+    return h;
+  }
+
+  var SIDE = {
+    welkom: ["Welkom", "<p>Dit zie je na het eerste inloggen en je eigen wachtwoord. Eén zin over wat de app doet, en de drie stappen die komen.</p><p class='why'>Geen filmpjes, geen rondleiding met plaatjes: die slaan mensen over. Met Later ga je meteen naar Vandaag.</p>"],
+    garmin: ["Stap 1: Garmin", "<p>Eerst de vraag: heb je een Garmin? Bij Ja: vier feiten over de sleutel, dan pas het veld. Tik op Koppelen: het ophalen begint meteen en loopt door terwijl je verder gaat.</p><p class='why'>Kies Nee om de weg zonder Garmin te zien: eerlijk wat werkt en wat niet, en waar je later alsnog koppelt.</p>"],
+    garminNee: ["Stap 1: zonder Garmin", "<p>Geen sleutel, geen strookje. Je ziet wat zonder Garmin werkt en wat niet, en daarna dezelfde stappen 2 en 3.</p><p class='why'>Gewicht kan nog niet zonder Garmin, en eten bijhouden werkt zonder dagdoel. Dat staat er gewoon bij.</p>"],
+    functiesNee: ["Stap 2 zonder Garmin", "<p>Dezelfde lijst. Weekplan staat aan, Eten uit: zet Eten aan en je ziet dat bijhouden werkt, nog zonder dagdoel. De tabbalk verandert mee.</p><p class='why'>Gewicht heeft geen schakelaar maar een zin: het kan nog niet zonder Garmin. Een uitgegrijsde knop die niets doet, laten we weg.</p>"],
+    coachNee: ["Stap 3 zonder Garmin", "<p>Dezelfde toestemming. Herstel, trainingen en gewicht staan niet in de lijst: die zijn er zonder Garmin niet, dus gaan ze ook niet mee.</p><p class='why'>De coach kent dan je doelen, je check-ins, je plekken, je weekplan en wat je eet. Kennismaken werkt gewoon.</p>"],
+    vandaagNee: ["Vandaag zonder Garmin", "<p>Even checken is het eerste wat je leest. Kies Leeg of Moe en het advies wordt rustiger; kies Fris en je ziet dat we geen oordeel verzinnen over je herstel.</p><p class='why'>Geen score, geen lege vakken voor slaap of herstel, en geen ‘je horloge’.</p>"],
+    instellingenNee: ["Later: een Garmin koppelen", "<p>Eén vaste plek: Instellingen › Koppelingen. Tik op Garmin koppelen: na de sleutel komt je geschiedenis binnen zoals bij iedereen.</p><p class='why'>Gewicht wordt dan een schakelaar, en staat uit tot jij hem aanzet.</p>"],
+    functies: ["Stap 2: wat wil je gebruiken?", "<p>Zet Eten of Weekplan aan en uit, en kijk naar de tabbalk onderin: die verandert mee. Bij Eten of Gewicht verschijnt de vraag wat je met je gewicht wilt, zonder vooraf gekozen antwoord.</p><p class='why'>Gewicht en Eten staan aan als we het al in je Garmin zien, en dan staat er waarom. Komt het bewijs pas binnen terwijl je kijkt, dan verandert alleen de zin: een schakelaar springt nooit vanzelf om.</p>"],
+    coach: ["Stap 3: de coach", "<p>De coach staat uit tot je ja zegt. Je ziet wat er meegaat, wat nooit meegaat, en, nieuw, wat niet meegaat omdat je het uitzette.</p><p class='why'>Zet in stap 2 Eten uit en kom terug: de lijst past zich aan. Na Zet aan begint de coach met kennismaken, terwijl je gegevens nog binnenkomen.</p>"],
+    vandaag: ["Vandaag, de eerste keer", "<p>Vandaag werkt meteen, ook tijdens het ophalen. Even checken kun je nu al invullen. Zet het schuifje bij ‘Speel met het voorbeeld’ op 14 dagen of meer, en het eerste advies verschijnt.</p><p class='why'>Geen draaiend rondje en geen leeg scherm: de plek voor het advies blijft vrij, en je ziet hoeveel dagen er al binnen zijn.</p>"],
+    instellingen: ["Later: Instellingen › Functies", "<p>Dezelfde schakelaars, dezelfde woorden, in de app zelf. Een tik slaat meteen op.</p><p class='why'>De coach heeft hier een eigen regel, omdat aanzetten toestemming vraagt.</p>"],
+    coachtab: ["De tab Coach", "<p>Met de coach aan begint hier het kennismaken. Het eerste bericht schrijft de coach zelf.</p><p class='why'>Met de coach uit blijft de tab, met één zin en de knop Coach aanzetten.</p>"],
+    coachsheet: ["Coach aanzetten", "<p>Dezelfde toestemming als in stap 3, vanuit de tab Coach.</p>"],
+    eten: ["De tab Eten", "<p>Verschijnt alleen als Eten aan staat.</p>"],
+    week: ["De tab Week", "<p>Verschijnt alleen als Weekplan aan staat.</p>"],
+    verloop: ["De tab Verloop", "<p>Altijd aan.</p>"]
+  };
+
+  function renderTabs() {
+    var s = S.screen || S.step;
+    var shell = ["vandaag", "instellingen", "coachtab", "coachsheet", "eten", "week", "verloop"].indexOf(s) >= 0;
+    var show = shell || s === "functies";
+    var wrap = el("tabsWrap"), bar = el("tabbar");
+    wrap.hidden = !show;
+    el("tabCap").hidden = shell;
+    bar.classList.toggle("preview", !shell);
+    if (shell) { bar.removeAttribute("aria-hidden"); } else { bar.setAttribute("aria-hidden", "true"); }
+    var vis = { vandaag: true, coach: true, eten: S.fn.food, week: S.fn.week, verloop: true };
+    var cur = s === "coachtab" || s === "coachsheet" ? "coach" : (s === "eten" || s === "week" || s === "verloop") ? s : "vandaag";
+    Array.prototype.forEach.call(bar.querySelectorAll(".tab"), function (t) {
+      var k = t.getAttribute("data-tab");
+      t.classList.toggle("gone", !vis[k]);
+      t.classList.toggle("cur", shell && k === cur);
+      t.tabIndex = shell && vis[k] ? 0 : -1;
+      if (shell && k === cur) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
+    });
+    var parts = ["advies"];
+    if (S.fn.week) parts.push("plan");
+    if (S.fn.food) parts.push("eten");
+    if (S.fn.weight) parts.push("gewicht");
+    parts.push("even checken");
+    el("parts").textContent = shell ? "" : "Op Vandaag: " + parts.join(" · ");
+    el("parts").hidden = shell;
+  }
+
+  function renderSide() {
+    var s = S.screen || S.step, d = (nee() && SIDE[s + "Nee"]) || SIDE[s] || SIDE.vandaag;
+    el("sideTitle").textContent = d[0];
+    el("sideText").innerHTML = d[1];
+    var cur = ORDER.indexOf(s) >= 0 ? s : (s === "coachsheet" ? "coach" : "vandaag");
+    Array.prototype.forEach.call(el("steps").querySelectorAll("button"), function (b) {
+      if (b.getAttribute("data-to") === cur) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+    });
+    el("prev").disabled = cur === ORDER[0];
+    el("next").disabled = cur === ORDER[ORDER.length - 1];
+    el("days").value = S.days;
+    el("daysOut").textContent = (S.key ? S.days : 0) + " van 180 dagen";
+  }
+
+  function render(focusHeading) {
+    var active = document.activeElement, k = active && active.getAttribute && active.getAttribute("data-k");
+    var inPhone = active && el("screen").contains(active);
+    el("screen").innerHTML = screenHTML();
+    renderTabs(); renderSide();
+    if (inPhone && k && !focusHeading) {
+      var again = el("screen").querySelector("[data-k='" + k + "']");
+      if (again) again.focus({ preventScroll: true });
+    }
+    if (focusHeading) {
+      var hd = el("screen").querySelector("[tabindex='-1']");
+      if (hd) hd.focus({ preventScroll: true });
+      var ph = document.querySelector(".phone").getBoundingClientRect();
+      if (ph.top < 0) document.querySelector(".phone").scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    }
+  }
+
+  function go(to, fromPhone) {
+    if (to === "functies") snapshot();
+    if (["vandaag", "coach", "garmin", "welkom", "functies", "instellingen"].indexOf(to) >= 0) { S.step = to; S.screen = null; }
+    else S.screen = to;
+    S.saved = "";
+    render(fromPhone !== false);
+  }
+
+  function connect() {
+    S.key = true; S.syncing = true; S.garmin = "ja";
+    render(false);
+    say("Gekoppeld. We halen je gegevens op.");
+    var p = el("screen").querySelector("[data-k='p']"); if (p) p.focus({ preventScroll: true });
+  }
+
+  /* Schakelaar: werkt ter plekke bij (zodat de beweging zichtbaar blijft), geen herteken van het hele scherm. */
+  function toggle(k) {
+    S.fn[k] = !S.fn[k];
+    var on = S.fn[k], f = FN[k];
+    Array.prototype.forEach.call(el("screen").querySelectorAll("[data-fn='" + k + "']"), function (b) { b.setAttribute("aria-checked", on); });
+    Array.prototype.forEach.call(el("screen").querySelectorAll("[data-line='" + k + "']"), function (l) {
+      l.style.opacity = reduce ? 1 : 0;
+      setTimeout(function () { l.textContent = on ? fnOn(k) : f.off; l.classList.toggle("off", !on); l.style.opacity = 1; }, reduce ? 0 : 150);
+    });
+    var dir = el("dirRow"); if (dir) dir.hidden = !(S.fn.food || S.fn.weight);
+    updateWhy();
+    renderTabs();
+    var msg = f.tab ? (on ? f.name + " aan. Er komt een tab " + f.tab + " bij." : f.name + " uit. De tab " + f.tab + " verdwijnt.")
+      : (on ? f.name + " aan. Je gewicht staat op Vandaag." : f.name + " uit. Geen gewicht op Vandaag.");
+    say(msg);
+    if (S.step === "instellingen" && !S.screen) {
+      S.saved = on ? f.name + " staat aan." : f.name + " staat uit." + (f.tab ? " Je tab " + f.tab + " is weg." : "");
+      var sv = el("saved"); if (sv) sv.textContent = S.saved;
+      var c = el("fnCount"); if (c) c.textContent = ((S.fn.week ? 1 : 0) + (S.fn.food ? 1 : 0) + (S.fn.weight ? 1 : 0) + (S.coach ? 1 : 0)) + " van 4 aan.";
+    }
+  }
+  function updateWhy() {
+    Array.prototype.forEach.call(el("screen").querySelectorAll("[data-why]"), function (w) { w.textContent = whyText(w.getAttribute("data-why")); });
+  }
+
+  var lastCat = null;
+  function cat() { return !S.key ? "nokey" : S.days >= 180 ? "done" : S.days >= 14 ? "ready" : S.days >= 7 ? "week" : S.days >= 1 ? "one" : "zero"; }
+  function setDays(d) {
+    S.days = Math.max(0, Math.min(180, d));
+    var s = S.screen || S.step;
+    var c = cat();
+    if (s === "vandaag" && c !== lastCat) { render(false); }
+    else {
+      var line = el("stripLine");
+      if (line) {
+        var l = syncLine(); line.innerHTML = l.line; el("stripSub").textContent = l.sub;
+        line.parentNode.setAttribute("aria-label", l.line.replace(/<[^>]+>/g, ""));
+        var on = Math.ceil(S.days / 7), ticks = el("ticks");
+        if (ticks) Array.prototype.forEach.call(ticks.children, function (t, i) { t.classList.toggle("on", i >= 26 - on); });
+        if (s === "vandaag") { var lr = el("screen").querySelectorAll(".learn dd"); if (lr[1]) lr[1].textContent = Math.min(S.days, 28) + " van 28 dagen"; }
+      }
+      updateWhy();
+    }
+    if (lastCat !== null && c !== lastCat && (c === "ready" || c === "done")) say(c === "done" ? "Alles binnen: 180 dagen." : "Je normaal is bekend.");
+    lastCat = c;
+    el("days").value = S.days;
+    el("daysOut").textContent = (S.key ? S.days : 0) + " van 180 dagen";
+  }
+
+  var timer = null;
+  function tick() { if (S.key && S.syncing && S.days < 180) setDays(S.days + 1); }
+
+  function reset() { S = fresh(); lastCat = null; render(false); }
+
+  /* Klikken in de telefoon */
+  el("screen").addEventListener("click", function (e) {
+    var t = e.target.closest("button"); if (!t) return;
+    var act = t.getAttribute("data-act");
+    if (t.hasAttribute("data-fn")) return toggle(t.getAttribute("data-fn"));
+    if (t.hasAttribute("data-dir")) { S.dir = t.getAttribute("data-dir"); Array.prototype.forEach.call(el("screen").querySelectorAll("[data-dir]"), function (b) { b.setAttribute("aria-checked", b === t); }); say(t.textContent + " gekozen."); return; }
+    if (t.hasAttribute("data-ck")) { S.checkin = t.getAttribute("data-ck"); render(false); say("Meegenomen. Telt mee in je advies."); return; }
+    if (act === "go") return go(t.getAttribute("data-to"));
+    if (act === "tab") return go(t.getAttribute("data-to"));
+    if (act === "connect") return connect();
+    if (t.hasAttribute("data-gar")) {
+      if (S.key) return;
+      S.garmin = t.getAttribute("data-gar"); S.snap = false; render(false);
+      say(S.garmin === "nee" ? "Nee gekozen. Hieronder staat wat zonder Garmin werkt." : "Ja gekozen. Hieronder staat hoe je koppelt.");
+      return;
+    }
+    if (act === "connectLater") { S.garmin = "ja"; return go("garmin"); }
+    if (act === "coachOn") { S.coach = true; render(false); say("De coach staat aan."); var p = el("screen").querySelector("[data-k='p']"); if (p) p.focus({ preventScroll: true }); return; }
+    if (act === "meet") return go("coachtab");
+    if (act === "model") { S.model = true; el("optModel").checked = true; render(false); return; }
+    if (act === "coachRow") {
+      if (S.coach) { S.coach = false; S.saved = "De coach staat uit. Er gaat niets meer naar Google Gemini."; render(false); say(S.saved); }
+      else go("coachsheet");
+    }
+  });
+  /* Pijltjes in een keuzegroep */
+  el("screen").addEventListener("keydown", function (e) {
+    var t = e.target; if (t.getAttribute("role") !== "radio") return;
+    if (["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].indexOf(e.key) < 0) return;
+    var g = Array.prototype.slice.call(t.parentNode.querySelectorAll("[role=radio]")), i = g.indexOf(t);
+    var n = g[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : g.length - 1)) % g.length];
+    e.preventDefault(); n.focus(); n.click();
+  });
+  el("tabbar").addEventListener("click", function (e) {
+    var t = e.target.closest(".tab"); if (!t || el("tabbar").classList.contains("preview")) return;
+    var k = t.getAttribute("data-tab");
+    go(k === "vandaag" ? "vandaag" : k === "coach" ? "coachtab" : k);
+  });
+  el("steps").innerHTML = ORDER.map(function (s) { return "<li><button type='button' data-to='" + s + "'>" + STEP_LABEL[s] + "</button></li>"; }).join("");
+  /* De knoppen naast de telefoon volgen de persoon: met Garmin koppelen we meteen, zonder Garmin kiezen we Nee. */
+  function answerFor(to) {
+    if (to === "welkom" || S.key || S.garmin === "nee") return;
+    if (S.persona) { if (to !== "garmin") { S.garmin = "ja"; S.key = true; S.syncing = true; } }
+    else S.garmin = "nee";
+  }
+  el("steps").addEventListener("click", function (e) { var b = e.target.closest("button"); if (b) { answerFor(b.getAttribute("data-to")); go(b.getAttribute("data-to"), false); } });
+  function stepIdx() { var s = S.screen || S.step; var i = ORDER.indexOf(s); return i >= 0 ? i : (s === "coachsheet" ? 3 : 4); }
+  el("prev").addEventListener("click", function () { var i = stepIdx(); if (i > 0) go(ORDER[i - 1], false); });
+  el("next").addEventListener("click", function () {
+    var i = stepIdx();
+    if (i < ORDER.length - 1) { answerFor(ORDER[i + 1]); go(ORDER[i + 1], false); }
+  });
+  ["optGarmin", "optWeight", "optFood", "optModel"].forEach(function (id) { el(id).addEventListener("change", reset); });
+  el("days").addEventListener("input", function () {
+    if (nee()) { el("days").value = 0; return; }
+    if (!S.key) { S.key = true; S.syncing = true; S.garmin = "ja"; if (S.step === "garmin") render(false); }
+    setDays(+el("days").value);
+  });
+  el("reset").addEventListener("click", reset);
+
+  S = fresh(); render(false);
+  timer = setInterval(tick, 160);
+
+  /* Voor schermafdrukken: window.demo.state({...}) zet een toestand neer zonder te klikken. */
+  window.demo = {
+    state: function (o) {
+      clearInterval(timer);
+      Object.keys(o).forEach(function (k) { if (k !== "to" && k !== "fn") S[k] = o[k]; });
+      if (o.fn) Object.keys(o.fn).forEach(function (k) { S.fn[k] = o.fn[k]; S.snap = true; });
+      if (o.to) go(o.to, false); else render(false);
+      lastCat = cat();
+      return S.step + "/" + (S.screen || "") + " days=" + S.days;
+    }
+  };
+})();
+</script>
+<script>
+/* Je antwoorden op de zeven vragen: kiezen werkt altijd; bewaren alleen waar de pagina een eigen opslag heeft. */
+(function () {
+  "use strict";
+  var Q = ["q1", "q2", "q3", "q4", "q5", "q6", "q7"];
+  var state = {};
+  Q.forEach(function (q) { state[q] = { choice: "", note: "" }; });
+  var ref = null, saving = false, again = false, noteTimer = null, loadTimer = null;
+  var statusEl = document.getElementById("aStatus"), countEl = document.getElementById("aCount");
+  function li(q) { return document.querySelector("[data-q='" + q + "']"); }
+  function setStatus(t) { statusEl.textContent = t; }
+
+  function render() {
+    var n = 0;
+    Q.forEach(function (q) {
+      var item = li(q), radios = item.querySelectorAll("[role=radio]"), ta = item.querySelector("textarea");
+      Array.prototype.forEach.call(radios, function (b, i) {
+        var on = b.getAttribute("data-v") === state[q].choice;
+        b.setAttribute("aria-checked", String(on));
+        b.tabIndex = (state[q].choice ? on : i === 0) ? 0 : -1;
+      });
+      if (document.activeElement !== ta) ta.value = state[q].note;
+      if (state[q].choice) n++;
+    });
+    countEl.textContent = n + " van 7 gekozen";
+  }
+
+  function save() {
+    if (!ref) return;
+    if (saving) { again = true; return; }
+    saving = true;
+    setStatus("Opslaan…");
+    var body = { updatedAt: new Date().toISOString() };
+    Q.forEach(function (q) { body[q] = { choice: state[q].choice, note: state[q].note.slice(0, 2000) }; });
+    ref.set(body).then(function () {
+      setStatus("Bewaard");
+    }, function (e) {
+      setStatus(e && e.code === "invalid_argument" ? "Alleen de eigenaar kan antwoorden bewaren." : "Niet bewaard. Probeer het zo nog eens.");
+    }).then(function () {
+      saving = false;
+      if (again) { again = false; save(); }
+    });
+  }
+
+  document.getElementById("qs").addEventListener("click", function (e) {
+    var b = e.target.closest("[role=radio]"); if (!b) return;
+    var q = b.closest("[data-q]").getAttribute("data-q");
+    state[q].choice = b.getAttribute("data-v");
+    render(); save();
+  });
+  document.getElementById("qs").addEventListener("keydown", function (e) {
+    var t = e.target; if (t.getAttribute("role") !== "radio") return;
+    if (["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].indexOf(e.key) < 0) return;
+    var g = Array.prototype.slice.call(t.parentNode.querySelectorAll("[role=radio]")), i = g.indexOf(t);
+    var nx = g[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : g.length - 1)) % g.length];
+    e.preventDefault(); nx.focus(); nx.click();
+  });
+  document.getElementById("qs").addEventListener("input", function (e) {
+    if (e.target.tagName !== "TEXTAREA") return;
+    var q = e.target.closest("[data-q]").getAttribute("data-q");
+    state[q].note = e.target.value;
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(function () { noteTimer = null; save(); }, 800);
+  });
+  document.getElementById("aAll").addEventListener("click", function () {
+    Q.forEach(function (q) { if (!state[q].choice) state[q].choice = "advies"; });
+    render(); save();
+  });
+
+  render();
+  var use = window.claude && typeof window.claude.use === "function" ? window.claude.use("db") : Promise.resolve(null);
+  Promise.resolve(use).then(function (db) {
+    if (!db) { setStatus("Kiezen werkt, maar hier wordt niets bewaard. Zeg je keuzes in de chat."); return; }
+    ref = db.doc("antwoorden/eigenaar");
+    loadTimer = setTimeout(function () { setStatus("Eerdere antwoorden zijn nog niet te laden."); }, 10000);
+    ref.onSnapshot(function (snap) {
+      if (!snap.metadata.fromCache && loadTimer) { clearTimeout(loadTimer); loadTimer = null; if (statusEl.textContent.indexOf("nog niet te laden") >= 0) setStatus(""); }
+      if (!snap.exists || saving || again || noteTimer) return;
+      var d = snap.data() || {};
+      Q.forEach(function (q) {
+        var a = d[q];
+        if (a && typeof a === "object") {
+          state[q].choice = typeof a.choice === "string" ? a.choice : "";
+          state[q].note = typeof a.note === "string" ? a.note : "";
+        }
+      });
+      render();
+    }, function () {
+      if (loadTimer) { clearTimeout(loadTimer); loadTimer = null; }
+      setStatus("Eerdere antwoorden zijn niet te laden.");
+    });
+  }, function () { setStatus("Kiezen werkt, maar hier wordt niets bewaard. Zeg je keuzes in de chat."); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+/* Settings > Veiligheid (ADR 0046 section 1.5). Tokens only; prefix sec-.
+   Design review (BL-249): the state is a shape and a word in ink, never colour alone. No meaning token fits a server
+   check (day-* is the Today hero, <m>-tint a domain's, the accent a control's, system red reads as rhr), so "Actie
+   nodig" is told apart by form: a filled disc, a heavier word and a 2 px ink ring round its panel. The rest stays calm. */
+
+/* The page keeps the settings rhythm (.st-main's gap) that the wrapper would otherwise drop. */
+.sec-page { display: grid; gap: var(--sp-6); min-width: 0; }
+.sec-intro { margin: 0; }
+
+.sec-state {
+  display: flex; align-items: center; gap: var(--sp-2);
+  margin: 0; font-size: var(--fs-title); font-weight: 650; line-height: 1.3; color: var(--ink);
+}
+.sec-state[data-state="ACT"] { font-weight: 760; }
+.sec-mark { flex: none; width: 1.25em; height: 1.25em; }
+.sec-ring { fill: none; stroke: var(--ink2); stroke-width: 1.5; }
+.sec-dashed { stroke-dasharray: 3 2.5; }
+.sec-line { fill: none; stroke: var(--ink); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.sec-dot { fill: var(--ink); }
+.sec-disc { fill: var(--ink); }
+.sec-cut { fill: none; stroke: var(--surface); stroke-width: 2.4; stroke-linecap: round; }
+.sec-cut-dot { fill: var(--surface); }
+
+/* The text lines up under the word, past the mark (1.25em of --fs-title + the gap). */
+.sec-state + .sec-text { padding-left: calc(1.25 * var(--fs-title) + var(--sp-2)); }
+.ui-panel > .sec-state + .sec-text { margin-top: var(--sp-2); }
+.sec-text { margin: 0; font-size: var(--fs-sub); line-height: 1.45; color: var(--ink2); max-width: 34rem; overflow-wrap: anywhere; }
+
+/* Actie nodig: a ring of ink inside the panel (no layout shift, square to the panel's own radius). */
+.sec-act > .ui-panel { box-shadow: inset 0 0 0 2px var(--ink); }
+
+@media (forced-colors: active) {
+  .sec-ring, .sec-line { stroke: CanvasText; }
+  .sec-dot, .sec-disc { fill: CanvasText; }
+  .sec-cut { stroke: Canvas; }
+  .sec-cut-dot { fill: Canvas; }
+  .sec-act > .ui-panel { outline: 2px solid CanvasText; outline-offset: -2px; }
+}

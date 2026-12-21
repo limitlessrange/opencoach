@@ -1,0 +1,14 @@
+{ "items": [
+    { "name": "Coca-Cola Original Taste", "amount": 330, "unit": "ml", "kcal": 139, "proteinG": 0.0, "carbsG": 34.9, "fatG": 0.0,
+      "product": { "code": "5449000000996", "name": "Coca-Cola Original Taste", "brand": "Coca-Cola" },
+      "portion": null, "count": null, "alcoholG": null, "micros": null,
+      "nova": { "group": 4, "source": "OFF" } },
+    { "name": "Zalm", "amount": 125, "unit": "g", "kcal": 260, "proteinG": 25.0, "carbsG": 0.0, "fatG": 17.5,
+      "product": null, "portion": null, "count": null, "alcoholG": null, "micros": null,
+      "nova": { "group": 1, "source": "ESTIMATE" } },
+    { "name": "Aardappelen", "amount": 200, "unit": "g", "kcal": 154, "proteinG": 4.0, "carbsG": 34.0, "fatG": 0.2,
+      "product": null, "portion": null, "count": null, "alcoholG": null, "micros": null,
+      "nova": null } ],
+  "dropped": 0,
+  "assumption": "1 bord en 1 blikje, ~475 g",
+  "droppedNames": [] }

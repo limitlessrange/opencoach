@@ -1,0 +1,92 @@
+/* Coach chat (D41, week-coach.md 8): a transcript, not an "AI chat". Prefix `ch-`. */
+.ch-main { max-width: 760px; margin: 0; }
+.ch-root { display: grid; gap: var(--sp-3); align-content: start; padding-bottom: var(--sp-6); min-width: 0; max-width: 720px; }
+.ch-title { margin: 0; font-size: var(--fs-title); font-weight: 680; }
+.ch-earlier { justify-self: start; }
+.ch-day { margin: var(--sp-3) 0 0; font-size: var(--fs-cap); font-weight: 400; color: var(--ink3); }
+.ch-log { display: grid; gap: var(--sp-3); }
+.ch-msg { display: grid; gap: 2px; min-width: 0; }
+.ch-msg .ch-text p, .ch-msg .ch-text ul { margin: 0 0 var(--sp-2); }
+.ch-msg .ch-text ul { padding-left: 1.25rem; list-style: disc; }
+.ch-coach { font-size: var(--fs-text); line-height: var(--lh-body); max-width: 60ch; }
+.ch-me { justify-self: end; max-width: 85%; background: var(--surface); border-radius: 16px; padding: var(--sp-2) var(--sp-3); }
+.ch-who { margin: 0; font-size: var(--fs-cap); color: var(--ink3); }
+.ch-fail, .ch-limit { margin: 0; font-size: var(--fs-sub); font-weight: 560; }
+.ch-prop { min-width: 0; }
+.ch-typing { margin: 0; display: flex; align-items: center; color: var(--ink3); font-size: var(--fs-sub); }
+.ch-empty { color: var(--ink2); max-width: 60ch; }
+.ch-empty p { margin: 0; }
+.ch-intro-h { margin: 0 0 var(--sp-1); font-size: var(--fs-title); font-weight: 680; color: var(--ink); }
+.ch-state { display: grid; gap: var(--sp-2); justify-items: start; margin: var(--sp-3) 0 0; }
+.ch-state p { margin: 0; }
+.ch-state-h { font-weight: 600; }
+.ch-off-list { margin: 0; padding-left: 1.25em; display: grid; gap: var(--sp-1); list-style: disc; }
+.ch-off-list li::marker { color: var(--ink3); }
+.ch-state .ch-off-list + .wk-primary { margin-top: var(--sp-2); } /* plain rows: the list's own markers, no icons, no box */
+.ch-problem { margin: 0; }
+.ch-composer { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); align-items: end; margin-top: var(--sp-2); }
+.ch-composer textarea { max-height: 9rem; font: inherit; resize: none; field-sizing: content; }
+.ch-count { grid-column: 1 / -1; margin: 0; font-size: var(--fs-foot); color: var(--ink3); }
+.ch-skel { height: 56px; max-width: 80%; }
+.ch-skel-r { justify-self: end; max-width: 55%; }
+/* opt-in: label/value pairs (Past / Liever niet form) then one deliberate verb */
+.ch-optin { display: grid; gap: var(--sp-3); background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4); }
+.ch-optin p { margin: 0; }
+.ch-optin-h { margin: 0; font-size: var(--fs-title); font-weight: 680; }
+.ch-optin-dl { display: grid; gap: var(--sp-2); margin: 0; }
+/* B14: at 200 % text a value that cannot get 14rem drops under its label instead of squeezing to one word */
+.ch-optin-dl > div { display: flex; flex-wrap: wrap; column-gap: var(--sp-3); row-gap: var(--sp-1); }
+.ch-optin-dl dt { flex: 0 0 5.5rem; font-weight: 560; color: var(--ink2); font-size: var(--fs-sub); }
+.ch-optin-dl dd { flex: 1 1 9rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ch-optin-off { color: var(--ink2); font-size: var(--fs-sub); }
+.ch-optin-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-3); row-gap: var(--sp-2); }
+
+/* ---- web review round 1 (D49) ---- */
+/* the pushed page: transcript scrolls with the page, the composer is sticky at the foot (phone: above the tab bar) */
+.ch-foot { position: sticky; bottom: var(--dock-h, calc(60px + env(safe-area-inset-bottom))); z-index: 2; background: var(--bg); padding: var(--sp-3) 0; display: grid; gap: var(--sp-2); }
+@media (min-width: 700px) { .ch-foot { bottom: 0; } }
+.ch-scroll { display: grid; gap: var(--sp-3); align-content: start; min-width: 0; }
+/* docked: the column is the screen; transcript scrolls above, the composer is pinned at the foot, full width */
+.ch-root[data-embedded] { display: flex; flex-direction: column; height: 100%; max-width: none; padding-bottom: 0; }
+.ch-root[data-embedded] .ch-scroll { flex: 1; overflow-y: auto; align-content: start; }
+.ch-root[data-embedded] .ch-foot { position: static; padding-bottom: var(--sp-3); }
+/* one outlined box holding the field and the reserved Stuur slot (#11). The chat composer is its own box (the app's too:
+   1 pt edge on surface, CoachLine.kt), not a FormField, so its textarea sits bare inside it: the one exception to ui.css
+   "Text fields" (componentLook.test.ts names it). */
+.ch-composer { display: flex; align-items: flex-end; gap: var(--sp-2); background: var(--surface); border: 1px solid var(--edge); border-radius: 16px; padding: 4px 4px 4px var(--sp-3); }
+.ch-composer:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ch-composer textarea { flex: 1; min-width: 0; min-height: var(--tap-min); padding: max(10px, calc((var(--tap-min) - 1.4em) / 2)) 0; border: 0; border-radius: 0; background: transparent; outline: none; }
+.ch-composer .ch-send { flex: none; min-height: max(40px, var(--tap-min)); }
+.ch-composer .ch-count { flex-basis: 100%; }
+.ch-composer { flex-wrap: wrap; }
+.ch-composer textarea { flex: 1 1 8rem; }
+/* your message: the panel; the failed line sits below it, right-aligned, outside the panel (#9) */
+.ch-me { justify-self: end; max-width: 85%; background: transparent; border-radius: 0; padding: 0; justify-items: end; }
+.ch-me .ch-bubble { background: var(--surface); border-radius: 16px; padding: var(--sp-2) var(--sp-3); }
+.ch-coach .ch-bubble { max-width: 60ch; }
+.ch-bubble:focus { outline: none; }
+.ch-bubble:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ch-fail { text-align: right; }
+/* ADR 0029: the photo button and thumbnail share one row at the foot of the composer box; "foto" marks a sent photo */
+.ch-composer .ph-attach { flex: none; align-self: flex-end; }
+.ch-composer .ph-btn { min-height: max(40px, var(--tap-min)); }
+.ch-photo-err { flex-basis: 100%; margin: 0; font-size: var(--fs-foot); font-weight: 560; }
+.ch-photo { margin: 0; font-size: var(--fs-foot); color: var(--ink2); }
+.ch-inplan { margin: 0; font-size: var(--fs-foot); color: var(--ink2); }
+.ch-optin .ch-optin-h, .cs-group .ch-optin .ch-optin-h { font-size: var(--fs-title); font-weight: 680; color: var(--ink); }
+.ch-retry { justify-self: start; }
+
+/* ---- web review round 2 (D50) ---- */
+/* W17: the failed line is one right-aligned row; its verb ends on the line's right edge */
+.ch-fail { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--sp-1); }
+.ch-main { margin-left: 0; }
+/* W3: the pushed chat's header shares the transcript's left edge (a centred 75rem header sat far right at 3440) */
+.ui-head:has(+ .ui-main.ch-main) { margin-left: 0; }
+
+/* W17b: the failed line may escape the 85% cap of your message at 360, so "Opnieuw" stays on its line */
+.ch-fail { white-space: nowrap; }
+
+/* ---- coach as hub (ADR 0025): link buttons and action cards under a coach message ---- */
+.ch-links { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); }
+.ch-action { max-width: 60ch; }
+.ch-action-done { margin: 0; }

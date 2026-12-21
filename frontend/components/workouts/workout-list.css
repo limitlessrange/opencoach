@@ -1,0 +1,50 @@
+/* Workouts list in design v2 (system.md §3, §7; mock `workout` list pane): filter chips, then ONE panel with a 56 px
+   hairline row per workout (load mark, name over "date · time", distance and bpm in fixed tabular columns), capped at
+   20 with "Show 20 older". Tokens only. */
+/* The type filters use the shared Verloop chip style, .ui-fchips (app/ui.css). */
+/* Content capped at 52rem inside the header's 75rem column, so title and list share a left edge at 3440. */
+.ui-main.wl-main { align-content: start; }
+.wl-main > * { max-width: 52rem; }
+.ui-wlist { display: grid; gap: var(--sp-3); align-content: start; container-type: inline-size; }
+.ui-wlist > ul { background: var(--surface); border-radius: var(--r-panel); overflow: hidden; }
+.ui-wl-head, .ui-wlist li a { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem 3.5rem; gap: var(--sp-3); align-items: center; }
+.ui-wl-head { color: var(--ink2); font-size: var(--fs-footnote); font-weight: 600; padding: 0 var(--sp-4); }
+.ui-wl-head span:nth-child(n+2), .ui-n { text-align: right; font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; font-weight: 650; }
+.ui-wl-head span:nth-child(n+2) { font-weight: 600; font-stretch: 100%; }
+.ui-wlist li + li a { border-top: 1px solid var(--hair); }
+.wl.ui-wlist li a { min-height: 3.5rem; padding: var(--sp-2) var(--sp-4); color: var(--ink); }
+.ui-wlist li a:hover { background: var(--surface2); }
+.ui-wl-name { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-2); align-items: center; min-width: 0; line-height: 1.25; }
+.ui-wl-name .mk { grid-row: 1; }
+.ui-wl-name .ui-sub { grid-column: 2; }
+.wl .ui-wl-name b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl .ui-wl-name .ui-sub { line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-footnote); }
+.wl .ui-n { white-space: nowrap; }
+/* D84: the pace is the second line of the Afstand cell; the when line may wrap (parts never split, the dot never starts a line) */
+.wl .wl-pace { display: block; font-size: var(--fs-footnote); font-weight: 500; font-stretch: 100%; color: var(--ink2); line-height: 1.25; }
+.wl .ui-wl-name .ui-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+.wl-more { justify-self: start; }
+.wl-status { display: grid; gap: var(--sp-3); justify-items: start; padding: var(--sp-4); background: var(--surface); border-radius: var(--r-panel); }
+.wl-actions { display: flex; gap: var(--sp-2); }
+@media (min-width: 64rem) {
+  .ui-wl-head, .ui-wlist li a { grid-template-columns: minmax(0, 1fr) 6rem 5rem; }
+}
+/* D91 (review ruling 2026-12-05): below a 20rem list the name line spans the row and distance and bpm sit on a second line
+   (4rem 2.5rem, --sp-2 gaps); the head follows the same template. "Gem. bpm" wraps at its space into two right-aligned lines,
+   never clipped. Measured 2026-12-05 (headless Chrome, --eval): a 320 px viewport has a 280 px list (17.5rem), where three
+   columns leave the name cell 96 px and cut the sport; a 360 px viewport has a 320 px list (20rem), name cell 136 px, which
+   keeps three columns. */
+@container (max-width: 19.99rem) {
+  .ui-wl-head, .ui-wlist li a { grid-template-columns: minmax(0, 1fr) 4rem 2.5rem; column-gap: var(--sp-2); }
+  .ui-wl-head span:nth-child(1), .ui-wlist li a > .ui-wl-name { grid-column: 1 / -1; }
+  .ui-wl-head span:nth-child(2), .ui-wlist li a > .ui-n:nth-child(2) { grid-column: 2; }
+  .ui-wl-head span:nth-child(3), .ui-wlist li a > .ui-n:nth-child(3) { grid-column: 3; }
+  .ui-wl-head span { min-width: 0; white-space: normal; overflow-wrap: normal; }
+}
+/* The door to Kracht (ADR 0015): one flat row above the filters, ending in › like every navigating row. */
+.wl-door { display: flex; align-items: center; gap: var(--sp-3); min-height: 56px; padding: var(--sp-2) 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); color: var(--ink); }
+.wl-door > span { flex: 1; min-width: 0; }
+.wl-door b { display: block; font-size: var(--fs-title); font-weight: 600; }
+.wl-door small { display: block; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.wl-door:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.wl-door .ui-chev { width: 18px; height: 18px; color: var(--ink3); }

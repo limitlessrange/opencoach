@@ -1,0 +1,33 @@
+{
+  "workouts" : [ {
+    "id" : 3,
+    "date" : "2026-12-05",
+    "kind" : "RUN",
+    "title" : null,
+    "minutes" : 35,
+    "intensity" : "NORMAL",
+    "distanceKm" : 5.2,
+    "planItem" : null,
+    "createdAt" : "2026-12-05T09:14:03Z"
+  }, {
+    "id" : 2,
+    "date" : "2026-12-05",
+    "kind" : "WALK",
+    "title" : null,
+    "minutes" : 35,
+    "intensity" : "NORMAL",
+    "distanceKm" : 5.2,
+    "planItem" : 103,
+    "createdAt" : "2026-12-05T09:14:03Z"
+  }, {
+    "id" : 1,
+    "date" : "2026-12-04",
+    "kind" : "STRENGTH",
+    "title" : "Beenendag",
+    "minutes" : 45,
+    "intensity" : "HARD",
+    "distanceKm" : null,
+    "planItem" : null,
+    "createdAt" : "2026-12-05T09:14:03Z"
+  } ]
+}

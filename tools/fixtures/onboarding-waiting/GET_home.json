@@ -1,0 +1,100 @@
+{
+  "date" : "2026-12-05",
+  "lastSyncedAt" : null,
+  "checkin" : null,
+  "body" : {
+    "open" : [ ],
+    "today" : [ ],
+    "followUps" : [ ],
+    "tagOptions" : [ ]
+  },
+  "call" : {
+    "status" : "INSUFFICIENT_DATA",
+    "level" : null,
+    "reasons" : [ ],
+    "signs" : [ {
+      "metric" : "HRV",
+      "verdict" : "NO_DATA",
+      "value" : null,
+      "usual" : null,
+      "delta" : null
+    }, {
+      "metric" : "RESTING_HR",
+      "verdict" : "NO_DATA",
+      "value" : null,
+      "usual" : null,
+      "delta" : null
+    }, {
+      "metric" : "SLEEP_SCORE",
+      "verdict" : "NO_DATA",
+      "value" : null,
+      "usual" : null,
+      "delta" : null
+    }, {
+      "metric" : "SLEEP_DURATION",
+      "verdict" : "NO_DATA",
+      "value" : null,
+      "usual" : null,
+      "delta" : null
+    }, {
+      "metric" : "BODY_BATTERY_AT_WAKE",
+      "verdict" : "NO_DATA",
+      "value" : null,
+      "usual" : null,
+      "delta" : null
+    } ],
+    "basis" : "GARMIN"
+  },
+  "lastWorkout" : null,
+  "painPatterns" : {
+    "minObservations" : 5,
+    "parts" : [ ]
+  },
+  "journal" : {
+    "today" : {
+      "date" : "2026-12-05",
+      "entries" : [ ]
+    },
+    "yesterday" : {
+      "date" : "2026-12-04",
+      "entries" : [ ]
+    },
+    "moments" : [ ]
+  },
+  "ranges" : [ {
+    "key" : "SLEEP",
+    "status" : "WARMING_UP",
+    "low" : null,
+    "high" : null,
+    "source" : null,
+    "nightsNeeded" : 14
+  }, {
+    "key" : "HRV",
+    "status" : "WARMING_UP",
+    "low" : null,
+    "high" : null,
+    "source" : null,
+    "nightsNeeded" : 14
+  }, {
+    "key" : "RESTING_HR",
+    "status" : "WARMING_UP",
+    "low" : null,
+    "high" : null,
+    "source" : null,
+    "nightsNeeded" : 14
+  }, {
+    "key" : "BODY_BATTERY",
+    "status" : "WARMING_UP",
+    "low" : null,
+    "high" : null,
+    "source" : null,
+    "nightsNeeded" : 14
+  }, {
+    "key" : "LOAD",
+    "status" : "WARMING_UP",
+    "low" : null,
+    "high" : null,
+    "source" : null,
+    "nightsNeeded" : 27
+  } ]
+}

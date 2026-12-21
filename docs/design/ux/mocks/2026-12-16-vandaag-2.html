@@ -1,0 +1,146 @@
+<!doctype html>
+<!--
+  Choice picture 2, Vandaag on the web, phone 390, light (2026-12-16, state of commit 7ce3abfa). Not shipped, not binding.
+  Built as 2026-12-16-vandaag-1.html: the app's own class names and REAL style sheets in iframes; the only new rules are in
+  <style data-new>. The record is the PNG: the sheets move on after this date.
+  Serve the repo root: python3 -m http.server <port> --bind 127.0.0.1 -> /docs/design/ux/mocks/2026-12-16-vandaag-2.html
+  PNG: ../shots/2026-12-16-vandaag-keuze-2-2640-light.png (from 2640 px wide the page draws at double size).
+-->
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Vandaag, keuze 2: even checken met één tik</title>
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #FFFFFF; color: #0B0E14; font: 400 15px/1.45 Archivo, sans-serif; -webkit-font-smoothing: antialiased; }
+  .stage { width: 1320px; padding: 36px 39px 44px; display: grid; grid-template-columns: 390px 390px 390px; column-gap: 36px; row-gap: 20px; transform-origin: 0 0; }
+  @media (min-width: 2640px) { .stage { transform: scale(2); } }
+  h1 { grid-column: 1 / -1; font-size: 28px; line-height: 32px; font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; line-height: 24px; font-weight: 720; font-stretch: 90%; }
+  .cap { margin: 4px 0 14px; min-height: 44px; color: #444C5C; max-width: 46ch; text-wrap: pretty; }
+  .screen { display: block; width: 390px; border: 0; border-radius: 24px; outline: 1px solid #D5DCE5; background: #F2F5F8; }
+  .side h2:not(:first-child) { margin-top: 30px; }
+  .what { margin-top: 30px; padding-top: 18px; border-top: 1px solid #D5DCE5; display: grid; gap: 10px; color: #444C5C; max-width: 46ch; }
+  .what b { color: #0B0E14; font-weight: 640; }
+</style>
+</head>
+<body>
+<main class="stage">
+  <h1>Elke ochtend even checken hoe je je voelt</h1>
+  <section>
+    <h2>Nu: twee tikken</h2>
+    <p class="cap">Eerst ‘Zelf invullen’, dan pas zie je de vijf woorden. De grote knop opent een gesprek.</p>
+    <iframe class="screen" data-v="now" height="844" title="Nu"></iframe>
+  </section>
+  <section>
+    <h2>Voorstel: één tik</h2>
+    <p class="cap">De vijf woorden staan er meteen. Tik er een aan en het is klaar.</p>
+    <iframe class="screen" data-v="new" height="844" title="Voorstel"></iframe>
+  </section>
+  <section class="side">
+    <h2>Voorstel, na je tik</h2>
+    <p class="cap">Er komt een vinkje bij. De kaart blijft even hoog.</p>
+    <iframe class="screen" data-v="new" data-only="check" data-state="saved" height="222" title="Voorstel, na je tik"></iframe>
+    <h2>Voorstel, na je tik met pijnlijke plekken</h2>
+    <p class="cap">De vragen over je plekken openen pas als jij dat wilt.</p>
+    <iframe class="screen" data-v="new" data-only="check" data-state="saved" data-spots="3" height="234" title="Voorstel, na je tik met pijnlijke plekken"></iframe>
+    <div class="what">
+      <p><b>Niets staat al ingevuld.</b> Tik je mis, tik dan gewoon een ander woord aan.</p>
+      <p><b>Liever praten?</b> ‘Vertel het de coach’ blijft, als rustige link rechtsboven.</p>
+    </div>
+  </section>
+</main>
+
+<template id="phone">
+<link rel="stylesheet" href="../../../../frontend/app/globals.css">
+<link rel="stylesheet" href="../../../../frontend/app/ui.css">
+<link rel="stylesheet" href="../../../../frontend/components/status/status.css">
+<link rel="stylesheet" href="../../../../frontend/components/status/coach-note.css">
+<link rel="stylesheet" href="../../../../frontend/components/week/week.css">
+<style>
+  @font-face { font-family: Archivo; src: url("../../../../site/assets/fonts/archivo.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --font-archivo: Archivo; }
+  html, body { overflow: hidden; }
+  .v5-tiles { --tile-scale: 0.7; } /* what TileValue.tsx measures at 390: "Nog 2.250 kcal" on one line, the pair at one size */
+  html[data-v="now"] .new, html[data-v="new"] .old { display: none; }
+  html[data-only="check"] :is(.v3-top, .v3-verdict, .v5-tiles, .v5-plan-sec, .cn-card, .ui-nav) { display: none; }
+  html[data-only="check"] .v3-today { padding-top: 13px; }
+  html:not([data-state="saved"]) .if-saved, html[data-state="saved"] .if-open, html:not([data-spots]) .if-spots, html[data-spots] .if-nospots { display: none; }
+</style>
+<style data-new>
+  /* the question is the card's title; the coach is the header's quiet link (the grammar of "Je week ›") */
+  .v5-feel-h { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+  .v5-feel-h h2 { font-size: var(--fs-title); line-height: 1.35; font-weight: 680; }
+  .v5-feel-coach { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap-min); margin-block: -11px; font-size: var(--fs-sub); font-weight: 640; color: var(--accent-text); }
+  .v5-feel-coach .ui-chev { width: 18px; height: 18px; color: var(--ink3); margin-right: -5px; }
+  .v5-feel .ui-track { margin-top: 10px; }
+  /* one status line under the track, there from the start, so a tap never changes the card's height; 44 px when it holds the spots link */
+  .v5-feel-foot { display: flex; align-items: center; gap: 6px; min-height: 18px; margin-top: 7px; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+  .v5-feel-foot svg.ok { width: 12px; height: 12px; color: var(--ink); flex: none; }
+  html[data-spots] .v5-feel-foot { min-height: var(--tap-min); margin-top: 0; }
+  html[data-spots] .v5-feel .v5-ask { margin-top: 0; }
+  .v5-feel-spots { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap-min); margin-left: auto; font-size: var(--fs-sub); font-weight: 640; color: var(--accent-text); }
+  .v5-feel-spots .ui-chev { width: 18px; height: 18px; color: var(--ink3); margin-right: -5px; }
+</style>
+<div class="ui-shell"><div class="ui-content">
+<main class="v3-today v5-today" data-layout="phone">
+  <header class="v3-top">
+    <p class="v3-date"><span class="v4-date">Dinsdag 1 december</span><span class="v3-date-b"><span class="v3-date-sep" aria-hidden="true"> · </span><button type="button" class="v4-sync"><span>Bijgewerkt 07:12</span><svg class="v4-sync-ic" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 1 1-1.7-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.2 1.2v3.2H9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></p>
+    <div class="ui-actions"><a class="ui-addbtn" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></a><a class="ui-setbtn" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></a></div>
+  </header>
+  <div class="v5-stack">
+    <section class="v3-verdict" data-day="goed">
+      <div class="v3-eyebrow"><span class="v3-day"><svg class="v3-stair" viewBox="0 0 34 18.5" width="52" height="28"><path d="M0,17 V13 H8.5 V9 H17 V5 H25.5 V1 H34 V17 Z" class="v3-stair-on"/><line x1="0" x2="34" y1="17.75" y2="17.75" class="v3-stair-base"/></svg><span>Goed om te gaan</span></span><a class="v3-score" href="#">Gereedheid <b class="num">82</b><span> ›</span></a></div>
+      <h1><span class="v4-s1">Je lijf is hersteld. </span><span class="v3-act">Train vandaag gerust hard.</span></h1>
+    </section>
+    <dl class="v3-fits v5-tiles">
+      <div class="v3-fit m-food" data-domain="food"><dt><i class="mk hx"></i>Eten</dt><dd><a class="v3-fit-link" href="#"><span class="v5-tile-body"><span><span class="v5-tile-val"><span class="v5-tile-big num">Nog 2.250 kcal</span><span class="v5-tile-sub">nog 144 g eiwit</span></span></span><span class="v5-meter"><i style="width:0"></i><b style="left:calc(100% - 0.75px)"></b></span></span><svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a></dd></div>
+      <div class="v3-fit m-weight" data-domain="weight"><dt><i class="mk dn"></i>Gewicht</dt><dd><a class="v3-fit-link" href="#"><span class="v5-tile-body"><span><span class="v5-tile-val"><span class="v5-tile-big num">84,2 kg</span><span class="v5-tile-sub">nog 4,2&nbsp;kg tot 80,0&nbsp;kg</span></span></span><div class="wk-mini"><svg viewBox="0 0 120 36" width="120" height="36"><line x1="0" x2="120" y1="29.3" y2="29.3" class="wk-goal"/><circle cx="5" cy="6.7" r="1.5" class="wk-dot"/><circle cx="14.2" cy="7.9" r="1.5" class="wk-dot"/><circle cx="23.3" cy="7.3" r="1.5" class="wk-dot"/><circle cx="32.5" cy="8.8" r="1.5" class="wk-dot"/><circle cx="41.7" cy="10" r="1.5" class="wk-dot"/><circle cx="50.8" cy="9.4" r="1.5" class="wk-dot"/><circle cx="60" cy="11.5" r="1.5" class="wk-dot"/><circle cx="69.2" cy="12.7" r="1.5" class="wk-dot"/><circle cx="78.3" cy="13.2" r="1.5" class="wk-dot"/><circle cx="87.5" cy="14.1" r="1.5" class="wk-dot"/><circle cx="96.7" cy="15" r="1.5" class="wk-dot"/><circle cx="105.8" cy="15.6" r="1.5" class="wk-dot"/><path d="M23.3,7.3 L32.5,7.9 L41.7,9.1 L50.8,9.7 L60,10.6 L69.2,11.8 L78.3,12.9 L87.5,13.5 L96.7,14.4 L105.8,15.3 L115,15.9" class="wk-avg"/><circle cx="115" cy="15.9" r="5" class="wk-nowmark"/></svg><span class="wk-goal-l">doel 80</span></div></span><svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a></dd></div>
+    </dl>
+    <section class="v5-plan-sec">
+      <div class="v5-sec-h"><h2>Gepland</h2><a class="v5-sec-link" href="#">Je week<svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a></div>
+      <div class="v5-card v5-plan"><a class="v3-fit-link v5-plan-one" href="#">
+        <span class="v5-plan-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3 2.6 3 10.2 0 12.8M18.4 5.6c-3 2.6-3 10.2 0 12.8"/></svg></span>
+        <span class="v5-plan-text"><span class="v5-plan-title"><b class="num v5-plan-time">19:30</b> Basketbal</span>
+          <span class="v5-plan-sub"><svg class="v3-stair" viewBox="0 0 34 18.5" width="21" height="11"><path d="M0,17 V13 H8.5 V9 H17 V5 H25.5 V1 H34 V17 Z" class="v3-stair-out"/><path d="M0,17 V13 H8.5 V9 H17 V5 H25.5 V1 H34 V17 Z" class="v3-stair-on"/><line x1="0" x2="34" y1="17.75" y2="17.75" class="v3-stair-base"/></svg><span><b>Zwaar</b> · 90 min · vaste training</span></span>
+        </span>
+        <svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a></div>
+    </section>
+    <div class="v3-la old"><section class="v4-check v4-check-compact">
+      <div class="v4-check-h"><h2>Even checken</h2><p>1 vraag · telt mee in je advies</p></div>
+      <div class="v4-check-ask"><button type="button" class="ui-btn">Vertel het de coach</button><button type="button" class="v4-textbtn v4-check-self">Zelf invullen</button></div>
+      <a class="v5-ask" href="#"><svg class="v5-ask-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/></svg><span>Vraag je coach</span><svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a>
+    </section></div>
+    <div class="v3-la new"><section class="v4-check v4-check-compact v5-feel" aria-labelledby="feel-h">
+      <div class="v5-feel-h"><h2 id="feel-h">Hoe voel je je?</h2><a class="v5-feel-coach" href="#">Vertel het de coach<svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a></div>
+      <div class="ui-track ui-track-56 if-open" role="radiogroup" aria-labelledby="feel-h"><button type="button" role="radio" aria-checked="false">Leeg</button><button type="button" role="radio" aria-checked="false">Moe</button><button type="button" role="radio" aria-checked="false">Oké</button><button type="button" role="radio" aria-checked="false">Fris</button><button type="button" role="radio" aria-checked="false">Vol</button></div>
+      <div class="ui-track ui-track-56 if-saved" role="radiogroup" aria-labelledby="feel-h"><button type="button" role="radio" aria-checked="false">Leeg</button><button type="button" role="radio" aria-checked="false">Moe</button><button type="button" role="radio" aria-checked="false">Oké</button><button type="button" role="radio" aria-checked="true"><svg viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Fris</button><button type="button" role="radio" aria-checked="false">Vol</button></div>
+      <p class="v5-feel-foot"><span class="if-open">Telt mee in je advies</span><svg class="ok if-saved" viewBox="0 0 12 12"><path d="M2 6.5 5 9.5 10 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="if-saved">Opgeslagen<span class="if-nospots"> · telt mee in je advies</span></span><a class="v5-feel-spots if-spots" href="#">Nog 3 plekken<svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a></p>
+      <a class="v5-ask" href="#"><svg class="v5-ask-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/></svg><span>Vraag je coach</span><svg class="ui-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></a>
+    </section></div>
+    <section class="cn-card"><p class="cn-body"><span class="cn-eyebrow"><svg class="cn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/></svg>Van je coach · 07:40</span><span class="cn-text">Je herstel is goed en vanavond staat basketbal op het plan. Eet rond de middag wat extra koolhydraten, dan heb je er energie voor.</span></p><a class="cn-reply" href="#">Reageer<span> ›</span></a></section>
+  </div>
+</main></div>
+<nav class="ui-nav"><ul class="ui-tabs">
+  <li><a href="#" aria-current="page"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 20.25C2.2 20.25 2 17.95 3.2 16.75 4.6 15.45 8.6 15.15 12.5 15.25 16.6 15.35 20.2 15.75 21.2 17.15 22 18.35 21.4 20.25 20 20.25Z"/><path d="M6 14.35C4.7 14.35 4.5 12.35 5.5 11.35 6.6 10.25 9 9.95 11.2 10.05 13.6 10.15 15.9 10.55 16.4 11.75 16.9 13.15 16.3 14.35 15.1 14.35Z"/><path d="M9.6 9.15C8.5 9.15 8.4 7.75 9.3 6.95 10.4 6.05 12.6 5.65 14.6 5.85 16.3 6.05 17.5 6.65 17.4 7.75 17.3 8.75 16.6 9.15 15.6 9.15Z"/></svg><span>Vandaag</span></a></li>
+  <li><a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10h8M8 13h5"/></svg><span>Coach</span></a></li>
+  <li><a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5v6.5M4.5 3.5V9a2.5 2.5 0 0 0 5 0V3.5M7 10v10.5"/><path d="M17.5 20.5V3.5c-2.2 1.2-3.5 3.8-3.5 6.5 0 1.6 1.2 2.5 3.5 2.5"/></svg><span>Eten</span></a></li>
+  <li><a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></svg><span>Week</span></a></li>
+  <li><a href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/></svg><span>Verloop</span></a></li>
+</ul></nav></div>
+</template>
+
+<script>
+  const phone = document.getElementById('phone').innerHTML;
+  const frames = [...document.querySelectorAll('iframe[data-v]')];
+  const loaded = frames.map((f) => new Promise((done) => {
+    f.addEventListener('load', () => f.contentDocument.fonts.ready.then(done));
+    const attrs = ['v', 'only', 'state', 'spots'].filter((k) => f.dataset[k]).map((k) => ` data-${k}="${f.dataset[k]}"`).join('');
+    f.srcdoc = `<!doctype html><html lang="nl" data-mode="light"${attrs}><head><meta name="viewport" content="width=device-width"></head><body>${phone}</body></html>`;
+  }));
+  Promise.all(loaded).then(() => document.body.setAttribute('data-ready', ''));
+</script>
+</body>
+</html>

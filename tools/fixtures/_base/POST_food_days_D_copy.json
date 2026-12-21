@@ -1,0 +1,9 @@
+{ "$status": 201, "$body": { "entries": [
+  { "id": 911, "date": "2026-12-01", "slot": "BREAKFAST", "source": "OFF", "name": "Griekse yoghurt 10%", "brand": "Huismerk", "amount": 150,
+    "unit": "g", "kcal": 180, "proteinG": 9.0, "carbsG": 6.0, "fatG": 15.0, "productCode": "8710400000001", "recipeId": null,
+    "plannedMealId": null, "fixedMealId": null, "per100": { "kcal": 120, "proteinG": 6.0, "carbsG": 4.0, "fatG": 10.0 }, "servingG": 150,
+    "servingLabel": "1 bakje (150 g)", "editable": true, "hidden": false, "invalid": false },
+  { "id": 912, "date": "2026-12-01", "slot": "BREAKFAST", "source": "ESTIMATE", "name": "Granola", "brand": null, "amount": 40,
+    "unit": "g", "kcal": 140, "proteinG": 3.0, "carbsG": 26.0, "fatG": 3.0, "productCode": null, "recipeId": null,
+    "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true,
+    "hidden": false, "invalid": false } ] } }

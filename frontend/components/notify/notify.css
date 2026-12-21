@@ -1,0 +1,80 @@
+/* Instellingen > Meldingen (D79). Prefix `nf-`; the page frame is settings.css (.st-main), buttons and fields come from ui.css.
+   Large text: rem units and flex-wrap everywhere, so at 200 % (or 320 px) a switch drops under its text and no word breaks. */
+.nf-page { display: grid; gap: var(--sp-6); min-width: 0; }
+.nf-skel { height: 56px; }
+.nf-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.nf-status > p { margin: 0; }
+.nf-err { margin: 0; font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.nf-sub { display: block; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
+.nf-foot { margin: var(--sp-2) 0 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+.nf-pad { padding: 0 var(--sp-4) var(--sp-3); }
+.nf-privacy { margin: 0; }
+.nf-plain { padding-left: 0; justify-content: flex-start; text-align: left; }
+.nf-here { display: grid; gap: var(--sp-3); justify-items: start; }
+.nf-here > p { margin: 0; }
+.nf-here .ui-btn { justify-self: stretch; width: 100%; }
+
+/* toggle rows: the switch is the end of the row and wraps under the text when the row is narrow */
+.nf-toggle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); min-height: max(48px, var(--tap-min)); padding: var(--sp-2) 0; cursor: pointer; }
+.nf-toggle-text { display: grid; gap: 2px; flex: 1 1 12rem; min-width: 0; text-align: left; }
+.nf-toggle-h { font-size: var(--fs-body); line-height: 1.3; }
+.nf-switch { appearance: none; flex: none; position: relative; width: 48px; height: 28px; margin: 0; border: 1.5px solid var(--edge); border-radius: 999px; background: var(--surface2); cursor: pointer; transition: background-color var(--motion) ease-out; }
+.nf-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 21px; height: 21px; border-radius: 50%; background: var(--ink2); transition: transform var(--motion) ease-out; }
+.nf-switch:checked { border-color: var(--ink); background: var(--ink); }
+.nf-switch:checked::after { transform: translateX(20px); background: var(--surface); }
+.nf-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .nf-switch, .nf-switch::after { transition: none; } }
+.nf-rows > * + * { border-top: 1px solid var(--hair); }
+
+/* D93: the consequence line of a function switch. Both texts share one grid cell (the row is as tall as the longer one), the
+   shown one is ink on "Uit" and ink2 on "Aan" (an off row is never dimmer), the reason line is ink3. */
+.nf-cons { display: grid; }
+.nf-cons-t { grid-area: 1 / 1; opacity: 0; visibility: hidden; transition: opacity 150ms ease-out, visibility 0s linear 150ms; }
+.nf-cons-t[data-shown="true"] { opacity: 1; visibility: visible; transition: opacity 150ms ease-out; }
+.nf-cons-on { color: var(--ink2); }
+.nf-cons-off { color: var(--ink); }
+.nf-reason { color: var(--ink3); }
+@media (prefers-reduced-motion: reduce) { .nf-cons-t, .nf-cons-t[data-shown="true"] { transition: none; } }
+
+/* the weigh row and the device rows open in place */
+.nf-weighrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-3); width: 100%; min-height: max(48px, var(--tap-min)); padding: var(--sp-2) 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nf-weighrow .st-val, .nf-devrow .st-val { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink2); font-size: var(--fs-sub); }
+.nf-list { margin: 0; padding: 0 var(--sp-4); list-style: none; }
+.nf-dev + .nf-dev { border-top: 1px solid var(--hair); }
+.nf-dev > .st-row, .nf-dev > .nf-devrow { box-shadow: none; }
+.nf-devrow { flex-wrap: wrap; padding: var(--sp-2) 0; }
+.nf-devtext { display: grid; gap: 2px; flex: 1 1 10rem; min-width: 0; text-align: left; }
+.nf-devpanel { display: grid; gap: var(--sp-3); padding: var(--sp-2) 0 var(--sp-3); justify-items: start; }
+.nf-devpanel > * { max-width: 100%; }
+.nf-devpanel > .nf-toggle { width: 100%; }
+.nf-devpanel .nf-foot { margin: 0; }
+/* D80 section 5: the Weegdagen door inside the T2 panel (value right, chevron) */
+.nf-weighdoor { display: grid; grid-template-columns: auto minmax(0, 1fr) 18px; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap-min); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--fs-sub); color: var(--ink); }
+.nf-weighdoor b { font-weight: 600; }
+.nf-weighdoor span { color: var(--ink2); text-align: right; }
+.nf-weighdoor .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.nf-hairline { width: 100%; padding-top: var(--sp-2); border-top: 1px solid var(--hair); }
+.nf-confirm { display: grid; gap: var(--sp-2); width: 100%; padding: var(--sp-3); background: var(--surface2); border-radius: var(--r-control); }
+.nf-confirm p { margin: 0; }
+.nf-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-2); }
+.nf-test { display: grid; gap: var(--sp-2); justify-items: start; }
+.nf-test .ui-btn2 { height: auto; padding-top: 8px; padding-bottom: 8px; }
+.nf-result { margin: 0; min-height: 0; }
+.nf-result:empty { display: none; }
+
+/* quiet hours */
+.nf-quiet { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--sp-3); }
+.nf-pause { display: grid; margin-top: var(--sp-3); border-top: 1px solid var(--hair); }
+.nf-pause > p { margin: var(--sp-3) 0 0; }
+.nf-pause .nf-plain { justify-self: start; }
+.nf-pauserow { box-shadow: none; padding: var(--sp-2) 0; }
+.nf-pauserow + .nf-pauserow { border-top: 1px solid var(--hair); }
+.nf-act { font-weight: 600; }
+
+.nf-alloff { display: flex; width: 100%; height: auto; padding-top: 10px; padding-bottom: 10px; }
+
+/* review of the first screenshots: the time fields sit under their label, the device list breathes */
+.nf-quiet .cs-field { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.nf-quiet .cs-field > label { display: block; }
+.nf-quiet input[type="time"] { width: 100%; }
+.nf-list { padding-top: var(--sp-2); padding-bottom: var(--sp-1); }

@@ -1,0 +1,19 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null,
+              "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 647, "proteinG": null, "carbsG": null, "fatG": null },
+  "remaining": { "kcal": 1603, "proteinG": null },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 40, "date": "2026-12-01", "slot": "BREAKFAST", "source": "PLANNED", "name": "Havermout met melk", "brand": null, "amount": 1, "unit": "serving",
+      "kcal": 317, "proteinG": 14.6, "carbsG": 45.4, "fatG": 7.0, "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": "6f1c2d3e-0000-4000-8000-000000000001",
+      "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 41, "date": "2026-12-01", "slot": "BREAKFAST", "source": "QUICK", "name": "Koffie met melk", "brand": null, "amount": 1, "unit": "serving",
+      "kcal": 30, "proteinG": null, "carbsG": null, "fatG": null, "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null,
+      "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [
+    { "plannedMealId": null, "fixedMealId": "6f1c2d3e-0000-4000-8000-000000000001", "slot": "BREAKFAST", "recipeName": "Havermout met melk", "kcalPerServing": 317, "proteinPerServingG": 14.6, "logged": true }
+  ],
+  "offAttribution": true }

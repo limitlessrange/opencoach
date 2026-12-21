@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Energie: de plaats van de kaart voor en na 16:00 (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="../../../../frontend/app/globals.css">
+<link rel="stylesheet" href="../../../../frontend/app/ui.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/energy.css">
+<link rel="stylesheet" href="../../../../frontend/components/energy/day.css">
+<link rel="stylesheet" href="batteries.css">
+<link rel="stylesheet" href="mock.css">
+<script src="bt.js"></script>
+</head>
+<body>
+<div class="ui-shell" id="app"></div>
+<script>
+// ?t=10 (before 16:00: the card low, block 4) | ?t=17 (after 16:00, not complete: the card under the number) | ?t=20&card=complete
+// (complete: back in block 4). The EnergyDayView order of the real page: phone 1 · [4] · 2 · 3 · [4] · 5 · 6; wide: [4] tops the right column.
+const t = Q.get('t') || '10';
+const card = Q.get('card') || (t === '10' ? 'new' : 'partial');
+const up = Number(t) >= 16 && card !== 'complete';
+const wide = matchMedia('(min-width: 1100px)').matches;
+const now = { 10: ['48', '09:55', '10 min geleden', 'Zoals je gewoon hebt rond deze tijd (40 tot 55).'], 17: ['31', '16:50', '15 min geleden', 'Lager dan je gewoon hebt rond deze tijd (35 tot 50).'], 20: ['24', '19:50', '20 min geleden', 'Lager dan je gewoon hebt rond deze tijd (25 tot 40).'] }[t];
+const line = { 10: 'M0,40 L5,38 L10,30 L15,28 L20,25 L25,30 L30,35 L35,40 L40,45 L41.3,52', 17: 'M0,40 L5,38 L10,30 L15,28 L20,25 L25,30 L30,35 L35,40 L40,45 L45,50 L50,55 L55,58 L60,62 L65,66 L70,69', 20: 'M0,40 L5,38 L10,30 L15,28 L20,25 L25,30 L30,35 L35,40 L40,45 L45,50 L50,55 L55,58 L60,62 L65,66 L70,69 L75,72 L80,75 L82.6,76' }[t];
+const b1 = `<section class="ed-now" aria-label="Je energie nu">
+  <div class="ed-date"><span>Maandag 7 december</span><a class="ed-link" href="#">${svg('chevL', 'ed-ico')}Gisteren</a></div>
+  <div class="ed-read"><p class="ed-num"><b>${now[0]}</b><span>van 100</span></p><p class="ed-when"><span>rond ${now[1]}</span><span>${now[2]}</span></p></div>
+  <div class="ed-sentences"><p class="en-p">${now[3]}</p></div>
+  <details class="ui-explain ed-explain"><summary>Wat is dit?</summary></details>
+</section>`;
+const b2 = `<section class="ed-panel" aria-label="Je energie vandaag">
+  <p class="ed-limitkey"><svg viewBox="0 0 30 4" aria-hidden="true"><line x1="0" y1="2" x2="30" y2="2"/></svg>Jouw grens 25</p>
+  <svg class="mock-plot" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="margin-top:16px"><line class="b" x1="0" y1="100" x2="100" y2="100"/><line class="t" x1="0" y1="75" x2="100" y2="75"/><path class="l" d="${line}"/></svg>
+  <div class="ed-axis" aria-hidden="true"><span style="left:25%">06:00</span><span style="left:50%">12:00</span><span style="left:75%">18:00</span></div>
+  <div class="ed-done"><h2>Vandaag gedaan</h2><p class="ed-none">Nog niets vastgelegd.</p></div>
+</section>`;
+const b3 = `<div class="ed-log"><button type="button" class="en-primary ed-ask">${svg('plus')}Wat deed je?</button><p class="ed-result" role="status"></p></div>`;
+const b4 = cardHTML(card);
+const b5 = `<section class="ed-sec" aria-labelledby="r"><h2 id="r" class="ed-h2">Cijfers van vandaag</h2><dl class="ed-rows">
+  <div class="ed-row"><dt>Energie bij opstaan</dt><dd>62</dd><p class="ed-w">zoals gewoonlijk</p></div>
+  <div class="ed-row"><dt>Laagste vandaag</dt><dd>${now[0]}</dd><p class="ed-w">rond ${now[1]}</p></div>
+  <div class="ed-row"><dt>Slaap</dt><dd>7 uur 10 min</dd><p class="ed-w">zoals gewoonlijk</p></div></dl></section>`;
+const b6 = `<nav class="ed-doors"><a class="en-door" href="#"><span>Wat je ziet in je gegevens</span>${chev}</a><a class="en-door" href="#"><span>Instellingen voor Energie</span>${chev}</a></nav>`;
+const tabs = [['energy', 'Energie'], ['cairn', 'Vandaag'], ['coach', 'Coach'], ['verloop', 'Verloop']];
+document.getElementById('app').innerHTML = `
+<nav class="ui-nav" aria-label="Hoofdmenu"><p class="ui-brand">GarminCoach</p><ul class="ui-tabs">${tabs.map(([i, l], k) => `<li><a href="#"${k === 0 ? ' aria-current="page"' : ''}>${svg(i)}${l}</a></li>`).join('')}</ul></nav>
+<div class="ui-content">
+<header class="ui-head"><div class="ui-head-lead"><h1>Energie</h1></div><div class="ui-actions ed-actions"><a class="ui-setbtn" href="#" aria-label="Instellingen">${svg('gear')}</a></div></header>
+<main class="ui-main ed-main">
+  <div class="ed-col">${b1}${up && !wide ? b4 : ''}${b2}</div>
+  <div class="ed-col">${up && wide ? b4 : ''}${b3}${!up ? b4 : ''}${b5}${b6}</div>
+</main>
+${cap(up ? `${t}:00, not complete: the card sits directly under the number (phone order 1 · 4 · 2 · 3 · 5 · 6; wide: the top of the right column). Decided at render, never moved while the page is open.` : `${t}:00${card === 'complete' ? ', complete' : ''}: the card is block 4, under "Wat deed je?".`)}
+</div>`;
+</script>
+</body>
+</html>

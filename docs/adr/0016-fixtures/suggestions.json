@@ -1,0 +1,212 @@
+{
+  "date": "2026-11-23",
+  "spots": [
+    {
+      "part": "lower-back",
+      "kind": "SORE",
+      "severity": "MODERATE",
+      "since": "2026-11-21",
+      "mode": "STRETCH",
+      "physio": false,
+      "recurring": false,
+      "exercises": [
+        {
+          "id": "Hug_Knees_To_Chest",
+          "role": "STRETCH",
+          "name": "Hug Knees To Chest",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "lower back"
+          ],
+          "garmin": null,
+          "photo": "/api/exercises/Hug_Knees_To_Chest/photos/0",
+          "doneToday": true
+        },
+        {
+          "id": "Pyramid",
+          "role": "STRETCH",
+          "name": "Pyramid",
+          "level": "beginner",
+          "equipment": "exercise ball",
+          "primaryMuscles": [
+            "lower back"
+          ],
+          "garmin": null,
+          "photo": "/api/exercises/Pyramid/photos/0",
+          "doneToday": false
+        },
+        {
+          "id": "Standing_Pelvic_Tilt",
+          "role": "MOBILITY",
+          "name": "Standing Pelvic Tilt",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "lower back"
+          ],
+          "garmin": null,
+          "photo": "/api/exercises/Standing_Pelvic_Tilt/photos/0",
+          "doneToday": false
+        }
+      ]
+    },
+    {
+      "part": "hamstring-inner-right",
+      "kind": "STIFF",
+      "severity": "MILD",
+      "since": "2026-11-22",
+      "mode": "STRETCH",
+      "physio": false,
+      "recurring": false,
+      "exercises": [
+        {
+          "id": "Hamstring_Stretch",
+          "role": "STRETCH",
+          "name": "Hamstring Stretch",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "hamstrings"
+          ],
+          "garmin": "WARM_UP.STRETCH_HAMSTRING",
+          "photo": "/api/exercises/Hamstring_Stretch/photos/0",
+          "doneToday": false
+        }
+      ]
+    },
+    {
+      "part": "middle-trapezius-left",
+      "kind": "STIFF",
+      "severity": "MILD",
+      "since": "2026-11-22",
+      "mode": "STRETCH",
+      "physio": false,
+      "recurring": true,
+      "exercises": [
+        {
+          "id": "Upper_Back_Stretch",
+          "role": "STRETCH",
+          "name": "Upper Back Stretch",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "middle back"
+          ],
+          "garmin": "WARM_UP.UPPER_BACK_STRETCH",
+          "photo": "/api/exercises/Upper_Back_Stretch/photos/0",
+          "doneToday": false
+        },
+        {
+          "id": "Spinal_Stretch",
+          "role": "STRETCH",
+          "name": "Spinal Stretch",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "middle back"
+          ],
+          "garmin": null,
+          "photo": "/api/exercises/Spinal_Stretch/photos/0",
+          "doneToday": false
+        },
+        {
+          "id": "Middle_Back_Stretch",
+          "role": "MOBILITY",
+          "name": "Middle Back Stretch",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "middle back"
+          ],
+          "garmin": null,
+          "photo": "/api/exercises/Middle_Back_Stretch/photos/0",
+          "doneToday": false
+        },
+        {
+          "id": "Dumbbell_Incline_Row",
+          "role": "STRENGTH",
+          "name": "Dumbbell Incline Row",
+          "level": "beginner",
+          "equipment": "dumbbell",
+          "primaryMuscles": [
+            "middle back"
+          ],
+          "garmin": null,
+          "photo": "/api/exercises/Dumbbell_Incline_Row/photos/0",
+          "doneToday": false
+        },
+        {
+          "id": "Seated_Cable_Rows",
+          "role": "STRENGTH",
+          "name": "Seated Cable Rows",
+          "level": "beginner",
+          "equipment": "cable",
+          "primaryMuscles": [
+            "middle back"
+          ],
+          "garmin": "ROW.SEATED_CABLE_ROW",
+          "photo": "/api/exercises/Seated_Cable_Rows/photos/0",
+          "doneToday": false
+        }
+      ]
+    },
+    {
+      "part": "knee-left",
+      "kind": "PAIN",
+      "severity": "MILD",
+      "since": "2026-11-22",
+      "mode": "GENTLE",
+      "physio": true,
+      "recurring": false,
+      "exercises": [
+        {
+          "id": "Standing_Hip_Flexors",
+          "role": "STRETCH",
+          "name": "Standing Hip Flexors",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "quadriceps"
+          ],
+          "garmin": null,
+          "photo": "/api/exercises/Standing_Hip_Flexors/photos/0",
+          "doneToday": false
+        },
+        {
+          "id": "Hamstring_Stretch",
+          "role": "STRETCH",
+          "name": "Hamstring Stretch",
+          "level": "beginner",
+          "equipment": null,
+          "primaryMuscles": [
+            "hamstrings"
+          ],
+          "garmin": "WARM_UP.STRETCH_HAMSTRING",
+          "photo": "/api/exercises/Hamstring_Stretch/photos/0",
+          "doneToday": false
+        }
+      ]
+    },
+    {
+      "part": "gastrocnemius-right",
+      "kind": "PAIN",
+      "severity": "BAD",
+      "since": "2026-11-20",
+      "mode": "REST",
+      "physio": true,
+      "recurring": false,
+      "exercises": []
+    }
+  ],
+  "held": [
+    {
+      "adviceId": "HOLD:DEADLIFT.ROMANIAN_DEADLIFT:99002075511",
+      "exerciseKey": "DEADLIFT.ROMANIAN_DEADLIFT",
+      "part": "knee-left",
+      "kind": "PAIN",
+      "severity": "MILD",
+      "stayKg": 30.0
+    }
+  ]
+}

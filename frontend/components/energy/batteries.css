@@ -1,0 +1,96 @@
+/*
+ * Lichaam, gevoel en hoofd (ADR 0035 §2-§3; design docs/design/energy/batteries.md). PROPOSED PRODUCTION CSS: BT4 copies this
+ * file to frontend/components/energy/batteries.css unchanged (prefix `bt-`). It builds on energy.css (sheet, buttons, `en-p`,
+ * `en-rule`) and day.css (`ed-panel`, `ed-h2`, `ed-opts`, `ed-opt`, `ed-explain`, `ed-sr`). Tokens only (--en-*): text >= 20 px
+ * (24 large), targets >= 56, ink and ink2 for text, no colour that carries meaning, no motion. No fixed px line heights and no
+ * 44/48 px sizes (tests/largeTextTokens.test.ts).
+ */
+
+/* ------------------------------------------------------------ the saved tally: ten squares in four groups (3 · 3 · 3 · 1) */
+/* filled ink = a stored answer; ink2 ring = open; the ink bar under a square = the screen you are on. Decoration only: the
+   words beside it ("Vraag 4 van 10", "4 van 10 ingevuld") carry the same facts, so it is aria-hidden. */
+.bt-tally { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
+.bt-tally > span { display: flex; gap: 4px; }
+.bt-tally i { position: relative; display: block; width: 14px; height: 14px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--ink2); }
+.bt-tally i[data-on] { background: var(--ink); box-shadow: none; }
+.bt-tally i[data-here]::after { content: ""; position: absolute; left: 0; right: 0; top: 18px; height: 3px; background: var(--ink); }
+.bt-tally[data-here] { padding-bottom: 7px; } /* room for the "here" bar */
+
+/* ------------------------------------------------------------ the card (block 4: the place of the old check card) */
+.bt-card { display: grid; gap: var(--sp-3); min-width: 0; }
+.bt-card > h2:focus { outline: none; }
+.bt-card > h2:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.bt-card .en-p, .bt-card .en-p2 { max-width: 34rem; }
+.bt-card .en-secondary { margin-top: var(--sp-1); }
+/* partial: the count leads, the tally beside it (under it when there is no room) */
+.bt-count { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); }
+.bt-count .en-p { font-weight: 640; }
+/* the card's one way back: an error line with the 3 px ink rule (battery.error.date) */
+.bt-card .bt-alert { margin: 0; }
+
+/* complete: three rows that share one column set (subgrid): name · bar on a 0-100 track · number */
+.bt-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr) 3ch; column-gap: var(--sp-3); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
+.bt-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: var(--en-tap); padding: var(--sp-2) 0; border-bottom: 1px solid var(--hair); }
+.bt-row .bt-name { font-size: var(--en-text); line-height: 1.25; font-weight: 600; }
+.bt-row .bt-n { font-size: var(--en-text); line-height: 1.25; font-weight: 640; text-align: right; font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; }
+/* the track IS the scale: 0 at its start, 100 at its end, never fitted to the data. edge ring >= 3:1 on surface; the ink bar >= 3:1 on the track and the panel */
+.bt-track { position: relative; height: 12px; border-radius: 999px; background: var(--surface2); box-shadow: inset 0 0 0 var(--edge-w) var(--edge); overflow: hidden; }
+.bt-track > i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--ink); }
+.bt-row .bt-none { grid-column: 2 / -1; font-size: var(--en-small); line-height: 1.35; color: var(--ink2); }
+.bt-lines { display: grid; gap: var(--sp-1); }
+.bt-lines .en-p { margin: 0; }
+.bt-verbs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-4); }
+.bt-verbs .en-textbtn { margin: 0; padding: 0; }
+.bt-verbs .ed-explain { flex: 1 1 100%; }
+/* an old day's answer (battery.old.answer) and its note; under the rows when a day has both, after a hairline */
+.bt-old { display: grid; gap: var(--sp-1); }
+.bt-old b { font-weight: 640; }
+.bt-card .bt-rows + .bt-old, .bt-card .bt-lines + .bt-old { padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
+.bt-card .en-secondary + .bt-old { padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
+
+/* ------------------------------------------------------------ the step screen (one statement per screen; the en-sheet frame) */
+/* The sheet frame of energy.css: the whole screen on bg below 700 px, a 38rem surface panel from 700. Inside, a fixed order
+   with fixed slots, so the five answers sit at the same height on every statement screen (the statement reserves three
+   lines, the hint / failure slot one target height): nothing moves under his finger from one screen to the next. */
+.bt-in { gap: 0; padding-bottom: max(var(--sp-4), env(safe-area-inset-bottom)); }
+.bt-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--en-tap); }
+.bt-bar .en-textbtn { margin: 0; padding: 0 var(--sp-2); }
+.bt-bar .bt-back { margin-left: calc(-1 * var(--sp-2)); gap: 2px; }
+.bt-bar .bt-close { margin-left: auto; margin-right: calc(-1 * var(--sp-2)); }
+.bt-bar svg, .bt-foot svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+/* "Vraag 4 van 10" and, right after a save, "Opgeslagen." with a check (DOM first, so a screen reader hears it first) */
+.bt-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-4); margin: var(--sp-1) 0 0; font-size: var(--en-small); line-height: 1.4; }
+.bt-progress:focus { outline: none; }
+.bt-progress:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.bt-progress .bt-of { order: 1; font-weight: 640; font-variant-numeric: tabular-nums; }
+.bt-progress .bt-saved { order: 2; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--ink2); font-weight: 560; }
+.bt-progress .bt-saved svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.bt-in > .bt-tally { margin-top: var(--sp-2); }
+.bt-q { margin-top: var(--sp-5); display: grid; }
+.bt-part { margin: 0 0 6px; font-size: var(--en-text); line-height: 1.2; font-weight: 720; font-stretch: 92%; }
+.bt-statement { margin: 0; font-size: var(--en-head); line-height: 1.3; font-weight: 520; text-wrap: pretty; min-height: calc(3 * 1.3em); }
+.bt-statement:focus { outline: none; }
+/* the hint, or in its place the failure line with "Opnieuw": one slot, one target high, so the answers never move */
+.bt-slot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); min-height: var(--en-tap); margin-top: var(--sp-2); }
+.bt-slot .bt-hint { margin: 0; font-size: var(--en-small); line-height: 1.4; color: var(--ink2); }
+.bt-slot .bt-fail { margin: 0; padding-left: var(--sp-3); border-left: 3px solid var(--ink); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-3); font-size: var(--en-text); line-height: 1.3; font-weight: 640; }
+.bt-slot .bt-fail .en-textbtn { margin: 0; padding: 0 var(--sp-2); }
+.bt-answers { margin-top: var(--sp-4); }
+/* the stored answer: ed-opt's 2.5 px ink ring, 680 and the check (shape and weight, never a fill colour) */
+.bt-answers .ed-opt svg { flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+/* the tap on its way (one request at a time): the tapped answer gets the ring without the check; every answer is
+   aria-disabled (never `disabled`: focus stays where he tapped) and ignores taps until the answer comes back */
+.bt-answers .ed-opt[data-pending] { background: var(--surface); box-shadow: inset 0 0 0 2.5px var(--ink); font-weight: 680; }
+.bt-answers .ed-opt[aria-disabled="true"] { cursor: default; }
+/* "Sla over" / "Volgende": one text verb, right-aligned under the answers (forwards = right, as the chevron says) */
+.bt-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-2); }
+.bt-foot .en-textbtn { margin: 0 calc(-1 * var(--sp-2)) 0 0; padding: 0 var(--sp-2); gap: 2px; }
+.bt-foot .bt-next { font-weight: 680; }
+/* the tenth screen: the question is the heading; Ja / Nee side by side (the app's two-answer pattern) */
+.bt-q.bt-ten { margin-top: var(--sp-5); }
+.bt-q.bt-ten .bt-statement { min-height: 0; font-weight: 600; }
+@media (min-width: 700px) {
+  .bt-in { padding-bottom: var(--sp-7); }
+  /* the 38rem panel holds the longest statement (62 characters) in two lines at 20 and at 26 px */
+  .bt-statement { min-height: calc(2 * 1.3em); }
+}

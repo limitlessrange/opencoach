@@ -1,0 +1,9 @@
+{
+  "fixed" : [ "VISIT", "GROCERIES", "THERAPY", "NAP", "REST", "SCREEN" ],
+  "own" : [ {
+    "id" : 1,
+    "name" : "Wandelen",
+    "icon" : "WALK"
+  } ],
+  "ownMax" : 5
+}

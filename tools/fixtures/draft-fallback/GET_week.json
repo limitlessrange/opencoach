@@ -1,0 +1,5 @@
+{ "$extends": "accepted/GET_week.json",
+  "$merge": { "view": "DRAFT", "accepted": null,
+    "draft": { "id": 13, "status": "DRAFT", "source": "FALLBACK", "focus": "wordt door de client vervangen (fallback.focus)",
+               "createdAt": "2026-11-29T17:00:02Z", "mealieSync": "NONE", "fallbackReason": "FAILED" },
+    "proposals": [], "acceptedToday": [] } }

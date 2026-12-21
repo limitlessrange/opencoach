@@ -1,0 +1,234 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 4,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [
+      {
+        "part": "lower-back",
+        "kind": "PAIN",
+        "severity": "BAD",
+        "since": "2026-11-06",
+        "lastEntryDate": "2026-11-18",
+        "trend": "WORSE",
+        "source": "USER",
+        "flags": [
+          "BAD_PAIN",
+          "PERSISTENT",
+          "WORSENING"
+        ],
+        "onsetAfter": [
+          {
+            "activityId": 201,
+            "typeKey": "basketball",
+            "name": "Basketball",
+            "startTimeLocal": "2026-11-05T19:05:00",
+            "source": "AUTO"
+          }
+        ]
+      },
+      {
+        "part": "knee-left",
+        "kind": "STIFF",
+        "severity": "MILD",
+        "since": "2026-11-12",
+        "lastEntryDate": "2026-11-20",
+        "trend": null,
+        "source": "CHECKIN",
+        "flags": [],
+        "onsetAfter": []
+      },
+      {
+        "part": "knee-right",
+        "kind": "SORE",
+        "severity": "MODERATE",
+        "since": "2026-11-05",
+        "lastEntryDate": "2026-11-20",
+        "trend": "SAME",
+        "source": "USER",
+        "flags": [
+          "PERSISTENT"
+        ],
+        "onsetAfter": [
+          {
+            "activityId": 204,
+            "typeKey": "yoga",
+            "name": null,
+            "startTimeLocal": "2026-11-04T18:00:00",
+            "source": "TAGGED"
+          }
+        ]
+      },
+      {
+        "part": "gastrocnemius-left",
+        "kind": "SORE",
+        "severity": "MILD",
+        "since": "2026-11-17",
+        "lastEntryDate": "2026-11-19",
+        "trend": "BETTER",
+        "source": "USER",
+        "flags": [],
+        "onsetAfter": []
+      }
+    ],
+    "today": [
+      {
+        "part": "abs",
+        "kind": null,
+        "severity": null,
+        "answer": "GONE",
+        "ratingTagActivityId": null,
+        "answerTagActivityId": null,
+        "updatedAt": "2026-11-20T06:41:00Z"
+      },
+      {
+        "part": "knee-left",
+        "kind": "STIFF",
+        "severity": "MILD",
+        "answer": null,
+        "ratingTagActivityId": null,
+        "answerTagActivityId": null,
+        "updatedAt": "2026-11-20T06:41:00Z"
+      },
+      {
+        "part": "knee-right",
+        "kind": null,
+        "severity": null,
+        "answer": "SAME",
+        "ratingTagActivityId": null,
+        "answerTagActivityId": 203,
+        "updatedAt": "2026-11-20T06:41:00Z"
+      }
+    ],
+    "followUps": [
+      {
+        "part": "lower-back",
+        "last": {
+          "date": "2026-11-18",
+          "kind": "PAIN",
+          "severity": "BAD"
+        },
+        "onsetAfter": [
+          {
+            "activityId": 201,
+            "typeKey": "basketball",
+            "name": "Basketball",
+            "startTimeLocal": "2026-11-05T19:05:00",
+            "source": "AUTO"
+          }
+        ],
+        "since": "2026-11-06"
+      },
+      {
+        "part": "knee-left",
+        "last": {
+          "date": "2026-11-12",
+          "kind": "STIFF",
+          "severity": "MILD"
+        },
+        "onsetAfter": [],
+        "since": "2026-11-12"
+      },
+      {
+        "part": "gastrocnemius-left",
+        "last": {
+          "date": "2026-11-17",
+          "kind": "SORE",
+          "severity": "MILD"
+        },
+        "onsetAfter": [],
+        "since": "2026-11-17"
+      }
+    ],
+    "tagOptions": [
+      {
+        "activityId": 202,
+        "typeKey": "yoga",
+        "name": null,
+        "startTimeLocal": "2026-11-19T18:00:00"
+      },
+      {
+        "activityId": 203,
+        "typeKey": "basketball",
+        "name": "Basketball",
+        "startTimeLocal": "2026-11-18T19:05:00"
+      }
+    ]
+  },
+  "call": {
+    "status": "OK",
+    "level": "NORMAL",
+    "reasons": [
+      {
+        "code": "ALL_IN_LINE",
+        "effect": "SUPPORTS",
+        "cap": null
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": null,
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": []
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": []
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": []
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

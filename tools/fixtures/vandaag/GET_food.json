@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 1430, "proteinG": 54.5, "carbsG": 149.7, "fatG": 60.4 },
+  "remaining": { "kcal": 820, "proteinG": 89.5 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "offAttribution": false,
+  "entries": [
+    { "id": 61, "date": "2026-12-01", "slot": "BREAKFAST", "source": "PLANNED", "name": "Havermout met appel", "brand": null, "amount": 1, "unit": "serving", "kcal": 310, "proteinG": 11.0, "carbsG": 48.0, "fatG": 7.0, "productCode": null, "recipeId": "r-havermout", "plannedMealId": 51, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 62, "date": "2026-12-01", "slot": "LUNCH", "source": "PLANNED", "name": "Pasta pesto", "brand": null, "amount": 1, "unit": "serving", "kcal": 190, "proteinG": 6.0, "carbsG": 24.0, "fatG": 7.0, "productCode": null, "recipeId": "r-pasta", "plannedMealId": 52, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 63, "date": "2026-12-01", "slot": "SNACK", "source": "PLANNED", "name": "Yoghurt met noten", "brand": null, "amount": 1, "unit": "serving", "kcal": 230, "proteinG": 12.0, "carbsG": 14.0, "fatG": 13.0, "productCode": null, "recipeId": "r-yoghurt", "plannedMealId": 53, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+    { "id": 64, "date": "2026-12-01", "slot": "DINNER", "source": "PLANNED", "name": "Linzensoep", "brand": null, "amount": 1, "unit": "serving", "kcal": 420, "proteinG": 22.0, "carbsG": 52.0, "fatG": 9.0, "productCode": null, "recipeId": "r-linzen", "plannedMealId": 54, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [
+    { "plannedMealId": 51, "slot": "BREAKFAST", "recipeName": "Havermout met appel", "kcalPerServing": 310, "proteinPerServingG": 11, "logged": false },
+    { "plannedMealId": 52, "slot": "LUNCH", "recipeName": "Pasta pesto", "kcalPerServing": 190, "proteinPerServingG": 6, "logged": false },
+    { "plannedMealId": 53, "slot": "SNACK", "recipeName": "Yoghurt met noten", "kcalPerServing": 230, "proteinPerServingG": 12, "logged": false },
+    { "plannedMealId": 54, "slot": "DINNER", "recipeName": "Linzensoep", "kcalPerServing": 420, "proteinPerServingG": 22, "logged": false }
+  ]
+}

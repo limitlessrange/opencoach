@@ -1,0 +1,132 @@
+{
+ "part": "gastrocnemius-right",
+ "open": {
+  "part": "gastrocnemius-right",
+  "kind": "STIFF",
+  "severity": "MILD",
+  "onsetSeverity": "MODERATE",
+  "since": "2026-11-19",
+  "day": 4,
+  "lastEntryDate": "2026-11-21",
+  "trend": "BETTER",
+  "healingState": "ON_TRACK",
+  "usual": {
+   "low": 5,
+   "median": 5,
+   "high": 6,
+   "episodes": 3
+  },
+  "earlierEpisodes": 3,
+  "answeredToday": false,
+  "days": [
+   {
+    "date": "2026-11-19",
+    "severity": "MODERATE",
+    "answer": null
+   },
+   {
+    "date": "2026-11-20",
+    "severity": "MODERATE",
+    "answer": "SAME"
+   },
+   {
+    "date": "2026-11-21",
+    "severity": "MILD",
+    "answer": "BETTER"
+   },
+   {
+    "date": "2026-11-22",
+    "severity": null,
+    "answer": null
+   }
+  ],
+  "flags": []
+ },
+ "reports": [
+  {
+   "date": "2026-11-19",
+   "kind": "STIFF",
+   "severity": "MODERATE",
+   "answer": null,
+   "sessionsThatDay": []
+  },
+  {
+   "date": "2026-11-20",
+   "kind": "STIFF",
+   "severity": "MODERATE",
+   "answer": "SAME",
+   "sessionsThatDay": []
+  },
+  {
+   "date": "2026-11-21",
+   "kind": "STIFF",
+   "severity": "MILD",
+   "answer": "BETTER",
+   "sessionsThatDay": [
+    {
+     "activityId": 123,
+     "typeKey": "basketball",
+     "name": null
+    }
+   ]
+  }
+ ],
+ "past": [
+  {
+   "since": "2026-10-14",
+   "until": "2026-10-18",
+   "days": 5,
+   "kind": "STIFF",
+   "closedBy": "GONE"
+  },
+  {
+   "since": "2026-09-09",
+   "until": "2026-09-14",
+   "days": 6,
+   "kind": "STIFF",
+   "closedBy": "GONE"
+  },
+  {
+   "since": "2026-08-12",
+   "until": "2026-08-16",
+   "days": 5,
+   "kind": "STIFF",
+   "closedBy": "GONE"
+  }
+ ],
+ "usual": {
+  "low": 5,
+  "median": 5,
+  "high": 6,
+  "episodes": 3
+ },
+ "patterns": {
+  "part": "gastrocnemius-right",
+  "open": true,
+  "observations": 9,
+  "headline": {
+   "worse": "basketball",
+   "better": "yoga"
+  },
+  "patterns": [
+   {
+    "typeKey": "yoga",
+    "status": "OK",
+    "direction": "BETTER",
+    "n": 5,
+    "worse": 0,
+    "same": 1,
+    "better": 4
+   },
+   {
+    "typeKey": "basketball",
+    "status": "OK",
+    "direction": "WORSE",
+    "n": 4,
+    "worse": 3,
+    "same": 1,
+    "better": 0
+   }
+  ]
+ }
+}

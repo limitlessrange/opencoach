@@ -1,0 +1,98 @@
+/* ADR 0033 / D92: the screens without a Garmin. Prefix `ng-` (forms, lists, the workout sheet), `nog-` (chrome). Only tokens:
+   no new colour, no state hue (an error is ink on a 560 weight line, as everywhere). Verbs are the shared wk-primary /
+   wk-outline / wk-textbtn; fields are the food `fa-field`. */
+
+/* ---- forms ---- */
+.ng-form { display: grid; gap: var(--sp-3); min-width: 0; }
+.ng-title { margin: 0; font-size: var(--fs-title); font-weight: 680; line-height: 1.35; }
+/* O3 fix 2 W4: every label of the sheet and the body form, track questions included, is the D73 field label (ink2,
+   15/21 560, on the 16 px inset of `.fa-field > label`); a question's help and error line stand on the same inset */
+.ng-label, .ng-qh { margin: 0; padding-left: var(--sp-4); font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2); }
+.ng-q > .ng-help, .ng-q > .fa-err { padding-left: var(--sp-4); }
+.ng-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+/* D92 (O3 fix W9): one commit row on every form: Plain Annuleren left, the Primary right; a lone Primary stands left */
+.ng-commit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.ng-cancel { margin-inline-start: -10px; display: inline-flex; align-items: center; min-height: var(--tap-min); }
+.ng-result { margin: 0; min-height: 21px; font-size: var(--fs-sub); color: var(--ink2); }
+/* E30: the 409 line is the form's error line (ink 560, as `fa-err`), assertive, and stays while the person is on the page */
+.ng-alert { color: var(--ink); font-weight: 560; max-width: 40rem; }
+.ng-form:not(.ng-form-sheet), .ng-own { max-width: 40rem; } /* the width of the rows below it on a wide page */
+
+/* ---- lists of own entries (Gewicht, Trainingen) ---- */
+.ng-own { display: grid; gap: var(--sp-2); margin-top: var(--sp-6); min-width: 0; }
+.ng-list { list-style: none; margin: 0; padding: 0; }
+.ng-list > li + li { border-top: 1px solid var(--hair); }
+.ng-item { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 56px; padding: var(--sp-2) 0; }
+.ng-when { min-width: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ng-when b { font-weight: 640; }
+.ng-confirm { display: inline-flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; justify-content: flex-end; }
+.ng-item-confirm { display: block; }
+.ng-item-confirm .ng-confirm-row { border-top: 0; padding-top: 0; }
+.ng-item-confirm .ng-confirm { justify-content: flex-start; }
+.ng-del, .ng-more { justify-self: start; }
+.ng-more { margin-inline-start: -10px; }
+.ng-empty { margin: 0; color: var(--ink2); font-size: var(--fs-text); line-height: var(--lh-body); max-width: 40ch; }
+
+/* ---- Trainingen: the group "Zelf ingevoerd" ---- */
+.ng-manual { margin-top: var(--sp-5); margin-bottom: var(--sp-6); }
+.ng-add { min-height: var(--tap-min); width: 100%; justify-self: stretch; }
+@media (min-width: 700px) { .ng-add { width: auto; justify-self: start; } }
+.ng-rowbtn { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-2) 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ng-rowbtn:hover { background: var(--surface2); }
+.ng-rowtxt { display: grid; gap: 2px; min-width: 0; }
+.ng-rowtxt b { font-weight: 640; overflow-wrap: anywhere; }
+.ng-rowtxt .ui-sub { font-variant-numeric: tabular-nums; }
+/* O3 fix 2 W5: the rows share the columns of one table (subgrid): Training | Afstand | the chevron or Verwijderen; the head
+   row is the Garmin list's ("Training · Afstand") */
+.ng-wtable { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--sp-3); min-width: 0; }
+.ng-wtable > .ng-whead, .ng-wtable > .ng-list, .ng-wtable > .ng-list > li, .ng-wtable .ng-rowbtn, .ng-wtable .ng-item {
+  grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center;
+}
+/* the inline delete confirm has no columns: it must outrank the subgrid rule above (`.ng-wtable > .ng-list > li`) to span the row */
+.ng-wtable > .ng-list > li.ng-item-confirm { display: block; }
+.ng-whead { padding-bottom: var(--sp-1); color: var(--ink2); font-size: var(--fs-footnote); font-weight: 600; }
+.ng-whead > span:nth-child(2), .ng-dist { text-align: right; }
+.ng-dist { color: var(--ink); font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; font-weight: 650; white-space: nowrap; }
+
+/* ---- the workout sheet (shell: .wk-scrim / .wk-sheet of the Week) ---- */
+.wk-sheet.ng-sheet { max-width: 38rem; } /* D92: the dialog is 38rem (O3 fix 2 W10) */
+.ng-form-sheet { gap: var(--sp-3); }
+.ng-just { justify-self: start; margin-inline-start: -10px; }
+.ng-del-sheet { justify-self: start; margin-inline-start: -10px; margin-top: var(--sp-2); }
+.ng-confirm-row { display: grid; gap: var(--sp-2); border-top: 1px solid var(--hair); padding-top: var(--sp-3); }
+.ng-confirm-row p { margin: 0; font-weight: 560; }
+
+/* ---- the startdoel page ---- */
+.ng-page { max-width: 36rem; }
+.ng-skel { height: 320px; border-radius: var(--r-panel); }
+.ng-body { gap: var(--sp-5); }
+.ng-lede-text { margin: 0; color: var(--ink2); font-size: var(--fs-text); line-height: var(--lh-body); max-width: 46ch; }
+.ng-q { display: grid; gap: var(--sp-2); min-width: 0; }
+.ng-help { margin: 0; color: var(--ink2); font-size: var(--fs-sub); line-height: var(--lh-body); max-width: 46ch; }
+/* D92 / D72 one option per row (O3 fix W5): rows of 48 px, `hair` dividers between them, the knob on the chosen row (the
+   divider beside the knob gives way to its ring). The kind track of the workout sheet (B9) is a 3 x 3 grid that turns
+   into the same one-per-row track below 360 px. */
+.ng-track-stack, .ng-track-grid { height: auto; }
+.ng-track-stack { flex-direction: column; gap: 0; }
+.ng-track-stack > button, .ng-track-grid > button { flex: none; width: 100%; min-height: max(48px, var(--tap-min)); }
+.ng-track-stack > button { justify-content: flex-start; text-align: left; padding: 0 14px; }
+/* the divider is a 1 px rule between two options (not a control boundary: the track's own ring is that) */
+.ng-track-stack > button + button::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 1px; background: var(--hair); }
+.ng-track-stack > button[aria-checked="true"]::before, .ng-track-stack > button[aria-checked="true"] + button::before { background: transparent; }
+.ng-track-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ng-track-grid > button { min-height: var(--tap-min); padding: 0 4px; }
+@media (max-width: 359px) {
+  .ng-track-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ng-track-grid > button { min-height: max(48px, var(--tap-min)); justify-content: flex-start; text-align: left; padding: 0 14px; }
+  .ng-track-grid > button + button::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 1px; background: var(--hair); }
+  .ng-track-grid > button[aria-checked="true"]::before, .ng-track-grid > button[aria-checked="true"] + button::before { background: transparent; }
+}
+
+/* ---- Vandaag chrome ---- */
+.nog-top { color: var(--ink2); white-space: nowrap; }
+.v3-honest { margin: var(--sp-3) 0 0; max-width: 46ch; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); text-wrap: pretty; }
+
+/* D92 (O3 fix W10): kg and date stay one row at 360; only a narrower screen stacks them */
+@media (max-width: 359px) {
+  .ng-row2 { grid-template-columns: minmax(0, 1fr); }
+}

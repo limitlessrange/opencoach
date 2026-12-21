@@ -1,0 +1,28 @@
+{
+  "$extends": "vandaag-evening/GET_status.json",
+  "$merge": {
+    "verdict": {
+      "call": {
+        "status": "OK",
+        "level": "GO",
+        "reasons": [
+          { "code": "ALL_IN_LINE", "effect": "SUPPORTS" },
+          { "code": "READINESS", "effect": "SUPPORTS", "cap": null, "score": 82, "band": "READY" }
+        ],
+        "signs": []
+      },
+      "baseLevel": "GO",
+      "step": 4,
+      "readiness": { "status": "OK", "score": 82, "band": "READY" },
+      "provisional": false,
+      "lead": { "domain": "RECOVERY", "state": "RECOVERED", "part": null, "session": null },
+      "because": [],
+      "checkin": { "done": true, "energy": 3, "spotAnswers": [ { "part": "knee-left", "answer": "SAME" } ] },
+      "disagreement": null,
+      "fits": {
+        "ok": [ { "typeKey": "basketball", "intensity": "HARD", "sessions56d": 9 }, { "typeKey": "yoga", "intensity": "LIGHT", "sessions56d": 7 } ],
+        "avoid": []
+      }
+    }
+  }
+}

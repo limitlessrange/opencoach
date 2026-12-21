@@ -1,0 +1,4 @@
+{ "enabled": false, "weighDays": [], "intakeDone": false, "goalText": "", "weightGoalKg": 84.5, "weightGoalDate": null,
+  "sessionsPerWeek": null, "fixedSessions": [],
+  "earliest": "06:30", "latestEnd": "21:30", "bufferMinutes": 30, "mealSlots": ["DINNER"],
+  "dislikes": "", "notes": null, "language": "nl", "setupDismissedAt": null, "weightDirection": null, "weightPaceKgPerWeek": 0 }

@@ -1,0 +1,332 @@
+{
+  "date": "2026-11-20",
+  "lastSyncedAt": "2026-11-20T06:30:12Z",
+  "checkin": {
+    "date": "2026-11-20",
+    "energy": 4,
+    "updatedAt": "2026-11-20T06:41:00Z"
+  },
+  "body": {
+    "open": [],
+    "today": [],
+    "followUps": [],
+    "tagOptions": []
+  },
+  "call": {
+    "status": "OK",
+    "level": "NORMAL",
+    "reasons": [
+      {
+        "code": "ALL_IN_LINE",
+        "effect": "SUPPORTS",
+        "cap": null
+      }
+    ],
+    "signs": [
+      {
+        "metric": "HRV",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "RESTING_HR",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_SCORE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "SLEEP_DURATION",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      },
+      {
+        "metric": "BODY_BATTERY_AT_WAKE",
+        "verdict": "NO_DATA",
+        "value": null,
+        "usual": null,
+        "delta": null
+      }
+    ],
+    "basis": "GARMIN"
+  },
+  "lastWorkout": {
+    "workout": {
+      "id": 1234567890,
+      "name": "Evening run",
+      "typeKey": "running",
+      "startTime": "2026-11-19T17:05:00Z",
+      "startTimeLocal": "2026-11-19T18:05:00",
+      "durationSeconds": 3600,
+      "distanceMeters": 10230,
+      "averageHeartRate": 142,
+      "maxHeartRate": 178,
+      "aerobicTrainingEffect": 3.4,
+      "anaerobicTrainingEffect": 0.2,
+      "trainingEffectLabel": "TEMPO",
+      "trainingLoad": 168.0,
+      "hasHeartRate": true,
+      "hasRoute": true,
+      "endTime": "2026-11-19T18:05:00Z",
+      "calories": 640,
+      "bodyBatteryDifference": -18
+    },
+    "response": {
+      "window": {
+        "start": "2026-11-19T17:05:00Z",
+        "end": "2026-11-21T17:05:00Z"
+      },
+      "before": {
+        "date": "2026-11-19",
+        "readiness": {
+          "status": "OK",
+          "score": 72,
+          "band": "READY"
+        }
+      },
+      "mornings": [
+        {
+          "index": 1,
+          "date": "2026-11-20",
+          "status": "OK",
+          "readiness": {
+            "status": "OK",
+            "score": 64,
+            "band": "MODERATE"
+          },
+          "sleepScore": {
+            "value": 78,
+            "unit": "score",
+            "baseline7d": {
+              "mean": 80.0,
+              "sampleDays": 7,
+              "valid": true
+            },
+            "baseline28d": {
+              "mean": 80.0,
+              "sampleDays": 28,
+              "valid": true,
+              "sd": 4.2
+            },
+            "deltaVs7d": -2.0,
+            "last7Days": [
+              {
+                "date": "2026-11-14",
+                "value": 74
+              },
+              {
+                "date": "2026-11-15",
+                "value": 75
+              },
+              {
+                "date": "2026-11-16",
+                "value": 76
+              },
+              {
+                "date": "2026-11-17",
+                "value": 77
+              },
+              {
+                "date": "2026-11-18",
+                "value": 78
+              },
+              {
+                "date": "2026-11-19",
+                "value": 79
+              },
+              {
+                "date": "2026-11-20",
+                "value": 78
+              }
+            ]
+          },
+          "sleepDuration": null,
+          "hrv": {
+            "value": 55,
+            "unit": "ms",
+            "baseline7d": {
+              "mean": 58.0,
+              "sampleDays": 7,
+              "valid": true
+            },
+            "baseline28d": {
+              "mean": 58.0,
+              "sampleDays": 28,
+              "valid": true,
+              "sd": 4.2
+            },
+            "deltaVs7d": -3.0,
+            "last7Days": [
+              {
+                "date": "2026-11-14",
+                "value": 74
+              },
+              {
+                "date": "2026-11-15",
+                "value": 75
+              },
+              {
+                "date": "2026-11-16",
+                "value": 76
+              },
+              {
+                "date": "2026-11-17",
+                "value": 77
+              },
+              {
+                "date": "2026-11-18",
+                "value": 78
+              },
+              {
+                "date": "2026-11-19",
+                "value": 79
+              },
+              {
+                "date": "2026-11-20",
+                "value": 55
+              }
+            ]
+          },
+          "hrvBand": {
+            "lowUpper": 45,
+            "balancedLow": 50,
+            "balancedUpper": 66
+          },
+          "restingHeartRate": null,
+          "bodyBatteryAtWake": {
+            "value": 70,
+            "unit": "level",
+            "baseline7d": {
+              "mean": 75.0,
+              "sampleDays": 7,
+              "valid": true
+            },
+            "baseline28d": {
+              "mean": 75.0,
+              "sampleDays": 28,
+              "valid": true,
+              "sd": 4.2
+            },
+            "deltaVs7d": -5.0,
+            "last7Days": [
+              {
+                "date": "2026-11-14",
+                "value": 74
+              },
+              {
+                "date": "2026-11-15",
+                "value": 75
+              },
+              {
+                "date": "2026-11-16",
+                "value": 76
+              },
+              {
+                "date": "2026-11-17",
+                "value": 77
+              },
+              {
+                "date": "2026-11-18",
+                "value": 78
+              },
+              {
+                "date": "2026-11-19",
+                "value": 79
+              },
+              {
+                "date": "2026-11-20",
+                "value": 70
+              }
+            ]
+          },
+          "overlaps": [
+            {
+              "id": 1234567891,
+              "typeKey": null,
+              "name": null,
+              "startTime": "2026-11-19T17:30:00Z",
+              "startTimeLocal": null
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "date": "2026-11-21",
+          "status": "NOT_YET",
+          "readiness": null,
+          "sleepScore": null,
+          "sleepDuration": null,
+          "hrv": null,
+          "hrvBand": null,
+          "restingHeartRate": null,
+          "bodyBatteryAtWake": null,
+          "overlaps": []
+        }
+      ]
+    },
+    "route": {
+      "pointCount": 3,
+      "widthMeters": 120.5,
+      "heightMeters": 80.0,
+      "points": [
+        {
+          "x": 0.0,
+          "y": 0.0,
+          "t": 0,
+          "bpm": 96,
+          "zone": 1,
+          "speedMps": 2.9
+        },
+        {
+          "x": 60.2,
+          "y": 40.0,
+          "t": 30,
+          "bpm": null,
+          "zone": null,
+          "speedMps": null
+        },
+        {
+          "x": 120.5,
+          "y": 80.0,
+          "t": 61,
+          "bpm": 150,
+          "zone": 0,
+          "speedMps": null
+        }
+      ]
+    }
+  },
+  "painPatterns": {
+    "minObservations": 5,
+    "parts": []
+  },
+  "journal": {
+    "today": {
+      "date": "2026-11-20",
+      "entries": []
+    },
+    "yesterday": {
+      "date": "2026-11-19",
+      "entries": []
+    },
+    "moments": []
+  },
+  "ranges": [
+    { "key": "SLEEP", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "HRV", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "RESTING_HR", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "BODY_BATTERY", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 },
+    { "key": "LOAD", "status": "WARMING_UP", "low": null, "high": null, "source": null, "nightsNeeded": 9 }
+  ]
+}

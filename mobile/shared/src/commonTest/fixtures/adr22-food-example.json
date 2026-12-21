@@ -1,0 +1,13 @@
+{ "date": "2026-11-30",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550,
+              "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 1430, "proteinG": 96, "carbsG": 150, "fatG": 48 },
+  "remaining": { "kcal": 820, "proteinG": 48 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [ { "id": 31, "slot": "LUNCH", "source": "OFF", "name": "Volkoren brood", "amount": 70, "unit": "g",
+                 "kcal": 170, "proteinG": 7.2, "carbsG": 28.0, "fatG": 2.1, "productCode": "8710400000000",
+                 "editable": true, "hidden": false } ],
+  "plannedMeals": [ { "plannedMealId": 40, "slot": "DINNER", "recipeName": "Linzensoep", "kcalPerServing": 420,
+                      "proteinPerServingG": 22, "logged": false } ],
+  "offAttribution": true }

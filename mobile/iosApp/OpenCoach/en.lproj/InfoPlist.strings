@@ -1,0 +1,6 @@
+/* Info.plist, English (ADR 0012 section 4). */
+"NSLocalNetworkUsageDescription" = "OpenCoach loads your data from your own OpenCoach server on your home network.";
+/* ADR 0022 (scanner) and ADR 0029 (a photo of a meal). */
+"NSCameraUsageDescription" = "To scan or to take a photo of your meal, the app needs your camera. A photo only goes to your language model for the estimate and is not kept.";
+/* ADR 0023: the words calendar.device.usage. */
+"NSCalendarsFullAccessUsageDescription" = "OpenCoach reads when you're busy so it can plan your workouts around those times. Titles and details stay on this device.";

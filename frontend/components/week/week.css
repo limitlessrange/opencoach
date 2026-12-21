@@ -1,0 +1,244 @@
+/*
+ * Week and coach (design v4 week-coach.md, D33-D48). Ink ramp, surface/bg, hair, band-bg/edge-bg for the day strip only;
+ * no new colour, no state hue. Prefix `wk-` (shared verbs wk-primary / wk-outline / wk-textbtn are used by the chat and
+ * settings too). The ledger (>= 860) and the dock (>= 1560) switch on the page's own width (data-wide / data-dock set
+ * from a ResizeObserver), never on the viewport.
+ */
+.wk-root { display: block; }
+.wk-root[data-dock] { display: grid; grid-template-columns: minmax(0, 1240px) minmax(400px, 560px); gap: 24px; align-items: start; }
+.wk-page { position: relative; display: block; padding: 12px var(--gutter) calc(var(--sp-8) + 56px); max-width: 1240px; min-width: 0; }
+.wk-page > * + * { min-width: 0; }
+.wk-set { position: absolute; top: 12px; right: var(--gutter); }
+.wk-eyebrowrow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); margin-top: 4px; padding-right: calc(var(--tap-min) * 2 + 16px); }
+.wk-eyebrow { font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); }
+.wk-lede { font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; letter-spacing: -0.01em; margin: 6px 0 var(--sp-4); max-width: 22em; text-wrap: balance; }
+.wk-tail { font-weight: 440; }
+.wk-live, .wk-mealieline, .wk-nocal { font-size: var(--fs-sub); color: var(--ink2); margin: 0 0 var(--sp-3); }
+.wk-cta { margin: 0 0 var(--sp-4); }
+.wk-fail, .cs-err { font-size: var(--fs-sub); font-weight: 560; color: var(--ink); margin: var(--sp-2) 0; }
+.wk-spin { display: inline-block; width: 15px; height: 15px; margin-right: 8px; vertical-align: -1px; border-radius: 50%; border: 2px solid var(--ink); border-right-color: transparent; }
+@media (prefers-reduced-motion: no-preference) { .wk-spin { animation: wk-turn 0.9s steps(8) infinite; } }
+@keyframes wk-turn { to { transform: rotate(360deg); } }
+
+/* verbs: wk-primary / wk-outline / wk-textbtn are the three button roles, drawn in app/ui.css ("Buttons"); only the
+   Plain verb's tighter side padding is the week's own (its flush variants below shift by it). */
+.ui-shell .wk-textbtn { padding: 0 var(--sp-2); }
+.wk-link { display: inline-flex; align-items: center; min-height: var(--tap-min); font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.wk-link .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.wk-link-inline { min-height: 0; }
+
+/* week switch (D24 form, small): the one segmented look (ui.css), 36 drawn; the radio reaches 6 px past the track
+   edge on both sides, so the touch target is 44. */
+.wk-seg { margin: 0 0 var(--sp-4); max-width: 18rem; }
+.wk-seg > div { padding: 2px; border-radius: 10px; }
+.wk-seg label { min-height: max(32px, var(--tap-min)); font-size: var(--fs-sub); border-radius: 8px; }
+.wk-seg input { inset: -6px 0; }
+.wk-nextrow { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: var(--tap-min); margin: 0 0 var(--sp-3); padding: 0; border: 0; border-top: 1px dashed var(--hair); background: transparent; color: var(--ink); font: inherit; font-weight: 560; text-align: left; cursor: pointer; }
+.wk-sec { font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); margin: var(--sp-3) 0 var(--sp-1); }
+
+/* eerder deze week (phone) */
+.wk-pastrow { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto 1.25rem; align-items: center; gap: var(--sp-2); width: 100%; min-height: var(--tap-min); padding: 0; border: 0; border-bottom: 1px solid var(--hair); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.wk-pastd { font-weight: 560; color: var(--ink2); font-size: var(--fs-sub); }
+.wk-pastn { overflow-wrap: anywhere; }
+.wk-pasts { font-size: var(--fs-sub); color: var(--ink2); }
+
+/* days */
+.wk-days { list-style: none; margin: 0; padding: 0; }
+.wk-axis { position: relative; height: 18px; margin: var(--sp-2) 0 2px; font-size: var(--fs-cap); color: var(--ink3); }
+.wk-axis span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.wk-day { padding: var(--sp-3) 0; border-bottom: 1px solid var(--hair); }
+.wk-dayhead { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; font-size: var(--fs-sub); }
+.wk-dayhead b { font-weight: 640; }
+.wk-today { font-weight: 720; }
+.wk-call { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-weight: 560; color: var(--ink2); }
+.wk-annot { color: var(--ink2); }
+.v3-stair { vertical-align: -2px; }
+.wk-strip { position: relative; height: 14px; margin: var(--sp-2) 0 var(--sp-3); border-bottom: 1px solid var(--edge); }
+.wk-strip i { position: absolute; top: 0; bottom: 0; display: block; }
+.wk-busy { background: var(--surface2); border: 1px solid var(--edge); border-bottom: 0; border-radius: 2px 2px 0 0; box-sizing: border-box; }
+.wk-sportline { display: flex; flex-wrap: wrap; gap: 2px var(--sp-3); margin: 0 0 var(--sp-2); font-size: var(--fs-foot); color: var(--ink2); }
+.wk-sportline b { font-weight: 600; color: var(--ink); }
+.wk-work { background: var(--ink); border-radius: 2px 2px 0 0; }
+.wk-now { top: -4px !important; bottom: -4px !important; width: 0; border-left: 1.5px dashed var(--ink); }
+.wk-plan { display: grid; gap: var(--sp-2); }
+
+/* workout row */
+.wk-wbtn { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; column-gap: var(--sp-2); width: 100%; min-height: var(--tap-min); padding: 2px 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.wk-time { font-weight: 640; font-variant-numeric: tabular-nums; }
+.wk-title { font-weight: 600; overflow-wrap: anywhere; }
+.wk-chevd { color: var(--ink3); }
+.wk-line { grid-column: 2 / 4; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sub); color: var(--ink2); }
+.wk-line > span { flex: 1 1 0; min-width: 0; }
+.wk-line b { font-weight: 600; color: var(--ink); }
+.wk-line .v3-stair-on { fill: var(--load); } /* V5-3 §2.4: the load tone on the stair only, the word stays ink */
+.wk-more { margin-left: calc(3.25rem + var(--sp-2)); display: grid; gap: var(--sp-2); padding-bottom: var(--sp-2); }
+.wk-why { font-size: var(--fs-sub); color: var(--ink2); max-width: 60ch; }
+.wk-adjusted { font-size: var(--fs-foot); color: var(--ink3); }
+/* ADR 0022 F22 / D76: food around a long session: title 15/600 ink, lines 15 ink2, note + doctor line one foot paragraph */
+.wk-fuel { display: grid; gap: var(--sp-1); max-width: 60ch; }
+.wk-fuel p { margin: 0; font-size: var(--fs-sub); color: var(--ink2); }
+.wk-fuel .wk-fuel-title { margin: 0; font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.wk-fuel p.wk-fuel-note { margin-top: var(--sp-1); font-size: var(--fs-foot); color: var(--ink3); }
+.wk-track { max-width: 360px; }
+.wk-track .ui-track { min-height: var(--tap-min); }
+.wk-meal { margin: 0; padding-left: calc(3.25rem + var(--sp-2)); font-size: var(--fs-sub); }
+.wk-meal-l { font-weight: 560; color: var(--ink2); }
+.wk-meal-bad, .wk-meal-fixed { color: var(--ink3); }
+/* D80: the weigh line is the last line of the plan cell, meal-line grammar, min height 24, top 2 */
+.wk-weigh { min-height: 24px; margin-top: 2px; }
+.wk-restday { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--fs-sub); }
+.wk-restday b { font-weight: 600; }
+
+/* proposal card (D39): the one box that appears for a decision */
+.wk-prop:focus:not(:focus-visible), .wk-sheet:focus { outline: none; }
+.wk-prop { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4); margin: var(--sp-2) 0; display: grid; gap: var(--sp-1); }
+.wk-prop-title { margin: 0; font-size: var(--fs-title); font-weight: 680; line-height: 1.35; }
+.wk-prop-new { margin: 0; font-weight: 600; }
+.wk-prop-instead { margin: 0; font-size: var(--fs-sub); color: var(--ink2); }
+.wk-prop-why { margin: 0; color: var(--ink2); }
+.wk-prop-actions { display: flex; align-items: center; gap: var(--sp-5); margin-top: var(--sp-2); flex-wrap: wrap; }
+.wk-result { margin: var(--sp-2) 0; font-size: var(--fs-sub); color: var(--ink2); }
+.wk-today-props { display: grid; gap: var(--sp-2); margin-top: var(--sp-5); }
+.wk-more-row { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap-min); font-weight: 600; color: var(--ink); }
+
+/* R44 / D85: "Naar welke dag?" dialog: a flat scrim, one panel, one 56 px row per day (a phone gets it at the bottom edge) */
+.wk-scrim { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.45); }
+.wk-sheet { width: 100%; max-width: 28rem; max-height: 85dvh; overflow-y: auto; box-sizing: border-box; background: var(--surface); color: var(--ink); border-radius: var(--r-panel) var(--r-panel) 0 0; padding: var(--sp-4) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom)); display: grid; gap: var(--sp-2); }
+.wk-sheet-title { margin: 0; font-size: var(--fs-title); font-weight: 680; line-height: 1.35; }
+.wk-sheet-days { list-style: none; margin: 0; padding: 0; }
+.wk-sheet-days li + li { border-top: 1px solid var(--hair); }
+.wk-sheet-day { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-2) 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.wk-sheet-day b { font-weight: 600; }
+.wk-sheet-day span { font-size: var(--fs-sub); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.wk-sheet-day:hover { background: var(--surface2); }
+.wk-sheet-day[aria-disabled="true"] { color: var(--ink3); cursor: default; }
+.wk-sheet-cancel { justify-self: start; margin-inline-start: -10px; } /* the .wk-textbtn padding: the label aligns with the column */
+@media (min-width: 40rem) {
+  .wk-scrim { align-items: center; }
+  .wk-sheet { border-radius: var(--r-panel); }
+}
+.wk-move { justify-self: start; margin-inline-start: -10px; } /* the .wk-textbtn padding: the label aligns with the column */
+
+/* foot: weight, doors, re-plan */
+.wk-foot { margin-top: var(--sp-6); border-top: 1.5px solid var(--ink); padding-top: var(--sp-4); display: grid; gap: var(--sp-5); }
+.wk-remake { justify-self: start; }
+.wk-weight { display: grid; gap: var(--sp-1); }
+.wk-weight-card { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4); }
+.wk-weight-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); }
+.wk-weight-h { margin: 0; font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); }
+.wk-weight-num { margin: 0; font-size: var(--fs-word); line-height: var(--lh-word); font-weight: 640; font-stretch: 84%; font-variant-numeric: tabular-nums; }
+.wk-weight-sent { margin: 0; font-size: var(--fs-sub); }
+.wk-weight-foot { margin: 0; font-size: var(--fs-foot); color: var(--ink3); }
+.wk-weight-none { margin: 0; font-size: var(--fs-sub); }
+.wk-weight-skel { height: 96px; }
+.wk-mini { position: relative; width: 120px; height: 36px; flex: none; }
+.wk-mini svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.wk-avg { fill: none; stroke: var(--weight); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wk-dot { fill: var(--ink3); stroke: none; } /* ADR 0038 F7: filled r 1.5, the composition charts' dot */
+.wk-nowmark { fill: var(--weight); stroke: var(--ink); stroke-width: 1.5; }
+.wk-goal { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.wk-goal-l { position: absolute; right: 0; bottom: -16px; font-size: var(--fs-cap); color: var(--ink3); white-space: nowrap; }
+
+/* draft bar (D38): floating chrome above the tab bar */
+.wk-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--surface); border-top: 1px solid var(--hair); padding: var(--sp-3) var(--gutter) calc(var(--dock-h, calc(60px + env(safe-area-inset-bottom))) + var(--sp-3)); } /* phone: the bar sits ON the dock's strip, so nothing scrolls through the gap */
+.wk-barrow { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); max-width: 1240px; }
+.wk-confirm { display: grid; gap: var(--sp-3); max-width: 1240px; }
+.wk-confirm p { margin: 0; }
+
+.wk-skel-lede { height: 72px; margin: var(--sp-3) 0; }
+.wk-skel-seg { height: 32px; max-width: 18rem; margin-bottom: var(--sp-4); }
+.wk-skel-day { height: 96px; margin-bottom: var(--sp-2); }
+
+/* the ledger: one shared column set per day row */
+.wk-page[data-wide] .wk-lede { font-size: 2.25rem; line-height: 2.5rem; }
+.wk-page[data-wide] .wk-day { padding: var(--sp-3) 0; }
+.wk-page[data-wide] .wk-daygrid { display: grid; grid-template-columns: 128px minmax(240px, 400px) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+.wk-page[data-wide] .wk-dayhead { display: grid; gap: 2px; align-content: start; }
+.wk-page[data-wide] .wk-call { margin-left: 0; }
+.wk-page[data-wide] .wk-strip { margin: 4px 0 0; }
+.wk-page[data-wide] .wk-axis { margin-left: calc(128px + 28px); width: min(400px, calc(100% - 128px - 28px - 28px - 240px)); min-width: 240px; }
+/* ADR 0028 item 16: every day row keeps its plan in the third column. A day with a sport line ("Yoga 19:00–20:00", a
+   past day with a calendar) had four children, so the plan wrapped into the 128 px head column of row 2 and its title
+   split mid-word ("Krach / t"). The sport line now sits under its strip (it names the strip's blocks) and the plan
+   spans both rows of column 3. */
+.wk-page[data-wide] .wk-daygrid > .wk-dayhead { grid-column: 1; grid-row: 1 / span 2; }
+.wk-page[data-wide] .wk-daygrid > .wk-strip { grid-column: 2; grid-row: 1; }
+.wk-page[data-wide] .wk-daygrid > .wk-sportline { grid-column: 2; grid-row: 2; margin: 6px 0 0; }
+.wk-page[data-wide] .wk-daygrid:has(> .wk-strip) > .wk-plan { grid-column: 3; grid-row: 1 / span 2; }
+/* The foot is the doors and re-plan only since the weight moved to /gewicht (ADR 0028 item 16): one column, a door's width. */
+.wk-page[data-wide] .wk-foot-r { max-width: 36rem; }
+.wk-foot-r { display: grid; gap: var(--sp-3); align-content: start; }
+.wk-dock { position: sticky; top: 0; height: 100vh; overflow-y: auto; border-left: 1px solid var(--hair); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.wk-root[data-dock] .wk-bar { right: auto; width: min(1240px, calc(100% - 584px)); }
+
+@media (min-width: 700px) { .wk-bar { left: 220px; padding-bottom: var(--sp-3); } .wk-page { padding-bottom: 96px; } }
+/* from 700 px Instellingen is in the sidebar; the header keeps the + (one 44 px button) */
+@media (min-width: 700px) { .wk-eyebrowrow { padding-right: 52px; } }
+
+/* the status track wraps its labels inside the column (D1: nothing truncates, nothing overflows at 360) */
+.wk-track { width: 100%; }
+.wk-track .ui-track > button { flex: 1 1 auto; min-width: 0; padding: 0 4px; white-space: normal; line-height: 1.15; font-size: var(--fs-sub); }
+.wk-page:not([data-wide]) .wk-track { margin-left: calc(-1 * (3.25rem + var(--sp-2))); width: calc(100% + 3.25rem + var(--sp-2)); }
+
+/* ---- web review round 1 (D49) ---- */
+/* list rows built from buttons are square: the global button radius would bend their single hairline (review #1) */
+.wk-pastrow, .wk-nextrow, .wk-wbtn { border-radius: 0; }
+.wk-pastrow { grid-template-columns: 5.25rem minmax(0, 1fr) auto 1.25rem; }
+.wk-pastn { font-size: var(--fs-sub); overflow-wrap: anywhere; }
+/* text buttons that start a line align to the gutter; the hit area keeps its padding (#15) */
+.wk-flush { margin-left: calc(-1 * var(--sp-2)); }
+.wk-flushr { margin-right: calc(-1 * var(--sp-2)); }
+/* disclosure chevrons are the shared icon, rotated (#26, #27) */
+.wk-chevd { display: inline-flex; align-items: center; color: var(--ink3); }
+.wk-chevd .ui-chev { width: 18px; height: 18px; transform: rotate(90deg); }
+.wk-chevd[data-open] .ui-chev { transform: rotate(-90deg); }
+/* the day head: phone "Vandaag · Di 1 dec" on one line; the ledger day cell is date / Vandaag / stair + call (#3) */
+.wk-daydate { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: 0; }
+.wk-dd { white-space: nowrap; }
+.wk-today { order: -1; font-weight: 720; }
+.wk-today::after { content: " · "; white-space: pre; font-weight: 400; }
+.wk-page[data-wide] .wk-daydate { display: grid; gap: 2px; }
+.wk-page[data-wide] .wk-today { order: 1; font-size: var(--fs-sub); }
+.wk-page[data-wide] .wk-today::after { content: none; }
+.wk-page[data-wide] .wk-call { order: 2; white-space: nowrap; }
+/* rest days line up with the title column like meals (#16) */
+.wk-restday { padding-left: calc(3.25rem + var(--sp-2)); }
+/* the axis: first label left-aligned to its tick, last right-aligned (#28) */
+.wk-axis span[data-end="first"] { transform: none; }
+.wk-axis span[data-end="last"] { transform: translateX(-100%); }
+.wk-days > li:last-child { border-bottom: 0; }
+/* weight: numbers 640; the wide mini sits under the sentence at column width, plot <= 360 x 72 (#19) */
+.wk-weight-sent b { font-weight: 640; }
+.wk-mini-wide { width: 100%; max-width: 360px; height: auto; margin-top: var(--sp-2); margin-bottom: var(--sp-4); }
+.wk-mini-wide svg { width: 100%; height: auto; aspect-ratio: 360 / 72; }
+.wk-mini-wide .wk-goal-l { bottom: -14px; }
+.wk-weight-top { align-items: flex-end; }
+.wk-doors small { overflow-wrap: anywhere; }
+.wk-dock .ch-root { height: 100%; }
+
+/* ---- web review round 2 (D50) ---- */
+/* W1: the goal label lives inside the mini's frame (plot + a 14 px caption row), right-aligned, so nothing collides */
+.wk-mini { height: auto; }
+.wk-mini svg { height: 36px; }
+.wk-goal-l { position: static; display: block; height: 14px; line-height: 1; text-align: right; }
+.wk-mini-wide { margin-bottom: var(--sp-2); }
+.wk-mini-wide svg { height: auto; }
+.wk-mini-wide .wk-goal-l { bottom: auto; }
+/* W9: a workout whose block would be empty is plain text, not a disclosure */
+.wk-wplain { cursor: default; }
+/* W11: eyebrows never split a range */
+.wk-eyebrow { overflow-wrap: normal; }
+/* W13: past rows are top-aligned cells on the first baseline, a wrapped title never centres its neighbours */
+.wk-pastrow { align-items: start; padding: 10px 0; min-height: var(--tap-min); }
+.wk-pastrow .wk-chevd { align-self: start; margin-top: 2px; }
+/* W18: "Geen afspraken" / "Hele dag bezet" sit in the annotation slot at the right on the phone */
+.wk-annot { margin-left: auto; }
+.wk-page[data-wide] .wk-annot { margin-left: 0; }
+
+/* ---- web review round 4 ---- */
+/* W17c: the draft bar starts at the content column (the rail ends at 228), so its verbs land on the page's text edge */
+@media (min-width: 700px) { .wk-bar { left: 228px; } }
+
+/* ---- web round 4 (ADR 0028 item 16) ---- */
+/* Titles wrap at spaces only; a single word longer than its column ends in an ellipsis, it is never split. */
+.wk-title, .wk-pastn { overflow-wrap: normal; word-break: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

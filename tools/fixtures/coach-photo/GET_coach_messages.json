@@ -1,0 +1,6 @@
+{ "messages": [
+    { "id": 3, "role": "USER", "text": "[foto] Dit was mijn lunch.", "photo": true, "createdAt": "2026-12-01T12:10:00Z", "proposalIds": [], "kind": "TEXT", "actions": [], "links": [] },
+    { "id": 4, "role": "COACH", "text": "Dat ziet eruit als een bord pasta met groenten, ongeveer 450 g. Ik heb het zo ingeschat.", "photo": false, "createdAt": "2026-12-01T12:10:20Z", "proposalIds": [], "kind": "TEXT",
+      "actions": [ { "id": 51, "kind": "FOOD_LOG", "status": "OPEN", "title": "Eten loggen · lunch, vandaag", "lines": ["Pasta met groenten · 450 g · 620 kcal", "Samen 620 kcal, 22 g eiwit"], "confirmLabel": "Toevoegen", "dismissLabel": "Niet nu", "doneText": null, "refresh": ["food"] } ],
+      "links": [] }
+  ], "hasMore": false }

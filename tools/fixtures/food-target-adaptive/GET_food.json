@@ -1,0 +1,3 @@
+{ "$extends": "_base/GET_food.json", "$merge": {
+  "target": { "kcal": 2310, "proteinG": 144, "source": "ADAPTIVE", "expenditureKcal": 2560, "deficitKcal": 550, "trainingAdjustKcal": 300, "floorApplied": false },
+  "remaining": { "kcal": 880, "proteinG": 89.5 } } }

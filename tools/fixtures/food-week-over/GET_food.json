@@ -1,0 +1,4 @@
+{ "$extends": "_base/GET_food.json", "$merge": {
+  "totals": { "kcal": 2440, "proteinG": 96, "carbsG": 260, "fatG": 90 },
+  "remaining": { "kcal": -190, "proteinG": 48 },
+  "weekBalance": { "kcal": 380, "countedDays": 6, "through": "2026-12-01" } } }

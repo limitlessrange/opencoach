@@ -1,0 +1,53 @@
+/* What works (docs/design/system.md 4.4, 4.7, 4.8): ruled rows on the shared ui.css vocabulary; only what ui.css does
+   not have lives here. Ink only: direction is in words, never colour; no opacity for muted text. */
+.wk-groups { display: grid; gap: var(--sp-5); align-content: start; min-width: 0; }
+.wk-groups > * { min-width: 0; }
+.wk-intro { max-width: 34rem; }
+.wk-cols, .wk-col { display: grid; gap: var(--sp-5); align-content: start; min-width: 0; }
+.wk-cols > :only-child { grid-column: 1 / -1; }
+/* 64rem+: "By session type" (the long list) left, the three shorter kinds stacked right: one screen at 1440. */
+@media (min-width: 64rem) {
+  .wk-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-6); align-items: start; }
+}
+.wk-loading { min-height: 20rem; color: var(--ink2); }
+.wk-error { display: grid; gap: var(--sp-2); justify-items: start; }
+
+/* A finding row: the sentence and its tally in the summary, the arithmetic and the sessions behind it in the body. */
+.wk-item { scroll-margin-top: var(--sp-5); }
+.wk-item > .ui-row-d > summary { align-items: center; }
+.wk-finding { min-width: 0; display: flex; gap: var(--sp-2); align-items: baseline; font-weight: 600; }
+.wk-finding .mk { position: relative; top: 1px; }
+.wk-item { display: block !important; padding-block: var(--sp-2) !important; }
+.wk-item .v2-es { padding-bottom: var(--sp-2); }
+.wk-item:target .wk-finding { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.wk-sum-end { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); margin-left: auto; font-size: var(--fs-subhead); font-variant-numeric: tabular-nums; color: var(--ink2); white-space: nowrap; }
+.wk-detail { display: grid; gap: var(--sp-1); padding-bottom: var(--sp-2); }
+.wk-stat { display: flex; align-items: center; gap: var(--sp-3); font-variant-numeric: tabular-nums; }
+.wk-mark { display: grid; gap: 2px; padding-top: 2px; }
+.wk-track { position: relative; display: block; width: 6rem; height: 12px; background: var(--surface2); }
+.wk-track::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--edge); }
+.wk-dot { position: absolute; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--ink); }
+.wk-scale { display: flex; justify-content: space-between; color: var(--ink2); font-size: var(--fs-footnote); }
+.wk-sessions { display: grid; padding: 0; }
+.wk-sessions li { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3); font-size: var(--fs-subhead); font-variant-numeric: tabular-nums; }
+.wk-sessions a { display: inline-flex; align-items: center; min-height: var(--tap-min); }
+.wk-group-tag { color: var(--ink2); font-size: var(--fs-footnote); }
+
+/* Journal rows (ADR 0010): the metric table in a finding's disclosure. Ink only. */
+.jw-table { border-collapse: collapse; width: 100%; max-width: 28rem; font-size: var(--fs-subhead); font-variant-numeric: tabular-nums; }
+.jw-table th, .jw-table td { padding: var(--sp-1) var(--sp-2) var(--sp-1) 0; text-align: right; border-bottom: 1px solid var(--hair); font-weight: normal; }
+.jw-table th:first-child { text-align: left; }
+.jw-table thead th { color: var(--ink2); font-size: var(--fs-footnote); }
+.jw-cap { text-align: left; color: var(--ink2); font-size: var(--fs-footnote); padding-bottom: var(--sp-1); }
+.jw-days { overflow-wrap: anywhere; }
+
+/*
+ * Phone budget (system.md section 5): finding rows have 4 px padding (the summary keeps its 44 px target and the row its
+ * 48 px minimum), the progress line follows its list directly, and below 64rem sections sit 16 px apart (24 px on wide,
+ * where the two columns need the air).
+ */
+.wk-groups .ui-list > li { padding-block: var(--sp-1); }
+.wk-groups .ui-wait { padding-top: 0; }
+@media (max-width: 63.99rem) {
+  .wk-groups, .wk-cols, .wk-col { gap: var(--sp-4); }
+}

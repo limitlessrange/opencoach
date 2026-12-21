@@ -1,0 +1,95 @@
+# Public site opencoach.nl (ADR 0044 §8, amendment 2026-12-15): static HTML/CSS in site/, served by nginx. `verify`
+# checks the static rules and smoke-tests the image; a push to main (or a manual run on main) publishes
+# ghcr.io/<owner>/opencoach-site:{latest,<sha>}. The home server runs it behind a Cloudflare tunnel (site/README.md).
+# The check takes seconds, so every push runs it (unlike backend.yml/frontend.yml: at night, ADR 0017 D3).
+#
+# Runner: as in frontend.yml, a private repo uses its self-hosted runner (label `homeserver`), a public repo
+# GitHub-hosted runners, so a fork's pull request never reaches a self-hosted machine.
+name: site
+
+on:
+  push:
+    branches: ['**']
+    paths: &paths
+      - site/**
+      - .github/workflows/site.yml
+  pull_request:
+    paths: *paths
+  # Weekly rebuild of main: nginx security fixes reach :latest without a change in site/.
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Static rules, then the image with compose.yml's hardening: links, 404s, security headers, redirect.
+      - run: bash site/check.sh
+
+  publish:
+    needs: verify
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+          && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write       # the two below: the signed proof of where an image was built
+      attestations: write
+    concurrency:
+      group: publish-site
+      cancel-in-progress: false
+    steps:
+      - name: Image name
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: echo "IMAGE=ghcr.io/${OWNER,,}/opencoach-site" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
+          driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: site
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: site
+          no-cache: true   # its package updates must be today's
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      # ADR 0046 §1.6, as in backend.yml.
+      - name: Vulnerabilities in the new image
+        env:
+          GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
+          GRYPE_REGISTRY_AUTH_USERNAME: ${{ github.actor }}
+          GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
+        run: tools/image-scan.sh "$IMAGE:$GITHUB_SHA"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        if: github.repository == 'limitlessrange/opencoach'
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.site.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: The new image becomes latest
+        run: tools/image-latest.sh "$IMAGE" "$GITHUB_SHA"

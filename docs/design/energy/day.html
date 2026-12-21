@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Energie: de dag (mock, synthetische gegevens)</title>
+<script>if (new URLSearchParams(location.search).get('large') === '1') document.documentElement.dataset.display = 'large';</script>
+<link rel="stylesheet" href="energy.css">
+<script src="mock.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script>
+// States (proposal §3.3): ok · logged · evening · answered · stale · nodata · nogarmin · med · yesterday · consent · loading
+// &insights=1 adds the batch E9 parts (outlook line, the patterns door). Synthetic person, Monday 7 December 2026.
+const state = Q.get('state') || 'ok';
+
+const DAY = [['00:00',31],['00:30',33],['01:00',36],['01:30',39],['02:00',42],['02:30',45],['03:00',48],['03:30',51],['04:00',54],['04:30',56],['05:00',58],['05:30',60],['06:00',61],['06:30',62],['06:45',62],['07:00',62],['07:30',61],['08:00',59],['08:30',56],['09:00',54],['09:30',51],['10:00',48],['10:30',42],['11:00',36],['11:30',31],['12:00',30],['12:30',30],['13:00',28],['13:15',24],['13:30',20],['13:45',18],['14:00',19],['14:15',21],['14:20',22]];
+const EVENING = DAY.concat([['14:30',23],['15:00',26],['15:30',29],['16:00',30],['16:30',29],['17:00',27],['17:30',26],['18:00',25],['18:15',24]]);
+const YESTERDAY = [['00:00',28],['01:00',33],['02:00',39],['03:00',45],['04:00',50],['05:00',55],['06:00',59],['07:00',66],['08:00',64],['09:00',60],['10:00',57],['11:00',50],['12:00',44],['13:00',41],['14:00',45],['15:00',43],['16:00',38],['17:00',34],['18:00',31],['19:00',29],['20:00',27],['21:00',26],['22:00',27],['23:00',28],['23:45',29]];
+const MOMENTS = [{ name: 'Bezoek', icon: 'VISIT', at: '10:00', min: '1 uur 30 min' }, { name: 'Boodschappen', icon: 'GROCERIES', at: '13:00', min: '30 min' }];
+const LOGGED = MOMENTS.concat([{ name: 'Rust', icon: 'REST', at: '14:20', min: null }]);
+const Y_MOMENTS = [{ name: 'Therapie', icon: 'THERAPY', at: '10:30', min: '1 uur' }, { name: 'Dutje', icon: 'NAP', at: '13:30', min: '45 min' }, { name: 'Wandelen', icon: 'WALK', at: '16:00', min: '30 min' }];
+
+const FEEL = ['Niet moe', 'Een beetje moe', 'Best moe', 'Erg moe', 'Uitgeput'];
+
+function head(title = 'Energie') { return `<header class="en-head"><h1>${title}</h1>${setBtn()}</header>`; }
+
+function numberBlock({ stale = false } = {}) {
+  const when = stale ? ['rond 12:05', '2 uur geleden'] : state === 'evening' ? ['rond 18:15', '15 min geleden'] : ['rond 14:20', '35 min geleden'];
+  const level = stale ? 30 : state === 'evening' ? 24 : 22;
+  const sentences = stale
+    ? `<p class="en-p en-rule">Je horloge heeft een tijd niets doorgegeven. Open Garmin Connect op je telefoon.</p>`
+    : `<p class="en-p en-strong">Onder jouw grens van 25.</p><p class="en-p">Lager dan je gewoon hebt rond deze tijd (35 tot 50).</p>`;
+  const outlook = INSIGHTS ? `<button class="en-outlook" type="button" aria-haspopup="dialog"><span><b>Vanochtend:</b> minder dan je gewoon hebt.</span>${icon('chevR', 'i chev')}</button>` : '';
+  return `<section class="en-now" aria-label="Je energie nu" style="order:1">
+    <div class="en-date"><span>Maandag 7 december</span><a class="en-textbtn" href="#">${icon('chevL')}Gisteren</a></div>
+    <div class="en-read">
+      <p class="en-num"><span class="mk-bb" aria-hidden="true"></span><b class="num">${level}</b><span>van 100</span></p>
+      <p class="en-when${stale ? ' en-stale' : ''}"><span>${when[0]}</span><span>${when[1]}</span></p>
+    </div>
+    <div class="en-sentences">${sentences}</div>
+    ${outlook}
+    <details class="en-explain"${Q.get('explain') ? ' open' : ''}><summary>Wat is dit?</summary><div class="en-explain-body">
+      <p>Dit getal is je Body Battery: de energie die je Garmin-horloge meet. 100 is vol, 0 is leeg.</p>
+      <p>Het zakt als je bezig bent en stijgt als je rust of slaapt.</p>
+      <p>Je horloge stuurt het met wat vertraging. Daarom zie je hoe lang geleden het was.</p></div></details>
+  </section>`;
+}
+
+function doneList(moments, title = 'Vandaag gedaan') {
+  const rows = moments.length
+    ? moments.map((m) => `<button class="en-mrow" type="button" aria-haspopup="dialog"><span class="ic">${icon(m.icon)}</span><span class="nm"><b>${m.name}</b>${m.min ? `<span>${m.min}</span>` : ''}</span><span class="tm num">${m.at}</span>${icon('chevR', 'i chev')}</button>`).join('')
+    : `<p class="en-none">Nog niets vastgelegd.</p>`;
+  return `<div class="en-done"><h2>${title}</h2>${rows}</div>`;
+}
+
+function chartBlock(id, moments, title, alt) {
+  return `<section class="en-panel" aria-label="${title}" style="order:2"><figure>
+    <div class="en-chart" id="${id}"></div>${axis()}
+    <figcaption class="sr">${alt}</figcaption></figure>${doneList(moments, title === 'Je energie gisteren' ? 'Gisteren gedaan' : 'Vandaag gedaan')}</section>`;
+}
+
+function logBlock({ done = false, label = 'Wat deed je?' } = {}) {
+  const result = done ? `<p class="en-result" role="status">Vastgelegd: Rust om 14:20. <button class="en-textbtn" type="button">Ongedaan maken</button></p>` : `<p class="en-result" role="status"></p>`;
+  return `<div class="en-log" style="order:3"><button class="en-primary" type="button" aria-haspopup="dialog">${icon('plus')}${label}</button>${result}</div>`;
+}
+
+function checkBlock({ answered = false, order = 4, yesterday = false } = {}) {
+  if (answered) {
+    const ask = yesterday ? 'Ging je gisteren over je grens?' : 'Ging je vandaag over je grens?';
+    return `<section class="en-panel en-check" style="order:${order}" aria-label="Hoe moe">
+      <p class="en-answered"><span>Gevoel ${yesterday ? 'gisteren' : 'vandaag'}: <b>${yesterday ? 'Best moe' : 'Erg moe'}</b></span><button class="en-textbtn" type="button">Aanpassen</button></p>
+      ${yesterday ? '' : `<fieldset><legend class="en-p">${ask}</legend><div class="en-opts two" role="radiogroup" aria-label="${ask}">
+        <button class="en-opt" role="radio" aria-checked="false" type="button">Ja</button><button class="en-opt" role="radio" aria-checked="false" type="button">Nee</button></div></fieldset>`}
+    </section>`;
+  }
+  return `<section class="en-panel en-check" style="order:${order}">
+    <fieldset><legend class="en-h2">Hoe moe voel je je vandaag?</legend>
+    <div class="en-opts" role="radiogroup" aria-label="Hoe moe voel je je vandaag?">${FEEL.map((f) => `<button class="en-opt" role="radio" aria-checked="false" type="button">${f}</button>`).join('')}</div></fieldset>
+  </section>`;
+}
+
+function rowsBlock({ med = false, feeling = null, yesterday = false, noWake = false } = {}) {
+  const r = (dt, dd, w, cls = '') => `<div class="en-row ${cls}"><dt>${dt}</dt><dd>${dd}</dd>${w ? `<span class="w">${w}</span>` : ''}</div>`;
+  const rows = [
+    feeling ? r('Gevoel', feeling, null) : '',
+    noWake ? '' : r('Energie bij opstaan', '62', 'lager dan je gewoon'),
+    noWake ? '' : r(yesterday ? 'Laagste gisteren' : 'Laagste vandaag', '18', 'rond 13:45'),
+    r('Slaap', '6 u 52', 'zoals gewoonlijk'),
+    noWake ? '' : r('Stress gemiddeld','34 <small>van 100</small>', 'zoals gewoonlijk'),
+    // the two heart rows last, so the medication note follows them directly
+    med ? r('Rustpols', '58 <small>per min</small>', null, 'greyed') : r('Rustpols', '58 <small>per min</small>', 'hoger dan je gewoon'),
+    med ? r('HRV', '31 <small>ms</small>', null, 'greyed') : r('HRV', '31 <small>ms</small>', 'lager dan je gewoon'),
+  ].join('');
+  const note = med ? `<p class="en-rownote">Je gebruikt een middel dat je hartslag verandert. Daardoor zeggen je rustpols en HRV minder. Kijk vooral naar je energie en hoe je je voelt.</p>` : '';
+  return `<section class="en-sec" style="order:5" aria-labelledby="rows-h"><h2 id="rows-h">${yesterday ? 'Cijfers van gisteren' : 'Cijfers van vandaag'}</h2><dl class="en-rows">${rows}</dl>${note}</section>`;
+}
+
+function doors() {
+  return `<nav class="en-doors" style="order:6" aria-label="Meer over Energie">${INSIGHTS ? `<a class="en-door" href="#">Wat je ziet in je gegevens${icon('chevR', 'i chev')}</a>` : ''}<a class="en-door" href="#">Instellingen voor Energie${icon('chevR', 'i chev')}</a></nav>`;
+}
+
+const ALT = 'Grafiek van je energie vandaag. Bij opstaan 62. Laagste 18, rond 13:45. Nu 22, rond 14:20. Jouw grens is 25. Vastgelegd: bezoek om 10:00, boodschappen om 13:00.';
+let html = '';
+const two = (l, r) => `<main class="en-main en-cols"><div class="en-col">${l}</div><div class="en-col">${r}</div></main>`;
+
+switch (state) {
+  case 'consent':
+    html = head() + `<main class="en-main en-narrow"><section class="en-now">
+      <p class="en-p">Er zijn nieuwe afspraken over je energiegegevens. Lees ze om verder te gaan.</p>
+      <button class="en-primary" type="button" aria-haspopup="dialog">Afspraken lezen</button>
+      <p class="en-p2">Tot je akkoord geeft, bewaren we je gegevens, maar zie je ze hier niet.</p></section></main>` + caption('CONSENT_MISSING: a newer consent version than the one accepted. Only this; nothing else is read.');
+    break;
+  case 'loading':
+    html = head() + two(`<div class="en-now" aria-busy="true"><p class="sr" role="status">Laden</p><div class="en-skel" style="height:40px;max-width:16rem"></div><div class="en-skel" style="height:96px;max-width:20rem"></div><div class="en-skel" style="height:64px"></div></div><div class="en-skel" style="height:300px;order:2"></div>`, `<div class="en-skel" style="height:56px;border-radius:999px;order:3"></div><div class="en-skel" style="height:380px;order:4"></div>`) + caption('loading: static band blocks at the final positions (no shimmer); the number block keeps its height.');
+    break;
+  case 'nogarmin':
+    html = head() + two(
+      `<section class="en-now" style="order:1"><div class="en-date"><span>Maandag 7 december</span><a class="en-textbtn" href="#">${icon('chevL')}Gisteren</a></div>
+        <p class="en-p">Zonder Garmin zie je hier geen energie. Vastleggen en de vraag hoe moe je bent werken wel.</p>
+        <a class="en-door" href="#" style="border-top:1px solid var(--hair)">Garmin koppelen${icon('chevR', 'i chev')}</a></section>
+       <section class="en-panel" style="order:2">${doneList(MOMENTS).replace('class="en-done"', 'class="en-done" style="margin:0;border:0;padding:0"')}</section>`,
+      logBlock() + checkBlock() + doors()) + caption('NO_GARMIN: no number, no chart, no rows. Logging and the check work.');
+    break;
+  case 'nodata':
+    html = head() + two(
+      `<section class="en-now" style="order:1"><div class="en-date"><span>Maandag 7 december</span><a class="en-textbtn" href="#">${icon('chevL')}Gisteren</a></div>
+        <p class="en-p">Nog geen energie van vandaag. Draag je horloge en open Garmin Connect.</p>
+        ${INSIGHTS ? `<p class="en-outlook en-quiet">Je ochtend komt zodra je slaap binnen is.</p>` : ''}</section>
+       <section class="en-panel" style="order:2">${doneList([]).replace('class="en-done"', 'class="en-done" style="margin:0;border:0;padding:0"')}</section>`,
+      logBlock() + checkBlock() + rowsBlock({ noWake: true }) + doors()) + caption('NO_DATA_YET at 07:10: no line point today, so no chart (fewer than 3 points = text). Rows that exist show.');
+    break;
+  case 'yesterday':
+    html = `<header class="en-head" style="flex-direction:column;gap:0">${back('Vandaag')}<h1>Gisteren</h1></header>` + two(
+      `<div class="en-date" style="order:1;margin:0"><span>Zondag 6 december</span></div>` + chartBlock('c', Y_MOMENTS, 'Je energie gisteren', 'Grafiek van je energie gisteren. Bij opstaan 66. Laagste 26, rond 21:00. Jouw grens is 25.'),
+      logBlock({ label: 'Wat deed je gisteren?' }) + checkBlock({ answered: true, yesterday: true }) + rowsBlock({ yesterday: true, feeling: null }) + doors()) + caption('Gisteren: the same view without block 1. The check stays editable until the end of today.');
+    break;
+  default: {
+    const evening = state === 'evening';
+    const answered = state === 'answered';
+    const pts = evening ? EVENING : DAY;
+    const left = numberBlock({ stale: state === 'stale' }) + chartBlock('c', state === 'logged' ? LOGGED : MOMENTS, 'Je energie vandaag', ALT);
+    const right = logBlock({ done: state === 'logged' }) + (evening ? '' : checkBlock({ answered })) + rowsBlock({ med: state === 'med' }) + doors();
+    // from 16:00 an unanswered check moves up under the number (ADR 0034 §5.3): on the phone order 1 · 4 · 2 · 3 · 5 · 6;
+    // on a wide screen it heads the right column
+    html = head() + (evening
+      ? two(left.replace('style="order:2"', 'style="order:3"'), checkBlock({ order: 2 }) + right.replace('style="order:3"', 'style="order:4"'))
+      : two(left, right));
+    const caps = { ok: 'OK at 14:20, check not answered (card low, before 16:00).', logged: 'one tap on Rust: the marker and the row appear, the undo line stays 10 s.', evening: 'after 16:00, unanswered: the check sits under the number.', answered: 'check answered: one line + "Aanpassen"; the optional over-limit question follows.', stale: 'stale (2 h): the age leads, the stale line replaces the comparison.', med: 'medication yes: resting HR and HRV in ink2 without a comparison word, plus the note.' };
+    html += caption((caps[state] || '') + (INSIGHTS ? ' With the E9 parts.' : ''));
+  }
+}
+document.getElementById('app').innerHTML = shell(html);
+const c = document.getElementById('c');
+if (c) {
+  if (state === 'yesterday') chart(c, { points: YESTERDAY, limit: 25, moments: Y_MOMENTS, nowDot: false });
+  else chart(c, { points: state === 'evening' ? EVENING : state === 'stale' ? DAY.filter(([t]) => mins(t) <= mins('12:05')) : DAY, limit: 25, moments: state === 'logged' ? LOGGED : MOMENTS });
+}
+</script>
+</body>
+</html>

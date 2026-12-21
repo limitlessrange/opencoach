@@ -1,0 +1,7 @@
+{ "$status": 201, "$body": { "entries": [
+  { "id": 911, "date": "2026-12-01", "slot": "LUNCH", "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g", "kcal": 225, "proteinG": 8.0, "carbsG": 38.0, "fatG": 4.0,
+    "productCode": "8710400000001", "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": { "kcal": 375, "proteinG": 13.3, "carbsG": 63.3, "fatG": 6.7 }, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+  { "id": 912, "date": "2026-12-01", "slot": "LUNCH", "source": "ESTIMATE", "name": "Banaan", "brand": null, "amount": 120, "unit": "g", "portion": { "name": "stuk", "grams": 120, "ml": null }, "count": 1, "kcal": 105, "proteinG": 1.0, "carbsG": 27.0, "fatG": 0.0,
+    "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false },
+  { "id": 913, "date": "2026-12-01", "slot": "LUNCH", "source": "QUICK", "name": "Koffie met melk", "brand": null, "amount": 1, "unit": "serving", "kcal": 82, "proteinG": 5.0, "carbsG": 8.0, "fatG": 5.0,
+    "productCode": null, "recipeId": null, "plannedMealId": null, "fixedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false } ] } }

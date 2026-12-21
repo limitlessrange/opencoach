@@ -1,0 +1,2 @@
+{ "$status": 201, "$body": { "id": 11, "name": "Ontbijt", "kcal": 412, "proteinG": 14.0, "carbsG": 62.0, "fatG": 9.0, "items": [
+  { "id": 201, "source": "OFF", "name": "Havermout", "brand": "Huismerk", "amount": 60, "unit": "g", "portion": null, "count": null, "kcal": 225, "proteinG": 8.0, "carbsG": 38.0, "fatG": 4.0, "alcoholG": null } ] } }

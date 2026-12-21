@@ -1,0 +1,5 @@
+{ "messages": [
+    { "id": 3, "role": "USER", "text": "Kan kracht van woensdag naar de avond?", "createdAt": "2026-11-30T20:10:00Z", "proposalIds": [] },
+    { "id": 4, "role": "COACH", "text": "Woensdagavond ben je tot 20:00 bezet. Ik kan het naar 20:30 zetten.\n\nZal ik dat voorstellen?", "createdAt": "2026-11-30T20:10:20Z", "proposalIds": [] },
+    { "id": 5, "role": "COACH", "text": "Ik heb vandaag je basketbal rustiger gemaakt, omdat je weinig energie had:\n- gewone intensiteit\n- 60 minuten", "createdAt": "2026-12-01T06:40:10Z", "proposalIds": [7] }
+  ], "hasMore": true }

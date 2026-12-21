@@ -1,0 +1,55 @@
+# Agent OS Standards Index
+
+backend:
+  kotlin-style:
+    description: Kotlin conventions - constructor injection, immutability, nullability, sealed errors, no warnings
+  rest-api:
+    description: REST conventions - /api contract in ADR, ProblemDetail errors, validation, async sync trigger
+  time-and-clock:
+    description: Injected Clock, Garmin calendar dates vs zone, timestamptz vs timestamp, startTimeGMT parsing
+
+database:
+  migrations:
+    description: Flyway naming, never edit applied migrations, natural keys, single-tenant until ADR 0019 then user_id + RLS
+  raw-plus-parsed:
+    description: Parsed columns + raw jsonb per Garmin record, idempotent ON CONFLICT upserts, JDBC null handling
+
+frontend:
+  api-layer:
+    description: Same-origin /api proxy route, typed lib/api.ts mirroring the REST contract, no fetch libraries
+  design-anti-patterns:
+    description: The "looks AI-generated" list to avoid (palette, card grids, uppercase labels, flat hierarchy...), maintained by ui-ux-designer
+  ui-states:
+    description: Loading/empty/error/unreachable states, null as em dash, formatting via lib/format.ts
+
+garmin:
+  http-failure-modes:
+    description: Per-status/timeout/interrupt handling table (401 vs 403, 429/503, stalls, paging) and required tests
+  adding-an-endpoint:
+    description: Spec -> generate -> client method -> mapping -> fixture checklist for a new Garmin endpoint or stream
+  personal-api-client:
+    description: Garmin Personal API facts (token, ZIP/FIT download) and client retry/back-off/pacing behaviour
+  spec-deviations:
+    description: Registry of OBSERVED Garmin spec deviations (D1..), the single patch/typeMapping mechanism, fixture rules
+  sync-model:
+    description: Sync state per stream, contiguous coverage, planner rules, failure policy, activity enrichment
+
+global:
+  module-boundaries:
+    description: Hexagonal module dependency rules and where mapping, reads and writes belong
+  secrets:
+    description: Garmin key/token handling - sources, never log/persist/commit, missing key is a normal state
+
+process:
+  delegation:
+    description: Lead/implementer/reviewer roles, seven-part brief template, SubagentHandback hand-back (hook-saved file), worktree merge rules
+  retrospective:
+    description: Retro after each deliverable - retro pack, agentic-specialist analysis, apply, record in docs/retros
+  verification:
+    description: Commands that prove tests ran (test --rerun), cached tasks are not a pass, Docker-down reporting
+
+testing:
+  garmin-fixtures:
+    description: Fixture rules - official-spec contract test, app copies, generated FIT files, unsigned JWTs
+  test-levels:
+    description: Which test kind per module, tools, Docker needs, fakes over mocks, no real time or network, safety invariants (one predicate, one validator, property test with independent oracle)

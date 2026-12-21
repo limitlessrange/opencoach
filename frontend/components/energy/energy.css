@@ -1,0 +1,109 @@
+/*
+ * Energie (ADR 0034, design docs/design/energy/proposal.md; E8a: the consent sheet, the medication step, Instellingen ›
+ * Energie, the placeholder page). Prefix `en-` (sheet, buttons, options, text) and `es-` (the Energie settings page).
+ * Tokens only (--en-* in globals.css): text >= 20 px (24 large), targets >= 56, ink and ink2 for text (ink3 is not text here),
+ * no motion, no colour that carries meaning.
+ */
+
+/* ------------------------------------------------------------ shared text and buttons */
+.en-p { margin: 0; font-size: var(--en-text); line-height: var(--en-lh); color: var(--ink); max-width: 34rem; text-wrap: pretty; }
+.en-p2 { margin: 0; font-size: var(--en-small); line-height: 1.4; color: var(--ink2); max-width: 34rem; text-wrap: pretty; }
+.en-rule { padding-left: var(--sp-3); border-left: 3px solid var(--ink); }
+.en-primary, .en-secondary {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-height: var(--en-tap); padding: var(--sp-2) var(--sp-5);
+  border-radius: 999px; font: inherit; font-size: var(--en-text); font-weight: 640; line-height: 1.2; cursor: pointer;
+}
+/* the Energie Primary is a Primary (V5-3 §2.5, like the app's GcButton Primary): accent fill, on-accent label; an ink fill
+   with a surface label would read as a selected chip */
+.en-primary { border: 0; background: var(--accent); color: var(--on-accent); }
+.en-primary:active:not(:disabled) { background: var(--accent-press); color: var(--on-accent-press); }
+.en-secondary { border: 1.5px solid var(--ink); background: transparent; color: var(--ink); }
+.en-secondary.en-heavy { border-width: 2.5px; }
+.en-textbtn { display: inline-flex; align-items: center; min-height: var(--en-tap); padding: 0 var(--sp-2); margin-left: calc(-1 * var(--sp-2)); border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--en-text); font-weight: 600; cursor: pointer; }
+.en-textbtn { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; text-decoration-color: var(--ink2); }
+.en-actions { display: grid; gap: var(--sp-3); }
+/* two verbs: side by side only where each has room for its words, else stacked (Annuleren first) */
+.en-actions.en-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr)); }
+
+/* ------------------------------------------------------------ the sheet (phone = the whole screen on bg, wide = a 38rem panel) */
+.en-scrim { position: fixed; inset: 0; z-index: 30; overflow-y: auto; background: var(--bg); }
+.en-sheet { min-height: 100%; outline: none; }
+.en-sheet-in { max-width: 38rem; margin: 0 auto; padding: var(--sp-3) var(--gutter) var(--sp-8); display: grid; gap: var(--sp-5); }
+.en-sheet-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--en-tap); }
+.en-sheet-bar h1 { margin: 0; font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; text-wrap: balance; }
+.en-sheet-bar h1:focus { outline: none; }
+@media (min-width: 700px) {
+  .en-sheet { padding: var(--sp-8) var(--gutter); }
+  .en-sheet-in { background: var(--surface); border-radius: var(--r-sheet); padding: var(--sp-6) var(--sp-7) var(--sp-7); box-shadow: 0 0 0 1px var(--hair); }
+  .en-sheet-in .en-opt { background: var(--surface2); }
+}
+
+/* consent: the label column of the coach consent, stacked on a phone */
+.en-facts { display: grid; margin: 0; border-top: 1px solid var(--hair); }
+.en-facts > div { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); padding: var(--sp-4) 0; border-bottom: 1px solid var(--hair); }
+.en-facts dt { flex: 0 0 10rem; margin: 0; font-size: var(--en-small); font-weight: 640; color: var(--ink); line-height: 1.4; }
+.en-facts dd { flex: 1 1 16rem; min-width: 0; margin: 0; font-size: var(--en-text); line-height: var(--en-lh); }
+@media (max-width: 520px) { .en-facts dt { flex-basis: 100%; } }
+
+/* the medication question: Ja / Nee side by side, 56 px; the selected option has a heavy ink ring, never an ink fill */
+.en-opts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.en-opt {
+  display: flex; align-items: center; justify-content: center; min-height: var(--en-tap); padding: var(--sp-2) var(--sp-4); border: 0; border-radius: var(--r-control);
+  background: var(--surface2); box-shadow: inset 0 0 0 var(--edge-w) var(--edge); color: var(--ink); font: inherit; font-size: var(--en-text); font-weight: 500; line-height: 1.2; cursor: pointer;
+}
+.en-result { margin: 0; font-size: var(--en-text); line-height: var(--en-lh); font-weight: 560; color: var(--ink); }
+
+/* ------------------------------------------------------------ the placeholder page */
+.en-soon { display: grid; gap: var(--sp-4); max-width: 38rem; }
+.en-door { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--en-tap); padding: var(--sp-2) 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--en-text); font-weight: 600; color: var(--ink); }
+.en-door .ui-chev { width: 24px; height: 24px; color: var(--ink2); flex: none; }
+
+/* ------------------------------------------------------------ Instellingen › Energie (Settings grammar at Energie sizes) */
+.es-page { display: grid; gap: var(--sp-7); max-width: 38rem; min-width: 0; }
+.es-group { display: grid; gap: var(--sp-2); min-width: 0; }
+.es-group > h2 { margin: 0; font-size: var(--en-small); font-weight: 600; color: var(--ink2); }
+.es-rows { border-top: 1px solid var(--hair); }
+.es-rows > * { border-bottom: 1px solid var(--hair); }
+.es-page .nf-toggle { min-height: var(--en-tap); padding: var(--sp-3) 0; }
+.es-page .nf-toggle-h { font-size: var(--en-text); font-weight: 600; }
+.es-page .nf-sub { font-size: var(--en-small); }
+.es-page .nf-switch { width: 60px; height: 36px; }
+.es-page .nf-switch::after { top: 3px; left: 3px; width: 26px; height: 26px; }
+.es-page .nf-switch:checked::after { transform: translateX(24px); }
+.es-page .st-row { min-height: var(--en-tap); font-size: var(--en-text); box-shadow: none; padding: var(--sp-2) 0; }
+.es-page .st-val { font-size: var(--en-small); color: var(--ink2); }
+/* the Afspraken row is a button: no UA chrome, the text starts on the left edge like the rows above it */
+.es-page .es-consent { width: 100%; padding-inline: 0; margin: 0; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--en-text); text-align: left; cursor: pointer; }
+.es-page .st-row.st-link.es-consent { padding: var(--sp-2) 0; box-shadow: none; border-bottom: 1px solid var(--hair); } /* the Instellingen row inset and hairline (coach-settings.css) are not wanted inside the group's own rules; the group's bottom rule is */
+.es-page .st-row.st-link.es-consent::before { content: none; }
+.es-consent-tx { display: grid; gap: 2px; min-width: 0; }
+.es-consent-v { font-size: var(--en-small); color: var(--ink2); line-height: 1.4; }
+.es-consent .ui-chev { flex: none; width: 24px; height: 24px; color: var(--ink2); }
+.es-own { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--en-tap); }
+.es-own-ring { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; box-shadow: inset 0 0 0 var(--edge-w) var(--edge); color: var(--ink); }
+.es-own-ring svg { width: 24px; height: 24px; }
+.es-own-name { flex: 1; min-width: 0; text-align: left; overflow-wrap: anywhere; font-weight: 600; }
+.es-group > h2.es-title:focus { outline: none; }
+.es-group > h2.es-title:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+.es-title { font-size: var(--en-text); font-weight: 600; color: var(--ink); }
+.es-group > h2.es-title { font-size: var(--en-text); color: var(--ink); }
+.es-page .fn-result { font-size: var(--en-text); line-height: var(--en-lh); }
+.es-page .fn-hidden-link { min-height: var(--en-tap); font-size: var(--en-text); }
+.es-item .en-door { border-top: 0; border-bottom: 0; padding-top: 0; }
+.es-stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3) var(--sp-4); padding: var(--sp-3) 0; }
+.es-stepper .tx { display: grid; gap: 2px; min-width: 0; flex: 1 1 9em; }
+.es-stepper .tx b { font-size: var(--en-text); font-weight: 600; }
+.es-stepper .tx span { font-size: var(--en-small); color: var(--ink2); line-height: 1.4; }
+.es-step { display: flex; align-items: center; gap: var(--sp-2); }
+.es-step button { display: grid; place-items: center; width: var(--en-tap); height: var(--en-tap); padding: 0; border-radius: 50%; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 1.75rem; line-height: 1; cursor: pointer; }
+.es-step button[aria-disabled="true"] { color: var(--ink2); border-color: var(--edge); cursor: default; }
+.es-step output { min-width: 2.4ch; text-align: center; font-size: var(--fs-readout); font-weight: 640; font-variant-numeric: tabular-nums; font-stretch: 84%; line-height: 1; }
+.es-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; background: var(--seg-track); border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--hair); }
+.es-seg button { display: grid; place-items: center; min-height: var(--en-tap); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-inner); background: transparent; font: inherit; font-size: var(--en-text); color: var(--ink2); font-weight: 500; cursor: pointer; }
+/* Weergave is an ordinary settings page: its control is at the ordinary sizes, not the Energie ones */
+.es-display .es-seg button { min-height: var(--tap-min); font-size: var(--fs-body); }
+.es-seg button[aria-pressed="true"] { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
+.es-danger { margin-top: var(--sp-3); display: grid; gap: var(--sp-3); }
+.es-verb { display: flex; align-items: center; min-height: var(--en-tap); width: 100%; padding: 0 var(--sp-4); border: 0; border-radius: var(--r-panel); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--en-text); font-weight: 640; text-align: left; cursor: pointer; }
+.es-confirm { display: grid; gap: var(--sp-3); padding: var(--sp-4); background: var(--surface); border-radius: var(--r-panel); box-shadow: inset 0 0 0 2px var(--ink); }
+.es-skel { height: 76px; }

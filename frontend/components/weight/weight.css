@@ -1,0 +1,39 @@
+/* Gewicht (ADR 0028 item 8, redesign 8.2): the existing weight parts composed as one page. */
+.gw-main { gap: var(--sp-3); }
+.gw-latest { margin: 0; font-size: var(--fs-word); line-height: var(--lh-word); font-weight: 640; font-stretch: 84%; font-variant-numeric: tabular-nums; }
+.gw-when { font-size: var(--fs-sub); line-height: 1.4; font-weight: 400; font-stretch: 100%; color: var(--ink2); }
+.gw-sent { margin: 0; font-size: var(--fs-sub); }
+.gw-sent b { font-weight: 640; }
+.gw-none { margin: 0; font-size: var(--fs-sub); }
+.gw-source { margin: 0; max-width: 40rem; font-size: var(--fs-sub); color: var(--ink2); }
+.gw-rows { border-top: 1px solid var(--hair); max-width: 40rem; }
+.gw-rows .fd-door { margin: 0; border-top: 0; }
+.gw-rows .fd-door span { text-align: right; }
+/* ADR 0040 R4.1: the note belongs to Streefgewicht, so the row's hairline moves under the note. */
+.gw-rows .fd-door:has(+ .gw-goalnote) { border-bottom: 0; }
+.gw-goalnote { margin: 0; padding: 0 0 var(--sp-3); border-bottom: 1px solid var(--hair); font-size: var(--fs-footnote); line-height: 1.35; color: var(--ink2); text-wrap: pretty; }
+.gw-link { display: flex; align-items: center; min-height: var(--tap-min); font-size: var(--fs-sub); font-weight: 600; color: var(--ink); }
+.gw-hist { max-width: 40rem; }
+/* ADR 0036 section 7: fat and muscle, a readout. Neutral ink, no colour by verdict; the two lines are data (D7). */
+.gw-comp { max-width: 40rem; }
+.gw-comp .gw-sent, .gw-comp .gw-source { margin-top: var(--sp-2); }
+.gw-comp .gw-line { color: var(--ink); font-weight: 400; font-stretch: 100%; font-variant-numeric: tabular-nums; margin-top: var(--sp-1); }
+/* ADR 0037 C12, D11-D13: three small charts under the readout lines; title and range are HTML at normal width. */
+/* ADR 0038: running average in the weight hue, header row (title left, change right), dates and legend once, 16 above the foot. */
+.gw-comp-charts { margin-top: var(--sp-3); }
+.gw-chart-list { display: flex; flex-direction: column; gap: var(--sp-3); }
+.gw-chart-head { display: flex; align-items: baseline; column-gap: var(--sp-3); max-width: 360px; margin-bottom: var(--sp-1); }
+.gw-chart-title { flex: none; margin: 0; font-size: var(--fs-cap); font-weight: 560; color: var(--ink2); white-space: nowrap; }
+.gw-chart-change { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--fs-cap); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
+.gw-comp-chart svg { display: block; width: 100%; max-width: 360px; height: auto; aspect-ratio: 360 / 48; overflow: visible; }
+.gw-start { stroke: var(--edge); stroke-width: 1; }
+.gw-dot { fill: var(--ink3); stroke: none; }
+.gw-comp-charts .wk-avg.gw-gap { stroke-dasharray: 4 3; stroke-linecap: butt; }
+.gw-chart-dates { display: flex; justify-content: space-between; max-width: 360px; margin-top: var(--sp-1); font-size: var(--fs-cap); font-weight: 400; color: var(--ink3); white-space: nowrap; }
+.gw-legend { display: flex; flex-wrap: wrap; column-gap: var(--sp-4); row-gap: var(--sp-1); margin-top: var(--sp-2); font-size: var(--fs-cap); font-weight: 400; color: var(--ink3); }
+.gw-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gw-legend-item svg { flex: none; overflow: visible; }
+.gw-comp .gw-comp-charts + .gw-source { margin-top: var(--sp-4); }
+.gw-skel-top { height: 96px; max-width: 40rem; }
+.gw-skel-chart { height: 132px; max-width: 40rem; }
+.gw-err { margin: 0; font-weight: 560; }

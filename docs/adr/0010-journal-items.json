@@ -1,0 +1,27 @@
+{
+  "comment": "ADR 0010 section 1. Journal item catalogue; order = display order and the order of every list in the API (catalogue order). Backend enum JournalItem and frontend lib/journal.ts are each tested against this file. Names are default labels; design may reword them.",
+  "groups": [
+    { "id": "RECOVERY_CARE", "name": "Recovery care" },
+    { "id": "LIFESTYLE", "name": "Lifestyle" },
+    { "id": "STRESS_MOOD", "name": "Stress and mood" }
+  ],
+  "items": [
+    { "id": "SPORTS_MASSAGE", "group": "RECOVERY_CARE", "name": "Sports massage", "bodyParts": true },
+    { "id": "SAUNA", "group": "RECOVERY_CARE", "name": "Sauna", "bodyParts": false },
+    { "id": "STRETCHING", "group": "RECOVERY_CARE", "name": "Stretching or mobility", "bodyParts": true },
+    { "id": "PHYSIO", "group": "RECOVERY_CARE", "name": "Physio", "bodyParts": true },
+    { "id": "FOAM_ROLLING", "group": "RECOVERY_CARE", "name": "Foam rolling", "bodyParts": true },
+    { "id": "COLD_EXPOSURE", "group": "RECOVERY_CARE", "name": "Cold shower or ice bath", "bodyParts": false },
+    { "id": "ALCOHOL", "group": "LIFESTYLE", "name": "Alcohol", "bodyParts": false },
+    { "id": "LATE_CAFFEINE", "group": "LIFESTYLE", "name": "Caffeine after 14:00", "bodyParts": false },
+    { "id": "LATE_MEAL", "group": "LIFESTYLE", "name": "Late heavy meal", "bodyParts": false },
+    { "id": "SCREEN_IN_BED", "group": "LIFESTYLE", "name": "Screen in bed", "bodyParts": false },
+    { "id": "STRESSFUL_DAY", "group": "STRESS_MOOD", "name": "Stressful day", "bodyParts": false },
+    { "id": "TRAVEL", "group": "STRESS_MOOD", "name": "Travel", "bodyParts": false },
+    { "id": "ILL", "group": "STRESS_MOOD", "name": "Ill or getting ill", "bodyParts": false }
+  ],
+  "momentLabelOptions": {
+    "RELAXED": ["SPORTS_MASSAGE", "SAUNA", "STRETCHING", "PHYSIO", "FOAM_ROLLING", "COLD_EXPOSURE"],
+    "STRESSFUL": ["STRESSFUL_DAY", "TRAVEL", "ILL", "LATE_CAFFEINE"]
+  }
+}

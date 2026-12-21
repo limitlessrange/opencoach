@@ -1,0 +1,4 @@
+{ "$extends": "none/GET_week.json",
+  "$merge": { "view": "DRAFT",
+    "draft": { "id": 14, "status": "GENERATING", "source": "MODEL", "focus": "", "createdAt": "2026-12-01T12:00:00Z",
+               "mealieSync": "NONE", "fallbackReason": null } } }

@@ -1,0 +1,12 @@
+{ "date": "2026-12-01",
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "direction": "LOSE", "paceKgPerWeek": 0.5, "surplusKcal": 0, "paceCap": null, "trainingAdjustKcal": 200, "floorApplied": false },
+  "totals": { "kcal": 320, "proteinG": 21.0, "carbsG": 44.0, "fatG": 15.0 },
+  "remaining": { "kcal": 1930, "proteinG": 123 },
+  "intakeSource": "GARMINCOACH",
+  "incomplete": false,
+  "entries": [
+    { "id": 902, "date": "2026-12-01", "slot": "BREAKFAST", "source": "OFF", "name": "Griekse yoghurt 10%", "brand": "Huismerk", "amount": 150, "unit": "g", "kcal": 180, "proteinG": 13.0, "carbsG": 6.0, "fatG": 12.0, "productCode": "8710400000035", "recipeId": null, "plannedMealId": null, "per100": { "kcal": 120, "proteinG": 8.7, "carbsG": 4.0, "fatG": 8.0 }, "servingG": 150, "servingLabel": "1 bakje (150 g)", "editable": true, "hidden": false, "invalid": false },
+    { "id": 903, "date": "2026-12-01", "slot": "BREAKFAST", "source": "ESTIMATE", "name": "Granola", "brand": null, "amount": 40, "unit": "g", "kcal": 140, "proteinG": 8.0, "carbsG": 38.0, "fatG": 3.0, "productCode": null, "recipeId": null, "plannedMealId": null, "per100": null, "servingG": null, "servingLabel": null, "editable": true, "hidden": false, "invalid": false }
+  ],
+  "plannedMeals": [ { "plannedMealId": 40, "slot": "DINNER", "recipeName": "Linzensoep", "kcalPerServing": 420, "proteinPerServingG": 22, "logged": false } ],
+  "offAttribution": true }
