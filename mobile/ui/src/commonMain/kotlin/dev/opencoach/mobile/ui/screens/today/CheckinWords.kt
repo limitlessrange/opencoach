@@ -32,7 +32,7 @@ internal fun checkinLineText(line: CheckinLine, lang: Lang, taken: String): Chec
         is CheckinLine.Saved -> CheckinLineText(r[if (line.provisional) "checkin.savedProvisional" else "checkin.saved"], tick = true)
         CheckinLine.SavedShort -> CheckinLineText(r["checkin.savedShort"], tick = true)
         is CheckinLine.Taken -> CheckinLineText(taken, tick = true)
-        is CheckinLine.Failed -> CheckinLineText(r.w("checkin.failed", "answer" to checkinAnswerWord(line.answer, lang)), retry = true)
+        is CheckinLine.Failed -> CheckinLineText(r.w(if (line.offline) "checkin.failedOffline" else "checkin.failed", "answer" to checkinAnswerWord(line.answer, lang)), retry = true)
         CheckinLine.Refused -> CheckinLineText(r["checkin.refused"])
         is CheckinLine.AllOnce -> CheckinLineText(bindNumber(r.w("checkin.allOnce", "n" to line.n.toString()), line.n))
         is CheckinLine.AllSaved -> CheckinLineText(bindNumber(r.w("checkin.allSaved", "n" to line.n.toString()), line.n), tick = true)

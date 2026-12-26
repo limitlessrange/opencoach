@@ -240,7 +240,7 @@ export function WorkoutSheet({
           }}
         >
           {/* D92 / E34 (O3 fix B9): a D72 answer track of the nine kinds, nothing chosen (prefilled only from a plan item);
-              3 + 3 + 3, one per row below 360 px */}
+              3 + 3 + 3, one per row when the track is narrower than 20 rem (nogarmin.css) */}
           <div className="fa-field" data-field="kind">
             <p className="ng-label" id="ng-w-kind-h">
               {n("nog.workout.kind")}
@@ -270,7 +270,7 @@ export function WorkoutSheet({
             <p className="ng-label" id="ng-w-feel">
               {n("nog.workout.feel")}
             </p>
-            <Track label={n("nog.workout.feel")} options={INTENSITIES.map((i) => ({ value: i, label: w(`intensity.${i}`) }))} value={draft.intensity} onSelect={(v) => set("intensity", v)} />
+            <Track className="ng-track-row" label={n("nog.workout.feel")} options={INTENSITIES.map((i) => ({ value: i, label: w(`intensity.${i}`) }))} value={draft.intensity} onSelect={(v) => set("intensity", v)} />
             {err("intensity") && (
               <p className="fa-err" id="ng-w-feel-err">
                 {err("intensity")}

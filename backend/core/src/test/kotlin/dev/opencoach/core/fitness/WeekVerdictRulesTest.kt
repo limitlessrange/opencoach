@@ -4,12 +4,12 @@ import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.Load
 import dev.opencoach.core.dashboard.RangeStatus
 import dev.opencoach.core.dashboard.TrendDirection
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.model.Vo2MaxSport
-import dev.opencoach.core.port.FitnessAgePoint
-import dev.opencoach.core.status.AvailabilityStatus
-import dev.opencoach.core.status.AvailabilityUnit
-import dev.opencoach.core.status.RecoveryState
+import dev.opencoach.core.fitness.port.FitnessAgePoint
+import dev.opencoach.core.model.AvailabilityStatus
+import dev.opencoach.core.model.AvailabilityUnit
+import dev.opencoach.core.recovery.RecoveryState
 import dev.opencoach.core.status.m
 import dev.opencoach.core.status.range
 import dev.opencoach.core.status.statusDashboard

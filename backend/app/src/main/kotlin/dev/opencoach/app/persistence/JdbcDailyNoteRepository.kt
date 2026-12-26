@@ -1,10 +1,10 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.PartOfDay
-import dev.opencoach.core.port.DailyNote
-import dev.opencoach.core.port.DailyNoteRepository
-import dev.opencoach.core.port.NoteStatus
+import dev.opencoach.core.chat.PartOfDay
+import dev.opencoach.core.chat.port.DailyNote
+import dev.opencoach.core.chat.port.DailyNoteRepository
+import dev.opencoach.core.chat.port.NoteStatus
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
@@ -51,7 +51,7 @@ class JdbcDailyNoteRepository(private val jdbc: NamedParameterJdbcTemplate) : Da
 
     @Transactional
     override fun writeIfAbsent(userId: UserId, note: DailyNote, retainFrom: LocalDate): Boolean {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.DAILY_NOTE.key(userId)))
         jdbc.update("DELETE FROM coach_daily_note WHERE user_id = :userId AND note_date < :retainFrom", mapOf("userId" to userId.value, "retainFrom" to retainFrom))
         return jdbc.update(
             """
@@ -68,7 +68,7 @@ class JdbcDailyNoteRepository(private val jdbc: NamedParameterJdbcTemplate) : Da
 
     @Transactional
     override fun replace(userId: UserId, note: DailyNote, seenWrittenAt: Instant, retainFrom: LocalDate): Boolean {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.DAILY_NOTE.key(userId)))
         jdbc.update("DELETE FROM coach_daily_note WHERE user_id = :userId AND note_date < :retainFrom", mapOf("userId" to userId.value, "retainFrom" to retainFrom))
         return jdbc.update(
             """
@@ -93,9 +93,4 @@ class JdbcDailyNoteRepository(private val jdbc: NamedParameterJdbcTemplate) : Da
         writtenAt = checkNotNull(rs.instantOrNull("written_at")),
         feelAskActivityId = rs.getLong("feel_ask_activity_id").takeUnless { rs.wasNull() },
     )
-
-    private companion object {
-        /** Advisory-lock namespace for the daily note's write (bases in use: 21e9 .. 25e9, 27e9 here). */
-        const val LOCK_BASE = 27_000_000_000L
-    }
 }

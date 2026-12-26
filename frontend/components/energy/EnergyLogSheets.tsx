@@ -96,12 +96,15 @@ export function LogGridSheet({
  */
 export function OwnCategorySheet({
   initial,
+  inSettings = initial !== undefined,
   onSave,
   onDelete,
   onCancel,
 }: {
-  /** Edit (Instellingen > Energie, design 6.3): the form comes prefilled, the button says "Opslaan" and a delete verb follows. */
+  /** Edit (Instellingen > Energie, design 6.3): the form comes prefilled and a delete verb follows. */
   initial?: EnergyOwnCategory;
+  /** Opened from Instellingen > Energie, also for a new one: the button says "Opslaan", for nothing is logged there. */
+  inSettings?: boolean;
   onSave: (name: string, icon: IconName) => Promise<void>;
   onDelete?: () => Promise<void>;
   onCancel: () => void;
@@ -110,7 +113,7 @@ export function OwnCategorySheet({
   const e = energy.words as Words;
   const [name, setName] = useState(initial?.name ?? "");
   const [icon, setIcon] = useState<IconName | null>(initial?.icon ?? null);
-  const [problem, setProblem] = useState<"name" | "icon" | "exists" | "limit" | "failed" | null>(null);
+  const [problem, setProblem] = useState<"name" | "icon" | "both" | "exists" | "limit" | "failed" | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const cancelDelete = useRef<HTMLButtonElement>(null);
@@ -134,7 +137,8 @@ export function OwnCategorySheet({
 
   async function save() {
     if (busy) return;
-    if (trimmed === "") return setProblem("name");
+    // one tap says everything that is missing, as in the app
+    if (trimmed === "") return setProblem(icon === null ? "both" : "name");
     if (icon === null) return setProblem("icon");
     setProblem(null);
     setBusy(true);
@@ -149,7 +153,7 @@ export function OwnCategorySheet({
       else setProblem("failed");
     }
   }
-  const nameWord = problem === "name" ? e["energy.own.error.name"] : problem === "exists" ? e["energy.own.error.exists"] : null;
+  const nameWord = problem === "name" || problem === "both" ? e["energy.own.error.name"] : problem === "exists" ? e["energy.own.error.exists"] : null;
   return (
     <Sheet
       title={e["energy.own.title"]}
@@ -191,19 +195,19 @@ export function OwnCategorySheet({
             </button>
           ))}
         </div>
-        {problem === "icon" && (
+        {(problem === "icon" || problem === "both") && (
           <p className="ed-fielderror" role="alert">
             {e["energy.own.error.icon"]}
           </p>
         )}
       </fieldset>
       <button type="button" className="en-primary" aria-disabled={busy || undefined} onClick={() => void save()}>
-        {e[initial ? "energy.save" : "energy.own.saveLog"]}
+        {e[inSettings ? "energy.save" : "energy.own.saveLog"]}
       </button>
-      {!initial && <p className="en-p2">{fill(e["energy.own.after"], { name: trimmed || "…" })}</p>}
+      {!inSettings && <p className="en-p2">{fill(e["energy.own.after"], { name: trimmed || "…" })}</p>}
       {problem === "limit" && (
         <p className="ed-fielderror" role="alert">
-          {e["energy.log.limit"]}
+          {e[inSettings ? "energy.own.limitHere" : "energy.log.limit"]}
         </p>
       )}
       {problem === "failed" && (

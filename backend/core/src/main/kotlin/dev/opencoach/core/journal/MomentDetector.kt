@@ -3,7 +3,7 @@ package dev.opencoach.core.journal
 import dev.opencoach.core.dashboard.Mornings
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.journal.port.HeartRateSample
-import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.effect.port.InsightSession
 import dev.opencoach.core.journal.port.StoredBbEvent
 import java.math.BigDecimal
 import java.math.RoundingMode

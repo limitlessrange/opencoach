@@ -8,11 +8,11 @@ import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.BodySource
 import dev.opencoach.core.food.TargetLearning
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
-import dev.opencoach.core.port.PushFailure
-import dev.opencoach.core.port.PushResult
-import dev.opencoach.core.port.WeighInRefresh
+import dev.opencoach.core.notify.port.PushFailure
+import dev.opencoach.core.notify.port.PushResult
+import dev.opencoach.core.sync.WeighInRefresh
 import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightGrip
 import dev.opencoach.core.weight.WeightSlope
@@ -101,6 +101,60 @@ class NotificationServiceTest {
         assertThat(seen).containsExactly("11")
         assertThat(sender.sent).hasSize(1)
         assertThat(ledger.all(a)).hasSize(1)
+    }
+
+    @Test
+    fun `P5 a device whose login ends while the first one is being sent gets nothing, and the push keeps its claim`() {
+        val first = subscribe(endpoint = "https://push.example/first")
+        val second = subscribe(endpoint = "https://push.example/second")
+        run(11, "2026-12-02T10:00")
+        // The second device's session ends (its row goes: the repository reads it as not found) while the first one is being sent.
+        sender.whileSending = { if (it.id == first.id) devices.delete(a, second.id) }
+
+        assertThat(service.evaluate(a)?.subjects).containsExactly("11")
+
+        assertThat(sender.sent.map { it.first.id }).containsExactly(first.id)
+        assertThat(ledger.all(a).map { it.subject }).containsExactly("11")
+    }
+
+    @Test
+    fun `P5 when the only device's login ended after the choice and nobody accepted, the claim is given back`() {
+        val only = subscribe()
+        run(11, "2026-12-02T10:00")
+        var chosen = false
+        sender.whileSending = { chosen = true }
+        // The claim is taken in the transaction; the login ends right after it (the ledger already holds the row at that moment).
+        ledger.afterRecording = { devices.delete(a, only.id) }
+
+        assertThat(service.evaluate(a)).isNull()
+
+        assertThat(chosen).describedAs("nothing was sent").isFalse()
+        assertThat(sender.sent).isEmpty()
+        assertThat(ledger.all(a)).describedAs("nobody accepted: due again").isEmpty()
+    }
+
+    @Test
+    fun `P5 what is sent is the device as it is read right before the send`() {
+        val first = subscribe(endpoint = "https://push.example/first")
+        val second = subscribe(endpoint = "https://push.example/second")
+        run(11, "2026-12-02T10:00")
+        sender.whileSending = { if (it.id == first.id) service.updateDevice(a, second.id, enabled = null, label = "Nieuw label") }
+
+        service.evaluate(a)
+
+        assertThat(sender.sent.first { it.first.id == second.id }.first.label).isEqualTo("Nieuw label")
+    }
+
+    @Test
+    fun `P5 a device that is turned off while the first one is being sent gets nothing`() {
+        val first = subscribe(endpoint = "https://push.example/first")
+        val second = subscribe(endpoint = "https://push.example/second")
+        run(11, "2026-12-02T10:00")
+        sender.whileSending = { if (it.id == first.id) service.updateDevice(a, second.id, enabled = false, label = null) }
+
+        service.evaluate(a)
+
+        assertThat(sender.sent.map { it.first.id }).containsExactly(first.id)
     }
 
     @Test
@@ -251,6 +305,32 @@ class NotificationServiceTest {
 
         val trimmed = service.subscribe(a, Subscription("  https://push.example/t \n", " key ", "\tsecret ", "Mac", null, null))
         assertThat(trimmed).matches { it.endpoint == "https://push.example/t" && it.p256dh == "key" && it.auth == "secret" }
+    }
+
+    @Test
+    fun `P5 a relay address from an app session is stored with that session, a browser session is refused, no login means no session`() {
+        val relayAddress = FakePushSender.RELAY + "a".repeat(64)
+        val app = service.subscribe(a, Subscription(relayAddress, "key", "secret", "iPhone", null, null, CallerSession(41, app = true)))
+        assertThat(devices.sessions[app.id]).describedAs("the session of the app's request").isEqualTo(41L)
+
+        assertThatThrownBy { service.subscribe(a, Subscription(FakePushSender.RELAY + "b".repeat(64), "key", "secret", "iPhone", null, null, CallerSession(42, app = false))) }
+            .describedAs("a web session may not register a relay address").isInstanceOf(InvalidSubscriptionException::class.java)
+        assertThat(devices.all(a)).describedAs("nothing was stored for it").hasSize(1)
+
+        val noLogins = service.subscribe(a, Subscription(FakePushSender.RELAY + "c".repeat(64), "key", "secret", "iPhone", null, null, session = null))
+        assertThat(devices.sessions[noLogins.id]).describedAs("a server without logins").isNull()
+
+        val browser = service.subscribe(a, Subscription("https://push.example/browser", "key", "secret", "Mac", null, null, CallerSession(43, app = false)))
+        assertThat(devices.sessions[browser.id]).describedAs("a browser's device never has a session").isNull()
+    }
+
+    @Test
+    fun `P5 the same relay address from a second session moves the device to that session`() {
+        val relayAddress = FakePushSender.RELAY + "d".repeat(64)
+        val first = service.subscribe(a, Subscription(relayAddress, "key", "secret", "iPhone", null, null, CallerSession(1, app = true)))
+        val again = service.subscribe(a, Subscription(relayAddress, "key", "secret", "iPhone", null, null, CallerSession(2, app = true)))
+        assertThat(again.id).isEqualTo(first.id)
+        assertThat(devices.sessions[first.id]).isEqualTo(2L)
     }
 
     @Test

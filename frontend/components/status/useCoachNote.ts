@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
-import { getCoachNote } from "@/lib/api";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { getCoachNote, type FeelValue } from "@/lib/api";
 import { onRefresh } from "@/lib/refresh";
 
 /** ADR 0027 section 3: WRITING means the server is generating the note; the client reads once more after 6 s. */
@@ -17,15 +17,28 @@ const defaultTimer: NoteTimer = (fn, ms) => {
 
 const atTop = () => window.scrollY <= TOP_SLACK;
 
+/** What was tapped under the note for one workout (ADR 0027 N8): the stored answer, or null = the server takes none (404, 409). */
+export type NoteAnswer = { activityId: number; feel: FeelValue | null };
+/** The note as the server sent it; `feelAsk` is the workout it asks about (N8), null when it asks nothing. */
+type ReadNote = { text: string; writtenAt: string | null; feelAsk: number | null };
 /**
- * The coach note on Vandaag (ADR 0028 section 3, ADR 0027): `text` is the note when the server says READY, else null
+ * The note on show with the answer given under it. The page keeps the answer, not the card: the card is built anew when the window crosses
+ * the wide layout (a tablet is turned), and must not ask again then.
+ */
+export type ShownNote = ReadNote & { answer: NoteAnswer | null; onAnswer: (answer: NoteAnswer | null) => void };
+
+/**
+ * The coach note on Vandaag (ADR 0028 section 3, ADR 0027): the note when the server says READY, else null
  * (NONE, a failure, an unknown status: no card and no message). WRITING reads once more after 6 s, never a third time.
  * Re-reads on a visible tab and on the `note` refresh token. An answer is applied only while the page is at the top
  * (Vandaag never jumps while the person reads); when scrolled, it appears on the next read at the top. Only the newest
- * read may land. `timer` is injectable for tests.
+ * read may land; one that began after the answer and still asks means that the answer was taken back elsewhere: ask again.
+ * `timer` is injectable for tests.
  */
-export function useCoachNote(timer: NoteTimer = defaultTimer): { text: string; writtenAt: string | null } | null {
-  const [text, setText] = useState<{ text: string; writtenAt: string | null } | null>(null);
+export function useCoachNote(timer: NoteTimer = defaultTimer): ShownNote | null {
+  const [note, setNote] = useState<ReadNote | null>(null);
+  const [answered, setAnswered] = useState<NoteAnswer | null>(null);
+  const changes = useRef(0);
   const startTimer = useEffectEvent((fn: () => void, ms: number) => timer(fn, ms));
 
   useEffect(() => {
@@ -35,16 +48,18 @@ export function useCoachNote(timer: NoteTimer = defaultTimer): { text: string; w
       cancel?.();
       cancel = null;
       const mine = ++reads;
+      const before = changes.current;
       getCoachNote().then(
-        (note) => {
+        (answer) => {
           if (mine !== reads) return;
-          if (note.status === "WRITING") {
+          if (answer.status === "WRITING") {
             // one re-read only: a retry that is still WRITING ends the chain (the next trigger starts a new one)
             if (!isRetry) cancel = startTimer(() => read(true), NOTE_REREAD_MS);
             return;
           }
           if (!atTop()) return;
-          setText(note.status === "READY" ? { text: note.text, writtenAt: note.writtenAt ?? null } : null);
+          if (before === changes.current) setAnswered((a) => (a?.feel ? null : a));
+          setNote(answer.status === "READY" ? { text: answer.text, writtenAt: answer.writtenAt ?? null, feelAsk: answer.feelAsk?.activityId ?? null } : null);
         },
         () => undefined, // failures are silent: no card, no banner
       );
@@ -63,5 +78,9 @@ export function useCoachNote(timer: NoteTimer = defaultTimer): { text: string; w
     };
   }, []);
 
-  return text;
+  const onAnswer = (answer: NoteAnswer | null) => {
+    changes.current++;
+    setAnswered(answer);
+  };
+  return note && { ...note, answer: answered?.activityId === note.feelAsk ? answered : null, onAnswer };
 }

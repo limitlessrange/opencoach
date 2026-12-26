@@ -14,7 +14,6 @@ export const notify: Dict["notify"] = {
     "notify.resume": "Resume",
     "notify.allOff": "Turn everything off",
     "notify.allOn": "Turn everything back on",
-    "notify.app.hint": "This app can't receive notifications yet. Turn them on in the web app on your Home Screen.",
     "notify.here.title": "On this device",
     "notify.enable.intro": "At most {n} a day, and never during your quiet hours.",
     "notify.enable": "Turn on notifications",

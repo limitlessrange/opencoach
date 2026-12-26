@@ -5,9 +5,9 @@ import dev.opencoach.core.food.NutritionValidator
 import dev.opencoach.core.food.ValidatedGarminFood
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ActivityRepository
-import dev.opencoach.core.port.GarminDataSource
-import dev.opencoach.core.port.WellnessRepository
+import dev.opencoach.core.sync.port.ActivityRepository
+import dev.opencoach.core.sync.port.GarminDataSource
+import dev.opencoach.core.sync.port.WellnessRepository
 
 /** Fetches and stores the data of one [SyncStream] for one user. */
 internal interface StreamSyncer {

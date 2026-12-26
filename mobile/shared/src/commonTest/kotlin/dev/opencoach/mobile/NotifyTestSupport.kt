@@ -23,6 +23,8 @@ class FakeNotifyServer {
     var settings: String = Fixtures.notifySettings
     var devices: String = Fixtures.notifyDevices
     var workout: String = Fixtures.workoutDetailFeel
+    /** `GET /api/coach/note` (ADR 0027 N8). */
+    var coachNote = """{"status":"NONE"}"""
     var putStatus = 200
     /** What PUT answers when it is not the echo (the server's effective settings may differ from what was sent). */
     var putAnswer: String? = null
@@ -40,18 +42,58 @@ class FakeNotifyServer {
     var feelDeleteStatus = 204
     var network = false
 
+    /** ADR 0050 P6: the relay answer (`{"relay":null}` = this server cannot), and its status (404 = an older server). */
+    var appPush = """{"relay":"https://push.opencoach.nl"}"""
+    var appPushStatus = 200
+    /** `POST /devices` (ADR 0050 P2): the status, the problem `code` of a failure and the row it made (also added to the list the next `GET` answers). */
+    var subscribeStatus = 201
+    var subscribeCode = "BOOM"
+    var subscribeId = "13"
+    /** `Authorization` header of every request, in the order of [log]. */
+    val auth = ConcurrentLog<String?>()
+    /** A request of this path hangs until [release] is called (the late answers). */
+    var hangOn: String? = null
+    /** With [hangOn]: only requests of this method hang (null = every method of the path). */
+    private var hangMethod: String? = null
+    private var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** The row `POST /devices` made is added to the list the next `GET` answers (the real server's list has it); false = the list the page already holds is old. */
+    var listsNewRow = true
+
+    /** `GET /devices` answers this many times, then fails with a 500 (the read after an attempt that cannot be made). */
+    var deviceReadsBeforeFailing = Int.MAX_VALUE
+    private var deviceReads = 0
+
+    fun hold(path: String, method: String? = null) {
+        hangOn = path
+        hangMethod = method
+        gate = kotlinx.coroutines.CompletableDeferred()
+    }
+
+    fun release() {
+        gate?.complete(Unit)
+        hangOn = null
+        hangMethod = null
+    }
+
     /** The requests of [method] to [path] (the path may be a prefix), as `METHOD path body`. */
     fun writes(method: String, path: String): List<String> = log.filter { it.startsWith("$method $path") }
 
-    fun api(scope: TestScope): OpenCoachApi = OpenCoachApi(
+    /** [token] is what the client sends as its login (null = none): a one-off client of a way out carries the OLD login (ADR 0050 A4). */
+    fun api(scope: TestScope, token: String? = null, onUnauthenticated: () -> Unit = {}): OpenCoachApi = OpenCoachApi(
         "http://stub",
+        tokens = token?.let { t -> dev.opencoach.mobile.auth.InMemoryTokenStore().also { s -> s.useServer("http://stub"); s.set(t) } },
+        onUnauthenticated = onUnauthenticated,
+        client =
         HttpClient(MockEngine(MockEngineConfig().apply {
             dispatcher = StandardTestDispatcher(scope.testScheduler)
             addHandler { req ->
                 val path = req.url.encodedPath
                 val body = (req.body as? TextContent)?.text.orEmpty()
                 log += "${req.method.value} $path $body".trimEnd()
+                auth += req.headers[HttpHeaders.Authorization]
                 if (network) error("offline")
+                if (hangOn == path && (hangMethod == null || hangMethod == req.method.value)) gate?.await()
                 val json = headersOf(HttpHeaders.ContentType, "application/json")
                 val code = if (path.endsWith("/feel")) feelCode else if (path.endsWith("/test")) testCode else "BOOM"
                 fun fail(status: Int) = respond("""{"code":"$code"}""", HttpStatusCode.fromValue(status), json)
@@ -61,18 +103,39 @@ class FakeNotifyServer {
                         if (putStatus != 200) fail(putStatus) else respond(putAnswer ?: body, HttpStatusCode.OK, json)
                     path == "/api/notifications/pause" ->
                         if (pauseStatus != 200) fail(pauseStatus) else respond(pauseAnswer ?: settings, HttpStatusCode.OK, json)
-                    path == "/api/notifications/devices" -> respond(devices, HttpStatusCode.OK, json)
+                    path == "/api/notifications/app-push" ->
+                        if (appPushStatus != 200) respond("""{"code":"NOT_FOUND"}""", HttpStatusCode.fromValue(appPushStatus), json) else respond(appPush, HttpStatusCode.OK, json)
+                    path == "/api/notifications/devices" && req.method == HttpMethod.Post -> {
+                        if (subscribeStatus != 201) {
+                            respond("""{"code":"$subscribeCode"}""", HttpStatusCode.fromValue(subscribeStatus), json)
+                        } else {
+                            val row = """{"id":"$subscribeId","label":"iPhone · app","enabled":true,"createdAt":"2026-12-23T10:00:00Z","lastSuccessAt":null,"lastFailureAt":null}"""
+                            if (listsNewRow) devices = devices.trimEnd().dropLast(1) + "," + row + "]"
+                            respond(row, HttpStatusCode.Created, json)
+                        }
+                    }
+                    path == "/api/notifications/devices" ->
+                        if (deviceReads++ >= deviceReadsBeforeFailing) fail(500) else respond(devices, HttpStatusCode.OK, json)
                     path.startsWith("/api/notifications/devices/") && path.endsWith("/test") ->
                         if (testStatus != 200) fail(testStatus) else respond(testAnswer, HttpStatusCode.OK, json)
                     path.startsWith("/api/notifications/devices/") && req.method == HttpMethod.Patch ->
                         if (patchStatus != 200) fail(patchStatus) else respond("{}", HttpStatusCode.OK, json)
                     path.startsWith("/api/notifications/devices/") && req.method == HttpMethod.Delete ->
-                        if (deleteStatus != 204) fail(deleteStatus) else respond("", HttpStatusCode.NoContent)
+                        if (deleteStatus != 204) fail(deleteStatus) else {
+                            // The row is gone from the list the next GET answers, as on the real server.
+                            val gone = path.substringAfterLast('/')
+                            devices = kotlinx.serialization.json.JsonArray(
+                                kotlinx.serialization.json.Json.parseToJsonElement(devices).let { it as kotlinx.serialization.json.JsonArray }
+                                    .filter { (it as kotlinx.serialization.json.JsonObject)["id"]?.let { id -> (id as kotlinx.serialization.json.JsonPrimitive).content } != gone },
+                            ).toString()
+                            respond("", HttpStatusCode.NoContent)
+                        }
                     path.endsWith("/feel") && req.method == HttpMethod.Put ->
                         if (feelStatus != 200) fail(feelStatus)
                         else respond(body.dropLast(1) + ""","updatedAt":"2026-11-23T09:00:00Z"}""", HttpStatusCode.OK, json)
                     path.endsWith("/feel") && req.method == HttpMethod.Delete ->
                         if (feelDeleteStatus != 204) fail(feelDeleteStatus) else respond("", HttpStatusCode.NoContent)
+                    path == "/api/coach/note" -> respond(coachNote, HttpStatusCode.OK, json)
                     path.startsWith("/api/workouts/") -> respond(workout, HttpStatusCode.OK, json)
                     else -> fail(404)
                 }

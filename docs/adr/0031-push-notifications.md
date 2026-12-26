@@ -121,8 +121,8 @@ Review rulings (A3, 2026-12-02, opus review of 4ac0fafd):
 
 Re-review rulings (A4, 2026-12-02, opus re-review of b1629264):
 1. **Every push has the same size on the wire.** The plaintext is padded (RFC 8188: plaintext, 0x02, zero bytes) to
-   one fixed length, 3072 bytes, so the encrypted body is ~3.2 KB for every type and the test push (inside the 4 KB
-   limit of the push services). The RFC 8291 vector test stays unpadded through a parameter; a test proves a T5 and
+   one fixed length, 2048 bytes (3072 until ADR 0050 P2), so the encrypted body is 2150 bytes for every type and the test
+   push (inside the 4 KB limit of the push services, and of Apple's once it is base64). The RFC 8291 vector test stays unpadded through a parameter; a test proves a T5 and
    a T1 (with actions) give equal request body lengths.
 2. Re-subscribing a device that the server turned off (`POST /devices` with the same endpoint) clears
    `lastFailureAt`, like turning it on in the list.
@@ -130,7 +130,7 @@ Re-review rulings (A4, 2026-12-02, opus re-review of b1629264):
 4. A trailing dot in a push host is refused at subscribe (no `aud` with a dot).
 5. The app clears its "Niet opgeslagen." line on `FEEL_CLOSED`, as the web does.
 
-Payload (JSON, ≤ 3 KB before padding): `{type, title, body, url, tag, actions?: [{action, title}], activityId?}`.
+Payload (JSON, < 2 KB before padding): `{type, title, body, url, tag, actions?: [{action, title}], activityId?}`.
 One TTL of 12 h for every push incl. the test push (A3.1, which also replaces A2.8's 1 h); no `Topic` header; the
 notification `tag` (inside the encrypted payload) is the type, so a newer push of a type replaces the older one.
 

@@ -1,9 +1,8 @@
 package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.config.SyncAvailabilityCheck
-import dev.opencoach.app.config.SyncProperties
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.settings.SyncProperties
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.sync.SnapshotOutcome
 import dev.opencoach.core.sync.SyncAbort
@@ -20,7 +19,9 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -55,6 +56,7 @@ class SyncRoundTest {
         users,
         AuthProperties(enabled = authEnabled),
         energyPull = EnergyPullGate.NEVER,
+        clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
     )
 
     private fun completed(abort: SyncAbort? = null) = SyncOutcome.Completed(

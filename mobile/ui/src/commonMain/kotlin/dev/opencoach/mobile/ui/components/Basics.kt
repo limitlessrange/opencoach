@@ -22,9 +22,33 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -44,27 +69,183 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 
 // The plain building blocks of design v2 (§6, §7): panels with hairlines, section headers, ink buttons, own segmented
 // control, capsule chips. No Material Card/Button look; ripples replaced by a plain click (no elevation, no colour).
 
-/** A clickable without Material's ripple colour (the v2 indication is the state change itself). */
-@Composable
-fun Modifier.gcClickable(role: Role = Role.Button, enabled: Boolean = true, interactionSource: MutableInteractionSource? = null, onClick: () -> Unit): Modifier {
-    val own = remember { MutableInteractionSource() }
-    return this.clickable(interactionSource ?: own, indication = null, enabled = enabled, role = role, onClick = onClick)
+/** True on a part whose focus ring is drawn (keyboard focus only, #217); a test reads it, a picture cannot show a focus. */
+internal val GcFocusRing = SemanticsPropertyKey<Boolean>("gc.focusRing")
+private var SemanticsPropertyReceiver.gcFocusRing by GcFocusRing
+
+/** False where a section draws the rings of its own controls (the history section of Gewicht, D98 R2): `gcClickable` then draws none. */
+internal val LocalGcFocusRing = staticCompositionLocalOf { true }
+
+/** Where a panel sits: [Panel], a grouped `GcListSection` and a clipping list fill it with `onPlaced`; a plain holder, no state, so no recomposition. */
+internal class GcPanelBounds { var coords: LayoutCoordinates? = null }
+
+/**
+ * The panel a part sits in, or null (a plain section, no panel). A part without a shape of its own draws its ring by where it sits in the panel
+ * ([ringBox]): a full-width row 4 pt inside, anything else 4 pt outside to the left and right, and the box never leaves the panel, so the
+ * panel's own corners (20 pt) never cut it.
+ */
+internal val LocalGcPanel = androidx.compose.runtime.compositionLocalOf<GcPanelBounds?> { null }
+
+/** The ring's corner radius (stroke centre, design ruling for #217). */
+internal val RingRadius = 12.dp
+
+/** The gap between a ring and the part's bounds (inside for a full-width row in a panel, outside to the left and right otherwise). */
+internal val RingMargin = 4.dp
+
+/** The gap between the edge of a filled part and its ring (the ring then covers 2 to 4 dp from the edge). */
+internal val FilledRingGap = 2.dp
+
+/** The stroke of the focus ring (2 pt). */
+internal val FocusRingWidth = 2.dp
+
+/**
+ * The outer box of the ring in the part's own coordinates, in px: [left], [top], [right], [bottom] (before the stroke is taken in).
+ * No panel: [margin] outside to the left and right, [edge] inside above and below. In a panel ([box] = the part's place in the panel):
+ * a full-width row (edge to edge) is [margin] inside on all four sides; any other part is [margin] outside left and right, but never
+ * nearer than [margin] to the panel's edge, and [edge] inside above and below (the first row of a list is cut 1 pt at its top by the
+ * list's hidden hairline, the next row's hairline covers 1 pt at the bottom: the stroke stays whole, designer S1).
+ */
+internal fun ringBox(
+    width: Float, height: Float, margin: Float, box: androidx.compose.ui.geometry.Rect?, panelWidth: Float, panelHeight: Float, edge: Float = 0f,
+): FloatArray {
+    if (box == null) return floatArrayOf(-margin, edge, width + margin, height - edge)
+    val full = box.left <= 1f && box.right >= panelWidth - 1f
+    if (full) return floatArrayOf(margin, margin, width - margin, height - margin)
+    return floatArrayOf(
+        maxOf(-margin, margin - box.left), maxOf(edge, margin - box.top),
+        minOf(width + margin, panelWidth - margin - box.left), minOf(height - edge, panelHeight - margin - box.top),
+    )
 }
+
+/**
+ * A clickable without Material's ripple colour (the v2 indication is the state change itself). [role] has no default: the compiler asks at
+ * every place what the part is (Button: does something, opens or goes back; RadioButton + `selected`: one choice of several; Tab; Checkbox
+ * or Switch with a toggle state; #293). With a keyboard, focus draws a 2 pt ring over the content; a touch or VoiceOver focus draws nothing (#217).
+ * A part with a visible edge or fill passes its [shape] (the clip it has): the ring runs inside that edge. A part without one (a row, a text
+ * button, a link) gets the ring by where it sits ([ringBox]): radius 12, 4 pt outside left and right (2 pt clear of the text), a full-width
+ * row in a [Panel] or a grouped section 4 pt inside. [ring] null = `accentText` at the edge; a given colour marks a
+ * filled part: its label colour (`accentText` on the fill is 1.0 to 2.5, 3 is the least), and the ring stands 2 dp inside the edge.
+ */
+@Composable
+fun Modifier.gcClickable(
+    role: Role, enabled: Boolean = true, interactionSource: MutableInteractionSource? = null, shape: Shape = RectangleShape,
+    ring: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit,
+): Modifier {
+    val own = remember { MutableInteractionSource() }
+    return this.gcFocusRing(enabled, shape, ring).clickable(interactionSource ?: own, indication = null, enabled = enabled, role = role, onClick = onClick)
+}
+
+/**
+ * The keyboard focus ring of a part that has its own click (#295): a `toggleable`, a `selectable`, a Material button. It stands directly
+ * before that click in the chain; [shape] and [ring] as in [gcClickable], which draws the same ring.
+ *
+ * [material]: the part is a Material component. Material lays its touch target (44 pt, 56 with large text) around the part, inside the
+ * modifier it is given, so a ring there would run round the target and not round the button. The target is then laid here, outside the ring,
+ * and the component stands in [WithoutMaterialTarget].
+ */
+@Composable
+internal fun Modifier.gcFocusRing(
+    enabled: Boolean = true, shape: Shape = RectangleShape, ring: androidx.compose.ui.graphics.Color? = null, material: Boolean = false,
+): Modifier {
+    val accentText = Gc.colors.accentText
+    val target = if (material) LocalMinimumInteractiveComponentSize.current else Dp.Unspecified
+    // Focus is read with `onFocusChanged` (as BurnedEaten does), one plain state per part, no collector or effect.
+    var focused by remember { mutableStateOf(false) }
+    val input = LocalInputModeManager.current
+    val allowed = LocalGcFocusRing.current
+    val panel = LocalGcPanel.current
+    val place = remember { GcPanelBounds() }
+    // Read in the draw and semantics lambdas, not here: a focus change redraws, it does not recompose the caller.
+    // A disabled part has no focus of its own: with a focusable child in it, the focus event is the child's (not the part's), no ring.
+    val shown = { allowed && enabled && focused && input.inputMode == InputMode.Keyboard }
+    return this.semantics { if (shown()) gcFocusRing = true }
+        .onFocusChanged { focused = it.isFocused }
+        .then(if (target.isSpecified) Modifier.touchTarget(target) else Modifier)
+        .onPlaced { place.coords = it }
+        .drawWithContent {
+            drawContent()
+            if (shown()) {
+                val width = FocusRingWidth.toPx()
+                if (shape !== RectangleShape) {
+                    // A filled part (a colour is given): the ring stands 2 dp clear of the edge, so the fill shows on both sides of it and it does
+                    // not blend into the page behind the part (designer M1: capsule 1.00 against the dark page).
+                    val gap = if (ring == null) 0f else FilledRingGap.toPx()
+                    inset(gap + width / 2) { drawOutline(shape.createOutline(this.size, layoutDirection, this), ring ?: accentText, style = Stroke(width)) }
+                } else {
+                    val mine = place.coords?.takeIf { it.isAttached }
+                    val around = panel?.coords?.takeIf { it.isAttached }
+                    // The part's place in the panel (the app has no right-to-left layout).
+                    val box = if (mine != null && around != null) around.localBoundingBoxOf(mine, clipBounds = false) else null
+                    val r = ringBox(size.width, size.height, RingMargin.toPx(), box, around?.size?.width?.toFloat() ?: 0f, around?.size?.height?.toFloat() ?: 0f, edge = 1.dp.toPx())
+                    val radius = RingRadius.toPx()
+                    drawRoundRect(
+                        ring ?: accentText, topLeft = Offset(r[0] + width / 2, r[1] + width / 2), size = Size(r[2] - r[0] - width, r[3] - r[1] - width),
+                        cornerRadius = CornerRadius(radius, radius), style = Stroke(width),
+                    )
+                }
+            }
+        }
+}
+
+/** At least [size] of room in both directions with the part in the middle: Material's `minimumInteractiveComponentSize`. */
+private fun Modifier.touchTarget(size: Dp): Modifier = layout { measurable, constraints ->
+    val part = measurable.measure(constraints)
+    val least = size.roundToPx()
+    val width = maxOf(part.width, least)
+    val height = maxOf(part.height, least)
+    layout(width, height) { part.place((width - part.width) / 2, (height - part.height) / 2) }
+}
+
+/** The place of a Material component whose modifier holds `gcFocusRing(material = true)`: the target is already laid there. */
+@Composable
+internal fun WithoutMaterialTarget(content: @Composable () -> Unit) =
+    androidx.compose.runtime.CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified, content = content)
+
+/**
+ * A text that starts with or holds a drawn check mark says its words without it (#293): the screen reader gets [shown] through
+ * `withoutTick`. [extra] sets more semantics (a live region). A text without a mark is left as it is.
+ */
+fun Modifier.spokenWithoutTick(shown: String, extra: SemanticsPropertyReceiver.() -> Unit = {}): Modifier {
+    val spoken = dev.opencoach.mobile.text.withoutTick(shown)
+    return if (spoken == shown) semantics(properties = extra) else clearAndSetSemantics { text = AnnotatedString(spoken); extra() }
+}
+
+/**
+ * One spoken sentence for a whole part (#83): [label] is all a screen reader says, the words drawn under it leave the spoken tree. On iOS
+ * Compose reads a merged node's own description and then the text of each node under it, so `semantics(mergeDescendants = true)
+ * { contentDescription = … }` over drawn words is read twice ("Gereedheid 82, Gereedheid 82"). Put it after `gcClickable` and `testTag`: it
+ * clears what stands after it in the chain. [label] holds every word the part shows, and nothing under it is a stop of its own (a button, a
+ * field). [extra] sets more semantics (selected, a live region).
+ */
+fun Modifier.spokenOnce(label: String, extra: SemanticsPropertyReceiver.() -> Unit = {}): Modifier =
+    clearAndSetSemantics { contentDescription = label; extra() }
+
+/**
+ * One text that is only drawn: a number, a period or a key inside a chart whose sentence or rows say it already (#304). For the text itself,
+ * never for a part with texts in it: on iOS it hides the node it stands on and nothing under it (there: `clearAndSetSemantics { }`).
+ */
+fun Modifier.drawnOnly(): Modifier = semantics { hideFromAccessibility() }
 
 /** A grouped panel: surface, radius 14, padding 16, no shadow. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, padding: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier.fillMaxWidth().clip(Gc.shapes.panel).background(Gc.colors.surface).then(if (padding) Modifier.padding(Gc.spacing.panel) else Modifier),
-        content = content,
-    )
+    val place = remember { GcPanelBounds() }
+    androidx.compose.runtime.CompositionLocalProvider(LocalGcPanel provides place) {
+        Column(
+            modifier.fillMaxWidth().onPlaced { place.coords = it }.clip(Gc.shapes.panel).background(Gc.colors.surface).then(if (padding) Modifier.padding(Gc.spacing.panel) else Modifier),
+            content = content,
+        )
+    }
 }
 
 /** A 1 px hairline. */
@@ -77,11 +258,22 @@ fun Hairline(modifier: Modifier = Modifier) {
 /** "Laatste training ............ Alle ›": a section label outside a panel, with an optional link. */
 @Composable
 fun SectionHeader(title: String, link: String? = null, onLink: (() -> Unit)? = null) {
+    val dots = rememberDotParts(title)
+    // At an accessibility size the link goes under the title, on its left edge: beside it the title stood in a column of one word ("Alle 8 ›", #323).
+    if (link != null && onLink != null && Gc.a11y.accessibilitySize) {
+        Column(Modifier.fillMaxWidth().padding(top = Gc.spacing.s4, bottom = Gc.spacing.s8)) {
+            BreakText(dots.shown, style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.semantics { heading() }.then(dots.spoken))
+            Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button, onClick = onLink), contentAlignment = Alignment.CenterStart) {
+                Text("$link ›", style = Gc.type.subhead, color = Gc.colors.ink)
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s4, bottom = Gc.spacing.s8), verticalAlignment = Alignment.CenterVertically) {
-        BreakText(title, style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.weight(1f).semantics { heading() })
+        BreakText(dots.shown, style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.weight(1f).semantics { heading() }.then(dots.spoken))
         if (link != null && onLink != null) {
             // The 44 pt touch target is centred on the text, so the link lines up with the label.
-            Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(onClick = onLink).padding(start = Gc.spacing.s8), contentAlignment = Alignment.Center) {
+            Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button, onClick = onLink).padding(start = Gc.spacing.s8), contentAlignment = Alignment.Center) {
                 Text("$link ›", style = Gc.type.subhead, color = Gc.colors.ink)
             }
         }
@@ -115,7 +307,7 @@ fun RootTitle(title: String, subtitle: String? = null, trailing: (@Composable ()
 @Composable
 fun RoundIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(CircleShape).background(Gc.colors.surface).gcClickable(onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(44.dp).clip(CircleShape).background(Gc.colors.surface).gcClickable(role = Role.Button, shape = CircleShape, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.size(22.dp)) }
 }
@@ -149,7 +341,7 @@ fun Segmented(
     val ax = Gc.a11y.accessibilitySize
     val density = androidx.compose.ui.platform.LocalDensity.current
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    val base = if (compact) Gc.type.footnote else Gc.type.subheadRegular
+    val base = (if (compact) Gc.type.footnote else Gc.type.subheadRegular).inShape()
     // V5-2 §15.2: each segment is as wide as its one-line label (measured at the chosen weight 640, the wider) + 2 x 12 padding.
     // The compact control (food.md 4.2: four long words in a narrow panel) keeps its small padding so they stay on one row where they fit.
     val pad = if (compact) 4.dp else SEGMENT_PAD
@@ -176,11 +368,12 @@ fun Segmented(
                         // keeps [minHeight] and is drawn inset in it. Knob `surface` on a `surface2` track, a 1.5 pt `accent-text` ring + 640.
                         Box(
                             Modifier.weight(weights[k]).heightIn(min = maxOf(44.dp, minHeight + TrackInset * 2))
-                                .gcClickable(role = Role.RadioButton) { onSelect(i) }.semantics { this.selected = on },
+                                .gcClickable(role = Role.RadioButton, shape = androidx.compose.foundation.shape.RoundedCornerShape(9.dp)) { onSelect(i) }.semantics { this.selected = on },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
-                                Modifier.fillMaxWidth().padding(horizontal = 2.dp).heightIn(min = minHeight).clip(KnobShape).background(if (on) sel.fill else sel.track)
+                                // At an accessibility size the knob is taller than its 44 cell: the track's own inset keeps it off the edge and off the next row (#283).
+                                Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = if (ax) TrackInset else 0.dp).heightIn(min = minHeight).clip(KnobShape).background(if (on) sel.fill else sel.track)
                                     .then(if (on) Modifier.border(BorderStroke(SELECTED_RING, c.accentText), KnobShape) else Modifier)
                                     .padding(horizontal = pad - 2.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
@@ -198,7 +391,7 @@ fun Segmented(
 
 /** A capsule chip; `dashed` for the dismissal chips ("Een dutje", "Iets anders"), `selected` = ink fill. */
 @Composable
-fun Chip(text: String, modifier: Modifier = Modifier, selected: Boolean = false, dashed: Boolean = false, onClick: () -> Unit) {
+fun Chip(text: String, modifier: Modifier = Modifier, selected: Boolean = false, dashed: Boolean = false, role: Role = Role.Button, onClick: () -> Unit) {
     val c = Gc.colors
     val shape = Gc.shapes.capsule
     val base = modifier.heightIn(min = 44.dp).clip(shape)
@@ -208,9 +401,10 @@ fun Chip(text: String, modifier: Modifier = Modifier, selected: Boolean = false,
         else -> base.border(BorderStroke(1.dp, c.hair), shape)
     }
     Box(
-        styled.gcClickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected }.padding(horizontal = 14.dp, vertical = 10.dp),
+        styled.gcClickable(role = role, shape = shape, ring = if (selected) c.surface else null, onClick = onClick)
+            .semantics { if (role == Role.Checkbox) toggleableState = ToggleableState(selected) else this.selected = selected }.padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { BreakText(text, style = Gc.type.subheadRegular, color = if (selected) c.surface else if (dashed) c.ink2 else c.ink) }
+    ) { BreakText(text, style = Gc.type.subheadRegular.inShape(), color = if (selected) c.surface else if (dashed) c.ink2 else c.ink) }
 }
 
 private fun Modifier.drawDashedCapsule(color: androidx.compose.ui.graphics.Color): Modifier = this.drawBehind {

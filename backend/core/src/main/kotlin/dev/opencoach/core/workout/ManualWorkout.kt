@@ -1,7 +1,7 @@
 package dev.opencoach.core.workout
 
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
 import java.time.Instant
 import java.time.LocalDate
 
@@ -18,7 +18,10 @@ data class ManualWorkoutDraft(
     val intensity: Intensity,
     val distanceKm: Double?,
     val planItem: Long?,
-)
+) {
+    /** ADR 0048 R2: the title and the numbers are the person's own; a log line or an exception message cannot leak them. */
+    override fun toString(): String = "ManualWorkoutDraft(redacted)"
+}
 
 /** One stored V47 `manual_workout`. Never an `activity`, never sent to Garmin. */
 data class ManualWorkout(
@@ -32,4 +35,7 @@ data class ManualWorkout(
     val planItem: Long?,
     val createdAt: Instant,
     val updatedAt: Instant,
-)
+) {
+    /** ADR 0048 R2. */
+    override fun toString(): String = "ManualWorkout(redacted)"
+}

@@ -10,7 +10,8 @@ Each entry needs a synthesized fixture that FAILS the upstream spec and PASSES t
 entry and confirm its test fails. Never copy real values into fixtures.
 A semantic-only deviation (same type, different meaning, e.g. a unit: D8) cannot fail the validator: the patch replaces
 the field's description, the test asserts the upstream vs effective description plus a fixture value that only the
-real meaning allows (e.g. weight > 500), and the adapter test proves the conversion.
+real meaning allows (e.g. weight > 500), and the adapter test proves the conversion. When the spec says nothing about the
+value (D12: a 0 for "not measured"), there is no description to correct: no patch, the adapter test alone proves it.
 
 | ID | Endpoint / schema | Field | Spec | Garmin returns (observed 2026-11-18) | Mechanism |
 |---|---|---|---|---|---|
@@ -25,6 +26,7 @@ real meaning allows (e.g. weight > 500), and the adapter test proves the convers
 | D9 | `goal-service/goal/user/effective/weightgoal` / `UserGoalDTO` | `startDate,endDate,updateDate,createDate` | ConnectDate/ConnectTimestamp object | strings, `endDate` null (2026-11-29, shape log) | patch -> `string`; adapter `lenientDate` (ISO date, ISO date-time, epoch ms; unparseable -> null) (ADR 0021 R31) |
 | D10 | `nutrition-service/food/logs/{date}` / `DailyNutritionSummaryDTO` | `dayStartTime`, `dayEndTime` | `LocalTime` object | strings (2026-11-29, shape log `mealDate:string, dayStartTime:string, dayEndTime:string, mealDetails:[], loggedFoodsWithServingSizes:[]`) | patch -> `string`; unused by the adapter (ADR 0022 F4) |
 | D11 | `wellness/bodyBattery/reports/daily` / `BodyBatteryDailyReportDTO` | `bodyBatteryValuesArray[][]` | `[[object]]` | `null` cells (2026-12-01, shape log `bodyBatteryValuesArray:[[number\|null]]`, error at `ArrayList[0]->ArrayList[1]`; the whole day failed to map) | same as D6: patch `items.nullable` + `items.items.nullable`; the adapter skips a null row or a row with a null cell |
+| D12 | `weight-service/weight/range` / `DateWeightDTO` | `bodyFat`, `muscleMass`, `bodyWater` | a measurement or absent | `0` on a weigh-in without a body measurement (2026-12-24, seen as charts that start at 0 in feedback #303, not in a raw record) | semantic only, no patch: the spec does not describe the case; the adapter's `measured()` reads <= 0 as null, `V69` repairs stored rows (ADR 0048 R42) |
 
 Validation conventions (not deviations): JSON `null` counts as an absent property (optional fields are nullable);
 fields not in the spec are ignored. Generator naming (not deviations, also in the patch file / build script): schema `UUID` -> `ConnectUuid` (patch `move`;

@@ -145,7 +145,7 @@ describe("Taalmodel: the model picker", () => {
   });
 
   it.each([
-    [400, "INVALID_URL", "Adres", "Dit is geen geldig adres, bijvoorbeeld http://localhost:11434/v1/."],
+    [400, "INVALID_URL", "Adres", "Dit adres kan niet. Gebruik https://, of http:// voor een server thuis, zoals http://localhost:11434/v1/."],
     [400, "INVALID_FORMAT", "API-sleutel", "Vul de API-sleutel opnieuw in: het adres is veranderd."],
     [502, "COACH_UNREACHABLE", "Adres", "Niet bereikbaar op dit adres."],
     [422, "COACH_KEY_REJECTED", "API-sleutel", "Het taalmodel kent deze sleutel niet."],
@@ -180,13 +180,19 @@ describe("Taalmodel: the model picker", () => {
     expect(screen.queryByLabelText("Adres")).toBeNull();
   });
 
-  it("an empty address is the address error, without a request", async () => {
+  it("an empty address asks for the address without a request and says nothing about models (#297)", async () => {
     const fetch = await open();
     await userEvent.click(screen.getByRole("radio", { name: "Anders" }));
     await userEvent.clear(screen.getByLabelText("Adres"));
     await userEvent.click(row());
-    expect(await screen.findByText("Dit is geen geldig adres, bijvoorbeeld http://localhost:11434/v1/.")).toBeInTheDocument();
+    expect(await screen.findByText("Vul het adres van de server in.")).toBeInTheDocument();
+    expect(screen.queryByText("Deze server gaf geen modellen terug. Typ de naam zelf.")).toBeNull();
     expect(fetch.calls().filter((c) => c === LIST)).toHaveLength(0);
+    // with the address there, the next tap asks that server
+    await userEvent.type(screen.getByLabelText("Adres"), "https://example.org/v1/");
+    await userEvent.click(row());
+    await screen.findByRole("listbox");
+    expect(fetch.calls().filter((c) => c === LIST)).toHaveLength(1);
   });
 
   it("editing the address drops the loaded list: the next tap loads again", async () => {

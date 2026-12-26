@@ -28,6 +28,15 @@ enum AppTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// #90 (p1-app-rulings): where the domain switcher (Presteren, Herstel, Slaap & stress) stands. Exactly one place at every size: the native bar's
+/// picker, or (a phone, any accessibility size, "Grote letters en veel contrast") the page's own segmented with the bar showing the title. Kotlin gets
+/// this same answer (`DomainSwitcherInPage`), so there are never two switchers or none.
+enum DomainSwitcher {
+    static func inPage(compact: Bool, accessibilitySize: Bool, largeText: Bool) -> Bool {
+        compact || accessibilitySize || largeText
+    }
+}
+
 extension AppTab {
     /// ADR 0033 section 3.3: the tabs on show for the keys Kotlin lists (`VisibleTabKeys`), in the fixed order Vandaag · Coach · [Eten] ·
     /// [Week] · Verloop. No keys (nothing known) or no key this app knows shows all five: never an empty tab bar.
@@ -37,6 +46,15 @@ extension AppTab {
         // Six tabs (Energie, Eten and Week all on) do not fit a phone: Week leaves the bar and is reached from Vandaag's Gepland row.
         if compact && tabs.count > 5 { tabs.removeAll { $0 == .week } }
         return tabs.isEmpty ? fiveTabs : tabs
+    }
+
+    /// #93 (p1-app-rulings): the bar holds at most five tabs in a compact window and in a regular one under 1000 pt (iPad portrait, Split View,
+    /// Stage Manager; at 834 the system hid the sixth behind a chevron); from 1000 pt it holds all, up to six. `width` is the window's, so Split View and Stage
+    /// Manager follow. Unknown (0) counts as narrow.
+    static let sixTabsFromWidth: CGFloat = 1000
+
+    static func fiveAtMost(compact: Bool, width: CGFloat) -> Bool {
+        compact || width < sixTabsFromWidth
     }
 
     /// The default tab bar: Vandaag · Coach · Eten · Week · Verloop.
@@ -82,6 +100,17 @@ enum RouteDecision: Equatable {
     /// segment starts ("", "body" or "body:add").
     case verloopDagboek(String)
     case push
+    /// #90: a domain page asks for another domain page (the in-page switcher): it takes the place of the top route, so back goes
+    /// where the first domain page came from, as the bar's picker did.
+    case replaceTop
+
+    /// The three domain pages of Vandaag (D23); the in-page and the bar's switcher choose between them.
+    static let domains = ["presteren", "herstel", "slaap"]
+
+    /// The route is one of those pages: `today` with a domain key, with or without a `:<focus>`.
+    static func isDomainPage(_ r: Route) -> Bool {
+        r.key == "today" && domains.contains(String(r.arg.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""))
+    }
 
     /// The `journal` arguments that are Dagboek's roots; a body region (`body:<region>[|<part>]`) is a page pushed on top.
     /// Kotlin's `VerloopHolder.isDagboekRoot` is the same rule (a Kotlin test pins its cases).
@@ -89,7 +118,10 @@ enum RouteDecision: Equatable {
 
     /// [onTodayRoot]: the request comes from Vandaag's own root page (not a page pushed on it).
     /// [weekInBar]: false when Week left a phone's bar (ADR 0034 section 1.2): a door to Week then pushes it in the stack that asked.
-    static func of(_ next: Route, from tab: AppTab, onTodayRoot: Bool, weekInBar: Bool = true) -> RouteDecision {
+    static func of(_ next: Route, from tab: AppTab, onTodayRoot: Bool, weekInBar: Bool = true, top: Route? = nil) -> RouteDecision {
+        // #90: only the switcher's plain domain key from a domain page replaces; Vandaag's answer rows, Week, a spot, cijfers and a
+        // `herstel:<focus>` door still push.
+        if let top, isDomainPage(top), next.key == "today", domains.contains(next.arg) { return .replaceTop }
         if next.key == "week" && !weekInBar { return .push }
         if next.key == "coach" { return .selectTab(.coach, focusComposer: next.arg == "focus") }
         // ADR 0024 §4.4: the check-in's link, Vandaag's doors, ⌘J and the coach's `journal` link from every tab.
@@ -141,6 +173,140 @@ enum ShellCommand: Equatable {
     case journal
     case fetch
     case settings
+    /// ADR 0050 A6: a tap on a notification (its url, "" = none), run after the sheet that was up has gone.
+    case pushTap(String)
+}
+
+/// What the shell does with a tap on a notification (ADR 0050 A6), as a pure function of the moment.
+enum PushTapStep: Equatable {
+    /// Not yet: the login check or the first-run flow is still going. The tap stays in the inbox.
+    case wait
+    /// Not logged in (the login screen, or the forced password change): the tap is dropped, never kept for a later login.
+    case drop
+    /// Open the page now.
+    case open
+    /// A sheet that holds nothing unsaved is up: it goes, then the page opens.
+    case openAfterSheet
+    /// A form with unsaved edits is open: ask first, as any other way out does.
+    case askFirst
+    /// The page is the one already open (the Settings sheet and `/settings`): nothing happens and the tap is done.
+    case ignore
+}
+
+/// The question a tap asks while a form with unsaved edits is open (ADR 0050 A6): the words and the clean-up are those of that form's own way out.
+struct PushAsk: Equatable {
+    let url: String
+    /// The ten recovery codes of Tweede stap are on screen: the dialog is that page's own (`second.codesLeave`), not the general form question.
+    let codes: Bool
+
+    var titleKey: String { codes ? "secondCodesLeave" : "formDiscardTitle" }
+    var discardKey: String { codes ? "secondCodesDone" : "formDiscard" }
+    var stayKey: String { codes ? "secondCodesStay" : "formKeepEditing" }
+
+    /// The sheet went by another way (a save that closes it, Klaar) while the question stood: the question is gone and its tap goes on. Returns the url.
+    static func take(_ ask: inout PushAsk?) -> String? {
+        defer { ask = nil }
+        return ask?.url
+    }
+}
+
+/// A tap whose page Kotlin has not answered yet (the functions are not read): when the asking began and where the person was.
+struct PushTapAsking: Equatable {
+    let tap: PushTapInbox.Tap
+    let since: Date
+    let screen: String
+}
+
+enum PushTapRules {
+    static let settingsUrl = "/settings"
+
+    /// [auth] is the shell's word for the session check ("checking", "ready", "login", "mustchange"). [dirty]: the open sheet holds unsaved edits.
+    /// [saving]: a form is saving (also Tweede stap): nothing leaves a form that is saving, the tap waits. [settingsUp]: the Settings sheet is the one on screen;
+    /// [url] is the tap's, so `/settings` over it is the page that is already open.
+    static func step(auth: String, onboarding: Bool, sheetBusy: Bool, dirty: Bool, saving: Bool = false, settingsUp: Bool = false, url: String = "") -> PushTapStep {
+        switch auth {
+        case "ready": break
+        case "checking": return .wait
+        default: return .drop
+        }
+        if onboarding { return .wait }
+        if !sheetBusy { return .open }
+        if settingsUp && url == settingsUrl { return .ignore }
+        if saving { return .wait }
+        return dirty ? .askFirst : .openAfterSheet
+    }
+
+    /// How long the shell asks again whether the functions are read (Gewicht and Energie depend on them) before it opens what it has.
+    static let waitSeconds: Double = 8
+
+    /// Tweede stap holds its page while the recovery codes are on screen: its page is the top of the sheet and the form registry says it is held.
+    /// The page's own back button and the tap's question both use this one answer.
+    static func codesOnScreen(sheetTop: String?, dirty: Bool) -> Bool { sheetTop == "settings-second-step" && dirty }
+
+    /// "Gooi weg" over the profile form pushed inside Settings does what its own Annuleren does: `CoachFormCancel` (the form as a sheet of its own is
+    /// cleaned up when that sheet goes). A saved one is not on the path any more.
+    static func cancelsCoachForm(path: [Route]) -> Bool { path.contains { $0.key == "settings-coach-edit" } }
+
+    /// A command `pushTap` that runs after a sheet went: the url to put back in the inbox, which is only when no tap is there (the question's "Gooi weg" took
+    /// it out); a tap that is there, the same or a newer one, is asked again as it is.
+    static func resume(current: PushTapInbox.Tap?, url: String) -> String? { current == nil ? url : nil }
+
+    /// Where the person is, as one word: the tab, how deep each stack is and whether a sheet is up. A tap that waits for Kotlin is dropped when this changes
+    /// (the person went elsewhere by hand or opened a sheet).
+    static func screen(tab: AppTab, depths: [Int], sheetBusy: Bool) -> String {
+        "\(tab.rawValue)|\(depths.map(String.init).joined(separator: ","))|\(sheetBusy)"
+    }
+
+    /// The tap in [tap] was being asked about (Kotlin said "wait") and the person has since moved: by hand to another tab or page, or by opening a sheet. The tap
+    /// is then dropped, not forced on them. A newer tap is a new asking and never "elsewhere".
+    static func wentElsewhere(_ asking: PushTapAsking?, tap: PushTapInbox.Tap, screen: String) -> Bool {
+        guard let asking, asking.tap == tap else { return false }
+        return asking.screen != screen
+    }
+
+    /// One round of asking Kotlin for the page of [tap]: the asking goes on when it is the same tap, a newer tap begins again (a newer tap wins), and
+    /// [giveUp] says that `waitSeconds` passed since it began.
+    struct Round: Equatable {
+        let asking: PushTapAsking
+        let giveUp: Bool
+    }
+
+    static func round(_ previous: PushTapAsking?, tap: PushTapInbox.Tap, now: Date, screen: String) -> Round {
+        guard let previous, previous.tap == tap else {
+            return Round(asking: PushTapAsking(tap: tap, since: now, screen: screen), giveUp: false)
+        }
+        return Round(asking: previous, giveUp: now.timeIntervalSince(previous.since) >= waitSeconds)
+    }
+}
+
+/// ADR 0034 section 1.3: the app opens on Energie when it is the start screen, once. A tap on a notification that opens a page, or waits to, is the person's
+/// choice of page: it wins over the start screen.
+enum LaunchTabRules {
+    static func switchesToEnergy(tab: AppTab, sheetUp: Bool, todayPathEmpty: Bool, tapHandled: Bool) -> Bool {
+        !tapHandled && tab == .today && !sheetUp && todayPathEmpty
+    }
+}
+
+/// The page of a tap: Kotlin's answer to `PushTapTarget(url)` (`PushTaps.target`). A token this app does not know is Vandaag.
+enum PushTapPage: Equatable {
+    case today, weight, dagboekBody, settings, energy, workouts, verloop
+    case workout(Int64)
+    /// The functions are not read yet.
+    case wait
+
+    init(token: String) {
+        switch token {
+        case "weight": self = .weight
+        case "journal:body": self = .dagboekBody
+        case "settings": self = .settings
+        case "energy": self = .energy
+        case "workouts": self = .workouts
+        case "days": self = .verloop
+        case "wait": self = .wait
+        default:
+            if token.hasPrefix("workout:"), let id = Int64(token.dropFirst("workout:".count)) { self = .workout(id) } else { self = .today }
+        }
+    }
 }
 
 /**
@@ -260,8 +426,8 @@ enum MealSaveRules {
 /// The external pages a Compose page may open in the in-app Safari view (route key "safari"), for the sheets and the onboarding cover.
 /// A new link constant in Kotlin needs its host here, else the tap does nothing.
 enum ExternalPages {
-    /// Garmin's token page (ADR 0021 R32) and Perplexity's key console (R48).
-    static let hosts: Set<String> = ["connect.garmin.com", "console.perplexity.ai"]
+    /// Garmin's token page (ADR 0021 R32), Perplexity's key console (R48) and the public README's guides under the Veiligheid page (ADR 0046 section 5).
+    static let hosts: Set<String> = ["connect.garmin.com", "console.perplexity.ai", "github.com"]
 
     /// The page to open for a "safari" route's argument: https on exactly one of [hosts] and no userinfo, else nil.
     static func url(_ arg: String) -> URL? {
@@ -294,8 +460,12 @@ enum ScreenshotRules {
     /// the screen is one that counts and it is not the feedback form itself. The same answer is asked before drawing, after encoding and at the tap.
     static func counts(appActive: Bool, onboarding: Bool, screen: Route?) -> Bool {
         guard appActive, !onboarding, let screen else { return false }
-        return screen.key != feedbackForm
+        return screen.key != feedbackForm && !secretPages.contains(screen.key)
     }
+
+    /// ADR 0032 section 12 (#47): a page that shows a secret never offers its screenshot: the key and the ten recovery codes of Tweede stap must not
+    /// be drawn into memory or attached to feedback (which becomes a GitHub issue). Checked first, before anything is drawn.
+    static let secretPages: Set<String> = ["settings-second-step"]
 
     /// A sheet that closed (by Klaar, a swipe or a save) held the feedback form: leaving it clears its draft (section 11.5, 12.8).
     static func closingLeavesFeedbackForm(closed: ShellSheet?, path: [Route]) -> Bool {
@@ -354,4 +524,7 @@ enum OnboardingFlow {
 
     /// Where the flow lands when it closes: the Coach tab when Kotlin says "coach" (step 3 finished with the coach switched on), else Vandaag.
     static func landing(_ answer: String) -> AppTab { answer == "coach" ? .coach : .today }
+
+    /// The same, with a tap on a notification waiting in the inbox (ADR 0050 A6): the tap's page wins, so the flow's landing tab is not selected (nil).
+    static func landing(_ answer: String, tapWaiting: Bool) -> AppTab? { tapWaiting ? nil : landing(answer) }
 }

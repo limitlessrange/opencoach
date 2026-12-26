@@ -10,12 +10,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.ui.screens.today.BurnedBarOpen
 import dev.opencoach.mobile.ui.screens.today.BurnedFocusRing
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,7 +32,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -125,10 +131,14 @@ class BurnedEatenUiTest {
         val scope = rememberCoroutineScope()
         val host = remember {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
-            val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", seen = run.seen, routes = run.routes, writes = run.writes, gates = gates))
-            AppHost(settings, { api }, scope, todayDate = { run.device }, minuteOfDay = { 12 * 60 }).also { run.host = it }
+            // One client per set of stores: the host closes the old one with the old login.
+            val api = { OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", seen = run.seen, routes = run.routes, writes = run.writes, gates = gates)) }
+            AppHost(settings, { api() }, scope, todayDate = { run.device }, minuteOfDay = { 12 * 60 }).also { run.host = it }
         }
-        val env = remember(host) { NoGarminEnv(host.stores.functions, host.stores.manual) { _, _ -> } }
+        // Another login or another server gives new stores: the page is drawn with those, in the same place.
+        val address by host.settings.serverUrl.collectAsState()
+        val stores = remember(address) { host.stores }
+        val env = remember(stores) { NoGarminEnv(stores.functions, stores.manual) { _, _ -> } }
         val lang by run.lang
         val show by run.show
         val width by run.width
@@ -138,7 +148,7 @@ class BurnedEatenUiTest {
                 LocalLang provides lang, LocalNativeNav provides NativeNav({ _, _ -> }, {}), LocalNoGarmin provides env,
                 LocalLifecycleOwner provides lifeOwner, LocalInputModeManager provides (if (run.touch) touchMode else keyboardMode),
                 androidx.compose.runtime.saveable.LocalSaveableStateRegistry provides registry,
-            ) { if (show) Box(width?.let { Modifier.width(it) } ?: Modifier.fillMaxSize()) { WeightPage(host.stores.plan, host.stores.food, host.stores.coach) { } } }
+            ) { if (show) Box(width?.let { Modifier.width(it) } ?: Modifier.fillMaxSize()) { WeightPage(stores.plan, stores.food, stores.coach) { } } }
         }
     }
 
@@ -966,6 +976,22 @@ class BurnedEatenUiTest {
     }
 
     @Test
+    fun `another login starts with the default week and nothing open`() = runDesktopComposeUiTest(393, 2800) {
+        val run = newRun(mapOf(history to ok))
+        lastWeek(run)
+        onNodeWithTag(BurnedTags.row("2026-11-30")).performClick()
+        waitForIdle()
+        assertEquals(1, count(BurnedTags.open("2026-11-30")))
+        val old = run.host.stores
+        runOnUiThread { run.host.settings.setServerUrl("http://another") }
+        waitFor { run.reads() == 2 && count(BurnedTags.LABEL) == 1 }
+        waitForIdle()
+        assertTrue(run.host.stores !== old, "new stores")
+        assertEquals("Deze week${NB}· 7 – 13 dec", text(BurnedTags.LABEL))
+        assertEquals(0, count(BurnedTags.open("2026-11-30")))
+    }
+
+    @Test
     fun `a week and an open day saved before the system dropped the composition come back and the opening read keeps them`() = runDesktopComposeUiTest(393, 2800) {
         val run = newRun(mapOf(history to ok))
         run.registry.value = androidx.compose.runtime.saveable.SaveableStateRegistry(null) { true }
@@ -1118,6 +1144,29 @@ class BurnedEatenUiTest {
         onNodeWithTag(BurnedTags.row("2026-11-30")).requestFocus()
         waitForIdle()
         assertEquals(listOf(null, null, true), listOf(ring(BurnedTags.PREV), ring(BurnedTags.NEXT), ring(BurnedTags.row("2026-11-30"))))
+    }
+
+    private fun ComposeUiTest.sharedRing(tag: String): Boolean = onNodeWithTag(tag).fetchSemanticsNode().config.contains(dev.opencoach.mobile.ui.components.GcFocusRing)
+
+    @Test
+    fun `the shared ring of gcClickable stays off on the controls that draw their own`() = runDesktopComposeUiTest(393, 2800) {
+        lastWeek()
+        for (tag in listOf(BurnedTags.NEXT, BurnedTags.PREV, BurnedTags.row("2026-11-30"))) {
+            onNodeWithTag(tag).requestFocus()
+            waitForIdle()
+            assertEquals(true, ring(tag), "the section's own ring shows on $tag")
+            assertEquals(false, sharedRing(tag), "and the shared one does not, never two rings on $tag")
+        }
+    }
+
+    @Test
+    fun `the shared ring of gcClickable stays off on Probeer opnieuw`() = runDesktopComposeUiTest(393, 2800) {
+        val run = newRun(mapOf(history to down))
+        open(run, wait = BurnedTags.RETRY)
+        onNodeWithTag(BurnedTags.RETRY).requestFocus()
+        waitForIdle()
+        assertEquals(true, ring(BurnedTags.RETRY))
+        assertEquals(false, sharedRing(BurnedTags.RETRY), "never two rings")
     }
 
     @Test
@@ -1355,6 +1404,17 @@ class BurnedEatenUiTest {
         // the column does not come from the week on screen: the other weeks have the same width
         toWeek(1)
         assertEquals(wordW, bounds(BurnedTags.word("2026-11-23")).width, 0.5f, "the same column in another week")
+    }
+
+    // #303: it wrapped as "Vorige week · 30 nov – 6 / dec", right under the section's heading.
+    @Test
+    fun `at the largest normal text size the week label has its dates on a line of their own, clear of the heading`() = runDesktopComposeUiTest(393, 4000) {
+        val run = newRun(mapOf(history to ok))
+        run.a11y = XxxLarge
+        lastWeek(run)
+        assertEquals("Vorige week\n30 nov – 6 dec", text(BurnedTags.LABEL))
+        assertEquals(2, layout(BurnedTags.LABEL).lineCount)
+        assertTrue(bounds(BurnedTags.LABEL).top - bounds(BurnedTags.HEADING).bottom >= 6f * density.density - 0.5f, "air between the heading and the label")
     }
 
     @Test
@@ -1733,6 +1793,31 @@ class BurnedEatenUiTest {
     }
 
     @Test
+    fun `the shared ring of gcClickable stays off on the log button too and the own ring shows`() = runDesktopComposeUiTest(393, 2800) {
+        val run = saidRun()
+        open(run)
+        openDay(d07)
+        onNodeWithTag(btn(d07)).requestFocus()
+        waitForIdle()
+        assertEquals(true, ring(btn(d07)), "the own ring")
+        assertEquals(false, sharedRing(btn(d07)), "never two rings")
+    }
+
+    /** #218: the ring lies 2 to 4 pt outside the button, and at large text the button starts at the block's left edge: nothing may cut it off there. */
+    @Test
+    fun `at AX5 the left side of the button's ring is drawn`() = runDesktopComposeUiTest(393, 12000) {
+        open(saidRun(), PlatformA11y.Ax5)
+        openDay(d07)
+        val button = bounds(btn(d07))
+        val x = density.density
+        fun leftOf() = onRoot().captureToImage().toPixelMap().let { p -> p[(button.left - 3f * x).toInt(), button.center.y.toInt()] }
+        val without = leftOf()
+        onNodeWithTag(btn(d07)).requestFocus()
+        waitForIdle()
+        assertTrue(leftOf() != without, "the ring's left side")
+    }
+
+    @Test
     fun `at AX5 the reason and the button stand under each other and nothing is cut`() = runDesktopComposeUiTest(393, 12000) {
         val run = saidRun(mapOf(put07 to "500 {\"code\":\"INTERNAL\"}"))
         open(run, PlatformA11y.Ax5)
@@ -1749,6 +1834,31 @@ class BurnedEatenUiTest {
         assertTrue(button.right <= bounds(BurnedTags.LIST).right + 0.5f)
         assertTrue(bounds(BurnedTags.logLine(d07, 1)).top >= bounds(BurnedTags.logLine(d07, 0)).bottom - 0.5f)
         assertEquals(16f * density.density, bounds(BurnedTags.logLine(d07, 1)).top - bounds(BurnedTags.logLine(d07, 0)).bottom, 1f, "AX5: 16 between the reason and the failure")
+    }
+
+    // #215: "Opgeslagen," fits a phone of 320 by about 3 pt at AX5.
+    @Test
+    fun `at AX5 on 320 no word of an open day breaks inside itself`() = runDesktopComposeUiTest(320, 14000) {
+        val run = saidRun()
+        open(run, PlatformA11y.Ax5)
+        onNodeWithTag(BurnedTags.row(d07)).performClick()
+        waitForIdle()
+        run.routes[history] = down
+        onNodeWithTag(btn(d07)).performClick()
+        waitFor { count(BurnedTags.logLine(d07, 0)) == 1 && text(BurnedTags.logLine(d07, 0)) == nl["burned.log.readFailed"] }
+        waitForIdle()
+        val drawn = onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag(BurnedTags.open(d07))), useUnmergedTree = true,
+        ).fetchSemanticsNodes().map { n ->
+            val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(out)
+            val l = out.first()
+            (0 until l.lineCount).map { l.layoutInput.text.text.substring(l.getLineStart(it), l.getLineEnd(it)) }
+        }
+        assertTrue(drawn.any { l -> l.any { "Opgeslagen," in it } }, "the sentence of the day is among them: $drawn")
+        for (lines in drawn) lines.zipWithNext().forEach { (a, b) ->
+            assertTrue(!(a.last().isLetterOrDigit() && b.first().isLetterOrDigit()), "breaks inside a word: $lines")
+        }
     }
 
     // ---- fix round: leaving the page and the mode, speech, a re-read that takes the line ----

@@ -38,8 +38,15 @@ class StatusStoreTest {
         statusBody: () -> String = { Fixtures.status },
         /** A spot's follow-up PUT answers 409 NO_FOLLOW_UP (the spot was removed elsewhere) while this says so. */
         refuseFollowUp: () -> Boolean = { false },
+        /** ADR 0048 R29: the status read BEFORE the tap (the mark): a body, or null = the read fails. */
+        markBody: String? = """{"enabled":true,"running":false}""",
+        /** The status read after the tap, by the number of the beat (0 = the first): a body, or null = the read fails. Default: running for [runningPolls] beats. */
+        beatBody: ((Int) -> String?)? = null,
+        /** `POST /api/sync` answers 409 (a run is under way) instead of STARTED. */
+        syncConflict: Boolean = false,
     ): OpenCoachApi {
         var polls = 0
+        var posted = false
         return OpenCoachApi("http://stub", HttpClient(MockEngine(MockEngineConfig().apply {
             dispatcher = StandardTestDispatcher(testScheduler)
             addHandler { req ->
@@ -52,13 +59,25 @@ class StatusStoreTest {
                     kotlinx.coroutines.delay(putMs)
                     c[0]--
                 }
+                if (syncConflict && path == "/api/sync") {
+                    posted = true
+                    return@addHandler respond("""{"code":"SYNC_ALREADY_RUNNING"}""", HttpStatusCode.Conflict, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
                 val body = when {
                     path == "/api/status" -> statusBody()
                     path == "/api/home" -> Fixtures.home
                     path == "/api/dashboard" -> Fixtures.dashboard
                     path.startsWith("/api/healing/") -> Fixtures.healing
-                    path == "/api/sync" -> """{"result":"${syncResult()}"}"""
-                    path == "/api/sync/status" -> """{"enabled":true,"running":${polls++ < runningPolls}}"""
+                    path == "/api/sync" -> { posted = true; """{"result":"${syncResult()}"}""" }
+                    path == "/api/sync/status" -> {
+                        val answer: String? = when {
+                            !posted -> markBody
+                            beatBody != null -> beatBody(polls++)
+                            else -> """{"enabled":true,"running":${polls++ < runningPolls}}"""
+                        }
+                        if (answer == null) return@addHandler respond("""{"code":"BOOM"}""", HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
+                        answer
+                    }
                     path.startsWith("/api/checkin") -> """{"date":"2026-11-22","energy":4,"updatedAt":"2026-11-22T06:00:00Z"}"""
                     path.startsWith("/api/body") -> Fixtures.bodyPut
                     else -> "{}"
@@ -108,7 +127,7 @@ class StatusStoreTest {
         advanceUntilIdle()
         assertFalse(store.syncing.value)
         assertEquals(
-            listOf("POST /api/sync", "GET /api/sync/status", "GET /api/sync/status", "GET /api/sync/status", "GET /api/status", "GET /api/home"),
+            listOf("GET /api/sync/status", "POST /api/sync", "GET /api/sync/status", "GET /api/sync/status", "GET /api/sync/status", "GET /api/status", "GET /api/home"),
             paths,
         )
     }
@@ -127,7 +146,7 @@ class StatusStoreTest {
         val shown = (store.status.state.value as LoadState.Data).value.lastSyncedAt
         assertEquals(FetchFailure(shown), store.fetchFailure.value)
         assertFalse(store.syncing.value)
-        assertEquals(listOf("POST /api/sync"), paths)
+        assertEquals(listOf("GET /api/sync/status", "POST /api/sync"), paths)
     }
 
     @Test
@@ -137,7 +156,120 @@ class StatusStoreTest {
         store.fetchNow()
         advanceUntilIdle()
         assertTrue(store.fetchFailure.value != null)
-        assertEquals(listOf("POST /api/sync"), paths)
+        assertEquals(listOf("GET /api/sync/status", "POST /api/sync"), paths)
+    }
+
+    // ADR 0048 R29 (app): a run that ended FAILED, being the run this tap started or found running, is a failed fetch.
+    private fun runJson(id: Int, status: String, running: Boolean = false, ended: Boolean = true): String {
+        val finished = if (ended) ",\"finishedAt\":\"2026-12-21T06:01:00Z\"" else ""
+        return "{\"enabled\":true,\"running\":$running,\"lastRun\":{\"id\":$id,\"trigger\":\"MANUAL\",\"status\":\"$status\",\"startedAt\":\"2026-12-21T06:00:00Z\"$finished}}"
+    }
+
+    private val ranBefore = runJson(4, "SUCCEEDED")
+    private val running = runJson(5, "RUNNING", running = true, ended = false)
+
+    private fun TestScope.fetch(mark: String? = ranBefore, beat: (Int) -> String?): Pair<TodayStore, List<String>> {
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, markBody = mark, beatBody = beat)) {}
+        store.fetchNow()
+        return store to paths
+    }
+
+    @Test
+    fun `a run that started with the tap and ended FAILED sets the failed flag with the age on show`() = runTest {
+        val (store, paths) = fetch { if (it == 0) running else runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertEquals(FetchFailure(null), store.fetchFailure.value, "no status was read before: never synced")
+        assertEquals(2, paths.count { it == "GET /api/sync/status" } - 1, "two beats after the mark")
+        assertFalse(store.syncing.value)
+    }
+
+    @Test
+    fun `a run that ended SUCCEEDED PARTIAL or with a word the app does not know is no failure`() = runTest {
+        listOf("SUCCEEDED", "PARTIAL", "SOMETHING_NEW").forEach { word ->
+            val (store, _) = fetch { runJson(5, word) }
+            advanceUntilIdle()
+            assertNull(store.fetchFailure.value, word)
+        }
+    }
+
+    @Test
+    fun `the run that had already ended FAILED before the tap is not ours`() = runTest {
+        val (store, _) = fetch(mark = runJson(5, "FAILED")) { runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertNull(store.fetchFailure.value)
+    }
+
+    @Test
+    fun `a run that was already running when tapped and then ended FAILED counts`() = runTest {
+        val (store, _) = fetch(mark = running) { runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertTrue(store.fetchFailure.value != null)
+    }
+
+    // ADR 0048 R29 (#98): a 409 on the POST is the person's own run under way; it is followed like a start.
+    private fun TestScope.fetch409(mark: String?, beat: (Int) -> String?): Pair<TodayStore, MutableList<String>> {
+        val paths = mutableListOf<String>()
+        val store = TodayStore(this, api(paths, markBody = mark, beatBody = beat, syncConflict = true)) {}
+        store.fetchNow()
+        return store to paths
+    }
+
+    @Test
+    fun `a 409 while our own run is going and then ends FAILED is a failed fetch`() = runTest {
+        val (store, paths) = fetch409(running) { if (it == 0) running else runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertEquals(FetchFailure(null), store.fetchFailure.value)
+        assertFalse(store.syncing.value)
+        assertEquals(2, paths.count { it == "GET /api/sync/status" } - 1, "polled two beats after the 409")
+    }
+
+    @Test
+    fun `a 409 while our own run is going and then ends SUCCEEDED is no failure and the page is re-read`() = runTest {
+        val (store, paths) = fetch409(running) { if (it == 0) running else runJson(5, "SUCCEEDED") }
+        advanceUntilIdle()
+        assertNull(store.fetchFailure.value)
+        assertFalse(store.syncing.value)
+        assertTrue("GET /api/status" in paths, "re-read once the run is over: $paths")
+    }
+
+    @Test
+    fun `a 409 whose first read says not running with the run of before the tap is someone elses and ends at once`() = runTest {
+        val (store, paths) = fetch409(ranBefore) { ranBefore }
+        advanceUntilIdle()
+        assertNull(store.fetchFailure.value, "no claim")
+        assertFalse(store.syncing.value, "the control is back")
+        assertEquals(listOf("GET /api/sync/status", "POST /api/sync", "GET /api/sync/status"), paths, "one read, no re-read")
+    }
+
+    @Test
+    fun `a 409 with an unknown baseline claims nothing and is not settled at once but re-read`() = runTest {
+        val (store, paths) = fetch409(null) { runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertNull(store.fetchFailure.value, "the first good beat is the mark and claims nothing")
+        assertFalse(store.syncing.value)
+        assertTrue("GET /api/status" in paths, "the page is re-read once: $paths")
+        val (later, _) = fetch409(null) { if (it == 0) running else runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertTrue(later.fetchFailure.value != null, "a run seen running and then FAILED is still ours")
+    }
+
+    @Test
+    fun `a failing read of the mark is no failure and the first good beat becomes the mark`() = runTest {
+        val (store, _) = fetch(mark = null) { runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertNull(store.fetchFailure.value, "what the first beat shows ended before it: no claim")
+        val (later, _) = fetch(mark = null) { if (it == 0) running else runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertTrue(later.fetchFailure.value != null, "a run seen running and then FAILED is ours")
+    }
+
+    @Test
+    fun `a failed status read at a beat is tried again at the next one`() = runTest {
+        val (store, paths) = fetch { if (it == 0) null else runJson(5, "FAILED") }
+        advanceUntilIdle()
+        assertTrue(store.fetchFailure.value != null)
+        assertEquals(3, paths.count { it == "GET /api/sync/status" }, "the mark and two beats")
     }
 
     @Test

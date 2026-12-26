@@ -82,7 +82,7 @@ class JdbcSavedMealRepository(private val jdbc: NamedParameterJdbcTemplate) : Sa
         jdbc.queryForObject("SELECT count(*) FROM food_saved_meal WHERE user_id = :userId", mapOf("userId" to userId.value), Int::class.java) ?: 0
 
     override fun lock(userId: UserId) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.SAVED_MEALS.key(userId)))
     }
 
     override fun insert(userId: UserId, name: String, items: List<SavedMealItem>, now: Instant): SavedMeal {
@@ -167,10 +167,5 @@ class JdbcSavedMealRepository(private val jdbc: NamedParameterJdbcTemplate) : Sa
             """.trimIndent(),
             items.mapIndexed { position, item -> itemValues(userId, mealId, position, item) }.toTypedArray(),
         )
-    }
-
-    private companion object {
-        /** Advisory-lock namespace of the saved meals (the others: 21 to 27 billion, 28 the food copy, 29 the push evaluation, 30 the feedback). */
-        const val LOCK_BASE = 31_000_000_000L
     }
 }

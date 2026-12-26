@@ -39,6 +39,18 @@ FATIGUE_NEXT). All Energie on (the `energy-med` setup files), copied byte for by
 (`/__set?scenario=<name>&now=2026-12-01T12:00:00Z`). A write answers the scenario's fixed body or the echo, so a tapped answer does not change the screen in a shot (the vitest tests hold the flows).
 `_base/GET_energy_consent.json` is `energy-consent-none` (version energie-2, never agreed), matching `_base`'s consent NONE.
 
+Own data (ADR 0049 §1.3, #45): `_base` answers `GET_account` = `{delete: ALLOWED}`; `POST_account_export` and `POST_account_delete` answer
+`401 INVALID_CREDENTIALS` (the failed state in a shot; the fixture server cannot give a ticket or a ZIP). Scenario `account-owner`: `GET_account` = `{delete: OWNER}`.
+
+Devices and the second step (ADR 0049 §3, #47): `_base` answers `GET_auth_sessions` (four devices, the first is this one), `GET_auth_second-factor` = off,
+`POST_auth_second-factor_setup` (the contract's `setup`) and `POST_auth_second-factor_confirm` (the ten recovery codes); the fixture server cannot hold state, so
+the page after a tap shows what the scenario says. Scenario `second-on`: `GET_auth_second-factor` = on, 10 codes left. Scenarios `second-login` and `second-login-wrong`
+(logged out): `POST_auth_login` answers `401 SECOND_FACTOR_REQUIRED` / `401 SECOND_FACTOR_INVALID` (a shot of the wrong code switches with `/__set` after the step is open).
+
+How long to keep (ADR 0049 §2.5, #46): `_base` answers `GET_account_retention` = everything kept and `GET_account_retention_preview` = the contract's `preview` (412 days, 130 workouts, 210 messages; the
+fixture server ignores the query, so both groups' rows are always there). The PUT has no file: the server echoes the body, whose `history` and `chats` are what the page reads.
+Scenario `retention-none`: the preview of nothing to delete (every number 0), for the "...None" card.
+
 Vitamins and minerals (ADR 0041): scenarios `food-micros` (`GET_food` = `food-day-partial`: the partial state with "minstens", coverage and the unknown list;
 `POST_food_estimate` = `estimate-photo`: items with micros for the estimate row) and `food-micros-none` (`food-day-none-known`). Copied byte for byte from
 `docs/adr/0041-fixtures/` (never edited), day 2026-12-13; the backend's `FoodEndToEndTest` holds the day shape equal to `food-day-partial`.
@@ -222,6 +234,7 @@ All with the `accepted` week (plan row and coach note as in part 1) and `_base`'
   today's answer GONE; the page shows "Op dit moment niet open." + "Eerdere keren zie je hieronder.", the question with "Weg" selected and "✓ Opgeslagen ...".
 - `spot-refused` (BL-263): `PUT /api/body/today/knee-left/follow-up` answers 409 `NO_FOLLOW_UP`: a tap on the spot page ends in "Deze plek staat niet meer open,
   je antwoord is niet opgeslagen." with no "Opnieuw". (A failed save on that page: `vandaag-save-fails`, 500.)
+- `body-three-marks` (retro 072): `/body` with a mild (left lower calf), a moderate (left knee) and a bad (right knee) spot, all marked today: every look a mark has, for a change to the map.
 - `no-garmin-spots-due` (design review round 2): `no-garmin` (call without Garmin, no level: title "Even checken", an empty status line) plus the three due sore spots of
   `vandaag-spots-due` (`GET /api/home`), so the spots stand open from the start. Every file `$extends` one of those two scenarios; synthetic.
 - `vandaag-sync-fails` (U6): `POST /api/sync` answers 500; `vandaag-sync-disabled`: 503 with a reason (`DISABLED`). Tapping "Bijgewerkt 07:12" reads
@@ -371,6 +384,8 @@ A realistic case in shapes and counts only, synthetic names. Authored for 2026-1
   the fixed meal. Nothing is stored: the day does not change after Opslaan (stateless fixtures).
 - `usage-eten-done`: `$extends` `usage-eten`; the fixed meal is logged (3 PLANNED lines with the `fixedMealId`) and no planned meal is
   left (its `plannedMeals` row says `logged: true`), so the add flow opens on Beschrijven (F31.2).
+- `note-feel` (ADR 0027 N8): `_base`'s Vandaag with a READY note that asks how a workout went (`feelAsk`), so the two answers stand under it. The
+  PUT is the server's echo, so a tap shows "Opgeslagen: ...".
 - `coach-feel` (ADR 0025 A24, ADR 0027 N6; a design glance and `frontend/tests/week/CoachFeelCard.test.tsx`): a READY morning note
   that asks about yesterday's run, and a coach message with an OPEN `FEEL` card (title, the one line `Ging goed`, `Opslaan` / `Niet nu`,
   refresh `today`).

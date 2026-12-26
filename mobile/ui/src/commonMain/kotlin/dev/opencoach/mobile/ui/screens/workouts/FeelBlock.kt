@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -106,7 +106,7 @@ internal fun FeelBlock(detail: WorkoutDetail, store: WorkoutsStore) {
                 modifier = Modifier.padding(horizontal = 16.dp).testTag(FeelTags.SAVED).semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        if (error != null) Text(lang.plan["action.notSaved"], style = Gc.type.footnote, color = Gc.colors.ink2, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        if (error != null) Text(lang.plan["action.notSaved"], style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite })
         // D82: in A and B (never while C is open) the follow-ups that are due, Vandaag's own rows without "Er doet iets pijn".
         val changing = editing && block is NotifyText.FeelBlock.Saved && block.editable
         if (!changing) DueSpots(WorkoutText.localDate(detail.workout)?.toString(), store.today())
@@ -151,20 +151,29 @@ private fun Ask(id: Long, store: WorkoutsStore, saving: Feel?) {
     val w = LocalLang.current.notify
     Column(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s12), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
         Text(w["feel.title"], style = Gc.type.bodyStrong, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
-        val button: @Composable (Feel, String, Modifier) -> Unit = { feel, tag, m ->
-            GcButton(
-                w["feel.${feel.name}"], { store.saveFeel(id, feel, null) }, m.testTag(tag), kind = ActionKind.Secondary,
-                busy = saving == feel, enabled = saving == null, fill = true,
-            )
-        }
-        if (Gc.a11y.accessibilitySize) {
+        FeelChoices(saving, { store.saveFeel(id, it, null) })
+    }
+}
+
+/** The two answers, equal capsules ([saving] = the busy one); stacked at an accessibility size. Also under the coach's note (ADR 0027 N8). */
+@Composable
+internal fun FeelChoices(saving: Feel?, onChoose: (Feel) -> Unit, modifier: Modifier = Modifier) {
+    val w = LocalLang.current.notify
+    val button: @Composable (Feel, String, Modifier) -> Unit = { feel, tag, m ->
+        GcButton(
+            w["feel.${feel.name}"], { onChoose(feel) }, m.testTag(tag), kind = ActionKind.Secondary,
+            busy = saving == feel, enabled = saving == null, fill = true,
+        )
+    }
+    if (Gc.a11y.accessibilitySize) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             button(Feel.GOOD, FeelTags.GOOD, Modifier)
             button(Feel.HARD, FeelTags.HARD, Modifier)
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
-                button(Feel.GOOD, FeelTags.GOOD, Modifier.weight(1f))
-                button(Feel.HARD, FeelTags.HARD, Modifier.weight(1f))
-            }
+        }
+    } else {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+            button(Feel.GOOD, FeelTags.GOOD, Modifier.weight(1f))
+            button(Feel.HARD, FeelTags.HARD, Modifier.weight(1f))
         }
     }
 }

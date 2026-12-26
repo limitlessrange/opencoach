@@ -7,11 +7,13 @@
 | `app` persistence | SQL against real Postgres | `@PersistenceTest` (JdbcTest slice + `PostgresTestContainer`) | yes |
 | `app` web | controller contract | `@WebMvcTest` | no |
 | `app` end-to-end | full sync Garmin -> DB -> REST | `@SpringBootTest` + `PostgresTestContainer` + WireMock (`GarminStubs`) | yes |
-| `core`, `app` architecture | package and layer rules (`global/module-boundaries.md`) | ArchUnit, `Ratchet` (`core/src/testFixtures`) | no |
+| `core`, `app` architecture | package and layer rules (`global/module-boundaries.md`) | ArchUnit | no |
 | `app` read endpoints | SQL statements per `GET`, fixed in `performance/read-endpoint-queries.txt`; a new `GET` needs a line; times in `build/reports/read-endpoints.md`. The stub data has one shape: a change that cuts reads also pins the count in `core` with a counting fake, once per input that sets the read's range (retro 058) | `ReadEndpointQueriesTest` (tag `scenario`), `StatementCounter` | yes |
 | `frontend` | formatting + component states | Vitest, Testing Library, `fetch` mocked per URL, never by call order (retro 017: a new read broke WorkoutList/TodayView tests); a "ready" wait asks for what only the loaded state draws, never a heading alone (retro 053) | no |
 
 - Prefer fakes over mocks in `core`; mocks only at framework seams.
+- A check that measures (statements, times, sizes) is red when there is too little to measure: it asserts the state and the
+  rows behind each number (retro 065: Energie's 9 statements were 18 with a connected person; food was timed on 130 days, not five years).
 - Fixed `Clock`, injected sleepers: no `Thread.sleep`, no real time, no real network, no real key. Enforced for every
   backend test JVM by `backend/build.gradle.kts` (`jdk.net.hosts.file` = `gradle/test-hosts`, dead Garmin base URL, key
   env removed, key file under `build/`) and proved by `TestIsolationTest`; never override or bypass it. Set test
@@ -40,7 +42,12 @@ Ruled by the lead BEFORE the first brief, in the ADR, per invariant:
    violating other rules; soundness (whatever passes satisfies the predicate) AND liveness (named safe changes, e.g. a
    pure lowering in an overloaded week, always pass); a non-vacuity count; an oracle that does not call the code
    under test (pairwise overlap, time and range checks written in the test). For a store: every ordered pair of
-   entry points in one frame, plus an edit during the run, against the predicate.
+   entry points in one frame, plus an edit during the run, against the predicate;
+4. a promise to a person (what is deleted, hidden, locked or kept) is written as what must never happen ("no stored point
+   within 200 m of the door"), not as the method ("200 m along the route"). The reviewer who will review the build reads
+   that section at its commit BEFORE the first brief and tries to break it: noise, repeats, a wrong first value, data that
+   is already stored, a stale second client, and per write a lost answer: what does the person read then? No read, no
+   brief (retro 063: at least 8 commits changed a ruling after the builds began).
 A reviewer's counterexample becomes a seed or named case in that test; the fix changes the one function, never a
 special case beside it (retro 022: ADR 0021 R24-R27 + P6 took five rounds; the R26 property test used
 `Guardrails.check` as its own oracle and could not see a masked G7 overlap).

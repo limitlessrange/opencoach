@@ -63,6 +63,8 @@ data class AuthDict(
         LoginError.Kind.FAILED -> failed
         LoginError.Kind.EMPTY -> empty
         LoginError.Kind.SERVER_EMPTY -> serverEmpty
+        // The second step's own words are the login step's (`second.*`, LoginStep); these never reach the result line.
+        LoginError.Kind.SECOND_REQUIRED, LoginError.Kind.SECOND_INVALID, LoginError.Kind.SECOND_KEY_MISSING -> failed
     }
 }
 

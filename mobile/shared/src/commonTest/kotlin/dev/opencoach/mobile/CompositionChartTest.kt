@@ -207,13 +207,13 @@ class CompositionChartTest {
     @Test
     fun `the legend gap item exists only when a drawn chart has a dashed segment`() {
         val s = assertNotNull(CompositionChart.key(CompositionChart.charts(sparse, Lang.NL), Lang.NL))
-        assertEquals("niet gewogen", s.gap)
+        assertEquals("niet gemeten", s.gap)
         assertNull(CompositionChart.key(CompositionChart.charts(dense, Lang.NL), Lang.NL)?.gap)
         assertNull(CompositionChart.key(CompositionChart.charts(noWater, Lang.NL), Lang.NL)?.gap)
         assertNull(CompositionChart.key(CompositionChart.charts(twoPoints(14), Lang.NL), Lang.NL)?.gap)
-        assertEquals("niet gewogen", CompositionChart.key(CompositionChart.charts(twoPoints(15), Lang.NL), Lang.NL)?.gap)
+        assertEquals("niet gemeten", CompositionChart.key(CompositionChart.charts(twoPoints(15), Lang.NL), Lang.NL)?.gap)
         // A dashed segment in only one chart (Vocht, 11-09 to 12-01 is 22 days, the others too): any chart is enough.
-        assertEquals("not weighed", CompositionChart.key(CompositionChart.charts(sparse, Lang.EN), Lang.EN)?.gap)
+        assertEquals("not measured", CompositionChart.key(CompositionChart.charts(sparse, Lang.EN), Lang.EN)?.gap)
     }
 
     @Test

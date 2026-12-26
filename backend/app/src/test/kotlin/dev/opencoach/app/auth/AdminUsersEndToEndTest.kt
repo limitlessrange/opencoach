@@ -89,6 +89,8 @@ class AdminUsersEndToEndTest {
         clock.now = START
         jdbc.update("DELETE FROM app_user WHERE username <> 'alex'")
         jdbc.update("DELETE FROM auth_session")
+        jdbc.update("DELETE FROM recovery_code")
+        jdbc.update("DELETE FROM second_factor")
         jdbc.update("UPDATE app_user SET password_hash = ?, disabled_at = NULL, must_change_password = false WHERE username = 'alex'", passwordHash)
         // activity_feel (V36, ADR 0031) references activity, so it goes in the same TRUNCATE.
         jdbc.update("TRUNCATE ${(DATA_TABLES + "activity_feel").joinToString()}")
@@ -214,7 +216,7 @@ class AdminUsersEndToEndTest {
         assertThat(users.values().map { it.get("username").asString() }).containsExactly("alex", "anna", "bert")
         for (user in users.values()) {
             assertThat(user.propertyNames().toList()).containsExactlyInAnyOrder(
-                "id", "username", "role", "createdAt", "disabled", "hasGarminKey", "lastSyncAt", "mustChangePassword",
+                "id", "username", "role", "createdAt", "disabled", "hasGarminKey", "lastSyncAt", "mustChangePassword", "secondFactor",
             )
         }
         assertThat(users.byName("alex").let { listOf(it.get("role").asString(), it.get("hasGarminKey").asBoolean(), it.get("disabled").asBoolean()) })
@@ -318,7 +320,8 @@ class AdminUsersEndToEndTest {
         assertThat(item.get("lastSyncAt").isNull).isTrue()
         assertThat(item.get("mustChangePassword").asBoolean()).isTrue()
         assertThat(item.get("createdAt").asString()).isEqualTo("2026-03-15T10:00:00Z")
-        assertThat(item.propertyNames().toList()).hasSize(8)
+        assertThat(item.get("secondFactor").asBoolean()).isFalse()
+        assertThat(item.propertyNames().toList()).hasSize(9)
         assertThat(usersJson(token()).values().last().get("id").asLong()).isEqualTo(item.get("id").asLong())
 
         assertThat(login("new.user_1", INITIAL).response.status).isEqualTo(200)
@@ -459,6 +462,100 @@ class AdminUsersEndToEndTest {
         assertThat(home(fresh).response.status).isEqualTo(200)
         assertThat(session(fresh).get("user").get("mustChangePassword").asBoolean()).isFalse()
         assertThat(jdbc.queryForObject("SELECT must_change_password FROM app_user WHERE id = ?", Boolean::class.java, anna)).isFalse()
+    }
+
+    // --- the second step (ADR 0049 section 3.5) ---
+
+    private fun giveSecondFactor(userId: Long) {
+        jdbc.update(
+            "INSERT INTO second_factor (user_id, secret_nonce, secret_ciphertext, created_at, confirmed_at) VALUES (?, decode('000000000000000000000000', 'hex'), decode('00', 'hex'), now(), now())",
+            userId,
+        )
+        for (n in 1..2) jdbc.update("INSERT INTO recovery_code (user_id, code_sha256) VALUES (?, ?)", userId, n.toString().repeat(64))
+    }
+
+    private fun rowsOf(userId: Long): Pair<Int, Int> = Pair(
+        checkNotNull(jdbc.queryForObject("SELECT count(*) FROM second_factor WHERE user_id = ?", Int::class.java, userId)),
+        checkNotNull(jdbc.queryForObject("SELECT count(*) FROM recovery_code WHERE user_id = ?", Int::class.java, userId)),
+    )
+
+    private fun resetSecondFactor(bearer: String, id: Any): MvcResult = mvc.delete("/api/admin/users/$id/second-factor") {
+        header("Authorization", "Bearer $bearer")
+        header("Origin", ALLOWED_ORIGIN)
+    }.andReturn()
+
+    @Test
+    fun `the list says per person whether the second step is on, and only a confirmed one counts`() {
+        val anna = insertUser("anna")
+        val bert = insertUser("bert")
+        insertUser("carl")
+        giveSecondFactor(anna)
+        giveSecondFactor(bert)
+        jdbc.update("UPDATE second_factor SET confirmed_at = NULL WHERE user_id = ?", bert)
+        val list = usersJson(token())
+        assertThat(list.byName("anna").get("secondFactor").asBoolean()).isTrue()
+        assertThat(list.byName("bert").get("secondFactor").asBoolean()).describedAs("started, not confirmed").isFalse()
+        assertThat(list.byName("carl").get("secondFactor").asBoolean()).isFalse()
+        assertThat(list.byName("alex").get("secondFactor").asBoolean()).isFalse()
+    }
+
+    @Test
+    fun `an admin's reset empties both tables of the person, ends all their sessions and leaves the password and everybody else alone`() {
+        val anna = insertUser("anna")
+        val carl = insertUser("carl")
+        val annaToken = token("anna")
+        val carlToken = token("carl")
+        giveSecondFactor(anna)
+        giveSecondFactor(carl)
+        val admin = token()
+
+        assertThat(resetSecondFactor(admin, anna).response.status).isEqualTo(204)
+
+        assertThat(rowsOf(anna)).isEqualTo(0 to 0)
+        assertThat(rowsOf(carl)).describedAs("another person's step stays").isEqualTo(1 to 2)
+        assertThat(home(annaToken).response.status).describedAs("her session ended").isEqualTo(401)
+        assertThat(home(carlToken).response.status).isEqualTo(200)
+        assertThat(login("anna").response.status).describedAs("the password is the same").isEqualTo(200)
+    }
+
+    @Test
+    fun `an admin's reset is 204 also when the person had no second step, and still ends the sessions`() {
+        val anna = insertUser("anna")
+        val annaToken = token("anna")
+        assertThat(resetSecondFactor(token(), anna).response.status).isEqualTo(204)
+        assertThat(resetSecondFactor(token(), anna).response.status).isEqualTo(204)
+        assertThat(home(annaToken).response.status).isEqualTo(401)
+    }
+
+    @Test
+    fun `an admin cannot reset their own second step, 409 CANNOT_CHANGE_SELF, and nothing changes`() {
+        val owner = token()
+        giveSecondFactor(ownerId)
+        resetSecondFactor(owner, ownerId).expectProblem(409, "CANNOT_CHANGE_SELF")
+        assertThat(rowsOf(ownerId)).isEqualTo(1 to 2)
+        assertThat(home(owner).response.status).describedAs("the session stays").isEqualTo(200)
+    }
+
+    @Test
+    fun `the reset of a second step has the checks of the other admin endpoints in their order`() {
+        val anna = insertUser("anna")
+        val annaToken = token("anna", PASSWORD)
+        giveSecondFactor(anna)
+        mvc.delete("/api/admin/users/$anna/second-factor") { header("Origin", ALLOWED_ORIGIN) }.andReturn().expectProblem(401, "UNAUTHENTICATED")
+        resetSecondFactor(annaToken, anna).expectProblem(403, "ADMIN_REQUIRED")
+        val admin = token()
+        resetSecondFactor(admin, 987654).expectProblem(404, "USER_NOT_FOUND")
+        resetSecondFactor(admin, "abc").expectProblem(404, "USER_NOT_FOUND")
+        resetSecondFactor(admin, 0).expectProblem(404, "USER_NOT_FOUND")
+        assertThat(rowsOf(anna)).describedAs("nothing of the refused calls changed it").isEqualTo(1 to 2)
+    }
+
+    @Test
+    fun `a new initial password from an admin leaves the second step on, only the reset takes it off`() {
+        val anna = insertUser("anna")
+        giveSecondFactor(anna)
+        assertThat(resetPassword(token(), anna, """{"initialPassword":"$INITIAL"}""").response.status).isEqualTo(204)
+        assertThat(rowsOf(anna)).isEqualTo(1 to 2)
     }
 
     @Test

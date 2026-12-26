@@ -24,6 +24,10 @@ data class WeightResponse(
     val goalSource: String?,
     /** ADR 0040 R1: Garmin's own goal, whatever the profile holds; explicit `null` without one. */
     val garminGoalKg: Double?,
+    /** ADR 0048 R35: the distance between `latestKg` and `goalKg`, two decimals, never negative; explicit `null` without one of the two. */
+    val toGoalKg: Double?,
+    /** ADR 0048 R35: the goal is reached (see `GoalProgress`); explicit `null` exactly when [toGoalKg] is. */
+    val goalReached: Boolean?,
     val points: List<WeightPointResponse>,
     /** ADR 0033 section 5.3: the person may enter a weight by hand (mode is not CONNECTED). */
     val canEnter: Boolean,
@@ -81,6 +85,9 @@ fun WeightTrendResult.toResponse() = WeightResponse(
     goalKg = goalKg?.kg2(),
     goalSource = goalSource?.name,
     garminGoalKg = garminGoalKg?.kg2(),
+    // already rounded in core (GoalProgress): the one place that rounds this
+    toGoalKg = goalProgress?.toGoalKg,
+    goalReached = goalProgress?.reached,
     points = points.map { it.toResponse() },
     canEnter = canEnter,
     composition = composition?.toResponse(),

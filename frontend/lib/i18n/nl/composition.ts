@@ -12,6 +12,7 @@ export const composition = {
     "composition.verdict.LOSS_MIXED": "Wat je afvalt, is deels vet en deels spieren en vocht.",
     "composition.verdict.LOSS_MOSTLY_LEAN": "Wat je afvalt, is vooral spieren en vocht.",
     "composition.verdict.STEADY": "Vet, spieren en vocht blijven gelijk.",
+    "composition.verdict.STEADY_NO_WATER": "Vet en spieren blijven gelijk.",
     "composition.verdict.STEADY_FAT_DOWN": "Je gewicht blijft gelijk, maar vet daalt en spieren en vocht stijgen.",
     "composition.verdict.STEADY_FAT_UP": "Je gewicht blijft gelijk, maar vet stijgt en spieren en vocht dalen.",
     "composition.verdict.UNCLEAR": "Nog niet te zien hoe vet en spieren veranderen.",
@@ -40,7 +41,7 @@ export const composition = {
     "composition.chart.same": "even hoog als op {date}",
     "composition.chart.legendLine": "lopend gemiddelde",
     "composition.chart.legendDot": "weegmoment",
-    "composition.chart.legendGap": "niet gewogen",
+    "composition.chart.legendGap": "niet gemeten",
     // END GENERATED words
   },
 };

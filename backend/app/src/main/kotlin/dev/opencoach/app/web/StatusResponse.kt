@@ -6,12 +6,12 @@ import dev.opencoach.core.fitness.WeekAnswer
 import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.dashboard.EffectMetric
-import dev.opencoach.core.status.Availability
+import dev.opencoach.core.model.Availability
 import dev.opencoach.core.status.Healing
-import dev.opencoach.core.status.Spot
+import dev.opencoach.core.body.Spot
 import dev.opencoach.core.status.Status
 import dev.opencoach.core.status.ThenVsNowMetric
-import dev.opencoach.core.status.Usual
+import dev.opencoach.core.body.Usual
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime

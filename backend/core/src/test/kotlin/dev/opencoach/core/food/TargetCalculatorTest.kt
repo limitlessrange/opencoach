@@ -1,6 +1,6 @@
 package dev.opencoach.core.food
 
-import dev.opencoach.core.planner.Intensity
+import dev.opencoach.core.plan.Intensity
 import dev.opencoach.core.weight.WeightDirection
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

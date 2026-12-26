@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +32,7 @@ import dev.opencoach.mobile.text.ChartKey
 import dev.opencoach.mobile.text.CompChart
 import dev.opencoach.mobile.text.CompositionChart
 import dev.opencoach.mobile.text.CompositionKind
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcColors
 
@@ -84,12 +85,18 @@ internal fun WeightCompositionCharts(charts: List<CompChart>, key: ChartKey?, mo
             // D14: 12 between charts, so a header reads as its own chart's and not the previous plot's.
             Column(Modifier.padding(top = if (i == 0) 0.dp else 12.dp).width(CompositionChart.WIDTH.dp).testTag(CompositionChartTags.of(chart.kind))) {
                 // E5: the title left (never wraps), the change takes the rest of the row, right-aligned, and wraps inside its own column.
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(chart.title, style = Gc.type.chart, color = Gc.colors.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Name and change are in the key's role (the same 12 as `chart` up to the accessibility sizes, 24 from there, like the legend under them), and at
+                // an accessibility size the change stands under its name, left (side by side the two shared 320 pt and the change was at 17 above a legend at 24; S11).
+                val changeStyle = Gc.type.chartKey.copy(fontWeight = FontWeight.SemiBold)
+                if (Gc.a11y.accessibilitySize) Column {
+                    Text(chart.title, style = Gc.type.chartKey, color = Gc.colors.ink2)
+                    Text(chart.change, style = changeStyle, color = Gc.colors.ink, modifier = Modifier.testTag(CompositionChartTags.change(chart.kind)))
+                } else Row(verticalAlignment = Alignment.Top) {
+                    Text(chart.title, style = Gc.type.chartKey, color = Gc.colors.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(12.dp))
                     Text(
                         chart.change,
-                        style = Gc.type.chart.copy(fontWeight = FontWeight.SemiBold),
+                        style = changeStyle,
                         color = Gc.colors.ink,
                         textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f).testTag(CompositionChartTags.change(chart.kind)),
@@ -100,11 +107,13 @@ internal fun WeightCompositionCharts(charts: List<CompChart>, key: ChartKey?, mo
             }
         }
         if (key != null) {
-            val key400 = Gc.type.chart.copy(fontWeight = FontWeight.Normal)
+            val dates400 = Gc.type.chart.copy(fontWeight = FontWeight.Normal)
+            // The legend's words are a key (24 at an accessibility size, owner 2026-12-25); the two dates are the plot's axis and stay `chart`.
+            val key400 = Gc.type.chartKey.copy(fontWeight = FontWeight.Normal)
             // E7: the shared x-axis, written once, in a row as wide as the plot, one line each.
             Row(Modifier.padding(top = 4.dp).width(CompositionChart.WIDTH.dp).testTag(CompositionChartTags.DATES), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(key.dateFrom, style = key400, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
-                Text(key.dateTo, style = key400, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
+                Text(key.dateFrom, style = dates400, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
+                Text(key.dateTo, style = dates400, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
             }
             // E8: the legend; items wrap between items only; the swatches are the plot's own strokes.
             FlowRow(
@@ -124,7 +133,8 @@ internal fun WeightCompositionCharts(charts: List<CompChart>, key: ChartKey?, mo
 private fun LegendItem(text: String, style: androidx.compose.ui.text.TextStyle, modifier: Modifier, swatch: @Composable () -> Unit) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         swatch()
-        Text(text, style = style, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
+        // At an accessibility size the words wrap inside the 280 of the plot (one line each below it).
+        if (Gc.a11y.accessibilitySize) Text(text, style = style, color = Gc.colors.ink3) else Text(text, style = style, color = Gc.colors.ink3, maxLines = 1, softWrap = false)
     }
 }
 
@@ -133,22 +143,24 @@ private enum class SwatchKind { LINE, DOT, GAP }
 @Composable
 private fun Swatch(kind: SwatchKind) {
     val c = Gc.colors
+    // The sample grows with the legend's words at an accessibility size (gcIconSize, owner 2026-12-25): its box and its strokes; 1 at the usual size.
+    val k = gcIconSize(1.dp).value
     when (kind) {
-        SwatchKind.DOT -> Canvas(Modifier.width(3.dp).height(3.dp)) { drawCircle(CompositionPlotStyle.dotColor(c), CompositionPlotStyle.DOT_R_DP.dp.toPx(), center) }
-        SwatchKind.LINE -> Canvas(Modifier.width(16.dp).height(2.dp)) {
+        SwatchKind.DOT -> Canvas(Modifier.width(gcIconSize(3.dp)).height(gcIconSize(3.dp))) { drawCircle(CompositionPlotStyle.dotColor(c), CompositionPlotStyle.DOT_R_DP.dp.toPx() * k, center) }
+        SwatchKind.LINE -> Canvas(Modifier.width(gcIconSize(16.dp)).height(gcIconSize(2.dp))) {
             // Round caps reach 1 beyond the ends: the 16-wide swatch is the line from 1 to 15.
-            drawLine(CompositionPlotStyle.lineColor(c), Offset(1.dp.toPx(), size.height / 2), Offset(15.dp.toPx(), size.height / 2), CompositionPlotStyle.LINE_DP.dp.toPx(), cap = CompositionPlotStyle.lineCap)
+            drawLine(CompositionPlotStyle.lineColor(c), Offset(1.dp.toPx() * k, size.height / 2), Offset(size.width - 1.dp.toPx() * k, size.height / 2), CompositionPlotStyle.LINE_DP.dp.toPx() * k, cap = CompositionPlotStyle.lineCap)
         }
-        SwatchKind.GAP -> Canvas(Modifier.width(16.dp).height(2.dp)) {
+        SwatchKind.GAP -> Canvas(Modifier.width(gcIconSize(16.dp)).height(gcIconSize(2.dp))) {
             drawLine(
-                CompositionPlotStyle.lineColor(c), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), CompositionPlotStyle.LINE_DP.dp.toPx(),
-                cap = CompositionPlotStyle.gapCap, pathEffect = gapDash(),
+                CompositionPlotStyle.lineColor(c), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), CompositionPlotStyle.LINE_DP.dp.toPx() * k,
+                cap = CompositionPlotStyle.gapCap, pathEffect = gapDash(k),
             )
         }
     }
 }
 
-private fun DrawScope.gapDash() = PathEffect.dashPathEffect(floatArrayOf(CompositionPlotStyle.DASH_ON_DP.dp.toPx(), CompositionPlotStyle.DASH_OFF_DP.dp.toPx()))
+private fun DrawScope.gapDash(k: Float) = PathEffect.dashPathEffect(floatArrayOf(CompositionPlotStyle.DASH_ON_DP.dp.toPx() * k, CompositionPlotStyle.DASH_OFF_DP.dp.toPx() * k))
 
 @Composable
 private fun ChartPlot(chart: CompChart, modifier: Modifier = Modifier) {
@@ -171,7 +183,7 @@ private fun ChartPlot(chart: CompChart, modifier: Modifier = Modifier) {
             val b = at(s.to.day, s.to.value)
             if (s.dashed) {
                 open = false
-                drawLine(lineColor, a, b, CompositionPlotStyle.LINE_DP.dp.toPx(), cap = CompositionPlotStyle.gapCap, pathEffect = gapDash())
+                drawLine(lineColor, a, b, CompositionPlotStyle.LINE_DP.dp.toPx(), cap = CompositionPlotStyle.gapCap, pathEffect = gapDash(1f))
             } else {
                 if (!open) solid.moveTo(a.x, a.y)
                 solid.lineTo(b.x, b.y)

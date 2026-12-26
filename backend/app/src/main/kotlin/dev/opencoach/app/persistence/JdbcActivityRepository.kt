@@ -6,8 +6,10 @@ import dev.opencoach.core.model.ActivitySummary
 import dev.opencoach.core.model.RoutePoint
 import dev.opencoach.core.model.RouteStatus
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ActivityRepository
-import dev.opencoach.core.port.PendingActivity
+import dev.opencoach.core.sync.port.ActivityRepository
+import dev.opencoach.core.sync.port.FailedRetryRule
+import dev.opencoach.core.sync.port.PendingActivity
+import dev.opencoach.core.route.RouteTrim
 import dev.opencoach.core.sync.port.RouteBackfillRepository
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -78,7 +80,7 @@ class JdbcActivityRepository(
                     .addValue("anaerobicTrainingEffect", it.anaerobicTrainingEffect)
                     .addValue("trainingLoad", it.trainingLoad)
                     .addValue("hrTimeInZone", toPgArrayLiteral(it.hrTimeInZoneSeconds))
-                    .addValue("raw", it.raw.json)
+                    .addValue("raw", LocationKeys.strip(it.raw.json))
                     .addValue("syncedAt", syncedAt)
             jdbc.query(sql, params) { rs, _ -> rs.getLong("activity_id") to rs.getBoolean("inserted") }.filter { row -> row.second }.map { row -> row.first }
         }
@@ -103,6 +105,31 @@ class JdbcActivityRepository(
         )
     }
 
+    override fun findFailedDue(userId: UserId, rule: FailedRetryRule, limit: Int): List<PendingActivity> {
+        fun due(part: String) =
+            "(${part}_status = 'FAILED' AND (${part}_failed_at IS NULL OR " +
+                "${part}_failed_at <= CASE WHEN ${part}_attempts >= :slowFrom THEN CAST(:slowBefore AS timestamptz) ELSE CAST(:before AS timestamptz) END))"
+        return jdbc.query(
+            """
+            SELECT activity_id, needs_detail, needs_file FROM (
+                SELECT activity_id, ${due("detail")} AS needs_detail, ${due("file")} AS needs_file, detail_failed_at, file_failed_at
+                FROM activity
+                WHERE user_id = :userId AND (detail_status = 'FAILED' OR file_status = 'FAILED')
+            ) f
+            WHERE needs_detail OR needs_file
+            ORDER BY LEAST(CASE WHEN needs_detail THEN COALESCE(detail_failed_at, '-infinity') END,
+                           CASE WHEN needs_file THEN COALESCE(file_failed_at, '-infinity') END), activity_id DESC
+            LIMIT :limit
+            """.trimIndent(),
+            MapSqlParameterSource()
+                .addValue("userId", userId.value)
+                .addValue("slowFrom", rule.slowFromAttempts)
+                .addValue("before", now().minus(rule.after))
+                .addValue("slowBefore", now().minus(rule.slowAfter))
+                .addValue("limit", limit),
+        ) { rs, _ -> PendingActivity(rs.getLong("activity_id"), rs.getBoolean("needs_detail"), rs.getBoolean("needs_file")) }
+    }
+
     override fun saveDetail(userId: UserId, detail: ActivityDetail) {
         jdbc.update(
             """
@@ -119,7 +146,7 @@ class JdbcActivityRepository(
             MapSqlParameterSource()
                 .addValue("userId", userId.value)
                 .addValue("activityId", detail.activityId)
-                .addValue("raw", detail.raw.json)
+                .addValue("raw", LocationKeys.strip(detail.raw.json))
                 .addValue("recoveryHeartRate", detail.recoveryHeartRate)
                 .addValue("trainingEffectLabel", detail.trainingEffectLabel)
                 .addValue("bodyBatteryDifference", detail.bodyBatteryDifference)
@@ -146,10 +173,11 @@ class JdbcActivityRepository(
             UPDATE activity SET
                 detail_attempts = detail_attempts + 1,
                 detail_error = :reason,
+                detail_failed_at = :failedAt,
                 detail_status = CASE WHEN detail_attempts + 1 >= :maxAttempts THEN 'FAILED' ELSE 'PENDING' END
             WHERE user_id = :userId AND activity_id = :activityId
             """.trimIndent(),
-            mapOf("userId" to userId.value, "activityId" to activityId, "reason" to reason, "maxAttempts" to maxAttempts),
+            mapOf("userId" to userId.value, "activityId" to activityId, "reason" to reason, "maxAttempts" to maxAttempts, "failedAt" to now()),
         )
     }
 
@@ -190,11 +218,13 @@ class JdbcActivityRepository(
             )
         }
 
-        replaceRoute(userId, file.activityId, file.route)
+        storeRoute(userId, file.activityId, file.route)
 
         jdbc.update(
             """
             UPDATE activity SET
+                -- A file that was given up on had its sets closed too (NONE); a retry that works opens them again (ADR 0048 R38).
+                strength_status = CASE WHEN file_status = 'FAILED' THEN 'PENDING' ELSE strength_status END,
                 file_status = 'DONE',
                 file_synced_at = :syncedAt,
                 file_error = NULL
@@ -208,6 +238,7 @@ class JdbcActivityRepository(
         """
         SELECT activity_id FROM activity
         WHERE user_id = :userId AND route_status = 'PENDING' AND file_status = 'DONE'
+          AND EXISTS (SELECT 1 FROM activity_file f WHERE f.user_id = :userId AND f.activity_id = activity.activity_id)
         ORDER BY start_time DESC NULLS LAST, activity_id DESC
         LIMIT :limit
         """.trimIndent(),
@@ -221,7 +252,7 @@ class JdbcActivityRepository(
     ) { rs, _ -> rs.getBytes("fit") }.firstOrNull()
 
     @Transactional
-    override fun saveRoute(userId: UserId, activityId: Long, points: List<RoutePoint>) = replaceRoute(userId, activityId, points)
+    override fun saveRoute(userId: UserId, activityId: Long, points: List<RoutePoint>) = storeRoute(userId, activityId, points)
 
     @Transactional
     override fun markRoute(userId: UserId, activityId: Long, status: RouteStatus) {
@@ -229,8 +260,87 @@ class JdbcActivityRepository(
         replaceRoute(userId, activityId, emptyList(), status)
     }
 
-    /** Delete + insert of the points and the route status, called inside the caller's transaction. */
-    private fun replaceRoute(userId: UserId, activityId: Long, points: List<RoutePoint>, emptyStatus: RouteStatus = RouteStatus.NONE) {
+    /**
+     * ADR 0046 section 2.4, the nightly pass: cuts the stored route of [activityId] once. Only a route that is `DONE` and not yet `route_trimmed` (read again
+     * under the row's lock, so a route the backfill stored cut a moment ago is left alone). Returns whether it cut. Not on [RouteBackfillRepository]:
+     * it is the retention job's, the sync never calls it.
+     */
+    @Transactional
+    fun trimStoredRoute(userId: UserId, activityId: Long): Boolean {
+        val params = mapOf("userId" to userId.value, "activityId" to activityId)
+        // The settings row first and the activity second, the order of the switch-off ([JdbcOwnRoutes]): the two never wait on each other in a circle.
+        // Routes off (or no row): the route is not ours to touch; the switch-off deletes its points.
+        if (!routesOn(userId)) return false
+        val due = jdbc.queryForList(
+            "SELECT activity_id FROM activity WHERE user_id = :userId AND activity_id = :activityId " +
+                "AND route_status = 'DONE' AND NOT route_trimmed FOR UPDATE",
+            params,
+            Long::class.javaObjectType,
+        ).isNotEmpty()
+        if (!due) return false
+        val points = jdbc.query(
+            "SELECT ts, lat, lon, bpm, speed_mps FROM activity_route_point WHERE user_id = :userId AND activity_id = :activityId ORDER BY seq",
+            params,
+        ) { rs, _ ->
+            RoutePoint(
+                checkNotNull(rs.instantOrNull("ts")), rs.getDouble("lat"), rs.getDouble("lon"), rs.intOrNull("bpm"),
+                rs.getFloat("speed_mps").takeUnless { rs.wasNull() }?.toDouble(),
+            )
+        }
+        // These points were thinned out (a hop of 20 s hides a wrong first fix): the first two and the last two all count as the door.
+        replaceRoute(userId, activityId, RouteTrim.trim(points, doubtfulEnds = true), RouteStatus.NONE, trimmed = true)
+        return true
+    }
+
+    /**
+     * ADR 0046 section 2.4, the nightly pass for a stored route whose FIT file is still there: the retention job decoded that file OUTSIDE any transaction
+     * (the decoder cuts the full track and thins it as a new route), and this stores [points] in place of the stored ones. The same lock order as
+     * [trimStoredRoute]; the route must still be `DONE` and not `route_trimmed` under the row's lock (a backfill or an earlier night may have been faster),
+     * and the person's routes must still be on. Returns whether it stored.
+     */
+    @Transactional
+    fun storeRouteCutFromFile(userId: UserId, activityId: Long, points: List<RoutePoint>): Boolean {
+        if (!routesOn(userId)) return false
+        val due = jdbc.queryForList(
+            "SELECT activity_id FROM activity WHERE user_id = :userId AND activity_id = :activityId " +
+                "AND route_status = 'DONE' AND NOT route_trimmed FOR UPDATE",
+            mapOf("userId" to userId.value, "activityId" to activityId),
+            Long::class.javaObjectType,
+        ).isNotEmpty()
+        if (!due) return false
+        replaceRoute(userId, activityId, points, RouteStatus.NONE, trimmed = true)
+        return true
+    }
+
+    /** The person's switch, read `FOR SHARE`: a switch-off in flight holds the row until it commits. No row means off. */
+    private fun routesOn(userId: UserId): Boolean = jdbc.queryForList(
+        "SELECT routes FROM route_settings WHERE user_id = :userId FOR SHARE",
+        mapOf("userId" to userId.value),
+        Boolean::class.javaObjectType,
+    ).firstOrNull() == true
+
+    /**
+     * ADR 0046 section 2.3: a person whose routes are off (no `route_settings` row, or `routes = false`) gets no points and status OFF, whatever was
+     * decoded. The setting is read `FOR SHARE`: a switch-off that runs at the same moment holds the row until it commits, so a route is never stored
+     * after the person turned them off (the switch-off deletes the points in its own transaction, after taking that row).
+     */
+    private fun storeRoute(userId: UserId, activityId: Long, points: List<RoutePoint>) {
+        // [points] come from the route decoder, which has cut them (ADR 0046 section 2.4) before it thinned them: they are stored as they are, flagged cut.
+        if (routesOn(userId)) replaceRoute(userId, activityId, points, RouteStatus.NONE, trimmed = true)
+        else replaceRoute(userId, activityId, emptyList(), RouteStatus.OFF)
+    }
+
+    /**
+     * Delete + insert of the points and the route status, called inside the caller's transaction. [trimmed] is what `activity.route_trimmed` becomes:
+     * the points given are already cut (by the decoder, or by [trimStoredRoute]).
+     */
+    private fun replaceRoute(
+        userId: UserId,
+        activityId: Long,
+        points: List<RoutePoint>,
+        emptyStatus: RouteStatus = RouteStatus.NONE,
+        trimmed: Boolean = false,
+    ) {
         jdbc.update(
             "DELETE FROM activity_route_point WHERE user_id = :userId AND activity_id = :activityId",
             mapOf("userId" to userId.value, "activityId" to activityId),
@@ -256,8 +366,11 @@ class JdbcActivityRepository(
             )
         }
         jdbc.update(
-            "UPDATE activity SET route_status = :status WHERE user_id = :userId AND activity_id = :activityId",
-            mapOf("userId" to userId.value, "activityId" to activityId, "status" to (if (usable) RouteStatus.DONE else emptyStatus).name),
+            "UPDATE activity SET route_status = :status, route_trimmed = :trimmed WHERE user_id = :userId AND activity_id = :activityId",
+            mapOf(
+                "userId" to userId.value, "activityId" to activityId, "status" to (if (usable) RouteStatus.DONE else emptyStatus).name,
+                "trimmed" to trimmed,
+            ),
         )
     }
 
@@ -287,12 +400,13 @@ class JdbcActivityRepository(
             UPDATE activity SET
                 file_attempts = file_attempts + 1,
                 file_error = :reason,
+                file_failed_at = :failedAt,
                 file_status = CASE WHEN file_attempts + 1 >= :maxAttempts THEN 'FAILED' ELSE 'PENDING' END,
                 route_status = CASE WHEN file_attempts + 1 >= :maxAttempts THEN 'NONE' ELSE route_status END,
                 strength_status = CASE WHEN file_attempts + 1 >= :maxAttempts THEN 'NONE' ELSE strength_status END
             WHERE user_id = :userId AND activity_id = :activityId
             """.trimIndent(),
-            mapOf("userId" to userId.value, "activityId" to activityId, "reason" to reason, "maxAttempts" to maxAttempts),
+            mapOf("userId" to userId.value, "activityId" to activityId, "reason" to reason, "maxAttempts" to maxAttempts, "failedAt" to now()),
         )
     }
 

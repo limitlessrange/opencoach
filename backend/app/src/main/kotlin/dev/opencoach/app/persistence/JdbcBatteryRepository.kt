@@ -3,7 +3,7 @@ package dev.opencoach.app.persistence
 import dev.opencoach.core.energy.BatteryItem
 import dev.opencoach.core.energy.StoredBatteryDay
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BatteryRepository
+import dev.opencoach.core.energy.port.BatteryRepository
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.time.Instant

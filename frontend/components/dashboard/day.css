@@ -17,6 +17,8 @@
 .dayStep:disabled { opacity: 1; color: var(--ink3); }
 .dp-meta { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
 .dp-meta:empty { display: none; }
+/* #312: the header is narrow at 360, so the readout takes two lines in its own column; on one line it ran over the "next day" circle. */
+.dp-meta .syncLine { white-space: normal; text-align: right; text-wrap: balance; }
 /* "Vandaag": the Plain verb (app/ui.css), quieter here: 400 and underlined at rest. */
 /* `.ui-shell` raises these placement overrides above the shared Plain role in ui.css, so they never depend on which
    stylesheet loads first (review, ADR 0028 round 3). Plain = underline on hover only, as everywhere. */
@@ -50,13 +52,25 @@
 .scoringList .factorName { font-weight: 600; }
 .scoringList .factorValue { text-align: right; font-weight: 600; }
 .scoringList .factorMeta { grid-column: 1 / -1; color: var(--ink2); }
+/* #318, a phone with a bigger text: the sync line under the date (one step earlier than the rest: the date is the largest text of the page),
+   and with a much bigger text a factor's points under its name */
+@media (max-width: 19.9rem) {
+  .dp { flex-wrap: wrap; row-gap: 0; }
+  .dp-meta { align-items: flex-start; }
+  .dp-meta .syncLine { text-align: left; }
+}
+@media (max-width: 18rem) {
+  .dp-lead { column-gap: var(--sp-3); }
+  .scoringList li { grid-template-columns: minmax(0, 1fr); }
+  .scoringList .factorValue { text-align: left; }
+}
 
 .dayEmpty { color: var(--ink2); font-size: var(--fs-title3); max-width: 34rem; }
 .day-error { gap: var(--sp-3); grid-column: 1 / -1; }
 .day-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
 /* That day: workout rows are one link with the chevron; the body entries open as a plain list. */
-.dayWorkout { gap: var(--sp-3); }
+.dayWorkout { gap: var(--sp-3); padding-block: var(--sp-2); }
 .dayWorkoutText { display: grid; min-width: 0; }
 .dayWorkoutTitle { font-weight: 600; }
 .dayBodyList { display: grid; padding: 0 0 var(--sp-2); }

@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { announceRefresh } from "@/lib/refresh";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WeightRow } from "@/components/week/WeightRow";
 import type { Weight } from "@/lib/api";
@@ -104,13 +105,19 @@ describe("weight words (D46)", () => {
     expect(trend("SHORT", 0)).toBe("Je gewicht blijft gelijk.");
     expect(weightWords(w, weight({ changePerWeekKg: null, noTrend: "SHORT" }))?.spoken).toContain("Je weegmomenten beslaan nog een te korte periode voor een trend.");
   });
-  it("the goal sentence uses the shown weigh-in, never avg7; at goal below 0.1; nothing without a goal", () => {
-    // owner 2026-12-16: the page showed 93,9 and "Nog 4,1 kg tot 90,0 kg." (from the average 94,1)
-    expect(weightWords(w, weight({ avg7Kg: 94.1, latestKg: 93.9, goalKg: 90 }))?.goal).toMatch(/^Nog 3,9\skg tot 90,0\skg\.$/);
+  it("the goal sentence is the server's: toGoalKg as given, 'bereikt' by goalReached (read first), none without them (R35)", () => {
+    // the distance is not computed here: the sentence says what toGoalKg holds (owner 2026-12-16: 93,9 and "Nog 3,9 kg tot 90,0 kg")
+    expect(weightWords(w, weight({ avg7Kg: 94.1, latestKg: 93.9, goalKg: 90, toGoalKg: 3.9, goalReached: false }))?.goal).toMatch(/^Nog 3,9\skg tot 90,0\skg\.$/);
     expect(weightWords(w, weight())?.goal).toBe("Nog 4,2 kg tot 80,0 kg.");
-    expect(weightWords(w, weight({ avg7Kg: null, latestKg: 83 }))?.goal).toBe("Nog 3,0 kg tot 80,0 kg.");
-    expect(weightWords(w, weight({ latestKg: 80.05 }))?.goal).toBe("Je zit op je streefgewicht van 80,0 kg.");
-    expect(weightWords(w, weight({ goalKg: null, goalSource: null }))?.goal).toBeNull();
+    expect(weightWords(w, weight({ avg7Kg: null, latestKg: 83, toGoalKg: 3, goalReached: false }))?.goal).toBe("Nog 3,0 kg tot 80,0 kg.");
+    expect(weightWords(w, weight({ latestKg: 78, toGoalKg: 2, goalReached: true }))?.goal).toBe("Je hebt je streefgewicht van 80,0 kg bereikt."); // reached wins over the distance the server still sends
+    expect(weightWords(w, weight({ goalKg: null, goalSource: null, toGoalKg: null, goalReached: null }))?.goal).toBeNull();
+    // an older server (no keys), or one key missing or null: no goal sentence, the rest stands
+    const { toGoalKg: _d, goalReached: _r, ...older } = weight();
+    expect(weightWords(w, older)?.goal).toBeNull();
+    expect(weightWords(w, older)?.trend).toMatch(/^Je gewicht daalt: 0,4\skg per week\.$/);
+    expect(weightWords(w, weight({ toGoalKg: null }))?.goal).toBeNull();
+    expect(weightWords(w, weight({ goalReached: null }))?.goal).toBeNull();
   });
   it("no weigh-in: null; spoken order is weight, date, trend, goal", () => {
     expect(weightWords(w, NO_WEIGHT)).toBeNull();
@@ -140,6 +147,20 @@ describe("weight row states", () => {
     expect(second.container.querySelector(".wk-goal-l")?.textContent).toBe("doel 80");
     expect(second.container.querySelector(".wk-mini")).toHaveAttribute("aria-hidden", "true");
     expect(second.container.querySelectorAll(".wk-dot")).toHaveLength(3);
+  });
+
+  it("a saved goal (the 'profile' refresh) re-reads the weight: the row's sentence follows without a reload (R35)", async () => {
+    let body = weight();
+    serve({ "GET /api/weight": () => json(body) });
+    const { container } = render(<WeightRow />);
+    await screen.findAllByText(/Je gewicht daalt/);
+    expect(plain(container.querySelector(".wk-weight-sent")?.textContent)).toBe("Je gewicht daalt: 0,4 kg per week. Nog 4,2 kg tot 80,0 kg.");
+    body = weight({ goalKg: 90, goalSource: "PROFILE", toGoalKg: 5.8, goalReached: true });
+    await act(async () => {
+      announceRefresh(["profile"]);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(plain(container.querySelector(".wk-weight-sent")?.textContent)).toBe("Je gewicht daalt: 0,4 kg per week. Je hebt je streefgewicht van 90,0 kg bereikt.");
   });
 
   it("the spoken line carries the whole row for assistive tech", async () => {

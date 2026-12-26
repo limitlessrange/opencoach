@@ -12,9 +12,9 @@ import dev.opencoach.app.support.restoreBootstrapState
 import dev.opencoach.app.support.truncateData
 import dev.opencoach.app.week.SwitchableModels
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.sync.SyncStream
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier

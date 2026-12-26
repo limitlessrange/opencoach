@@ -65,6 +65,7 @@ export function ComparisonSection({ comparison }: { comparison: WorkoutDetail["c
   const currentIndex = sessions.findIndex((s) => s.current);
   const current = currentIndex >= 0 ? sessions[currentIndex] : null;
   const typeName = comparison.typeKey == null ? null : formatTypeKey(comparison.typeKey).toLowerCase();
+  const title = typeName ? t.compare.titleOfType(typeName) : t.compare.titleGeneric;
   const hasTypical = anyTypical(typical);
 
   const rows: Row[] = [
@@ -76,7 +77,7 @@ export function ComparisonSection({ comparison }: { comparison: WorkoutDetail["c
   const shown = [...sessions].sort((a, b) => Number(b.current) - Number(a.current) || (b.startTimeLocal ?? "").localeCompare(a.startTimeLocal ?? ""));
 
   return (
-    <Section title={typeName ? t.compare.titleOfType(typeName) : t.compare.titleGeneric} className="ui-s5 wd-compare">
+    <Section title={title} className="ui-s5 wd-compare">
       {typeName === null ? (
         <p className="ui-sub" data-state="no-type">
           {t.compare.noType}
@@ -88,10 +89,15 @@ export function ComparisonSection({ comparison }: { comparison: WorkoutDetail["c
               {sessions.length <= 1 ? t.compare.first : t.compare.few(sessions.length - 1)}
             </p>
           )}
-          <SessionTable rows={shown.slice(0, SHOWN)} typical={typical} />
+          {/* a stop for the keyboard: with a big text the table scrolls sideways in its own box (#318) */}
+          <div className="wd-tablebox" role="region" tabIndex={0} aria-label={title}>
+            <SessionTable rows={shown.slice(0, SHOWN)} typical={typical} />
+          </div>
           {shown.length > SHOWN && (
             <Disclosure summary={t.compare.showOther(shown.length - SHOWN)} className="wd-numbers">
-              <SessionTable rows={shown.slice(SHOWN)} typical={null} />
+              <div className="wd-tablebox" role="region" tabIndex={0} aria-label={t.compare.showOther(shown.length - SHOWN)}>
+                <SessionTable rows={shown.slice(SHOWN)} typical={null} />
+              </div>
             </Disclosure>
           )}
           <Disclosure summary={t.compare.trend} className="wd-numbers">

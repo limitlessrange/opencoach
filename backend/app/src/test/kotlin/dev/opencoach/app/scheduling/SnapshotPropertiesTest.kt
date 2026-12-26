@@ -1,7 +1,6 @@
 package dev.opencoach.app.scheduling
 
-import dev.opencoach.app.config.SyncAvailabilityCheck
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.app.auth.AuthProperties
 import dev.opencoach.core.sync.SyncAvailability
 import dev.opencoach.core.sync.SyncService
@@ -20,6 +19,7 @@ import org.springframework.scheduling.config.FixedDelayTask
 import org.springframework.scheduling.config.ScheduledTaskHolder
 import java.util.concurrent.ExecutorService
 import java.util.function.Supplier
+import java.time.Clock
 import java.time.Duration
 
 class SnapshotPropertiesTest {
@@ -62,6 +62,7 @@ class SnapshotPropertiesTest {
             context.registerBean("syncExecutor", ExecutorService::class.java, Supplier { mockk<ExecutorService>(relaxed = true) })
             context.registerBean(SyncUsers::class.java, Supplier { FakeSyncUsers(emptyList()) })
             context.registerBean(AuthProperties::class.java, Supplier { AuthProperties() })
+            context.registerBean(Clock::class.java, Supplier { Clock.systemUTC() })
             context.registerBean(EnergyPullGate::class.java, Supplier { EnergyPullGate.NEVER })
             context.registerBean(SyncProperties::class.java, Supplier { Binder.get(context.environment).bind("garmincoach.sync", SyncProperties::class.java).get() })
             context.register(SchedulingOnly::class.java, SyncScheduler::class.java)

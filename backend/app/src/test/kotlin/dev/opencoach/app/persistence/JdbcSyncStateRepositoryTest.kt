@@ -2,6 +2,7 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.app.support.testUser
 import dev.opencoach.app.support.PersistenceTest
+import dev.opencoach.core.sync.RefusedDay
 import dev.opencoach.core.sync.SyncState
 import dev.opencoach.core.sync.SyncStream
 import org.assertj.core.api.Assertions.assertThat
@@ -31,6 +32,11 @@ class JdbcSyncStateRepositoryTest @Autowired constructor(
             lastAttemptAt = Instant.parse("2026-03-02T10:05:00Z"),
             lastSuccessAt = Instant.parse("2026-03-02T10:04:00Z"),
             lastError = "oops",
+            refusedDays = listOf(
+                RefusedDay(LocalDate.of(2026, 2, 27), 3, Instant.parse("2026-03-02T10:03:00.123456Z")),
+                RefusedDay(LocalDate.of(2026, 1, 5), 12, Instant.parse("2026-02-27T10:00:00Z")),
+            ),
+            refusedSince = Instant.parse("2026-03-01T08:00:00Z"),
         )
 
         repository.save(testUser(), state)

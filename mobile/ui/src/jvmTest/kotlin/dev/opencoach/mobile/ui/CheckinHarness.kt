@@ -129,6 +129,8 @@ internal object CheckinHarness {
         gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
         /** False = the card has left the screen (another tab): its composition is gone, the stores stay. */
         shown: () -> Boolean = { true },
+        /** False = Vandaag is kept alive but not on show (what the shell passes as `stripVisible`): the minute tick waits. */
+        stripVisible: () -> Boolean = { true },
         /** The app's host, for a test that plays the part of another page (the spot page answering through the store). */
         onHost: (AppHost) -> Unit = {},
         /** Every path asked, reads included (the re-read of the status is a GET). */
@@ -145,6 +147,13 @@ internal object CheckinHarness {
         topInset: Dp = 0.dp,
         bottomInset: Dp = 0.dp,
         tabBar: Boolean = false,
+        /** The native shell's clearance (`ScreenViewController`: the safe area's bottom + 16; #84) instead of `TabBarClearance`, and the floating bar's height. */
+        clearance: Dp? = null,
+        barHeight: Dp = 72.dp,
+        /** The device clock in minutes of the day, read each time the page asks (default 12:00); a test moves it. */
+        minute: () -> Int = { 12 * 60 },
+        /** The page's lifecycle (a test returns to the page through it); null = the harness' own. */
+        lifecycleOwner: androidx.lifecycle.LifecycleOwner? = null,
     ) {
         val scope = rememberCoroutineScope()
         val shell = remember { Shell() }
@@ -152,16 +161,17 @@ internal object CheckinHarness {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to lang.name.lowercase())))
             val all = if ("/api/status" in routes) routes else routes.also { it["/api/status"] = status }
             val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("status", routes = all, writes = writes, gates = gates, seen = seen))
-            AppHost(settings, { api }, scope, todayDate = { "2026-11-22" }, minuteOfDay = { 12 * 60 }).also(onHost)
+            AppHost(settings, { api }, scope, todayDate = { "2026-11-22" }, minuteOfDay = { minute() }).also(onHost)
         }
         GcTheme(regular = regular, darkOverride = dark, a11yOverride = a11y, largeText = largeText) {
-            CompositionLocalProvider(LocalLang provides lang, LocalNativeNav provides shell.nav, LocalBottomClearance provides (if (tabBar) TabBarClearance else 0.dp)) {
+            val owners = if (lifecycleOwner != null) arrayOf(androidx.lifecycle.compose.LocalLifecycleOwner provides lifecycleOwner) else emptyArray()
+            CompositionLocalProvider(LocalLang provides lang, LocalNativeNav provides shell.nav, LocalBottomClearance provides (clearance ?: if (tabBar) TabBarClearance else 0.dp), *owners) {
                 val s = host.stores
                 // The page's own ground (as the app's shell gives it, and as PageHost): a snapshot judges the cards against it, not the harness' white.
                 Box(Modifier.fillMaxSize().background(Gc.colors.bg)) {
                     Box(Modifier.fillMaxSize().padding(top = topInset, bottom = bottomInset).testTag(AREA)) {
-                        if (!shown()) Unit else if (verloop)dev.opencoach.mobile.ui.screens.days.VerloopScreen(s.today, s.api, regular = regular, onSettings = {}, onOpenDay = {}) else TodayScreen(s.today, host.settings.jargon, {}, {}, regular = regular, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach, functions = if (withFunctions) s.functions else null)
-                        if (tabBar) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp).testTag(TAB_BAR))
+                        if (!shown()) Unit else if (verloop)dev.opencoach.mobile.ui.screens.days.VerloopScreen(s.today, s.api, regular = regular, onSettings = {}, onOpenDay = {}) else TodayScreen(s.today, host.settings.jargon, {}, {}, regular = regular, strength = s.strength, body = s.body, plan = s.plan, food = s.food, foodAdd = s.foodAdd, garmin = s.garmin, coach = s.coach, functions = if (withFunctions) s.functions else null, stripVisible = stripVisible())
+                        if (tabBar) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(barHeight).testTag(TAB_BAR))
                     }
                 }
             }

@@ -6,6 +6,15 @@
 /* The page keeps the settings rhythm (.st-main's gap) that the wrapper would otherwise drop. */
 .sec-page { display: grid; gap: var(--sp-6); min-width: 0; }
 .sec-intro { margin: 0; }
+/* The intro and its guide link are one block; the overview line, one calm sentence, stands under it at the page's own distance. */
+.sec-lead { display: grid; gap: var(--sp-2); min-width: 0; }
+.sec-summary { margin: 0; font-size: var(--fs-title); font-weight: 650; line-height: 1.3; color: var(--ink); }
+.sec-guide { --sec-reach: calc((var(--tap-min) - 1.45em) / 2); margin: 0; font-size: var(--fs-sub); line-height: 1.45; }
+/* a full tap target (--tap-min) that takes no more room than its text: the padding reaches into the gaps around it */
+.sec-guide a { display: block; width: fit-content; padding-block: var(--sec-reach); margin-block: calc(-1 * var(--sec-reach)); color: var(--ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.sec-guide a:hover { text-decoration-thickness: 2px; }
+.ui-panel > .sec-text + .sec-guide { margin-top: var(--sp-2); }
+.sec-state + .sec-text + .sec-guide { padding-left: calc(1.25 * var(--fs-title) + var(--sp-2)); }
 
 .sec-state {
   display: flex; align-items: center; gap: var(--sp-2);

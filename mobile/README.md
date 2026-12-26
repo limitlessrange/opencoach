@@ -78,6 +78,47 @@ is never raised by hand again. It only goes up when you archive from a **full cl
 - a new upload needs a new commit: the same commit gives the same number, which App Store Connect refuses.
 
 Xcode → Product → Archive; in the Organizer, the build column shows the number before you upload.
+The app and the notification extension get the same build number and the same version string (one source: the app's
+`OpenCoach/Info.plist`; `build-number.sh` runs for both).
+
+From the command line the upload has a check in the middle (ADR 0050 A3), because the export is where the signature that Apple gets is made:
+1. `xcodebuild archive` as before (Release, your team).
+2. `xcodebuild -exportArchive -archivePath <archive> -exportPath <a new folder> -exportOptionsPlist <plist>` with `destination` = `export`
+   (not `upload`): the folder then holds `OpenCoach.ipa`.
+3. `mobile/iosApp/scripts/check-push-signing.sh <that folder> --distribution`. Anything but "checked: all good" stops here.
+4. Upload from the same archive: step 2 again into another new folder, with `destination` = `upload` as the only difference in the plist
+   (build 2566 went this way). Xcode signs again for it, so step 3 checked the same archive and options, not the uploaded file itself.
+   Where Transporter is installed, upload the checked `.ipa` with that instead.
+
+Steps 2 and 4 need an unlocked Mac: behind a locked screen Xcode cannot read its account and says `No Accounts` (2026-12-25). Agents follow the skill
+`testflight` (`.claude/skills/testflight/`), which has the commands and the text for the testers (`docs/testflight.md`).
+
+## Notifications on the phone (ADR 0050 §4, issue #37)
+
+Three parts: the app (`OpenCoach/DevicePushImpl.swift`: permission, device token, keys), the extension
+`OpenCoachNotifications` (bundle id `<app id>.notifications`; Swift and CryptoKit only, no Kotlin, no network: it decrypts
+the message and shows it; on any failure Apple's own text "Je hebt een nieuwe melding." stays), and `PushCore/` (the
+decryption and the checks, pure Swift, compiled into both and into the ShellLogic tests).
+- Keys: one P-256 key and 16 random bytes in one keychain item (service `dev.opencoach.app.push`, in the push group,
+  after first unlock, this device only). The login token stays in the app's own group, which is the FIRST group in the
+  app's entitlements (the default for keychain calls without a group); the extension has only the push group, so it cannot read the login.
+- A tap opens the page of the `url` in the message (`shared/.../push/PushTaps.kt`; the list of urls must equal what
+  `PushWords` can produce: `PushUrlsDriftTest` on the Kotlin side and `PushUrlsTests` on the Swift side fail when it does not).
+- Check a signed build: `scripts/check-push-signing.sh <target> [--distribution]`, the target being the `.app`, an `.ipa`, a folder
+  holding one `.ipa` (an export) or an `.xcarchive`. It runs `codesign --verify --strict` on the app and the extension and reads their
+  entitlements with `codesign -d --entitlements - --xml`; it fails on a signature that does not verify, anything but exactly two groups in the
+  app (its own first, then the push group), more than one group in the extension, different versions or a missing flag. With `--distribution` it
+  also needs `aps-environment` = `production` and `get-task-allow` absent or false in the app and the extension: that is the build that is uploaded, so run it
+  on the export, not on the archive (Xcode signs again on export and turns the push environment to production; an archive still says `development`).
+  With `--allow-no-push` it accepts a build made with `OPENCOACH_PUSH=NO`.
+- The two "groups" are **keychain access groups** (`<team id>.<bundle id>` and `<team id>.<bundle id>.push`), not App Groups. They need no
+  registration at Apple and no capability of their own: the provisioning profile of an app already allows the groups that start with its team's id.
+  What does need Apple is the Push Notifications capability on the app's App ID and the App ID of the extension
+  (`<bundle id>.notifications`); Xcode's automatic signing makes both.
+- **Free Apple team** (no Push Notifications capability): build with `OPENCOACH_PUSH=NO`, for example
+  `xcodebuild ... OPENCOACH_PUSH=NO OPENCOACH_BUNDLE_ID=<your own id>`, or set both in Xcode's build settings. The
+  entitlements files are then empty, and the app says that notifications are not in this build. `OPENCOACH_PUSH` defaults to `YES`
+  (needs a paid team with the Push Notifications capability and the extension's App ID).
 
 ## Snapshots on the JVM (no simulator, no Kotlin/Native link)
 
@@ -236,12 +277,29 @@ type" on a pushed workout asks the shell for `workouts` (back to Verloop › Tra
 - Accessibility sizes: a grouped `GcListSection` draws flat and a row's › (and a Plain button's ›) follows the last word, so a row's text
   has the column's full width ("Pompoensoep", "Streefgewicht" fit at AX5 on 393 pt). Skia (the text engine on iOS and the JVM) does not
   hyphenate, so `Hyphens.Auto` would do nothing. `TodayFoldTest` checks every line break of Vandaag and Gewicht at AX5. Backlog batch 1
-  (D81 §4): at accessibility sizes `BreakText` / `rememberAxBreaks` (`ui/.../components/AxBreaks.kt`) insert soft hyphens at display time
-  at the curated points of `shared/.../text/SoftHyphens.kt`, only into a word too wide for its line; Skia breaks there without drawing a
-  "-" (the accepted fallback). Nothing stored or in a dictionary carries U+00AD or a raw U+00A0 (`InvisibleCharsLintTest`); `TodayFoldTest`
+  (D81 §4), as of #77/#87 (ADR 0048): every screen draws its text through the app's own `Text` (`ui/.../components/Text.kt`; `TextLayerLintTest`
+  fails on any other file that names Material's `Text`). At accessibility sizes a word too wide for its line gets four steps (the pure
+  `shared/.../text/TextFit.kt`, `TextFitTest`): a curated point of `shared/.../text/SoftHyphens.kt` with a drawn "-" (U+002D then U+00AD, so
+  Skia draws the sign); one step smaller, not below the AX3 body size; a cut with a "-" at a vowel-consonant point (never at fewer than three
+  letters each side); the last letter that fits. The spoken text and `onNodeWithText` still see the original. `BreakText` /
+  `rememberAxBreaks` (`AxBreaks.kt`) keep the points-only step for Text built elsewhere. A trailing " ›" or " ↗" is glued to the word
+  before it with a no-break space at every size (#88). Nothing stored or in a dictionary carries U+00AD or a raw U+00A0 (`InvisibleCharsLintTest`); `TodayFoldTest`
   also checks Meldingen, Verloop, Dagdoel and the add panes at AX5 at 393 and 320 pt. The label roles
-  (`subhead`, `footnoteStrong`, `caption`, `button`) stop growing at AX3 like the display roles: a headline is never smaller than its
-  labels (`MaterialTypographyTest`).
+  (`subhead`, `footnoteStrong`, `caption`, `button`) stop growing at AX3, so a headline is never smaller than its labels; the head
+  roles (`verdict`, `lede*`, `answerWord`, `largeTitle`, `call`, `title3`) grow on past AX3 to the size of `body` (`headCap`, #82: a head is
+  never smaller than the text under it; `energyHead` is `energyText`'s size, told apart by its weight) (`MaterialTypographyTest`).
+- Bundle H of the P1 rulings (`docs/design/v5/p1-app-rulings.md`), the rest:
+  - **Tick (#81):** the drawn tick of the check-in grows with the text beside it at an accessibility size: 0.9 x the font size, rounded, gap 8
+    (`shared/.../text/TickSize.kt`, `TickSizeTest`, `TickSizeTableTest`); at normal sizes 12 with its old gap. The body map's swatch (`MapSwatchSize`) takes the
+    same 0.9 rule from `TickSize`, so one table rules both.
+  - **Steppers (#89):** every stepper is one adjustable control for VoiceOver (`Modifier.stepper` in `GcChoices.kt`: value spoken, `ProgressBarRangeInfo`,
+    `setProgress` reads only the direction, two custom actions for Switch Control, `disabled()` while a save runs); its − and + stay tap targets and are not
+    nodes of their own on the merged tree (tests that tap them use the unmerged tree). `GcStepper` puts its label above the controls at an accessibility size.
+    New stepper = the modifier, and a case in `AdjustableSteppersTest`.
+  - **Domain switcher (#90):** exactly one, bar or page (`shared/.../text/DomainSwitcher.kt`). Swift decides (`DomainSwitcher.inPage` in `ShellModel.swift`: a
+    compact window, an accessibility size or "Grote letters en veel contrast") and tells Kotlin the same answer (`DomainSwitcherInPage`).
+  - **Shell colours (#92):** `ShellBgArgb`, `ShellSurfaceArgb` and `AccentTextArgb` give the shell the page's four palettes (dark x high contrast; high contrast =
+    Increase Contrast or the app's large-text switch). No hex in Swift (`ShellColorsTest` reads the Swift sources); `LaunchBackground` has the four values.
 - Vandaag's two columns start at an 820 pt window (iPad portrait 834). The draft card's verb is "Deze week" / "Volgende week".
   The "Afvallen of aankomen" row (Gewicht, Dagdoel) opens the profile form at the direction control (settings path `coach/coach-edit:pace`, shell route
   `settings-coach-edit` arg `pace`); a form sheet's title wraps onto two lines instead of truncating.

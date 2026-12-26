@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +45,7 @@ import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.GcButtonRow
 import dev.opencoach.mobile.ui.components.GcStepper
 import dev.opencoach.mobile.ui.components.GcTextField
 import dev.opencoach.mobile.ui.components.Hairline
@@ -68,6 +69,7 @@ object WorkoutSettingsTags {
     const val FOCUS_CLOSE_PREFIX = "focus.close."
     const val NAME = "workoutEdit.name"
     const val SAVE = "workoutEdit.save"
+    const val CANCEL = "workoutEdit.cancel"
     const val REMOVE = "workoutEdit.remove"
     const val STEP_PREFIX = "workoutEdit.step."
     const val UP_PREFIX = "workoutEdit.up."
@@ -93,17 +95,19 @@ internal fun ColumnScope.WorkoutsGroup(builder: WorkoutStore, onOpen: (Long) -> 
                 list.isEmpty() -> QuietLine(b["workout.empty"], Modifier.testTag(WorkoutSettingsTags.EMPTY))
                 else -> list.forEachIndexed { i, w ->
                     if (i > 0) Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
-                    Row(Modifier.fillMaxWidth().padding(start = Gc.spacing.panel, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(
-                            Modifier.weight(1f).heightIn(min = 56.dp).gcClickable(role = Role.Button) { onOpen(w.id) }.testTag(WorkoutSettingsTags.ROW_PREFIX + w.id)
-                                .padding(vertical = Gc.spacing.s8),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(w.name, style = Gc.type.bodyStrong, color = Gc.colors.ink)
-                            Text(PlanText.minutes(w.minutes, lang), style = Gc.type.footnote, color = Gc.colors.ink2)
-                        }
-                        Column(Modifier.testTag(WorkoutSettingsTags.EDIT_PREFIX + w.id)) { TextAction(b["workout.edit"], { onEdit(w.id) }, style = Gc.type.subhead) }
-                    }
+                    RowWithVerb(
+                        body = { m ->
+                            Column(
+                                m.heightIn(min = 56.dp).gcClickable(role = Role.Button) { onOpen(w.id) }.testTag(WorkoutSettingsTags.ROW_PREFIX + w.id)
+                                    .padding(vertical = Gc.spacing.s8),
+                                verticalArrangement = Arrangement.Center,
+                            ) {
+                                Text(w.name, style = Gc.type.bodyStrong, color = Gc.colors.ink)
+                                Text(PlanText.minutes(w.minutes, lang), style = Gc.type.footnote, color = Gc.colors.ink2)
+                            }
+                        },
+                        verb = { flush -> Column(Modifier.testTag(WorkoutSettingsTags.EDIT_PREFIX + w.id)) { TextAction(b["workout.edit"], { onEdit(w.id) }, style = Gc.type.subhead, flush = flush) } },
+                    )
                 }
             }
         }
@@ -151,12 +155,30 @@ internal fun ColumnScope.FocusGroup(builder: WorkoutStore) {
 private fun ActiveFocusRow(f: CoachFocus, builder: WorkoutStore) {
     val lang = LocalLang.current
     val b = lang.builder
-    Row(Modifier.fillMaxWidth().padding(start = Gc.spacing.panel, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(vertical = Gc.spacing.s8)) {
-            Text(f.topic, style = Gc.type.bodyStrong, color = Gc.colors.ink)
-            BuilderText.review(f.reviewOn, lang)?.let { Text(it, style = Gc.type.footnote, color = Gc.colors.ink2) }
-        }
-        Column(Modifier.testTag(WorkoutSettingsTags.FOCUS_CLOSE_PREFIX + f.id)) { TextAction(b["focus.close"], { builder.closeFocus(f.id) }, style = Gc.type.subhead) }
+    RowWithVerb(
+        body = { m ->
+            Column(m.padding(vertical = Gc.spacing.s8)) {
+                Text(f.topic, style = Gc.type.bodyStrong, color = Gc.colors.ink)
+                BuilderText.review(f.reviewOn, lang)?.let { Text(it, style = Gc.type.footnote, color = Gc.colors.ink2) }
+            }
+        },
+        verb = { flush -> Column(Modifier.testTag(WorkoutSettingsTags.FOCUS_CLOSE_PREFIX + f.id)) { TextAction(b["focus.close"], { builder.closeFocus(f.id) }, style = Gc.type.subhead, flush = flush) } },
+    )
+}
+
+/**
+ * A list row with a name and a verb ("Bewerken", "Afsluiten"): the verb stands at the end of the row beside the name; at an accessibility size under it, on
+ * the name's left edge, the name having the line (#323: a name beside a verb stood in a column of syllables). [body] gets the modifier that gives it the
+ * line, [verb] says whether it stands flush (under the name).
+ */
+@Composable
+private fun RowWithVerb(body: @Composable (Modifier) -> Unit, verb: @Composable (Boolean) -> Unit) {
+    if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.panel)) {
+        body(Modifier.fillMaxWidth())
+        verb(true)
+    } else Row(Modifier.fillMaxWidth().padding(start = Gc.spacing.panel, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        body(Modifier.weight(1f))
+        verb(false)
     }
 }
 
@@ -207,7 +229,7 @@ internal fun WorkoutEditPage(builder: WorkoutStore, id: Long, onBack: () -> Unit
             GcTextField(b["workout.rename"], draft.name, { draft = draft.withName(it) }, Modifier.testTag(WorkoutSettingsTags.NAME), capitalization = KeyboardCapitalization.Sentences, maxLength = 80, enabled = !saving)
             draft.steps.forEachIndexed { i, s -> StepEditor(i, s, draft, saving) { draft = it } }
             if (error != null || conflict) FieldHelp(lang.v4.notSaved)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8), verticalAlignment = Alignment.CenterVertically) {
+            val save: @Composable (Modifier) -> Unit = { m ->
                 GcButton(
                     lang.food["food.save"], {
                         val name = draft.name.trim().takeIf { it != w.name }
@@ -215,9 +237,15 @@ internal fun WorkoutEditPage(builder: WorkoutStore, id: Long, onBack: () -> Unit
                         // Nothing changed: no request, just back. Else the whole step list goes, checked against the copy the draft is built on.
                         if (name == null && steps == null) onBack() else builder.save(id, name, steps, base = w.updatedAt) { onBack() }
                     },
-                    Modifier.testTag(WorkoutSettingsTags.SAVE), kind = ActionKind.Primary, busy = saving, enabled = draft.valid,
+                    m.testTag(WorkoutSettingsTags.SAVE), kind = ActionKind.Primary, busy = saving, enabled = draft.valid,
                 )
-                GcButton(lang.food["food.cancel"], onBack, enabled = !saving)
+            }
+            val cancel: @Composable (Modifier) -> Unit = { m -> GcButton(lang.food["food.cancel"], onBack, m.testTag(WorkoutSettingsTags.CANCEL), enabled = !saving) }
+            // Under each other at an accessibility size (#323): beside "Opslaan" the word "Annuleren" had room for three letters a line.
+            if (Gc.a11y.accessibilitySize) GcButtonRow(primary = save, secondary = cancel)
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8), verticalAlignment = Alignment.CenterVertically) {
+                save(Modifier)
+                cancel(Modifier)
             }
             ConfirmCard(confirmer)
             SetApartAction(b["workout.remove"], b["workout.removeNote"], {
@@ -240,7 +268,8 @@ private fun StepEditor(index: Int, step: WorkoutStep, draft: WorkoutDraft, savin
         DoseField.DURATION -> Triple(10, 3600, 10)
     }
     Panel(Modifier.testTag(WorkoutSettingsTags.STEP_PREFIX + (index + 1))) {
-        Text("${step.name} · ${BuilderText.dose(step, lang)}", style = Gc.type.bodyStrong, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
+        val head = dev.opencoach.mobile.ui.components.rememberDotParts("${step.name} · ${BuilderText.dose(step, lang)}")
+        Text(head.shown, style = Gc.type.bodyStrong, color = Gc.colors.ink, modifier = Modifier.semantics { heading() }.then(head.spoken))
         GcStepper(
             b["workout.sets"], step.sets.toString(),
             if (step.sets > 1 && !saving) ({ onChange(draft.withStep(index, step.copy(sets = step.sets - 1))) }) else null,
@@ -251,13 +280,19 @@ private fun StepEditor(index: Int, step: WorkoutStep, draft: WorkoutDraft, savin
             if (value - by >= lo && !saving) ({ onChange(draft.withStep(index, step.withDose(value - by))) }) else null,
             if (value + by <= hi && !saving) ({ onChange(draft.withStep(index, step.withDose(value + by))) }) else null,
         )
+        // Under the arrows at an accessibility size (#323): beside them the words had a column of one word.
+        val under = Gc.a11y.accessibilitySize
+        val remove: @Composable (Boolean) -> Unit = { flush ->
+            GcButton(
+                b["workout.removeStep"], { onChange(draft.withoutStep(index)) }, Modifier.testTag(WorkoutSettingsTags.DROP_PREFIX + (index + 1)),
+                enabled = draft.steps.size > 1 && !saving, spoken = "${b["workout.removeStep"]}: ${step.name}", flush = flush,
+            )
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s4), verticalAlignment = Alignment.CenterVertically) {
             GcButton("↑", { onChange(draft.moved(index, -1)) }, Modifier.testTag(WorkoutSettingsTags.UP_PREFIX + (index + 1)), kind = ActionKind.Secondary, enabled = index > 0 && !saving, spoken = "${b["workout.reorder"]}: ${step.name} ↑")
             GcButton("↓", { onChange(draft.moved(index, 1)) }, Modifier.testTag(WorkoutSettingsTags.DOWN_PREFIX + (index + 1)), kind = ActionKind.Secondary, enabled = index < draft.steps.lastIndex && !saving, spoken = "${b["workout.reorder"]}: ${step.name} ↓")
-            GcButton(
-                b["workout.removeStep"], { onChange(draft.withoutStep(index)) }, Modifier.testTag(WorkoutSettingsTags.DROP_PREFIX + (index + 1)),
-                enabled = draft.steps.size > 1 && !saving, spoken = "${b["workout.removeStep"]}: ${step.name}", flush = false,
-            )
+            if (!under) remove(false)
         }
+        if (under) remove(true)
     }
 }

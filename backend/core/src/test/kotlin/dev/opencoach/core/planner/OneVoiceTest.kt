@@ -2,6 +2,17 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.call.CallLevel
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.OneVoiceKind
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.plan.WorkoutStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant

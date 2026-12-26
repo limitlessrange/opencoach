@@ -1,13 +1,13 @@
 package dev.opencoach.core.food
 
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WorkoutStatus
-import dev.opencoach.core.status.Fits
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.workout.TrainingEffect
 import dev.opencoach.core.workout.WorkoutActivity
 import kotlin.math.roundToInt
-import dev.opencoach.core.status.Intensity as MeasuredIntensity
+import dev.opencoach.core.workout.Intensity as MeasuredIntensity
 
 /** The class of a day by its training (ADR 0022 F22, proposal B5 section 2). */
 enum class DayClass { REST, LIGHT, MODERATE, HARD, LONG }
@@ -109,7 +109,7 @@ object TrainingDay {
         Intensity.HARD -> 1.5
     }
 
-    private fun intensityOf(a: WorkoutActivity, kind: PlannedKind): Intensity = when (Fits.intensity(a.aerobicTrainingEffect, a.anaerobicTrainingEffect)) {
+    private fun intensityOf(a: WorkoutActivity, kind: PlannedKind): Intensity = when (TrainingEffect.intensity(a.aerobicTrainingEffect, a.anaerobicTrainingEffect)) {
         MeasuredIntensity.LIGHT -> Intensity.EASY
         MeasuredIntensity.MODERATE -> Intensity.NORMAL
         MeasuredIntensity.HARD -> Intensity.HARD

@@ -1,26 +1,23 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.BodyProfiles
+import dev.opencoach.core.food.port.DayBurn
+import dev.opencoach.core.food.port.StoredTarget
+import dev.opencoach.core.food.port.TargetQueries
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.IsoWeeks
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WeekSessions
-import dev.opencoach.core.port.BodyProfiles
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.DayBurn
-import dev.opencoach.core.port.StoredTarget
-import dev.opencoach.core.port.TargetQueries
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.WeightSlope
 import dev.opencoach.core.weight.WeightTrend
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.workout.WorkoutActivity
+import dev.opencoach.core.workout.port.WorkoutQueries
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -121,9 +118,7 @@ class TargetService(
     private val queries: TargetQueries,
     private val weightQueries: WeightQueries,
     private val weights: WeightService,
-    private val profiles: CoachProfileRepository,
-    /** ADR 0022 F22.2: the same session list Vandaag and Week show (accepted plan, fixed sessions, one-offs, matched to activities). */
-    private val sessions: WeekSessions,
+    private val profiles: TargetProfileSource,
     /** The Garmin activities of today (the training day) and of the 7 days before (the long-day spread). */
     private val workouts: WorkoutQueries,
     private val clock: Clock,
@@ -146,7 +141,7 @@ class TargetService(
         if (date.isAfter(today)) return null
         if (date == today) return computeToday(userId, today).let { DayTarget(date, it.target, it.estimate.weight, it.needs) }
         val stored = queries.storedBetween(userId, date, date).firstOrNull() ?: return null
-        val guideOn = (profiles.find(userId) ?: CoachProfile()).carbGuide
+        val guideOn = profiles.targetProfile(userId).carbGuide
         return DayTarget(date, stored.toTarget(guideOn), weightSlope(userId, date))
     }
 
@@ -165,10 +160,10 @@ class TargetService(
     private fun weighIns(userId: UserId, date: LocalDate): Map<LocalDate, Double> =
         WeightTrend.dailyValues(weightQueries.readings(userId, date.minusDays(ExpenditureEstimator.WEIGH_IN_LOOKBACK_DAYS.toLong()), date.minusDays(1)))
 
-    /** One row per day of the last [weeks] weeks, oldest first, ending today. */
-    fun history(userId: UserId, weeks: Int): List<TargetHistoryDay> = historyWithWeeks(userId, weeks).days
-
-    /** [history] plus the mean difference per ISO week (ADR 0022 F37); both stay empty of burned numbers unless the mode is CONNECTED. */
+    /**
+     * One row per day of the last [weeks] weeks, oldest first, ending today, plus the mean difference per ISO week (ADR 0022 F37); both stay empty
+     * of burned numbers unless the mode is CONNECTED.
+     */
     fun historyWithWeeks(userId: UserId, weeks: Int): TargetHistory {
         val today = today()
         computeToday(userId, today) // today's row exists and is current
@@ -177,7 +172,7 @@ class TargetService(
         val facts = read.facts
         val avg7 = WeightTrend.avg7Lookup(weightQueries.readings(userId, from.minusDays(WEIGHT_LOOKBACK), today))
         val stored = queries.storedBetween(userId, from, today).associateBy { it.date }
-        val guideOn = (profiles.find(userId) ?: CoachProfile()).carbGuide
+        val guideOn = profiles.targetProfile(userId).carbGuide
         val connected = (modes?.mode(userId) ?: GarminMode.CONNECTED) == GarminMode.CONNECTED
         val range = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
         val burned = if (connected) BurnedAndEaten.days(range.map { facts.getValue(it) }, today, read.burned[today]?.heartRateMeasured == true).associateBy { it.date } else emptyMap()
@@ -258,12 +253,12 @@ class TargetService(
         val bodyEstimate = body?.let { BodyEstimate.of(it, trend.avg7Kg ?: trend.latestKg, trend.latestDate, today) }
         val estimate = ExpenditureEstimator.estimate(today, facts, weighIns(userId, today), previous, bodyEstimate?.expenditureKcal)
 
-        val profile = profiles.find(userId) ?: CoachProfile()
+        val profile = profiles.targetProfile(userId)
         // F22.2: the training day reads the list Vandaag and Week show, with the Garmin activities done today.
         // ADR 0033 section 3.3 (E21): with Weekplan off only the plan items drop out; the Garmin activities done today still classify the
         // day, and the long-day spread (done activities only) is the same as with Weekplan on.
         val weekOn = functions?.read(userId)?.week != false
-        val week = if (weekOn) sessions.week(userId, IsoWeeks.mondayOf(today), profile) else emptyList()
+        val week = if (weekOn) profile.week(IsoWeeks.mondayOf(today)) else emptyList()
         // The 7 days before are read only for the spread, which only the guide uses.
         val activities = activitiesByDate(userId, if (profile.carbGuide) today.minusDays(ExpenditureEstimator.GARMIN_DAYS.toLong()) else today, today)
         val day = TrainingDay.classify(week.filter { it.date == today }, activities[today].orEmpty())

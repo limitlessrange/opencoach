@@ -143,7 +143,8 @@ class NoGarminFix2Test {
         assertTrue(lines.any { "1.200${nbsp}kcal" in it }, lines.toString())
         val manual = lenient.decodeFromString<WeightResponse>(Fixtures.adr33WeightManualPoints.replace("\"source\" : \"GARMIN\"", "\"source\" : \"MANUAL\""))
         val foot = PlanText.weight(manual, Lang.NL).foot.orEmpty()
-        assertTrue(foot.endsWith(" ·$nbsp${Lang.NL.noGarmin["nog.weight.manual"]}"), foot)
+        assertTrue(foot.endsWith("$nbsp· ${Lang.NL.noGarmin["nog.weight.manual"]}"), foot)
+        assertTrue(" ·" !in foot, "no line can start with a dot: $foot")
     }
 
     // ---- C6 (E48): floorBasis null of a stored day ----

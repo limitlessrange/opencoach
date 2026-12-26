@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.i18n.food
 import dev.opencoach.mobile.i18n.v4
@@ -98,7 +99,7 @@ private fun AddPage(stores: AppStores, hooks: AddHooks, dateArg: String?, method
 internal fun SheetBar(title: String, done: String, onDone: () -> Unit) {
     // The title stays centred when it fits next to Klaar, else it wraps on its own lines under the row (GcBarRow).
     GcBarRow(title, Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.gutter), trailing = {
-        androidx.compose.foundation.layout.Box(Modifier.heightIn(min = 44.dp).gcClickable(onClick = onDone), contentAlignment = Alignment.CenterEnd) {
+        androidx.compose.foundation.layout.Box(Modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onDone), contentAlignment = Alignment.CenterEnd) {
             Text(done, style = Gc.type.body.copy(fontWeight = FontWeight(640)), color = Gc.colors.ink)
         }
     })

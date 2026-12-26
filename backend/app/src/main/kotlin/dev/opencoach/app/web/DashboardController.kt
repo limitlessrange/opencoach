@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.dashboard.DashboardService

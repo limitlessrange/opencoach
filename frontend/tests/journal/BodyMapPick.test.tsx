@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { BodyMap } from "@/components/body/BodyMap";
@@ -33,6 +35,25 @@ describe("BodyMap selection mode", () => {
     expect(container.querySelector('[data-chip="biceps-left"]')).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(chips[0]);
     expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  // #320: hatched and solid say "matig" and "ernstig" on the pain map, a thick ink edge "licht"
+  it("draws a picked muscle in one look of its own on the map and in both lists and never in a severity's", () => {
+    const { container } = render(<BodyMap entries={[]} pick={{ selected: ["biceps-left"], onToggle: () => {} }} initialZoom="front-arm-left" />);
+    const chip = container.querySelector('[data-chip="biceps-left"]') as HTMLElement;
+    const listed = container.querySelector(".bm-picked .bm-marked-item") as HTMLElement;
+    for (const place of [chip, listed]) {
+      expect(place.querySelector("svg.bm-swatch[data-picked] .bm-picked-box")).not.toBeNull();
+      expect(place.querySelector(".bm-picked-check")).not.toBeNull(); // never colour alone
+      expect(place.querySelector("[data-severity]")).toBeNull();
+    }
+    const other = [...container.querySelectorAll<HTMLElement>("[data-chip]")].find((c) => c.dataset.chip !== "biceps-left") as HTMLElement;
+    expect(other.querySelector(".bm-picked-box")).toBeNull();
+    const css = readFileSync(join(__dirname, "../../components/body/body-map.css"), "utf8");
+    const picked = css.split("\n").filter((l) => /data-picked|bm-picked/.test(l) && l.includes("{")).join("\n");
+    expect(picked).toMatch(/\.bm-muscle\[data-picked\] \.bm-fill \{ fill: var\(--accent-tint\); \}/);
+    expect(picked).toMatch(/\.bm-muscle\[data-picked\]\[data-hover\]:not\(\[data-open\]\) \.bm-line \{ stroke: var\(--accent-text\); stroke-width: 3px; \}/);
+    expect(picked).not.toMatch(/c-body-|var\(--ink\)/);
   });
 
   it("keeps the rating map when pick is omitted", () => {

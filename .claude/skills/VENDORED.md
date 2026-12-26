@@ -4,6 +4,8 @@ Installed 2026-12-07 at the owner's request, on the condition that they could be
 `docs/design/research/colour-and-finish-2026-12.md` §4. Only plain text (Markdown) is copied, from a pinned commit.
 Nothing here downloads, installs or runs code. Update only by repeating the vetting below and changing the commit here.
 `ux-principles` is our own (not vendored): own words with links, because its sources may not be copied.
+`guardrail-retro` is our own too (added 2026-12-22, private: not in the public tree). It does run code: its own Node
+scripts, only when the owner starts it.
 
 | Skill | Source | Commit | Licence | Copied | Left out, and why |
 |---|---|---|---|---|---|

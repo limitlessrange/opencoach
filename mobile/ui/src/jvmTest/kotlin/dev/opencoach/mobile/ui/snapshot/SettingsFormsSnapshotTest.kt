@@ -51,6 +51,12 @@ class SettingsFormsSnapshotTest {
             routes = mapOf("/api/auth/session" to session, "/api/admin/users" to users, "/api/admin/setup" to adminSetup, "/api/garmin/connection" to keySet) + routes,
         )
 
+    // #88: the hint under the key field ends with "↗"; at 375 AX5 no line starts with it (the sign is bound to the last word of the link).
+    @Test
+    fun `88 the Garmin key hint at 375 AX5`() = check(
+        shoot("garmin-key-88-ax5-375", "garmin-key", mapOf("/api/garmin/connection" to keyNone), listOf(Variant("ax5-375", 375, 3200, ax5 = true))),
+    )
+
     @Test
     fun `the Garmin key form renders empty with an error and while saving`() {
         val files = listOf(
@@ -190,6 +196,37 @@ class SettingsFormsSnapshotTest {
             security("security-ax5", act, ax5),
         ).flatten()
         check(files)
+    }
+
+    /** ADR 0046 section 5: Veiligheid with every item in order on an https address: the line "Alles wat hier staat, is in orde." and only the version guide. */
+    @Test
+    fun `Veiligheid renders with everything in order`() {
+        val ok = """{"loginRole":{"state":"OK"},"backup":{"state":"OK","lastAt":"2026-12-14T02:15:04Z"},"secondFactor":{"state":"NOT_AVAILABLE","admins":2},"version":"0.1.0 461a6a8"}"""
+        val ax5 = listOf(Variant("iphone-ax5", 393, 5200, ax5 = true))
+        fun security(name: String, vs: List<Variant>) = Snapshots.render(
+            "settings-forms/$name", "settings", vs, detail = "security", auth = AuthState.Ready, session = true,
+            onScreenTag = SecurityTags.ROOT, serverUrl = "https://coach.example.org",
+            routes = mapOf("/api/auth/session" to session, "/api/admin/security" to ok),
+        )
+        check(listOf(security("security-ok", tall), security("security-ok-ax5", ax5)).flatten())
+    }
+
+    /** ADR 0046 section 5: Beheer on the settings page with the Veiligheid row and its value (Actie nodig on an http address, In orde on https), default size and AX5. */
+    @Test
+    fun `Beheer renders the Veiligheid row with its value`() {
+        val ok = """{"loginRole":{"state":"OK"},"backup":{"state":"OK","lastAt":"2026-12-14T02:15:04Z"},"secondFactor":{"state":"NOT_AVAILABLE","admins":2},"version":"0.1.0 461a6a8"}"""
+        val act = """{"loginRole":{"state":"OK"},"backup":{"state":"ACT","lastAt":"2026-12-14T02:15:04Z"},"secondFactor":{"state":"NOT_AVAILABLE","admins":2},"version":"0.1.0 461a6a8"}"""
+        val ax5 = listOf(Variant("iphone-ax5", 393, 6400, ax5 = true))
+        val def = listOf(Variant("iphone-light", 393, 1800), Variant("iphone-dark", 393, 1800, dark = true))
+        fun root(name: String, vs: List<Variant>, body: String, url: String?) = Snapshots.render(
+            "settings-forms/$name", "settings", vs, auth = AuthState.Ready, session = true, serverUrl = url,
+            routes = mapOf("/api/auth/session" to session, "/api/admin/security" to body),
+        )
+        check(
+            listOf(
+                root("beheer-act", def, act, null), root("beheer-ok", def, ok, "https://coach.example.org"), root("beheer-act-ax5", ax5, act, null),
+            ).flatten(),
+        )
     }
 
     /**

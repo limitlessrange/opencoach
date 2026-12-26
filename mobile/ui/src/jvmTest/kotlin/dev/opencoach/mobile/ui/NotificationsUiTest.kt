@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.i18n.Lang
@@ -65,6 +68,11 @@ class NotificationsUiTest {
         }
     }
 
+    /** #293: the words of every radio row that is selected (never a typed check mark in them), read from the semantics tree. */
+    private fun SemanticsNodeInteractionsProvider.chosenRows(): List<String> =
+        onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+            .fetchSemanticsNodes().map { it.config[SemanticsProperties.ContentDescription].joinToString(", ") }
+
     private fun SemanticsNodeInteractionsProvider.has(text: String) = onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun synced(writes: List<String>, prefix: String) = synchronized(writes) { writes.filter { it.startsWith(prefix) } }
@@ -97,8 +105,9 @@ class NotificationsUiTest {
         setContent { Host(emptyMap(), mutableListOf()) { h -> NotificationsPage(h.stores.notifications, { _, _ -> }, {}) } }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(NotifyTags.STATUS).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(has("Aan op 1 apparaat."), "the status line")
-        assertTrue(has("Deze app kan nog geen meldingen ontvangen."), "the one hint line")
-        assertFalse(has("Meldingen aanzetten"), "no turn-on button in the app")
+        assertFalse(has("Deze app kan nog geen meldingen ontvangen."), "the hint line is gone (ADR 0050 A1)")
+        assertFalse(has("Meldingen aanzetten"), "no block without the push store")
+        assertTrue(has("Naar deze app gaan ze eerst langs OpenCoach en Cloudflare"), "the second privacy paragraph")
         assertTrue(has("iPhone · beginscherm") && has("Mac · Safari"), "both devices")
         assertTrue(has("Toegevoegd 1 dec"), "the added date")
         assertTrue(has("De laatste melding kwam niet aan"), "the failing device says so")
@@ -172,9 +181,10 @@ class NotificationsUiTest {
     fun `the quiet hours stepper saves the new time after the last tap`() = runDesktopComposeUiTest(393, 3200) {
         val writes = mutableListOf<String>()
         setContent { Host(mapOf("PUT /api/notifications/settings" to settings.replace("21:30", "21:45")), writes) { h -> NotificationsPage(h.stores.notifications, { _, _ -> }, {}) } }
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription("Van verhogen").fetchSemanticsNodes().isNotEmpty() }
-        onNodeWithContentDescription("Van verhogen").performScrollTo().performClick()
-        onNodeWithContentDescription("Van, 21 uur 45").fetchSemanticsNode() // the screen follows the tap at once
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription("Van").fetchSemanticsNodes().isNotEmpty() }
+        // #89: the stepper is one adjustable node; a swipe up (SetProgress above the current value) is one step.
+        onNodeWithContentDescription("Van").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(2f) }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription("Van").fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription) == "21 uur 45" } // the screen follows the step at once
         waitUntil(timeoutMillis = 10_000) { synced(writes, "PUT /api/notifications/settings").isNotEmpty() }
         assertTrue(synced(writes, "PUT /api/notifications/settings").single().contains("\"quietFrom\":\"21:45\""))
     }
@@ -309,7 +319,7 @@ class NotificationsUiTest {
         assertTrue(has("Elke week") && has("Elke 2 weken"))
         assertFalse(has("maandag") || has("Geen vaste dag."), "the weigh day list is retired (R-1)")
         assertTrue(has("Je gewicht staat nooit in een melding."))
-        onAllNodesWithContentDescription("Elke week, ✓").fetchSemanticsNodes().let { assertEquals(1, it.size, "the chosen cadence carries a ✓") }
+        assertEquals(listOf("Elke week"), chosenRows(), "the chosen cadence is the one selected radio row, spoken without a typed check")
         // The Weegdagen door: "Geen vaste dagen" until days are set, and it opens the profile form at the picker (D80 section 1).
         onNodeWithTag(NotifyTags.WEIGH_DAYS).performClick()
         assertEquals(listOf("coach-edit" to "weighDays"), opened)
@@ -323,7 +333,7 @@ class NotificationsUiTest {
     fun `without weigh days Uit still lists the cadences`() = runDesktopComposeUiTest(393, 1800) {
         setContent { Host(mapOf("/api/notifications/settings" to settings.replace("\"WEEKLY\"", "\"OFF\"")), mutableListOf()) { h -> NotificationWeighPage(h.stores.notifications, { _, _ -> }, {}) } }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(NotifyTags.CADENCE_PREFIX + "OFF").fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithContentDescription("Uit, ✓").fetchSemanticsNodes().let { assertEquals(1, it.size) }
+        assertEquals(listOf("Uit"), chosenRows())
     }
 
     @Test
@@ -334,7 +344,7 @@ class NotificationsUiTest {
         setContent { Host(mapOf("/api/notifications/settings" to read("notify-settings-plan"), "PUT /api/notifications/settings" to off), writes) { h -> NotificationWeighPage(h.stores.notifications, { p, a -> opened += p to a }, {}) } }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(NotifyTags.PLAN).fetchSemanticsNodes().isNotEmpty() }
         assertFalse(has("Elke week") || has("Elke 2 weken"), "the cadence list is gone while days are set")
-        onAllNodesWithContentDescription("Op je weegdagen, ✓").fetchSemanticsNodes().let { assertEquals(1, it.size, "the plan row is chosen while T2 is on") }
+        assertEquals(listOf("Op je weegdagen"), chosenRows(), "the plan row is chosen while T2 is on")
         assertTrue(has("Ma, wo, vr"), "the door's value")
         assertTrue(has("Je weegdagen staan ook in je week. Je gewicht staat nooit in een melding."))
         onNodeWithTag(NotifyTags.WEIGH_DAYS).performClick()
@@ -350,15 +360,14 @@ class NotificationsUiTest {
         val off = read("notify-settings-plan").replace("\"weighCadence\": \"WEEKLY\"", "\"weighCadence\": \"OFF\"")
         setContent { Host(mapOf("/api/notifications/settings" to off), mutableListOf()) { h -> NotificationWeighPage(h.stores.notifications, { _, _ -> }, {}) } }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(NotifyTags.PLAN).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodesWithContentDescription("Uit, ✓").fetchSemanticsNodes().let { assertEquals(1, it.size) }
-        onAllNodesWithContentDescription("Op je weegdagen, ✓").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+        assertEquals(listOf("Uit"), chosenRows(), "Uit is chosen and the plan row is not")
     }
 
     @Test
     fun `the Meldingen row reads Op je weegdagen with the days and its plan sub line`() = runDesktopComposeUiTest(393, 3200) {
         setContent { Host(mapOf("/api/notifications/settings" to read("notify-settings-plan")), mutableListOf()) { h -> NotificationsPage(h.stores.notifications, { _, _ -> }, {}) } }
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(NotifyTags.WEIGH_ROW).fetchSemanticsNodes().isNotEmpty() }
-        assertTrue(has("Op je weegdagen · Ma, wo, vr"), "T2's value")
+        assertTrue(has("Op je weegdagen${Char(0xA0)}· Ma, wo, vr"), "T2's value")
         assertTrue(has("Op je weegdagen 's ochtends, als je die dag nog niet gewogen bent."), "T2's plan sub line")
         assertFalse(has("Een herinnering als je een tijd niet gewogen bent."))
     }

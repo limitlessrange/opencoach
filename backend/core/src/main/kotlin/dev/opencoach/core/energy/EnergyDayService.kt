@@ -11,8 +11,8 @@ import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.journal.JournalMetric
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.EnergyQueries
-import dev.opencoach.core.port.EnergySettingsRepository
+import dev.opencoach.core.energy.port.EnergyQueries
+import dev.opencoach.core.energy.port.EnergySettingsRepository
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant

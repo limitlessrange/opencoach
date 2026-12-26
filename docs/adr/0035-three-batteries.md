@@ -463,6 +463,7 @@ goes with that screen's next tap or failure.
 the text follows the iPad body, 18 / 26: "normal" is each device's normal, design review B11-S2). "Grote
   letters" keeps today's large sizes (web 24 / 20 / 26; app at least AX1). Tap targets (56) and the layout reserves (in
   lines) stay. This also replaces the 20 / 17 / 22 defaults of ADR 0034's design (`docs/design/energy`).
+  In the app the head is never smaller than its text at large sizes, so there it may take two lines (#82, 2026-12-22).
 - B9: a "never agreed" consent fixture `docs/adr/0035-fixtures/energy-consent-none.json` joins §9.
 - The production CSS is `docs/design/energy/batteries/batteries.css`; BT4 copies it unchanged to
   `frontend/components/energy/batteries.css`.

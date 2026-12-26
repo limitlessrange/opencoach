@@ -10,6 +10,7 @@ import {
   type GarminConnection,
 } from "@/lib/api";
 import { DASH, formatDateTime } from "@/lib/format";
+import { nb } from "@/lib/food";
 import { useT } from "@/components/i18n/LangProvider";
 import { T } from "@/lib/i18n";
 import { Note, type NoteKind } from "./Note";
@@ -196,12 +197,14 @@ export function GarminConnectionCard({ onChanged }: { onChanged: () => void }) {
   const formOpen = !managed && (conn.state === "NOT_CONNECTED" || problem || replacing);
   const days = conn.daysUntilExpiry;
   const warn = days !== null && days <= EXPIRY_WARNING_DAYS && conn.state !== "EXPIRED";
-  const statusLine = [
-    c.statusLine(c.states[conn.state]),
-    ...(days !== null && days >= 0 && conn.state !== "EXPIRED" && !warn
-      ? [c.expiresIn(days)]
-      : []),
-  ].join(" · ");
+  const statusLine = nb(
+    [
+      c.statusLine(c.states[conn.state]),
+      ...(days !== null && days >= 0 && conn.state !== "EXPIRED" && !warn
+        ? [c.expiresIn(days)]
+        : []),
+    ].join(" · "),
+  );
 
   return (
     <>

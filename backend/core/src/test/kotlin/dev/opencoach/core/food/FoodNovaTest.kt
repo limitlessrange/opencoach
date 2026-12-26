@@ -1,13 +1,12 @@
 package dev.opencoach.core.food
 
 import dev.opencoach.core.TEST_USER
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.FakeRecipes
-import dev.opencoach.core.planner.FixedMeal
 import dev.opencoach.core.planner.clockAt
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.MealieRecipe
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.port.MealieRecipe
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek

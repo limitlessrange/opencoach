@@ -1,6 +1,8 @@
 package dev.opencoach.app.web
 
 import com.github.tomakehurst.wiremock.WireMockServer
+import dev.opencoach.app.account.ExportLanguage
+import dev.opencoach.app.account.ExportTickets
 import dev.opencoach.app.auth.AuthService
 import dev.opencoach.app.connection.UserKeyStore
 import dev.opencoach.app.support.ALLOWED_ORIGIN
@@ -19,14 +21,15 @@ import dev.opencoach.app.support.truncateData
 import dev.opencoach.app.scheduling.NotificationRunner
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.notify.PushDevice
-import dev.opencoach.core.port.PushMessage
-import dev.opencoach.core.port.PushResult
-import dev.opencoach.core.port.PushSender
+import dev.opencoach.core.notify.port.PushMessage
+import dev.opencoach.core.notify.port.PushResult
+import dev.opencoach.core.notify.port.PushSender
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import jakarta.servlet.http.Cookie
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.springframework.beans.factory.annotation.Autowired
@@ -118,6 +121,7 @@ private const val TEST_PUSH_HOST = "https://push.example.test/"
 @Import(PostgresTestContainer::class, CrossUserIsolationTest.TestBeans::class)
 @NoOwnerScope
 @Timeout(300)
+@Tag("guard")
 class CrossUserIsolationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -146,6 +150,8 @@ class CrossUserIsolationTest {
 
         override fun accepts(endpoint: String, p256dh: String, auth: String) = real.accepts(endpoint, p256dh, auth)
 
+        override fun viaRelay(endpoint: String) = real.viaRelay(endpoint)
+
         override fun send(device: PushDevice, message: PushMessage): PushResult {
             if (!device.endpoint.startsWith(TEST_PUSH_HOST)) return real.send(device, message)
             sent += device.endpoint to message.payload.type
@@ -159,6 +165,7 @@ class CrossUserIsolationTest {
     @Autowired lateinit var db: TestDatabase
     @Autowired lateinit var auth: AuthService
     @Autowired lateinit var keys: UserKeyStore
+    @Autowired lateinit var tickets: ExportTickets
     @Autowired @Qualifier("requestMappingHandlerMapping") lateinit var mappings: RequestMappingHandlerMapping
     @Autowired @Qualifier("syncExecutor") lateinit var executor: ExecutorService
     @Autowired @Qualifier("integrationsExecutor") lateinit var integrationsExecutor: ExecutorService
@@ -230,6 +237,9 @@ class CrossUserIsolationTest {
         keys.store(UserId(b)).store(KEY_B)
         keys.keyChanged(UserId(b))
         cookieB = login(NAME_B)
+        val sessionOfB = checkNotNull(owner.queryForObject("SELECT id FROM auth_session WHERE user_id = ?", Long::class.java, b))
+        sessionIdOfB = sessionOfB
+        ticketOfB = (tickets.issue(b, sessionOfB, ExportLanguage.NL) as ExportTickets.Issue.Issued).ticket
         val empty = ALL_DATA_TABLES.filter { rows(it, b).isEmpty() }
         assertThat(empty).describedAs("B has rows in every data table").isEmpty()
     }
@@ -241,6 +251,11 @@ class CrossUserIsolationTest {
     /** Every GET as A, with path variables and query values that B has data for and A has not. */
     private val reads = listOf(
         Read("/api/home", "/api/home"),
+        Read("/api/account", "/api/account"), // ADR 0049: A is the owner here (OWNER), B's account state is B's own
+        Read("/api/auth/sessions", "/api/auth/sessions"), // ADR 0049 section 3.2: A's own devices only; B's login makes no difference
+        Read("/api/account/retention", "/api/account/retention"), // ADR 0049 section 2: A chose nothing, B chose 24 months and 3
+        Read("/api/account/retention/preview", "/api/account/retention/preview?history=12&chats=3"), // B has an old workout, day and message that A has not
+        Read("/api/account/routes", "/api/account/routes"), // ADR 0046 section 2.3: A has routes on (the owner of a migrated database), B has chosen off
         Read("/api/status", "/api/status"),
         Read("/api/healing/{part}", "/api/healing/knee-left"),
         Read("/api/healing/{part}", "/api/healing/lower-back"), // B: today
@@ -294,6 +309,8 @@ class CrossUserIsolationTest {
         Read("/api/notifications/settings", "/api/notifications/settings"), // ADR 0031: B has a settings row, A the defaults
         Read("/api/notifications/devices", "/api/notifications/devices"), // each user's own devices
         Read("/api/notifications/vapid-key", "/api/notifications/vapid-key"), // the server's one public key, the same for everyone
+        // ADR 0050 P6: the server's one relay address, the same for everyone; the route has no id, so it has no Foreign case.
+        Read("/api/notifications/app-push", "/api/notifications/app-push"),
         Read("/api/feedback", "/api/feedback"), // ADR 0032: server-wide switches (B's 5 rows today change nothing for A)
         Read("/api/onboarding", "/api/onboarding"), // ADR 0033: A has no row (the flow shows at WELCOME), B is mid-flow at FUNCTIONS
         Read("/api/functions", "/api/functions"), // ADR 0033: A's live defaults from A's own evidence, B's stored switches and answer
@@ -327,7 +344,17 @@ class CrossUserIsolationTest {
         val likeMethod: String = method,
     )
 
-    private val foreign = listOf(
+    /** B's one-use export ticket (ADR 0049), made in [addB]; a getter below reads it, so the list is built after B exists. */
+    private var ticketOfB = "no-ticket-of-b-yet"
+
+    /** B's one session (ADR 0049 section 3.2), made in [addB]. */
+    private var sessionIdOfB = 0L
+
+    private val foreign get() = listOf(
+        // ADR 0049 section 1.3: B's ticket opens nothing for A (the same 404 as an unknown ticket); A's session is another session.
+        // ADR 0049 section 3.2: B's session id ends nothing of B's and answers like an unknown id (the same 404, never 403 or 409).
+        Foreign("DELETE", "/api/auth/sessions/{id}", "/api/auth/sessions/$sessionIdOfB", "/api/auth/sessions/999999999", "$sessionIdOfB" to "999999999", 404),
+        Foreign("GET", "/api/account/export/{ticket}", "/api/account/export/$ticketOfB", "/api/account/export/$UNKNOWN_TICKET", ticketOfB to UNKNOWN_TICKET, 404),
         Foreign("GET", "/api/workouts/{id}", "/api/workouts/${CrossUserData.B_ONLY_ID}", "/api/workouts/424242", "${CrossUserData.B_ONLY_ID}" to "424242", 404),
         Foreign("GET", "/api/workouts/{id}", "/api/workouts/${CrossUserData.B_ONLY_STRENGTH_ID}", "/api/workouts/424243", "${CrossUserData.B_ONLY_STRENGTH_ID}" to "424243", 404),
         Foreign(
@@ -705,6 +732,28 @@ class CrossUserIsolationTest {
         Mutation("PUT", "/api/strength/advice/{id}/dismiss", "/api/strength/advice/${CrossUserData.SHARED_ADVICE}/dismiss", null, 200) {
             assertThat(rows("strength_advice_state", a, "advice_id = '${CrossUserData.SHARED_ADVICE}'")).singleElement().asString()
                 .contains("\"state\":\"DISMISSED\"")
+        },
+        // ADR 0049 section 3.2: A ends A's other sessions (A has none): B's session stays.
+        Mutation("POST", "/api/auth/sessions/end-others", "/api/auth/sessions/end-others", null, 204) {
+            assertThat(owner.queryForObject("SELECT count(*) FROM auth_session WHERE user_id = ?", Long::class.java, b)).describedAs("B's session").isEqualTo(1L)
+            assertThat(owner.queryForObject("SELECT count(*) FROM auth_session WHERE user_id = ?", Long::class.java, a)).describedAs("A's own session").isEqualTo(1L)
+        },
+        // ADR 0049: A's own export (a ticket, nothing written) and A's own delete, which the owner guard refuses: A's account stays, B's rows are untouched.
+        Mutation("POST", "/api/account/export", "/api/account/export", """{"password":"$PASSWORD","lang":"nl"}""", 200) {},
+        Mutation("POST", "/api/account/delete", "/api/account/delete", """{"password":"$PASSWORD"}""", 409) {
+            assertThat(owner.queryForObject("SELECT count(*) FROM app_user WHERE id = ?", Long::class.java, a)).isEqualTo(1L)
+        },
+        // ADR 0049 section 2.5: A's choice is A's own row (nothing is removed by the call); B's row stays 24 and 3 (assertUnchanged).
+        Mutation("PUT", "/api/account/retention", "/api/account/retention", """{"history":24,"chats":3,"confirmed":true}""", 200) {
+            assertThat(rows("data_retention", a)).singleElement().asString().contains("\"history_months\":24", "\"chat_months\":3")
+            assertThat(rows("data_retention", b)).singleElement().asString().contains("\"history_months\":24", "\"chat_months\":3")
+        },
+        // ADR 0046 section 2.3: A turns routes off with the yes: A's row is false and A's points are gone; B's row (false) and B's points stay (assertUnchanged).
+        Mutation("PUT", "/api/account/routes", "/api/account/routes", """{"on":false,"confirmed":true}""", 200) {
+            assertThat(rows("route_settings", a)).singleElement().asString().contains("\"routes\":false")
+            assertThat(rows("activity_route_point", a)).isEmpty()
+            assertThat(rows("activity_route_point", b)).isNotEmpty()
+            assertThat(owner.queryForObject("SELECT route_status FROM activity WHERE user_id = ? AND route_status = 'OFF' LIMIT 1", String::class.java, a)).isEqualTo("OFF")
         },
         Mutation("POST", "/api/sync", "/api/sync", null, 202) {
             awaitSyncIdle()
@@ -1093,6 +1142,12 @@ class CrossUserIsolationTest {
         assertThat(ofB.getValue("/api/functions")).describedAs("GET /api/functions as B").contains("\"garminAnswer\":\"NO\"", "\"fixed\":true", "\"food\":{\"on\":false")
         assertThat(ofB.getValue("/api/sync/status")).describedAs("B's first-sync progress").contains("\"backfill\":{\"daysPlanned\":3")
         assertThat(ofB.getValue("/api/notifications/settings")).describedAs("B's off Gewicht hides B's weighIn type, and B has Energie on with a consent, so no energyLow").contains("\"hidden\":[\"weighIn\"]")
+        assertThat(ofB.getValue("/api/account/retention")).describedAs("GET /api/account/retention as B").endsWith("""{"history":24,"chats":3}""")
+        assertThat(alone.getValue("/api/account/retention")).describedAs("GET /api/account/retention as A").endsWith("""{"history":null,"chats":null}""")
+        assertThat(ofB.getValue("/api/account/retention/preview?history=12&chats=3")).describedAs("B's old day, workout and message").contains("\"days\":1,\"workouts\":1", "\"messages\":1")
+        assertThat(alone.getValue("/api/account/retention/preview?history=12&chats=3")).describedAs("A has nothing older").contains("\"days\":0,\"workouts\":0", "\"messages\":0")
+        assertThat(ofB.getValue("/api/account/routes")).describedAs("GET /api/account/routes as B").endsWith("""{"on":false}""")
+        assertThat(alone.getValue("/api/account/routes")).describedAs("GET /api/account/routes as A").endsWith("""{"on":true}""")
         assertThat(ofB.getValue("/api/integrations")).describedAs("GET /api/integrations as B").contains("B-calendar", "B-mealie.example").doesNotContain("A-calendar", "A-mealie")
         assertThat(ofB.getValue("/api/week?week=2026-W47")).describedAs("GET /api/week as B").contains("B-plan-run", "B-soup", "B-plan-walk").doesNotContain("A-plan", "A-soup")
         assertThat(ofB.getValue("/api/week?week=2026-W48")).describedAs("B's draft week").contains("\"view\":\"DRAFT\"", "B-plan-gym")
@@ -1652,6 +1707,7 @@ class CrossUserIsolationTest {
         private const val UNKNOWN_KEY = "NOPE.NO_SUCH_EXERCISE"
         private const val UNKNOWN_ADVICE = "ADD_WEIGHT:NOPE.NO_SUCH_EXERCISE:424242"
         private const val UNKNOWN_MOMENT = "NAP-1"
+        private const val UNKNOWN_TICKET = "q0Zt3m9Yk1p7uVbX2sQeR5wLhN8cJdGfA4iToBzKx6E"
 
         /** Endpoints without a cross-user case, each with the reason it needs none. */
         private val ALLOW_LIST: Map<String, String> = mapOf(
@@ -1659,6 +1715,11 @@ class CrossUserIsolationTest {
             "GET /api/auth/session" to "auth: the caller's own session and user; no data table (AuthEndToEndTest)",
             "PUT /api/auth/password" to "auth: changes the caller's own password; no data table (AuthEndToEndTest)",
             "POST /api/auth/logout" to "auth: ends the caller's own session; no data table",
+            "GET /api/auth/second-factor" to "auth: the caller's own second-step state; reads second_factor/recovery_code (login tables, no data table) by the caller's id (SecondFactorEndToEndTest)",
+            "POST /api/auth/second-factor/setup" to "auth: starts the caller's own second step; no data table (SecondFactorEndToEndTest)",
+            "POST /api/auth/second-factor/confirm" to "auth: turns on the caller's own second step; no data table (SecondFactorEndToEndTest: parallel confirms, one wins)",
+            "POST /api/auth/second-factor/recovery-codes" to "auth: new recovery codes for the caller only; no data table (SecondFactorEndToEndTest: another person's rows stay)",
+            "POST /api/auth/second-factor/off" to "auth: turns off the caller's own second step; no data table (SecondFactorEndToEndTest: another person's rows stay)",
             "POST /api/food/estimate" to "estimate: stores nothing; the user's own model and daily counter are covered by FoodEstimateEndToEndTest (A's limit and connection vs B's, B without a link gets 503)",
             "POST /api/food/estimate-macros" to "estimate-macros for a fixed-meal item (ADR 0022 F34): stores nothing and reads only the caller's own coach profile, connection and daily counter, as /estimate; the per-user model and counter are covered by FoodEstimateEndToEndTest",
             "POST /api/auth/logout-all" to "auth: ends the caller's own sessions; no data table",
@@ -1666,6 +1727,7 @@ class CrossUserIsolationTest {
             "POST /api/admin/users" to "admin: creates an account; no data table (AdminUsersEndToEndTest)",
             "PUT /api/admin/users/{id}/disabled" to "admin: acts on another user's account by design, admin only (AdminUsersEndToEndTest)",
             "PUT /api/admin/users/{id}/password" to "admin: acts on another user's account by design, admin only (AdminUsersEndToEndTest)",
+            "DELETE /api/admin/users/{id}/second-factor" to "admin: empties second_factor and recovery_code of another person and ends their sessions by design, admin only; no data table (AdminUsersEndToEndTest: another person's rows stay)",
             "DELETE /api/admin/users/{id}" to "admin: deletes a user and their data by design, admin only (AdminUsersEndToEndTest, cascade in MultiUserSchemaTest)",
             "GET /api/food/products/barcode/{code}" to "Open Food Facts lookup: reads and fills the GLOBAL food_product cache, no user data goes out; the portion in the answer is the caller's own memory (NaturalPortionsEndToEndTest: B's memory is not A's; FoodLogTablesTest, FoodEndToEndTest)",
             "GET /api/food/products" to "Open Food Facts search: same global cache, the query is the only input and goes nowhere but OFF; the portions in the answer are the caller's own memory (NaturalPortionsEndToEndTest; FoodEndToEndTest data minimisation)",
@@ -1996,6 +2058,20 @@ internal object CrossUserData {
         o.update("INSERT INTO energy_settings (user_id, consent_version, consent_at, heart_rate_medication, threshold, updated_at) VALUES (?, 'energie-2', ?, true, 35, ?)", u, SYNCED, SYNCED)
         o.update("INSERT INTO user_display (user_id, large_text, start_screen, colour_mode, accent, updated_at) VALUES (?, true, 'ENERGY', 'DARK', 'FLARE', ?)", u, SYNCED)
         o.update("UPDATE user_functions SET energy_on = true, energy_chosen = true WHERE user_id = ?", u)
+        // ADR 0049 V62: B keeps 24 months of history and 3 of chats, and has one day, one workout and one message older than 12 and 3 months (all outside the windows of the reads).
+        o.update("INSERT INTO data_retention (user_id, history_months, chat_months, updated_at) VALUES (?, 24, 3, ?)", u, SYNCED)
+        // ADR 0046 V65: B has chosen routes off (A, the owner of the migrated database, has them on).
+        o.update("INSERT INTO route_settings (user_id, routes, updated_at) VALUES (?, false, ?)", u, SYNCED)
+        o.update(
+            "INSERT INTO journal_entry (user_id, calendar_date, item, parts, source, created_at, updated_at) VALUES (?, DATE '2024-05-05', 'SAUNA', ARRAY[]::text[], 'USER', ?, ?)",
+            u, SYNCED, SYNCED,
+        )
+        o.update(
+            "INSERT INTO manual_workout (user_id, id, workout_date, kind, title, minutes, intensity, distance_km, plan_item, created_at, updated_at) " +
+                "VALUES (?, 990001, DATE '2024-05-05', 'RUN', 'B-old-title', 30, 'EASY', 4.5, NULL, ?, ?)",
+            u, SYNCED, SYNCED,
+        )
+        o.update("INSERT INTO coach_message (user_id, id, role, text, created_at) VALUES (?, 990002, 'USER', 'B-old-question', ?)", u, OffsetDateTime.parse("2026-01-01T10:00:00Z"))
         // ADR 0034 V51 (E4): B's own category "B-secret-cat", a 90 minute moment on it (B_MOMENT_ID) and a level 5 check "over the limit" for 16 November.
         o.update("INSERT INTO energy_category (user_id, id, name, icon, created_at, updated_at) VALUES (?, ?, 'B-secret-cat', 'STAR', ?, ?)", u, B_ONLY_CATEGORY_ID, SYNCED, SYNCED)
         o.update(

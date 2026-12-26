@@ -2,11 +2,14 @@ package dev.opencoach.core.status
 
 import dev.opencoach.core.body.BodyAnswer
 import dev.opencoach.core.body.BodySeverity
+import dev.opencoach.core.body.HealingRules
+import dev.opencoach.core.body.Usual
 import dev.opencoach.core.call.Call
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.call.CallStatus
 import dev.opencoach.core.dashboard.RangeStatus
+import dev.opencoach.core.workout.TrainingEffect
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -78,7 +81,7 @@ class StatusCasesTest {
 
     @TestFactory
     fun intensity() = section("intensity") { c ->
-        assertThat(Fits.intensity(c.path("aerobic").doubleOrNull(), c.path("anaerobic").doubleOrNull()).name).isEqualTo(c.path("expected").asString())
+        assertThat(TrainingEffect.intensity(c.path("aerobic").doubleOrNull(), c.path("anaerobic").doubleOrNull()).name).isEqualTo(c.path("expected").asString())
     }
 
     @TestFactory

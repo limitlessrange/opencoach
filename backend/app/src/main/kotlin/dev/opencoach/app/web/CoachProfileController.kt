@@ -3,19 +3,19 @@ package dev.opencoach.app.web
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSetter
 import dev.opencoach.core.builder.WorkoutService
-import dev.opencoach.core.planner.Guardrails
+import dev.opencoach.core.plan.PlannedMinutes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.food.EstimatedItem
 import dev.opencoach.core.food.FoodUnit
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.FixedMeal
-import dev.opencoach.core.planner.FixedMeals
-import dev.opencoach.core.planner.CoachProfileService
-import dev.opencoach.core.planner.FixedSession
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.InvalidProfileException
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.food.FixedMeal
+import dev.opencoach.core.food.FixedMeals
+import dev.opencoach.core.profile.CoachProfileService
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.profile.InvalidProfileException
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.MealSlot
 import dev.opencoach.core.weight.WeightDirection
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.web.bind.annotation.GetMapping
@@ -263,7 +263,7 @@ class CoachProfileController(private val service: CoachProfileService, private v
         )
         // A linked session takes name, length and kind from the workout: a stale form never writes old values back.
         return if (workout == null) form else WorkoutService.plannedKind(workout.kind).let { linkedKind ->
-            form.copy(minutes = workout.minutes.coerceIn(Guardrails.MIN_MINUTES, CoachProfile.maxMinutes(linkedKind)), kind = linkedKind, title = workout.name)
+            form.copy(minutes = workout.minutes.coerceIn(PlannedMinutes.MIN, CoachProfile.maxMinutes(linkedKind)), kind = linkedKind, title = workout.name)
         }
     }
 

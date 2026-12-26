@@ -6,7 +6,10 @@ import dev.opencoach.mobile.api.PASSWORD_CHANGE_REQUIRED
 import dev.opencoach.mobile.api.UNAUTHENTICATED
 import dev.opencoach.mobile.auth.TokenStore
 import dev.opencoach.mobile.auth.deviceLabel
+import dev.opencoach.mobile.push.NoPushLeaving
+import dev.opencoach.mobile.push.PushLeaving
 import dev.opencoach.mobile.settings.AppSettings
+import dev.opencoach.mobile.text.SecondCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,15 @@ data class LoginError(val kind: Kind, val minutes: Int = 0) {
 
         /** The server field is empty: `server.empty` (ADR 0044 D16). */
         SERVER_EMPTY,
+
+        /** ADR 0049 section 3.3 (#47): the password was right and the account has a second step: `401 SECOND_FACTOR_REQUIRED`. Not an error to show: the login asks for the code. */
+        SECOND_REQUIRED,
+
+        /** `401 SECOND_FACTOR_INVALID`: the code was wrong, used or not a code (`second.wrong`). */
+        SECOND_INVALID,
+
+        /** `503 SECRETS_KEY_MISSING`: the server cannot open the secret; a recovery code still works (`second.serverKey`). */
+        SECOND_KEY_MISSING,
     }
 }
 
@@ -82,8 +94,59 @@ class AuthStore(
     private val sessionTimeoutMs: Long? = 8_000,
     /** What the app needs of the server; tests raise it. */
     private val minServer: ServerNeed = MIN_SERVER,
+    /** ADR 0050 A4: what every way out calls first (the phone's notifications end with the login). */
+    private val push: PushLeaving = NoPushLeaving,
 ) {
     private val _state = MutableStateFlow(initial)
+
+    private val _demoServer = MutableStateFlow(false)
+
+    /** The last session answer carried `demo` (ADR 0044 D3), also after the login: the demo refuses every write, so notifications are not asked for (ADR 0050 A2 state 3). */
+    val demoServer: StateFlow<Boolean> = _demoServer.asStateFlow()
+
+    private val _demoKnown = MutableStateFlow(false)
+
+    /** A real session answer of the CURRENT server has been read, so [demoServer] is its flag and no longer the "not yet" default. */
+    val demoKnown: StateFlow<Boolean> = _demoKnown.asStateFlow()
+
+    private fun noteDemo(demo: Boolean) {
+        _demoServer.value = demo
+        _demoKnown.value = true
+    }
+
+    /** Another server address: what the last one said about a demo is not this server's (ADR 0050 N3). */
+    private fun forgetDemo() {
+        _demoServer.value = false
+        _demoKnown.value = false
+    }
+
+    /** [AppSettings.setServerUrl], and the demo flag of the old address goes when the address changed. */
+    private fun setServer(url: String): Boolean {
+        val before = settings.serverUrl.value
+        val ok = settings.setServerUrl(url)
+        if (ok && settings.serverUrl.value != before) forgetDemo()
+        return ok
+    }
+
+    /**
+     * The session's demo flag, read now when it is not known yet (the tap of "Meldingen aanzetten" asks before iOS does; ADR 0050 A2). Null = it could not
+     * be read. A stand-in answer (a server from before the session path) is no demo.
+     */
+    suspend fun readDemo(): Boolean? {
+        if (_demoKnown.value) return _demoServer.value
+        val url = settings.serverUrl.value
+        return try {
+            val answer = api().sessionAnswer(quick = true)
+            if (settings.serverUrl.value != url) return null
+            if (answer.real) noteDemo(answer.session.demo != null)
+            answer.session.demo != null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: ApiException) {
+            null
+        }
+    }
+
     val state: StateFlow<AuthState> = _state.asStateFlow()
 
     private val _generation = MutableStateFlow(0)
@@ -138,6 +201,8 @@ class AuthStore(
                 return@launch
             }
         }
+        // ADR 0050 A4: every session of this person is gone on the server, this phone's notification row with it: nothing to ask there.
+        push.leave(settings.serverUrl.value, null, delete = false)
         tokens.clear()
         // ADR 0022 F26.4: the kept describe text goes with the session ("Overal uitloggen" too).
         dev.opencoach.mobile.settings.FoodDraftStore.clearAll(settings.keyValues)
@@ -166,6 +231,8 @@ class AuthStore(
     fun start(): Job {
         if (started) return scope.launch { }
         started = true
+        // ADR 0049 section 1.4: an export file never outlives the run that made it.
+        dev.opencoach.mobile.export.clearExportFiles()
         // ADR 0044 D10: no server configured: the login screen at once, no network call.
         if (settings.serverUrl.value.isEmpty()) {
             loginRequired()
@@ -184,7 +251,7 @@ class AuthStore(
         _demoFailed.value = false
         _state.value = AuthState.LoginRequired(busy = true, canRetry = keep)
         return scope.launch {
-            if (!settings.setServerUrl(serverUrl)) {
+            if (!setServer(serverUrl)) {
                 _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_URL), canRetry = keep)
                 return@launch
             }
@@ -205,7 +272,7 @@ class AuthStore(
      */
     fun useServer(serverUrl: String): Job = scope.launch {
         checkSeq++
-        if (!settings.setServerUrl(serverUrl)) {
+        if (!setServer(serverUrl)) {
             val now = _state.value
             _state.value = if (now is AuthState.ServerTooOld) now.copy(invalidUrl = true) else AuthState.Unreachable(invalidUrl = true)
             return@launch
@@ -219,6 +286,7 @@ class AuthStore(
     /** Settings saved another server address: new stores, and the session of the new server decides what shows. */
     fun serverChanged(): Job = scope.launch {
         checkSeq++
+        forgetDemo()
         _generation.value += 1
         _canLogOut.value = false
         check()
@@ -261,13 +329,21 @@ class AuthStore(
                     mustChange(session.user.username)
                 session.authenticated -> ready(canLogOut = true, username = session.user?.username, role = session.user?.role)
                 else -> {
+                    // ADR 0050 A4: a login the server does not accept (any more) ends this phone's notifications; there is nothing to ask the server with it.
+                    push.leaveInBackground(url, null, delete = false)
                     tokens.clear()
                     loginRequired()
                 }
             }
+            // ADR 0050 A2 state 3: a demo server says so in every session answer, also to a logged-in caller.
+            if (answer.real) noteDemo(session.demo != null)
+            // ADR 0050 A4: a session that is open without a login (none needed, or a stored one the server accepts) is a "next login": turning on is allowed again.
+            if (_state.value == AuthState.Ready) push.loggedIn()
         } catch (e: ApiException) {
             if (mine != checkSeq) return
             fail(e)
+            // The app opened without an answer (a server known to need no login, or a stored login): the same, else the button would do nothing.
+            if (_state.value == AuthState.Ready) push.loggedIn()
         }
     }
 
@@ -301,24 +377,25 @@ class AuthStore(
      * The Inloggen button. Busy is set before the launch and a call while busy does nothing (ADR 0044 D17b): two taps in one frame, or
      * Inloggen and "Probeer de demo" together, run one login and typed credentials never go to the other server.
      */
-    fun login(serverUrl: String, username: String, password: String): Job {
+    fun login(serverUrl: String, username: String, password: String, code: String? = null): Job {
         val s = _state.value
         if (s is AuthState.LoginRequired && s.busy) return scope.launch { }
         checkSeq++
         val keep = canRetryNow()
         _demoFailed.value = false
+        _accountDeleted.value = false
         _state.value = AuthState.LoginRequired(busy = true, canRetry = keep)
-        return scope.launch { runLogin(serverUrl, username, password, keep) }
+        return scope.launch { runLogin(serverUrl, username, password, keep, code) }
     }
 
-    private suspend fun runLogin(serverUrl: String, username: String, password: String, keep: Boolean) {
+    private suspend fun runLogin(serverUrl: String, username: String, password: String, keep: Boolean, code: String? = null) {
         // ADR 0044 D16: an empty server field says `server.empty`.
         if (serverUrl.isBlank()) {
             _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.SERVER_EMPTY), canRetry = keep)
             return
         }
         val before = settings.serverUrl.value
-        if (!settings.setServerUrl(serverUrl)) {
+        if (!setServer(serverUrl)) {
             _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.INVALID_URL), canRetry = keep)
             return
         }
@@ -336,11 +413,15 @@ class AuthStore(
             return
         }
         try {
-            val token = api().login(username.trim(), password, label())
+            val token = api().login(username.trim(), password, label(), code?.let { SecondCode.normalize(it) })
+            // ADR 0050 A4: a login that replaces a stored one leaves for the old one first, with the old login (nothing is stored after a logout, so then nothing is asked).
+            val replaced = tokens.get()
             if (!tokens.set(token)) {
                 _state.value = AuthState.LoginRequired(LoginError(LoginError.Kind.FAILED), canRetry = keep)
                 return
             }
+            if (replaced != null) push.leaveInBackground(settings.serverUrl.value, replaced)
+            push.loggedIn()
             _generation.value += 1
             val name = username.trim().lowercase()
             // The login answer has no flag: ask the session once (exempt from the gate). A rejected token (401
@@ -353,6 +434,7 @@ class AuthStore(
                     serverTooOld(answer.session)
                     return
                 }
+                if (answer.real) noteDemo(answer.session.demo != null)
                 answer.session.user
             } catch (e: ApiException) {
                 if (e.status == 401 && e.code == UNAUTHENTICATED) {
@@ -393,6 +475,7 @@ class AuthStore(
         val keep = s.canRetry
         val prior = s.error
         _demoFailed.value = false
+        _accountDeleted.value = false
         _state.value = AuthState.LoginRequired(prior, busy = true, canRetry = keep)
         _demoBusy.value = true
         showField(AppSettings.DEMO_SERVER_URL)
@@ -400,12 +483,13 @@ class AuthStore(
             try {
                 val mine = ++checkSeq
                 val before = settings.serverUrl.value
-                settings.setServerUrl(AppSettings.DEMO_SERVER_URL)
+                setServer(AppSettings.DEMO_SERVER_URL)
                 _generation.value += 1
                 // The demo's name is in the field only after it was written there; a name typed during the run is never overwritten (D11).
                 var wroteUsername = false
                 val failed = {
                     settings.restoreServerUrl(before)
+                    forgetDemo()
                     _generation.value += 1
                     _state.value = AuthState.LoginRequired(prior, canRetry = keep)
                     _demoFailed.value = true
@@ -477,6 +561,8 @@ class AuthStore(
 
     /** Ends the session on the server (the answer does not matter), deletes the token and shows the login screen. */
     fun logout(): Job = scope.launch {
+        // ADR 0050 A4: first this phone's notification row is deleted at this server with this login (a few seconds at most, a failure does not hold the way out up).
+        push.leave(settings.serverUrl.value, tokens.get())
         try {
             api().logout()
         } catch (_: ApiException) {
@@ -485,11 +571,34 @@ class AuthStore(
         tokens.clear()
         dev.opencoach.mobile.settings.FoodDraftStore.clearAll(settings.keyValues)
         dev.opencoach.mobile.settings.TodayPrefs.forgetMode(settings.keyValues)
+        dev.opencoach.mobile.export.clearExportFiles()
         loginRequired()
+    }
+
+    private val _accountDeleted = MutableStateFlow(false)
+
+    /** The account was deleted from this device in this run: the login screen says `delete.done` once, until the first edit or tap. */
+    val accountDeleted: StateFlow<Boolean> = _accountDeleted.asStateFlow()
+
+    /**
+     * `POST /api/account/delete` answered 204 (ADR 0049 section 1.4): everything a logout clears, then the login screen with [accountDeleted].
+     * The token goes, so does the person's unsent food draft and the Vandaag mode and any export file; the generation changes, so the app
+     * builds new stores and none of the person's data stays in memory. Nothing is asked of the server: the session is gone there.
+     */
+    fun deleted() {
+        // ADR 0050 A4: the account and its notification rows are gone on the server; this phone's keys and "on" go at once.
+        push.leaveInBackground(settings.serverUrl.value, null, delete = false)
+        tokens.clear()
+        dev.opencoach.mobile.settings.FoodDraftStore.clearAll(settings.keyValues)
+        dev.opencoach.mobile.settings.TodayPrefs.forgetMode(settings.keyValues)
+        dev.opencoach.mobile.export.clearExportFiles()
+        loginRequired()
+        _accountDeleted.value = true
     }
 
     /** The user started editing after an error: the old message goes, the retry stays (canRetry is its own flag). */
     fun clearError() {
+        _accountDeleted.value = false
         val s = _state.value
         if (s is AuthState.LoginRequired && !s.busy) _demoFailed.value = false
         if (s is AuthState.LoginRequired && s.error != null && !s.busy) _state.value = s.copy(error = null)
@@ -498,6 +607,8 @@ class AuthStore(
     /** From the API client after a `401 UNAUTHENTICATED` (the token is already deleted). */
     fun onUnauthenticated() {
         if (_state.value is AuthState.LoginRequired) return
+        // ADR 0050 A4: the token is already deleted, so there is no login to ask the server with; the local part ends.
+        push.leaveInBackground(settings.serverUrl.value, null, delete = false)
         loginRequired()
     }
 
@@ -542,6 +653,7 @@ class AuthStore(
         _serverField.value = null
         _usernameField.value = null
         _demoFailed.value = false
+        _accountDeleted.value = false
         _generation.value += 1
         _state.value = AuthState.LoginRequired()
     }
@@ -549,6 +661,9 @@ class AuthStore(
     private fun failure(e: ApiException): LoginError = when {
         e.kind == ApiException.Kind.NETWORK -> LoginError(LoginError.Kind.NETWORK)
         e.status == 401 && e.code == "INVALID_CREDENTIALS" -> LoginError(LoginError.Kind.INVALID_CREDENTIALS)
+        e.status == 401 && e.code == "SECOND_FACTOR_REQUIRED" -> LoginError(LoginError.Kind.SECOND_REQUIRED)
+        e.status == 401 && e.code == "SECOND_FACTOR_INVALID" -> LoginError(LoginError.Kind.SECOND_INVALID)
+        e.status == 503 && e.code == "SECRETS_KEY_MISSING" -> LoginError(LoginError.Kind.SECOND_KEY_MISSING)
         e.status == 429 -> LoginError(LoginError.Kind.TOO_MANY_ATTEMPTS, minutes = minutes(e.retryAfterSeconds))
         else -> LoginError(LoginError.Kind.FAILED)
     }

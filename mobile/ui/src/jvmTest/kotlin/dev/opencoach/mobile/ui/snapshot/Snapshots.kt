@@ -106,6 +106,14 @@ object Snapshots {
      * [status] names the /api/status fixture (a stub scenario: status, status-wait, status-evening, ...); [detail] is a
      * sub-page to open (`-initialDetail`: cijfers, presteren, herstel, slaap, heal:<part>); [lang] overrides gc.lang.
      */
+    /** #90: while true, [render] draws under the native shell's seam with the domain switcher in the page. Set by [underShellSwitcher]. */
+    @Volatile private var nativeShellSwitcher = false
+
+    fun <T> underShellSwitcher(body: () -> T): T {
+        nativeShellSwitcher = true
+        try { return body() } finally { nativeShellSwitcher = false }
+    }
+
     @OptIn(ExperimentalComposeUiApi::class)
     fun render(
         screen: String,
@@ -143,6 +151,12 @@ object Snapshots {
         noServer: Boolean = false,
         /** `path` -> a gate: that answer waits until the gate is completed (a response held back, e.g. the demo's session read). */
         gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
+        /** The server address the app stores (default `http://fixtures`; an https one is a connection the Veiligheid page counts as in order). */
+        serverUrl: String? = null,
+        /** Press Tab this many times before the shot (#217: the keyboard moves the focus, the part in focus shows its ring); 0 = none. */
+        tabs: Int = 0,
+        /** Press Tab until the selected tab of the bar has the focus, however many stops the page has (#295); fails after 80. */
+        focusSelectedTab: Boolean = false,
     ): List<File> = variants.map { v ->
         // A day page whose scene never drew its answered store (seen about once in five runs of the AX food shots: the store says Data,
         // the composition still shows the skeleton for 10 s) is rendered again in a fresh scene, at most three times; never written.
@@ -151,7 +165,7 @@ object Snapshots {
         while (file == null) {
             attempt++
             file = try {
-                renderOnce(screen, tab, v, status, detail, lang, week, auth, routes, today, session, scanner, ready, deviceCalendars, prefs, photos, minute, prepare, onScreenTag, noServer, gates)
+                renderOnce(screen, tab, v, status, detail, lang, week, auth, routes, today, session, scanner, ready, deviceCalendars, prefs, photos, minute, prepare, onScreenTag, noServer, gates, serverUrl, tabs, focusSelectedTab)
             } catch (e: NotDrawn) {
                 if (attempt >= 3) throw IllegalStateException(e.message, e)
                 null
@@ -162,7 +176,7 @@ object Snapshots {
 
     private class NotDrawn(message: String) : Exception(message)
 
-    @OptIn(ExperimentalComposeUiApi::class)
+    @OptIn(ExperimentalComposeUiApi::class, androidx.compose.ui.InternalComposeUiApi::class)
     private fun renderOnce(
         screen: String, tab: String, v: Variant, status: String, detail: String?, lang: String, week: String?,
         auth: dev.opencoach.mobile.state.AuthState?, routes: Map<String, String>, today: String, session: Boolean,
@@ -170,13 +184,14 @@ object Snapshots {
         deviceCalendars: dev.opencoach.mobile.calendar.DeviceCalendars? = null, prefs: Map<String, String> = emptyMap(),
         photos: dev.opencoach.mobile.photo.PhotoPicker? = null, minute: Int = NOON,
         prepare: ((dev.opencoach.mobile.ui.AppHost) -> Unit)? = null, onScreenTag: String? = null, noServer: Boolean = false,
-        gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(),
+        gates: Map<String, kotlinx.coroutines.CompletableDeferred<Unit>> = emptyMap(), serverUrl: String? = null, tabs: Int = 0,
+        focusSelectedTab: Boolean = false,
     ): File {
         // Screenshot runs: no entrance motion (design v4 D17).
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         val settings = AppSettings(
             InMemoryStore(
-                (if (noServer) emptyMap() else mapOf(AppSettings.SERVER_URL to (server ?: "http://fixtures"))) + mapOf(AppSettings.INITIAL_TAB to tab, AppSettings.LANG to lang) +
+                (if (noServer) emptyMap() else mapOf(AppSettings.SERVER_URL to (server ?: serverUrl ?: "http://fixtures"))) + mapOf(AppSettings.INITIAL_TAB to tab, AppSettings.LANG to lang) +
                     (detail?.let { mapOf(AppSettings.INITIAL_DETAIL to it) } ?: emptyMap()) + prefs,
             ),
         )
@@ -193,7 +208,15 @@ object Snapshots {
             .also { h -> h.authIntro.finish() }
             .also { h -> scanner?.let { s -> h.scanner.target = s }; photos?.let { p -> h.photos.target = p }; deviceCalendars?.let { d -> h.deviceCalendars.target = d }; if (session) h.auth.start(); prepare?.invoke(h) } else null
         val scene = ImageComposeScene((v.width * SCALE).toInt(), (v.height * SCALE).toInt(), Density(SCALE)) {
-            App(settings, apiFor = { api }, host = host, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else if (v.ax3) PlatformA11y.Ax3 else if (v.xxxl) XxxLarge else null, todayDate = { today }, minuteOfDay = { minute }, largeTextOverride = if (v.large) true else null)
+            // #90: the shell seam the UI tests use: under the native shell, with the domain switcher in the page (the page draws its own, no Compose back sign).
+            androidx.compose.runtime.CompositionLocalProvider(
+                *(if (nativeShellSwitcher) arrayOf(
+                    dev.opencoach.mobile.ui.LocalNativeNav provides dev.opencoach.mobile.ui.NativeNav({ _, _ -> }, {}),
+                    dev.opencoach.mobile.ui.LocalDomainSwitcherInPage provides true,
+                ) else emptyArray()),
+            ) {
+                App(settings, apiFor = { api }, host = host, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else if (v.ax3) PlatformA11y.Ax3 else if (v.xxxl) XxxLarge else null, todayDate = { today }, minuteOfDay = { minute }, largeTextOverride = if (v.large) true else null)
+            }
         }
         try {
             // Let the loaders answer and the fonts load: render frames until the time is up.
@@ -215,6 +238,19 @@ object Snapshots {
                 // Frames for another 600 ms: the answered state is composed, laid out and drawn (a tall AX frame takes long to render).
                 val answered = System.nanoTime()
                 while ((System.nanoTime() - answered) / 1_000_000 < 600) { scene.render(System.nanoTime() - start); Thread.sleep(50) }
+            }
+            fun pressTab() {
+                scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Tab, androidx.compose.ui.input.key.KeyEventType.KeyDown))
+                scene.sendKeyEvent(androidx.compose.ui.input.key.KeyEvent(androidx.compose.ui.input.key.Key.Tab, androidx.compose.ui.input.key.KeyEventType.KeyUp))
+                repeat(4) { scene.render(System.nanoTime() - start); Thread.sleep(50) }
+            }
+            repeat(tabs) { pressTab() }
+            if (focusSelectedTab) {
+                var stops = 0
+                while (!selectedTabInFocus(scene)) {
+                    check(stops++ < 80) { "$screen/${v.name}: the keyboard never reached the selected tab" }
+                    pressTab()
+                }
             }
             val png = scene.render(System.nanoTime() - start).encodeToData(EncodedImageFormat.PNG)?.bytes
                 ?: error("PNG encoding failed for $screen/${v.name}")
@@ -289,6 +325,15 @@ object Snapshots {
     private fun tagOnScreen(scene: ImageComposeScene, tag: String): Boolean {
         fun has(n: androidx.compose.ui.semantics.SemanticsNode): Boolean =
             n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == tag || n.children.any(::has)
+        return scene.semanticsOwners.any { has(it.unmergedRootSemanticsNode) }
+    }
+
+    /** True while the selected tab of the bar has the keyboard focus. */
+    private fun selectedTabInFocus(scene: ImageComposeScene): Boolean {
+        fun has(n: androidx.compose.ui.semantics.SemanticsNode): Boolean =
+            (n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Tab &&
+                n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Selected) == true &&
+                n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Focused) == true) || n.children.any(::has)
         return scene.semanticsOwners.any { has(it.unmergedRootSemanticsNode) }
     }
 

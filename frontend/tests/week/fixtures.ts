@@ -15,8 +15,8 @@ export const json = (b: unknown, status = 200) => new Response(JSON.stringify(b)
 export const empty = (status: number) => new Response(null, { status });
 export const problem = (status: number, code: string) => json({ code }, status);
 
-/** Handler per "METHOD /path": a Response, an Error (network failure) or a function of the parsed body. */
-export type Route = Response | Error | ((body: unknown, path: string) => Response | Error);
+/** Handler per "METHOD /path": a Response, an Error (network failure) or a function of the parsed body (a promise = an answer that comes later). */
+export type Route = Response | Error | ((body: unknown, path: string) => Response | Error | Promise<Response>);
 export type Routes = Record<string, Route>;
 
 /** Stubs fetch with a route table; unknown routes are 404 NOT_MOCKED. Returns the mock; `calls()` lists "METHOD path". */
@@ -148,6 +148,9 @@ export const weight = (over: Partial<Weight> = {}): Weight => ({
   goalKg: 80,
   goalSource: "GARMIN",
   garminGoalKg: 80,
+  // R35: the server's two keys, for the numbers above; a test that changes latestKg or goalKg states its own (nothing is derived here)
+  toGoalKg: 4.2,
+  goalReached: false,
   points: [
     { date: "2026-11-20", kg: 85.1, avg7Kg: 85.0 },
     { date: "2026-11-24", kg: 84.8, avg7Kg: 84.8 },
@@ -178,7 +181,7 @@ export const profile = (over: Partial<CoachProfile> = {}): CoachProfile => ({
   ...over,
 });
 
-export const NO_WEIGHT: Weight = { latestKg: null, latestDate: null, avg7Kg: null, changePerWeekKg: null, goalKg: null, goalSource: null, garminGoalKg: null, points: [] };
+export const NO_WEIGHT: Weight = { latestKg: null, latestDate: null, avg7Kg: null, changePerWeekKg: null, goalKg: null, goalSource: null, garminGoalKg: null, toGoalKg: null, goalReached: null, points: [] };
 
 /** textContent with no-break spaces read as plain spaces (units and ranges never break, ADR 0021 section 10 notes). */
 /** A getByText matcher on the plain text of a leaf element (the range keeps a word joiner that the default normalizer keeps). */

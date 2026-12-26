@@ -27,7 +27,7 @@ class JdbcDashboardInputs(private val jdbc: NamedParameterJdbcTemplate) : Dashbo
                s.score_overall, s.sleep_seconds, s.score_qualifier,
                s.deep_sleep_seconds, s.light_sleep_seconds, s.rem_sleep_seconds, s.awake_sleep_seconds,
                s.sleep_need_minutes, s.sleep_need_baseline_minutes, s.sleep_end,
-               s.raw ->> 'sleepScoreFeedback' AS sleep_score_feedback, s.raw ->> 'sleepScoreInsight' AS sleep_score_insight,
+               s.score_feedback AS sleep_score_feedback, s.score_insight AS sleep_score_insight,
                h.last_night_avg, h.weekly_avg, h.status,
                h.baseline_low_upper, h.baseline_balanced_low, h.baseline_balanced_upper,
                ds.resting_heart_rate,

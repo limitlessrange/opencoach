@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasContentDescription
@@ -78,7 +79,7 @@ class FeelDueSpotUiTest {
     @Composable
     private fun Host(
         detail: String, door: Door, routes: Map<String, String> = emptyMap(), clock: Clock? = null, prime: Boolean = false,
-        gates: Map<String, CompletableDeferred<Unit>> = emptyMap(), ageMs: Long = 0,
+        gates: Map<String, CompletableDeferred<Unit>> = emptyMap(), ageMs: Long = 0, a11y: dev.opencoach.mobile.ui.theme.PlatformA11y? = null,
     ) {
         val scope = rememberCoroutineScope()
         val host = remember {
@@ -97,7 +98,7 @@ class FeelDueSpotUiTest {
             t
         }
         val spotDoor = remember(today) { SpotDoor(today) { door.opened += it } }
-        GcTheme(regular = false, darkOverride = false) {
+        GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
             CompositionLocalProvider(LocalLang provides Lang.NL, LocalSpotDoor provides spotDoor) {
                 WorkoutDetailPage(host.stores.workouts, WorkoutPager(scope, host.stores.api), id) {}
             }
@@ -189,6 +190,22 @@ class FeelDueSpotUiTest {
         waitUntil(timeoutMillis = 10_000) { tagged(FeelTags.SPOTS) }
         assertTrue(has("en 2 andere"), "four due spots: two rows, then the rest")
         assertEquals(2, listOf(12, 11, 10, 9).count { has(day(it)) }, "two rows with a day")
+    }
+
+    /** D3: the words "en 1 andere" start where the names of the rows above them start (the mark and its 8 are the same width in every row), at xxxl and AX5. */
+    @Test
+    fun `the en N andere row starts its words where the names of the spot rows start at xxxl and AX5`() {
+        for (a11y in listOf(dev.opencoach.mobile.ui.snapshot.XxxLarge, dev.opencoach.mobile.ui.theme.PlatformA11y.Ax5)) for (width in listOf(320, 393)) runDesktopComposeUiTest(width, 6000) {
+            setContent { Host(none, Door(), mapOf("/api/status" to statusWithSpots("knee-left", "knee-right", "neck")), a11y = a11y) }
+            waitUntil(timeoutMillis = 10_000) { tagged(FeelTags.SPOTS) }
+            waitForIdle()
+            fun left(text: String) = onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().minOf { it.positionInRoot.x }
+            val more = left("en 1 andere")
+            val marks = onAllNodes(androidx.compose.ui.test.SemanticsMatcher("a spot mark") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag)?.startsWith(TodayTags.SPOT_MARK) == true }, useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(2, marks.size, "$width: two spot rows")
+            val name = marks.first().let { it.positionInRoot.x + it.size.width } + 8f * density.density
+            assertEquals(name, more, 1f, "$width: the names start at $name, the words of the more row at $more")
+        }
     }
 
     @Test

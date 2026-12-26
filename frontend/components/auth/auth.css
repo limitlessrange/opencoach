@@ -1,8 +1,8 @@
 /* Login page and the Settings account section (ADR 0018). Tokens only; prefix auth-. Design review 2026-11-24. */
 
 /* ---------------------------------------------------------------- /login
-   Outside the app shell (no nav), so it spans the shell's grid on wide screens instead of landing in the 228 px sidebar
-   track. One column of 22rem in the upper third (not dead centre: the phone keyboard would push a centred form), the
+   Outside the app shell (no nav), so it spans the shell's grid on wide screens instead of landing in the sidebar's
+   track (`--rail`). One column of 22rem in the upper third (not dead centre: the phone keyboard would push a centred form), the
    one-colour wordmark, then the title in the lede type of the tab roots. Flat on `bg`: no card, the fields bring their
    own `surface2` fill and `edge` outline (WCAG 1.4.11; ui.css "Text fields"), the submit is the one ink button. */
 .auth-main {
@@ -61,7 +61,8 @@
   .oc-intro .auth-card > .auth-intro, .oc-intro .auth-card > .auth-demo-note, .oc-intro .auth-card > .auth-field, .oc-intro .auth-card > .ui-btn,
   .oc-intro .auth-card > .ui-btn2, .oc-intro .auth-main > .pw-leave { animation: none; }
 }
-.auth-card { display: grid; gap: var(--sp-4); }
+/* minmax(0, 1fr) here and in .auth-field: a text field's own width (20 letters) must not make the page wider at a bigger text (#318) */
+.auth-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
 /* 1.75rem at every width (not --fs-large-title, which grows on desktop): the fixed 30 px name must never be smaller than the title. */
 .auth-card h1 { font-size: 1.75rem; line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; letter-spacing: -0.012em; }
 .auth-card .ui-btn { margin-top: var(--sp-2); }
@@ -76,8 +77,10 @@
 
 /* ---------------------------------------------------------------- fields (both screens): label, field and hint are
    drawn by app/ui.css ("Text fields", ADR 0028 item 15); this only stacks them. */
-.auth-field { display: grid; gap: var(--sp-1); }
+.auth-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
 .auth-hint { color: var(--ink2); font-size: var(--fs-subhead); }
+/* ADR 0049 section 3.6: "Herstelcode gebruiken" / "Code van je telefoon gebruiken" under the code field: a text link that is a button. */
+.auth-card .auth-link { justify-self: start; min-height: var(--tap-min, 44px); padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 
 /* Result lines: text with a straight 3 px left rule, as Settings' notes. The sentence carries the meaning, so the rule
    is ink for an error and ink2 for a done line; never a tinted box. */
@@ -94,21 +97,29 @@
   padding: 0; border: 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair); background: transparent;
   font-size: var(--fs-body); font-weight: 600; color: var(--ink); text-align: left; cursor: pointer;
 }
+a.auth-row { text-decoration: none; } /* ADR 0049: "Account verwijderen" is a link row */
+/* the state of "Tweede stap", quiet like every other value of Instellingen (it stood in own-data.css, which that page does not load) */
+.sf-rowvalue { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--ink2); font-weight: 400; }
 .auth-disc > summary { list-style: none; }
 .auth-disc > summary::-webkit-details-marker { display: none; }
 .auth-disc > summary::after {
-  content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3);
-  transform: rotate(45deg); margin: -4px 4px 0 0;
+  content: ""; flex: none; width: calc(8 * var(--gl)); height: calc(8 * var(--gl)); border: solid var(--ink3); border-width: 0 calc(2 * var(--gl)) calc(2 * var(--gl)) 0;
+  transform: rotate(45deg); margin: calc(-4 * var(--gl)) 4px 0 0;
 }
-.auth-disc[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.auth-disc[open] > summary::after { transform: rotate(-135deg); margin-top: calc(4 * var(--gl)); }
 .auth-disc > summary:hover span, .auth-row:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .ui-shell button.auth-row:disabled { background: transparent; border: 0; color: var(--ink2); cursor: default; }
 .auth-form { display: grid; gap: var(--sp-3); max-width: 28rem; padding: var(--sp-1) 0 var(--sp-5); }
 .auth-formrow { display: flex; justify-content: flex-end; }
 .ui-panel > .auth-disc + .auth-actions { margin-top: 0; }
 .auth-actions { display: grid; }
-.auth-actions .auth-hint { font-size: var(--fs-foot); line-height: 1.4; margin-top: -6px; }
-.auth-actions .auth-notice { margin-top: var(--sp-3); }
+.auth-actions .auth-hint { font-size: var(--fs-foot); line-height: 1.4; margin: -6px 0 var(--sp-3); }
+.auth-actions .auth-notice { margin: var(--sp-3) 0; }
+/* The question under "Overal uitloggen": the same well as a user's confirm (users.css), Annuleren first. */
+.auth-confirm { display: grid; gap: var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-4); background: var(--bg); border-radius: var(--r-control); }
+.auth-confirm p { font-size: var(--fs-sub); line-height: 1.4; }
+.auth-confirm-row { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.auth-row[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 3px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .auth-disc > summary::after { transition: transform var(--motion) ease-out; }

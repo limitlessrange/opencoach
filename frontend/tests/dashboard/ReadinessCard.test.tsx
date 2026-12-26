@@ -6,6 +6,7 @@ import { setActiveLang } from "@/lib/i18n";
 import { ReadinessCard } from "@/components/dashboard/ReadinessCard";
 import type { FactorRange, Readiness, ReadinessBand } from "@/lib/api";
 import { dashboardInsufficient, dashboardNoData, dashboardOk } from "../fixtures/dashboard";
+import { drawn } from "../drawnRange";
 
 function scoringRow(key: string) {
   return within(document.querySelector(`.scoringList [data-factor="${key}"]`) as HTMLElement);
@@ -168,7 +169,7 @@ describe("ReadinessCard OK: How this is scored (U3)", () => {
   it("keeps value and reference per factor in the disclosure", () => {
     render(<ReadinessCard readiness={dashboardOk.readiness} isToday />);
     expect(scoringRow("HRV").getByText("58 ms")).toBeInTheDocument();
-    expect(scoringRow("HRV").getByText("balanced 52–71 ms")).toBeInTheDocument();
+    expect(scoringRow("HRV").getByText(drawn("balanced 52–71 ms"))).toBeInTheDocument();
     expect(scoringRow("RESTING_HR").getByText("55 bpm")).toBeInTheDocument();
     expect(scoringRow("RESTING_HR").getByText("7-day average 49.4")).toBeInTheDocument();
     expect(scoringRow("LOAD").getByText("1.08")).toBeInTheDocument();
@@ -271,7 +272,7 @@ describe("ReadinessCard INSUFFICIENT_DATA", () => {
     expect(scoringRow("SLEEP").getByText("70")).toBeInTheDocument();
     expect(scoringRow("SLEEP").getByText("score 70")).toBeInTheDocument();
     expect(scoringRow("HRV").getByText("58 ms")).toBeInTheDocument();
-    expect(scoringRow("HRV").getByText("balanced 52–71 ms")).toBeInTheDocument();
+    expect(scoringRow("HRV").getByText(drawn("balanced 52–71 ms"))).toBeInTheDocument();
     expect(scoringRow("HRV").getByText("score 100")).toBeInTheDocument();
     // Absent factors are not in it, and nothing in the card suggests a score.
     expect(container.querySelector('.scoringList [data-factor="LOAD"]')).toBeNull();
@@ -368,6 +369,6 @@ describe("ReadinessCard OK: the v2 receipt (system.md §7 ReadinessReceipt)", ()
   it("puts the score on the threshold scale (Take it easy < 50 · Moderate 50–74 · Ready ≥ 75)", () => {
     const { container } = render(<ReadinessCard readiness={dashboardOk.readiness} isToday />);
     expect(container.querySelector<HTMLElement>(".day-thresh-bar b")!.style.left).toBe("78%");
-    expect(container.querySelector(".day-thresh-labels")).toHaveTextContent("Take it easy < 50Moderate 50–74Ready ≥ 75");
+    expect(container.querySelector(".day-thresh-labels")).toHaveTextContent(drawn("Take it easy < 50Moderate 50–74Ready ≥ 75"));
   });
 });

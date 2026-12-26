@@ -77,7 +77,7 @@ describe("Gewicht: composition charts (ADR 0037, ADR 0038)", () => {
     ]);
     expect(s.every((x) => x.solid >= 1 && x.start === 1)).toBe(true);
     expect(dates(container)).toEqual(["14 sep", "6 dec"]);
-    expect(legend(container)).toEqual(["lopend gemiddelde", "weegmoment", "niet gewogen"]);
+    expect(legend(container)).toEqual(["lopend gemiddelde", "weegmoment", "niet gemeten"]);
   });
 
   it("no-water: no Vocht chart; Vet and Spieren say 'even hoog als op 20 okt'; no gap item in the legend", async () => {
@@ -211,6 +211,6 @@ describe("Gewicht: composition charts (ADR 0037, ADR 0038)", () => {
     const { container } = await show(fixture("owner-sparse"));
     expect(summary(container).map((s) => s.title)).toEqual(["Fat", "Muscle", "Water"]);
     expect(summary(container)[0].change).toBe("+1.1 kg since 14 Sept");
-    expect(legend(container)).toEqual(["running average", "weigh-in", "not weighed"]);
+    expect(legend(container)).toEqual(["running average", "weigh-in", "not measured"]);
   });
 });

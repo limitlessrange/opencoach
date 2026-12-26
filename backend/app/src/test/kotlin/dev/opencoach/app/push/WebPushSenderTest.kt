@@ -13,14 +13,18 @@ import dev.opencoach.app.integrations.SecretsKeyProvider
 import dev.opencoach.app.persistence.JdbcServerSettings
 import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
+import dev.opencoach.core.notify.Highlight
+import dev.opencoach.core.notify.NotifyActivity
 import dev.opencoach.core.notify.PushAction
+import dev.opencoach.core.notify.PushContent
 import dev.opencoach.core.notify.PushDevice
 import dev.opencoach.core.notify.PushPayload
 import dev.opencoach.core.notify.PushType
 import dev.opencoach.core.notify.PushWords
-import dev.opencoach.core.port.PushFailure
-import dev.opencoach.core.port.PushMessage
-import dev.opencoach.core.port.PushResult
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.notify.port.PushFailure
+import dev.opencoach.core.notify.port.PushMessage
+import dev.opencoach.core.notify.port.PushResult
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
@@ -41,6 +45,8 @@ import java.security.interfaces.ECPublicKey
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 import javax.crypto.Cipher
 import javax.crypto.KeyAgreement
@@ -68,13 +74,18 @@ class WebPushSenderTest {
     private val authSecret = ByteArray(16) { (it * 7 + 3).toByte() }
 
     private val unusedSettings = JdbcServerSettings(NamedParameterJdbcTemplate(DriverManagerDataSource()))
-    private fun sender(file: Path? = keyFile, insecure: Boolean = true, extra: List<String> = listOf("127.0.0.1")) = WebPushSender(
+    private fun sender(file: Path? = keyFile, insecure: Boolean = true, extra: List<String> = listOf("127.0.0.1"), relay: String? = null) = WebPushSender(
         VapidKeyStore(unusedSettings, SecretsKeyProvider(null, dir.resolve("secrets.key")), file, clock),
         OutboundHttp(),
         JsonMapper.builder().build(),
-        PushProperties(subject = null, extraHosts = extra, allowInsecureEndpoints = insecure),
+        PushProperties(subject = null, extraHosts = extra, allowInsecureEndpoints = insecure, relay = relay),
         clock,
     )
+
+    /** ADR 0050: the project's relay is the WireMock server; an address there is `/v1/push/` and 64 hex characters. */
+    private val relayToken = "0123456789abcdef".repeat(4)
+    private val relayPath = "/v1/push/$relayToken"
+    private fun relayDevice() = device("${server.loopbackUrl}$relayPath")
 
     private val path = "/push/v2/SECRET-CAPABILITY-TOKEN-123"
     private fun device(endpoint: String = "${server.loopbackUrl}$path") = PushDevice(
@@ -91,6 +102,7 @@ class WebPushSenderTest {
     fun reset() {
         server.resetAll()
         server.stubFor(post(urlPathMatching("/push/.*")).willReturn(aResponse().withStatus(201)))
+        server.stubFor(post(urlPathMatching("/v1/push/.*")).willReturn(aResponse().withStatus(201)))
     }
 
     @Test
@@ -136,13 +148,13 @@ class WebPushSenderTest {
     }
 
     @Test
-    fun `A4_1 a T5, a T1 with actions and the test push have the same request body length, padded to 3072 bytes`() {
+    fun `A4_1 a T5, a T1 with actions and the test push have the same request body length, padded to 2048 bytes`() {
         val week = PushWords.payload(dev.opencoach.core.notify.PushContent.Week(4, 12_000.0, 42_000.0, 2), "nl", details = false)
         val messages = listOf(PushMessage(week, PushType.TTL), message, PushMessage(PushWords.test("en"), PushType.TTL))
         for (m in messages) assertThat(sender().send(device(), m)).isEqualTo(PushResult.Accepted(201))
 
         val bodies = server.allServeEvents.map { it.request.body }
-        assertThat(bodies.map { it.size }).describedAs("one size on the wire").containsOnly(86 + 3072 + 16)
+        assertThat(bodies.map { it.size }).describedAs("one size on the wire").containsOnly(86 + 2048 + 16)
         assertThat(bodies.map { decrypt(it).size }.distinct()).describedAs("the messages themselves differ").hasSize(3)
         assertThat(sender().payloadJson(week).size).isLessThan(sender().payloadJson(payload).size)
     }
@@ -177,11 +189,11 @@ class WebPushSenderTest {
     }
 
     @Test
-    fun `without a usable VAPID key or with a payload over 3 KB nothing is sent`() {
+    fun `without a usable VAPID key or with a payload over 2 KB nothing is sent`() {
         val broken = dir.resolve("broken.key").also { Files.writeString(it, "not a key") }
         assertThat(sender(broken).send(device(), message)).isEqualTo(PushResult.Failed(null, PushFailure.NO_VAPID_KEY))
         assertThat(sender(dir.resolve("missing.key")).send(device(), message)).isEqualTo(PushResult.Failed(null, PushFailure.NO_VAPID_KEY))
-        val big = PushMessage(payload.copy(body = "x".repeat(3100)), PushType.TTL)
+        val big = PushMessage(payload.copy(body = "x".repeat(2100)), PushType.TTL)
         assertThat(sender().send(device(), big)).isEqualTo(PushResult.Failed(null, PushFailure.PAYLOAD_TOO_LARGE))
         assertThat(server.allServeEvents).isEmpty()
     }
@@ -270,6 +282,216 @@ class WebPushSenderTest {
             .doesNotContain(Files.readString(keyFile))
     }
 
+    @Test
+    fun `P2 every push template, in both languages, with details on and the longest values, fits the one padded size`() {
+        val sender = sender()
+        val longestWeek = PushContent.Week(count = Int.MAX_VALUE, seconds = 999 * 3600.0 + 59 * 60.0, meters = 99_999_999.0, previousCount = Int.MAX_VALUE)
+        val payloads = buildList {
+            for (language in listOf("nl", "en")) {
+                for (kind in PlannedKind.entries) {
+                    val typeKey = kind.typeKeys.firstOrNull() ?: "unmapped_sport"
+                    val activity = NotifyActivity(Long.MAX_VALUE, typeKey, now, LocalDate.of(2026, 12, 2), 999 * 3600.0 + 59 * 60.0, 99_999_999.0)
+                    for (yesterday in listOf(false, true)) {
+                        for (highlight in listOf(null, Highlight.LongestYear, Highlight.LongestMonth, Highlight.CountMonth(Int.MAX_VALUE))) {
+                            add(PushWords.payload(PushContent.Workouts(listOf(activity), yesterday, highlight), language, details = true))
+                        }
+                    }
+                }
+                add(PushWords.payload(PushContent.Workouts(List(99) { NotifyActivity(it + 1L, "running", now, LocalDate.of(2026, 12, 2), 60.0, null) }, false, null), language, details = true))
+                add(PushWords.payload(PushContent.WeighIn, language, details = true))
+                add(PushWords.payload(PushContent.WeighInExtra, language, details = true))
+                add(PushWords.payload(PushContent.BodyCheck, language, details = true))
+                add(PushWords.payload(PushContent.Garmin, language, details = true))
+                add(PushWords.payload(longestWeek, language, details = true))
+                add(PushWords.payload(PushContent.EnergyLow(LocalTime.of(23, 59), 100), language, details = true))
+                add(PushWords.test(language))
+            }
+        }
+        assertThat(payloads).hasSizeGreaterThan(100)
+
+        val sizes = payloads.map { sender.payloadJson(it).size }
+        assertThat(sizes.max()).describedAs("the longest rendered payload, in bytes").isLessThanOrEqualTo(WebPushSender.MAX_PAYLOAD_BYTES)
+        assertThat(WebPushSender.MAX_PAYLOAD_BYTES).describedAs("one record of 2048 bytes, minus the padding delimiter").isEqualTo(2047)
+        for (payload in payloads) {
+            val body = WebPushCrypto.encrypt(sender.payloadJson(payload), browserPublic, authSecret, paddedSize = WebPushCrypto.PADDED_PLAINTEXT)
+            assertThat(body).hasSize(2150)
+        }
+        // 2868 characters in base64, which leaves over 1 KB of Apple's 4096 bytes for the rest of its message.
+        assertThat(java.util.Base64.getEncoder().encodeToString(ByteArray(2150)).length).isEqualTo(2868)
+    }
+
+    @Test
+    fun `P3 a push to the relay has no Authorization header and needs no VAPID key, with the aes128gcm body, the TTL and 2150 bytes`() {
+        val withKey = sender(relay = server.loopbackUrl)
+        assertThat(withKey.send(relayDevice(), message)).isEqualTo(PushResult.Accepted(201))
+        val withoutKey = sender(file = dir.resolve("missing.key"), relay = server.loopbackUrl)
+        assertThat(withoutKey.send(relayDevice(), message)).describedAs("no VAPID key on this server").isEqualTo(PushResult.Accepted(201))
+
+        server.verify(2, postRequestedFor(urlPathEqualTo(relayPath)).withHeader("TTL", equalTo("43200")).withHeader("Content-Encoding", equalTo("aes128gcm")))
+        for (event in server.allServeEvents) {
+            val request = event.request
+            assertThat(request.containsHeader("Authorization")).describedAs("the relay learns nothing about whose server this is").isFalse()
+            assertThat(request.body).hasSize(2150)
+            assertThat(String(decrypt(request.body))).contains("Training binnengekomen")
+        }
+    }
+
+    @Test
+    fun `P3 a push to a browser's service still carries the VAPID Authorization header, also when a relay is set`() {
+        assertThat(sender(relay = "https://push.opencoach.nl").send(device(), message)).isEqualTo(PushResult.Accepted(201))
+        assertThat(server.allServeEvents.single().request.getHeader("Authorization")).startsWith("vapid t=")
+    }
+
+    @Test
+    fun `P4 only a relay address that is exactly the relay, v1 push and 64 to 200 lowercase hex characters is accepted`() {
+        val key = Base64Url.encode(browserPublic)
+        val auth = Base64Url.encode(authSecret)
+        val relay = "https://push.opencoach.nl"
+        val hex64 = "0123456789abcdef".repeat(4)
+        val ok = "$relay/v1/push/$hex64"
+        val strict = sender(insecure = false, extra = emptyList(), relay = relay)
+        for (endpoint in listOf(ok, "$relay/v1/push/${"a".repeat(200)}", "$relay/v1/push/${"a".repeat(64)}")) {
+            assertThat(strict.accepts(endpoint, key, auth)).describedAs(endpoint).isTrue()
+            assertThat(strict.viaRelay(endpoint)).describedAs("$endpoint is the relay's").isTrue()
+        }
+        val lookalikes = mapOf(
+            "https://push.example/v1/push/$hex64" to "another host",
+            "https://push.opencoach.nl.evil.example/v1/push/$hex64" to "the relay's name as a prefix",
+            "https://evil.example/https://push.opencoach.nl/v1/push/$hex64" to "the relay inside a path",
+            "https://user@push.opencoach.nl/v1/push/$hex64" to "user info",
+            "https://push.opencoach.nl@evil.example/v1/push/$hex64" to "the relay as the user name of another host",
+            "https://push.opencoach.nl:8443/v1/push/$hex64" to "a port",
+            "https://PUSH.opencoach.nl/v1/push/$hex64" to "an upper-case host",
+            "$relay/v1/push/${hex64.uppercase()}" to "an upper-case token",
+            "$ok?x=1" to "a query",
+            "$ok#x" to "a fragment",
+            "$relay/v1/push/../push/$hex64" to "a dot segment before the token",
+            "$relay/v1/push/$hex64/.." to "a dot segment after the token",
+            "$relay/v1/push/%61${hex64.drop(1)}" to "a percent escape",
+            "$relay/v1/push/${"a".repeat(63)}" to "63 characters",
+            "$relay/v1/push/${"a".repeat(201)}" to "201 characters",
+            "$ok/" to "a trailing slash",
+            "$relay/v1/push/" to "no token",
+            "$relay/v1/push//$hex64" to "an empty segment",
+            "$relay//v1/push/$hex64" to "a double slash",
+            "http://push.opencoach.nl/v1/push/$hex64" to "http",
+            "$relay/v2/push/$hex64" to "another version",
+            "$ok " to "a trailing space",
+            "$ok\n" to "a trailing newline",
+        )
+        for ((endpoint, why) in lookalikes) {
+            assertThat(strict.accepts(endpoint, key, auth)).describedAs(why).isFalse()
+            assertThat(strict.send(device(endpoint), message)).describedAs("$why, stored and sent").isEqualTo(PushResult.Failed(null, PushFailure.INVALID_SUBSCRIPTION))
+        }
+        assertThat(server.allServeEvents).describedAs("nothing was sent").isEmpty()
+    }
+
+    @Test
+    fun `P4 the relay's host never takes the browsers' path, also when extra-hosts names it`() {
+        val key = Base64Url.encode(browserPublic)
+        val auth = Base64Url.encode(authSecret)
+        val relay = "https://push.opencoach.nl"
+        val hex64 = "0123456789abcdef".repeat(4)
+        val naming = sender(insecure = false, extra = listOf("push.opencoach.nl", "*.opencoach.nl"), relay = relay)
+        val onTheRelaysHost = listOf(
+            "$relay/other/path", "$relay/v1/push/${"a".repeat(63)}", "$relay/v1/push/$hex64/", "$relay/v1/push/$hex64?x=1", "$relay/", relay,
+            "https://push.opencoach.nl:8443/v1/push/$hex64", "https://PUSH.opencoach.nl/v1/push/$hex64", "https://push.opencoach.nl./v1/push/$hex64",
+        )
+        for (endpoint in onTheRelaysHost) assertThat(naming.accepts(endpoint, key, auth)).describedAs(endpoint).isFalse()
+        assertThat(naming.accepts("https://eu.opencoach.nl/x", key, auth)).describedAs("another host the pattern names still works as before").isTrue()
+        assertThat(naming.accepts("$relay/v1/push/$hex64", key, auth)).describedAs("the relay's own address").isTrue()
+        assertThat(naming.send(device("$relay/other/path"), message)).isEqualTo(PushResult.Failed(null, PushFailure.INVALID_SUBSCRIPTION))
+    }
+
+    @Test
+    fun `P4 with the relay off or empty a relay address is refused`() {
+        val key = Base64Url.encode(browserPublic)
+        val auth = Base64Url.encode(authSecret)
+        val address = "https://push.opencoach.nl/v1/push/${"0123456789abcdef".repeat(4)}"
+        for (empty in listOf(null, "", "  ", "off", " OFF ", "false")) {
+            val without = sender(insecure = false, extra = emptyList(), relay = empty)
+            assertThat(without.accepts(address, key, auth)).isFalse()
+            assertThat(without.viaRelay(address)).isFalse()
+        }
+        assertThat(sender(relay = server.loopbackUrl).accepts("${server.loopbackUrl}$relayPath", key, auth)).describedAs("the relay set: accepted").isTrue()
+    }
+
+    @Test
+    fun `R5 only the relay's 201 is accepted and only its 410 deletes the device, every other answer rests it and never ends it`() {
+        val statuses = listOf(201, 410, 429, 503, 500, 404, 401, 403, 405, 400, 413, 200, 202, 204, 302)
+        val outcomes = statuses.associateWith { status ->
+            server.stubFor(post(urlPathMatching("/v1/push/.*")).willReturn(aResponse().withStatus(status)))
+            sender(relay = server.loopbackUrl).send(relayDevice(), message)
+        }
+        assertThat(outcomes).isEqualTo(
+            mapOf(
+                201 to PushResult.Accepted(201),
+                410 to PushResult.Gone(410),
+                429 to PushResult.Failed(429, PushFailure.RATE_LIMITED),
+                503 to PushResult.Failed(503, PushFailure.SERVICE_ERROR),
+                500 to PushResult.Failed(500, PushFailure.SERVICE_ERROR),
+                404 to PushResult.Failed(404, PushFailure.UNEXPECTED),
+                401 to PushResult.Failed(401, PushFailure.UNEXPECTED),
+                403 to PushResult.Failed(403, PushFailure.UNEXPECTED),
+                405 to PushResult.Failed(405, PushFailure.UNEXPECTED),
+                400 to PushResult.Failed(400, PushFailure.UNEXPECTED),
+                413 to PushResult.Failed(413, PushFailure.UNEXPECTED),
+                200 to PushResult.Failed(200, PushFailure.UNEXPECTED),
+                202 to PushResult.Failed(202, PushFailure.UNEXPECTED),
+                204 to PushResult.Failed(204, PushFailure.UNEXPECTED),
+                302 to PushResult.Failed(302, PushFailure.UNEXPECTED),
+            ),
+        )
+        val rested = statuses.filter { it != 201 && it != 410 }.map { (outcomes.getValue(it) as PushResult.Failed).reason }
+        assertThat(rested.map { it.permanent }).describedAs("these rest the device for 30 minutes (A3.3), they never switch it off").containsOnly(false)
+        assertThat(rested.map { it.deviceFault }).describedAs("and they are written as a failure, which is what rests it").containsOnly(true)
+    }
+
+    @Test
+    fun `R5 the browsers' services keep the rules of ADR 0031, a 400 or a 413 there still turns the device off`() {
+        val outcomes = listOf(200, 201, 202, 400, 404, 410, 413).associateWith { status ->
+            server.stubFor(post(urlPathMatching("/push/.*")).willReturn(aResponse().withStatus(status)))
+            sender().send(device(), message)
+        }
+        assertThat(outcomes).isEqualTo(
+            mapOf(
+                200 to PushResult.Accepted(200),
+                201 to PushResult.Accepted(201),
+                202 to PushResult.Accepted(202),
+                400 to PushResult.Failed(400, PushFailure.REJECTED),
+                404 to PushResult.Gone(404),
+                410 to PushResult.Gone(410),
+                413 to PushResult.Failed(413, PushFailure.TOO_LARGE),
+            ),
+        )
+    }
+
+    @Test
+    fun `P3 a push to the relay sends exactly these headers, also with a VAPID subject configured, and neither the subject nor the device's origin is in any value`() {
+        val subject = "mailto:owner-of-this-server@example.org"
+        val origin = "https://coach.example"
+        val sender = WebPushSender(
+            VapidKeyStore(unusedSettings, SecretsKeyProvider(null, dir.resolve("secrets.key")), keyFile, clock),
+            OutboundHttp(),
+            JsonMapper.builder().build(),
+            PushProperties(subject = subject, extraHosts = listOf("127.0.0.1"), allowInsecureEndpoints = true, relay = server.loopbackUrl),
+            clock,
+        )
+        assertThat(device().origin).isEqualTo(origin)
+
+        assertThat(sender.send(relayDevice(), message)).isEqualTo(PushResult.Accepted(201))
+
+        val request = server.allServeEvents.single().request
+        val names = request.headers.keys().map { it.lowercase() }.toSet()
+        // Ours: TTL, Urgency, Content-Encoding, Content-Type. The rest is the JDK's own on plain http to a loopback server (its h2c upgrade).
+        assertThat(names).describedAs("the header names, all of them").isEqualTo(
+            setOf("ttl", "urgency", "content-encoding", "content-type", "content-length", "host", "user-agent", "connection", "upgrade", "http2-settings"),
+        )
+        val values = request.headers.all().flatMap { it.values() }
+        assertThat(values.none { it.contains("owner-of-this-server") || it.contains("example.org") || it.contains("coach.example") }).describedAs("no sender in any value").isTrue()
+        assertThat(String(request.body, Charsets.ISO_8859_1)).doesNotContain("owner-of-this-server").doesNotContain("coach.example")
+    }
+
     /** The subscriber's side of RFC 8291, written out here: ECDH with the browser's private key, the same HKDF steps, AES-GCM. */
     private fun decrypt(body: ByteArray): ByteArray {
         val buffer = ByteBuffer.wrap(body)
@@ -294,7 +516,7 @@ class WebPushSenderTest {
         // RFC 8188 section 2: the plaintext, the 0x02 delimiter of the last record, then zero padding.
         val delimiter = plain.indexOfLast { it != 0.toByte() }
         assertThat(plain[delimiter]).describedAs("the last-record delimiter").isEqualTo(2.toByte())
-        assertThat(plain).describedAs("A4.1: padded to the fixed size").hasSize(3072)
+        assertThat(plain).describedAs("A4.1: padded to the fixed size").hasSize(2048)
         return plain.copyOf(delimiter)
     }
 

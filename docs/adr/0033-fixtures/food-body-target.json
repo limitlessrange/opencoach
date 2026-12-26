@@ -19,7 +19,8 @@
     "paceCap" : null,
     "weightGrip" : {
       "state" : "SPARSE",
-      "weighIns" : 0
+      "weighIns" : 0,
+      "reason" : "FEW"
     },
     "floorBasis" : "BODY"
   },

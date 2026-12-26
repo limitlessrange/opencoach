@@ -238,10 +238,13 @@ class GarminPersonalApiClient(
         return httpClient.sendWithin(request, HttpResponse.BodyHandlers.ofByteArray(), config.requestTimeout, "GET $target")
     }
 
-    /** Sleeps so that consecutive requests are at least `minRequestInterval` apart. */
+    /**
+     * Sleeps so that consecutive requests are at least `minRequestInterval` apart, and never longer than that: a clock that
+     * stepped back (NTP, a manual change) must not make the pause the size of the step (ADR 0048 R11).
+     */
     private fun awaitTurn() = synchronized(pacerLock) {
         lastRequestAt?.let { last ->
-            val wait = config.minRequestInterval - Duration.between(last, clock.instant())
+            val wait = (config.minRequestInterval - Duration.between(last, clock.instant())).coerceAtMost(config.minRequestInterval)
             if (!wait.isNegative && !wait.isZero) sleeper(wait)
         }
         lastRequestAt = clock.instant()

@@ -10,6 +10,7 @@ export const composition = {
     "composition.verdict.LOSS_MIXED": "What you're losing is partly fat, partly muscle and water.",
     "composition.verdict.LOSS_MOSTLY_LEAN": "What you're losing is mostly muscle and water.",
     "composition.verdict.STEADY": "Fat, muscle and water are holding steady.",
+    "composition.verdict.STEADY_NO_WATER": "Fat and muscle are holding steady.",
     "composition.verdict.STEADY_FAT_DOWN": "Your weight is steady, but fat is going down and muscle and water are going up.",
     "composition.verdict.STEADY_FAT_UP": "Your weight is steady, but fat is going up and muscle and water are going down.",
     "composition.verdict.UNCLEAR": "It's not clear yet how fat and muscle are changing.",
@@ -38,7 +39,7 @@ export const composition = {
     "composition.chart.same": "same as on {date}",
     "composition.chart.legendLine": "running average",
     "composition.chart.legendDot": "weigh-in",
-    "composition.chart.legendGap": "not weighed",
+    "composition.chart.legendGap": "not measured",
     // END GENERATED words
   },
 };

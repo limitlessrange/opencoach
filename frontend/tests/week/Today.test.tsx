@@ -144,7 +144,7 @@ describe("Vandaag: proposals and the draft door", () => {
     serve(today({ "GET /api/week": json(weekResponse({ proposals: [near()] })), "POST /api/coach/proposals/7/accept": json(weekResponse()) }));
     render(<TodayView />);
     await ready();
-    await userEvent.click(await screen.findByRole("button", { name: /^Doe maar/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Pas het plan aan/ }));
     expect(await screen.findByText("Je plan is aangepast.")).toBeInTheDocument();
   });
 

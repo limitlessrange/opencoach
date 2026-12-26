@@ -1,0 +1,39 @@
+{
+  "off": {"on": false, "since": null, "recoveryCodesLeft": 0},
+  "on": {"on": true, "since": "2026-12-22T19:30:00Z", "recoveryCodesLeft": 10},
+  "onFew": {"on": true, "since": "2026-12-22T19:30:00Z", "recoveryCodesLeft": 2},
+  "setup": {
+    "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+    "otpauthUri": "otpauth://totp/OpenCoach:sam?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=OpenCoach"
+  },
+  "recoveryCodes": {
+    "recoveryCodes": [
+      "7K2M-9XQ4-T0VB-3HNP", "C5RD-8W1Z-JF6A-Y2SE", "0QXT-M4B7-9KGV-5NCR", "H3PZ-6E8D-W2YJ-1FAS", "V9NC-R0K5-4TMX-8QBG",
+      "2JWF-A7S3-PZ6H-D1YE", "X4GB-5V9R-0CNK-7TMQ", "E8YS-1DHJ-3WAF-6ZP2", "N6TQ-K2CM-8RXB-4V0G", "9FAE-Z3YP-7SJD-H5W1"
+    ]
+  },
+  "recoverySpelling": [
+    {"typed": "7k2m 9xq4 t0vb 3hnp", "reads": "7K2M9XQ4T0VB3HNP"},
+    {"typed": "7K2M9XQ4TOVB3HNP", "reads": "7K2M9XQ4T0VB3HNP"},
+    {"typed": "h3pz-6e8d-w2yj-ifas", "reads": "H3PZ6E8DW2YJ1FAS"},
+    {"typed": "H3PZ-6E8D-W2YJ-lFAS", "reads": "H3PZ6E8DW2YJ1FAS"}
+  ],
+  "loginWithoutCode": {"status": 401, "code": "SECOND_FACTOR_REQUIRED"},
+  "refusals": [
+    {"status": 401, "code": "SECOND_FACTOR_INVALID", "word": "second.wrong"},
+    {"status": 503, "code": "SECRETS_KEY_MISSING", "at": "login", "word": "second.serverKey"},
+    {"status": 503, "code": "SECRETS_KEY_MISSING", "at": "setup", "word": "second.noKey"},
+    {"status": 409, "code": "SECOND_FACTOR_NOT_STARTED", "word": "second.expired"},
+    {"status": 409, "code": "SECOND_FACTOR_ON", "word": null, "then": "read the state again"},
+    {"status": 409, "code": "SECOND_FACTOR_OFF", "word": null, "then": "read the state again"}
+  ],
+  "adminUser": {
+    "id": 2, "username": "sam", "role": "USER", "createdAt": "2026-12-01T10:00:00Z", "disabled": false, "hasGarminKey": true,
+    "lastSyncAt": "2026-12-22T06:30:00Z", "mustChangePassword": false, "secondFactor": true
+  },
+  "security": {
+    "ok": {"state": "OK", "admins": 2, "adminsWithout": 0},
+    "act": {"state": "ACT", "admins": 2, "adminsWithout": 1},
+    "olderServer": {"state": "NOT_AVAILABLE", "admins": 2}
+  }
+}

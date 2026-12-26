@@ -7,7 +7,7 @@ import dev.opencoach.app.support.dailySummary
 import dev.opencoach.app.support.hrvRecord
 import dev.opencoach.app.support.sleepRecord
 import dev.opencoach.app.support.testUser
-import dev.opencoach.core.insights.port.EffectDay
+import dev.opencoach.core.effect.port.EffectDay
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
 import org.assertj.core.api.Assertions.assertThat

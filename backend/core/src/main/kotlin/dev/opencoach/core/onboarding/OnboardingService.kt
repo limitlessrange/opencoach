@@ -1,8 +1,8 @@
 package dev.opencoach.core.onboarding
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.OnboardingRepository
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.onboarding.port.OnboardingRepository
+import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
 import java.time.Instant
 

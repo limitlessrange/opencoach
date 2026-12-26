@@ -4,10 +4,10 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.insights.CardStatus
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.insights.InsightsWorld
-import dev.opencoach.core.insights.Strength
+import dev.opencoach.core.effect.Strength
 import dev.opencoach.core.insights.effectDays
-import dev.opencoach.core.insights.Valence
-import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.effect.Valence
+import dev.opencoach.core.effect.port.InsightSession
 import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

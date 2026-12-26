@@ -1,10 +1,13 @@
 package dev.opencoach.core.planner
 
+import dev.opencoach.core.chat.ActivityDay
+import dev.opencoach.core.chat.CheckinQuestions
+import dev.opencoach.core.chat.CoachReads
 import dev.opencoach.core.coach.ActionPayload
 import dev.opencoach.core.coach.ActionStatus
 import dev.opencoach.core.coach.CoachAction
+import dev.opencoach.core.coach.port.CoachActionRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachActionRepository
 import java.time.Instant
 import java.time.LocalDate
 
@@ -89,7 +92,7 @@ class FakeReads : CoachReads {
     /** The days on which something logged of a fixed meal could get its micros (ADR 0041 V18); none by default. */
     val fillable = mutableSetOf<Pair<UserId, LocalDate>>()
 
-    override fun canFillMicros(userId: UserId, date: LocalDate, slot: dev.opencoach.core.port.MealSlot, items: List<dev.opencoach.core.food.EstimatedItem>) =
+    override fun canFillMicros(userId: UserId, date: LocalDate, slot: dev.opencoach.core.plan.MealSlot, items: List<dev.opencoach.core.food.EstimatedItem>) =
         (userId to date) in fillable && items.any { it.micros != null }
 
     /** The food entries the person owns (ADR 0025 A11), by user and id. */

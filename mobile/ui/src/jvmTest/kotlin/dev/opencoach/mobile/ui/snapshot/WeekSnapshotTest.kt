@@ -1,5 +1,10 @@
 package dev.opencoach.mobile.ui.snapshot
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -26,8 +31,22 @@ class WeekSnapshotTest {
     @Test fun `today row early warning in the status story`() = shoot("today-early", "today", "status", week = "adr20-status-early-watch", variants = phone + pad)
     @Test fun `today row fitter`() = shoot("today-fitter", "today", "adr20-status-fitter", variants = phone.take(1) + pad.take(1))
     @Test fun `page fitter`() = shoot("page-fitter", "today", "adr20-status-fitter", detail = "week", variants = phoneLong + pad + padPortrait)
-    @Test fun `page stable`() = shoot("page-stable", "today", "adr20-status-stable", detail = "week", variants = phoneLong.take(1) + pad.take(1))
-    @Test fun `page watch`() = shoot("page-watch", "today", "adr20-status-watch", detail = "week", variants = phoneLong.take(2) + pad.take(1))
+    // ADR 0048 R23: no row has a mark, so there is no key line (default size, iPad and the largest text size).
+    @Test fun `page stable`() = shoot("page-stable", "today", "adr20-status-stable", detail = "week", variants = phoneLong.take(1) + pad.take(1) + Variant("393-long-ax5", 393, 4200, ax5 = true))
+
+    // ADR 0048 R32: Vandaag at 12:00 with a session that was over at 08:30 ("tijd voorbij") above one that is still to come.
+    @Test fun `today with a session that is over`() {
+        val w = kotlinx.serialization.json.Json.parseToJsonElement(File(System.getProperty("gc.fixtures") ?: "../shared/src/commonTest/fixtures", "plan-week-accepted.json").readText()).jsonObject
+        val today = w.getValue("acceptedToday").jsonArray.map { it.jsonObject }
+        val yoga = JsonObject(today.first() + mapOf(
+            "id" to JsonPrimitive(82), "kind" to JsonPrimitive("YOGA"), "title" to JsonPrimitive("Yoga"), "intensity" to JsonPrimitive("LIGHT"),
+            "start" to JsonPrimitive("08:00"), "minutes" to JsonPrimitive(30), "fixed" to JsonPrimitive(false),
+        ))
+        val week = JsonObject(w + ("acceptedToday" to JsonArray(listOf(yoga) + today))).toString()
+        val files = Snapshots.render("week-today-passed", "today", phone + Variant("393-ax5-light", 393, 4200, ax5 = true), routes = mapOf("/api/week" to week))
+        assertTrue(files.all { it.length() > 10_000 }, "every snapshot has content: ${files.map { "${it.name}=${it.length()}" }}")
+    }
+    @Test fun `page watch`() = shoot("page-watch", "today", "adr20-status-watch", detail = "week", variants = phoneLong.take(2) + pad.take(1) + Variant("393-long-ax5", 393, 8500, ax5 = true) + Variant("320-long-ax5", 320, 10000, ax5 = true) + Variant("1180-ax5", 1180, 4200, ax5 = true))
     @Test fun `page early warning`() = shoot("page-early", "today", "adr20-status-early-watch", detail = "week", variants = phoneLong + pad + padPortrait)
     @Test fun `page learning`() = shoot("page-new", "today", "adr20-status-new", detail = "week", variants = phoneLong.take(1))
     @Test fun `page early warning in English`() = shoot("page-early-en", "today", "adr20-status-early-watch", detail = "week", lang = "en", variants = phoneLong.take(1) + pad.take(1))

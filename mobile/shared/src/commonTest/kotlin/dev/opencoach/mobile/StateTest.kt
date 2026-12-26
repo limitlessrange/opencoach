@@ -5,6 +5,7 @@ import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.api.JournalDayKey
 import dev.opencoach.mobile.api.JournalItem
 import dev.opencoach.mobile.i18n.Lang
+import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.state.DaysStore
@@ -66,8 +67,38 @@ class StateTest {
         loader.reload()
         advanceUntilIdle()
         val error = assertIs<LoadState.Error>(loader.state.value).error
-        assertEquals("De backend is nu niet bereikbaar.", error.message(Lang.NL))
+        assertEquals("Kan de server niet bereiken.", error.message(Lang.NL))
         assertEquals("The request was blocked. Reload the page and try again.", ApiException(ApiException.Kind.HTTP, 403, "ORIGIN_NOT_ALLOWED").message(Lang.EN))
+    }
+
+    /** ADR 0048 R31 (#97): a server that does not answer is told in words for anyone, whichever surface says it. */
+    @Test
+    fun `a server that does not answer is told in the same two sentences everywhere`() {
+        val nl = "Kan de server niet bereiken. Probeer het zo nog eens."
+        val en = "Can't reach the server. Try again in a moment."
+        assertEquals(nl, "${Lang.NL.dict.day.unreachable} ${Lang.NL.dict.day.unreachableHint}")
+        assertEquals(en, "${Lang.EN.dict.day.unreachable} ${Lang.EN.dict.day.unreachableHint}")
+        // The settings forms say it too, as one sentence pair.
+        val form = dev.opencoach.mobile.state.FormError(dev.opencoach.mobile.state.Slot.TOP, dev.opencoach.mobile.state.Msg.BACKEND_UNREACHABLE)
+        assertEquals(nl, dev.opencoach.mobile.text.FormText.message(form, Lang.NL))
+        assertEquals("Cannot reach the server. Try again in a moment.", dev.opencoach.mobile.text.FormText.message(form, Lang.EN))
+        // The error page of the component gallery: its title and cause read as the same two sentences.
+        assertEquals("Probeer het zo nog eens.", Lang.NL.dict.v2.errorCause)
+        assertEquals("Try again in a moment.", Lang.EN.dict.v2.errorCause)
+    }
+
+    @Test
+    fun `no word of the day and form dictionaries says backend or asks whether it runs`() {
+        val words = listOf(Lang.NL, Lang.EN).flatMap { l ->
+            val d = l.dict.day
+            listOf(d.unreachable, d.unreachableHint, l.dict.v2.errorTitle, l.dict.v2.errorCause) + l.forms.keys.map { k -> l.forms[k] }
+        }
+        words.forEach { w ->
+            assertEquals(false, w.contains("backend", ignoreCase = true), w)
+            assertEquals(false, w.contains("Draait die", ignoreCase = true) || w.contains("Is it running", ignoreCase = true), w)
+            assertEquals(false, w.contains("Controleer of", ignoreCase = true) && w.contains("draait", ignoreCase = true), w)
+            assertEquals(false, w.contains("Check that", ignoreCase = true) && w.contains("running", ignoreCase = true), w)
+        }
     }
 
     @Test

@@ -1,13 +1,10 @@
 package dev.opencoach.core.energy
 
+import dev.opencoach.core.energy.port.DisplayRepository
+import dev.opencoach.core.energy.port.EnergyDataWipe
+import dev.opencoach.core.energy.port.EnergySettingsRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.onboarding.FunctionName
-import dev.opencoach.core.onboarding.FunctionsService
-import dev.opencoach.core.port.DisplayRepository
-import dev.opencoach.core.port.EnergyDataWipe
-import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
 
 /**
@@ -65,7 +62,7 @@ class EnergySettingsService(
 /** ADR 0034 sections 1.3 and 1.5: the large text and the start screen. The effective start screen is TODAY while Energie is off. */
 class DisplayService(
     private val display: DisplayRepository,
-    private val functions: ActiveFunctionsReader,
+    private val energy: EnergyActive,
     private val transactions: TransactionRunner,
     private val clock: Clock,
 ) {
@@ -76,7 +73,7 @@ class DisplayService(
             stored?.startScreen ?: StartScreen.TODAY,
             stored?.colourMode ?: ColourMode.SYSTEM,
             stored?.accent ?: AccentTheme.VOLT,
-            functions.read(userId).energy,
+            energy.isOn(userId),
         )
     }
 
@@ -85,7 +82,7 @@ class DisplayService(
      * ([InvalidDisplayException], 400), then the write.
      */
     fun save(userId: UserId, patch: DisplayPatch): DisplayView = transactions.run {
-        val energyOn = functions.read(userId).energy
+        val energyOn = energy.isOn(userId)
         val requested = patch.startScreen
         if (requested is Patch.Value && requested.value == StartScreen.ENERGY.name && !energyOn) throw EnergyOffException()
         val stored = display.find(userId)
@@ -126,14 +123,14 @@ class DisplayService(
  */
 class EnergyWipeService(
     private val wipe: EnergyDataWipe,
-    private val functions: FunctionsService,
+    private val energy: EnergySwitchOff,
     private val display: DisplayService,
     private val transactions: TransactionRunner,
 ) {
     fun wipe(userId: UserId) {
         transactions.run {
             wipe.deleteAll(userId)
-            functions.set(userId, FunctionName.ENERGY, false)
+            energy.switchOff(userId)
             display.resetEnergyStartScreen(userId)
         }
     }

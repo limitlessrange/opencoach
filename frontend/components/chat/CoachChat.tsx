@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { OptIn } from "@/components/chat/OptIn";
 import { withoutFixedMeals } from "@/lib/fixedMeals";
+import { chatIntroKey, emptyChatKey } from "@/lib/emptyChat";
 import { rereadFunctions, useFunctions } from "@/lib/functions";
 import { ActionCardView, CoachLinks } from "@/components/chat/ActionCards";
 import { Chevron } from "@/components/ui/Chevron";
@@ -171,6 +172,8 @@ export function CoachChat({
 }) {
   const { w, x, t, lang } = useW();
   const { flags } = useFunctions(); // E50: Weekplan off changes the sentences that promise a plan
+  const introKey = chatIntroKey(flags);
+  const emptyKey = emptyChatKey(flags);
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [messages, setMessages] = useState<Shown[]>([]);
@@ -476,10 +479,10 @@ export function CoachChat({
             {profile && !profile.intakeDone ? (
               <>
                 <h2 className="ch-intro-h">{w("chat.intro.title")}</h2>
-                <p>{w("chat.intro.body")}</p>
+                <p>{introKey ? t.onboarding.words[introKey] : w("chat.intro.body")}</p>
               </>
             ) : (
-              <p>{w("chat.empty")}</p>
+              <p>{emptyKey ? t.onboarding.words[emptyKey] : w("chat.empty")}</p>
             )}
           </div>
         )}

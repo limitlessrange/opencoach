@@ -3,15 +3,31 @@ package dev.opencoach.core.planner
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodySeverity
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.bodycoach.SuggestionMode
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BusyInterval
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.FallbackReason
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.BusyInterval
+import dev.opencoach.core.planner.port.WeekPlanRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -117,7 +133,7 @@ class PlannerReviewTest {
         w.adjust.evaluate(TEST_USER)
 
         assertThat(open(w).single()).matches { it.source == PlanSource.MODEL && it.change.start == LocalTime.of(19, 30) }
-        assertThat((model.requests.single().messages.single() as dev.opencoach.core.coach.port.ModelMessage.User).text).contains("2026-W49")
+        assertThat((model.requests.single().messages.single() as dev.opencoach.core.shared.ModelMessage.User).text).contains("2026-W49")
     }
 
     @Test
@@ -232,7 +248,7 @@ class PlannerReviewTest {
     fun `a sync that finds its plan discarded stops, and the cleanup deletes what was created before that`() {
         val w = PlannerWorld(model = FakeLanguageModel { _, _ -> error("no model") })
         val id = w.plans.createGenerating(TEST_USER, WEEK, w.clock.now)!!
-        val meals = listOf(day(1), day(2), day(3)).map { PlanMeal(date = it, slot = dev.opencoach.core.port.MealSlot.DINNER, recipeId = "r-soup", recipeName = "Soep", kcalPerServing = null, servings = 2) }
+        val meals = listOf(day(1), day(2), day(3)).map { PlanMeal(date = it, slot = dev.opencoach.core.plan.MealSlot.DINNER, recipeId = "r-soup", recipeName = "Soep", kcalPerServing = null, servings = 2) }
         w.plans.complete(TEST_USER, id, content(workout(day(1)), meals = meals), w.clock.now)
         w.plans.accept(TEST_USER, id, w.clock.now)
         w.writer.afterCreate = { n -> if (n == 1) w.plans.discard(TEST_USER, id, w.clock.now) } // the user discards while we write

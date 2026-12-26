@@ -2,8 +2,14 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.OverrideSession
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.OverrideSession
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.workout.workout as activity
 import org.assertj.core.api.Assertions.assertThat
@@ -163,7 +169,7 @@ class OccurrenceMatchTest {
         assertThat(counting.reads).describedAs("a future week: nothing is due").isEqualTo(1)
 
         w.overrides.markFixed(TEST_USER, tuesday, LocalTime.of(21, 0), WorkoutStatus.SKIPPED, w.clock.now, WEEK.minusWeeks(8))
-        w.overrides.rows.removeIf { it.second.kind == dev.opencoach.core.port.OverrideKind.EXTRA }
+        w.overrides.rows.removeIf { it.second.kind == dev.opencoach.core.planner.port.OverrideKind.EXTRA }
         counting.reads = 0
         view.week(TEST_USER, WEEK)
         assertThat(counting.reads).describedAs("only a skipped fixed session: nothing to match").isZero()

@@ -6,6 +6,7 @@ import dev.opencoach.app.auth.CurrentUser
 import dev.opencoach.app.auth.PLACEHOLDER_PASSWORD_HASH
 import dev.opencoach.app.auth.PLACEHOLDER_USERNAME
 import dev.opencoach.app.auth.Role
+import dev.opencoach.app.auth.SessionListing
 import dev.opencoach.app.auth.SessionRecord
 import dev.opencoach.app.auth.UserRecord
 import org.springframework.jdbc.core.RowMapper
@@ -35,12 +36,34 @@ class JdbcAuthRepository(private val jdbc: JdbcClient) : AuthRepository {
             .param("username", username).param("hash", passwordHash).param("role", role.name).param("at", at.utc())
             .query(Long::class.java).single()
 
+    /**
+     * A transaction-scoped advisory lock serialises two starts on an empty table; the second one then sees the first one's committed
+     * row (READ COMMITTED takes a new snapshot per statement) and inserts nothing. A unique index on the username alone could not do
+     * this: two starts with different names would both succeed and leave two admins. No new table or migration needed.
+     */
+    @Transactional
+    override fun createFirstUserIfEmpty(username: String, passwordHash: String, role: Role, at: Instant): Long? {
+        jdbc.sql("SELECT pg_advisory_xact_lock(:key)").param("key", AdvisoryLock.FIRST_USER.base).query { _, _ -> Unit }.list()
+        return jdbc.sql(
+            """
+            INSERT INTO app_user (username, password_hash, role, created_at)
+            SELECT :username, :hash, :role, :at WHERE NOT EXISTS (SELECT 1 FROM app_user)
+            RETURNING id
+            """.trimIndent(),
+        )
+            .param("username", username).param("hash", passwordHash).param("role", role.name).param("at", at.utc())
+            .query(Long::class.java).optional().orElse(null)
+    }
+
     override fun findOwner(): UserRecord? =
         jdbc.sql("SELECT id, username, password_hash, role, disabled_at FROM app_user ORDER BY id LIMIT 1")
             .query(userMapper)
             .optional().orElse(null)
 
+    /** ADR 0048 R14: under the same advisory lock as [createFirstUserIfEmpty], so a placeholder and a first user (or two placeholders) never both land on an empty table. */
+    @Transactional
     override fun createPlaceholderOwnerIfEmpty(at: Instant) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(:key)").param("key", AdvisoryLock.FIRST_USER.base).query { _, _ -> Unit }.list()
         jdbc.sql(
             """
             INSERT INTO app_user (username, password_hash, role, created_at)
@@ -75,6 +98,15 @@ class JdbcAuthRepository(private val jdbc: JdbcClient) : AuthRepository {
     override fun resetUser(userId: Long, passwordHash: String) {
         jdbc.sql("UPDATE app_user SET password_hash = :hash, disabled_at = NULL, must_change_password = false WHERE id = :id")
             .param("hash", passwordHash).param("id", userId).update()
+        // ADR 0049 section 3.5: OPENCOACH_AUTH_RESET is the way back in for a person who lost the phone too, so the second step goes as well.
+        endSecondFactorAndSessions(userId)
+    }
+
+    @Transactional
+    override fun endSecondFactorAndSessions(userId: Long) {
+        // Lock order as in JdbcSecondFactorRepository: second_factor first, then recovery_code.
+        jdbc.sql("DELETE FROM second_factor WHERE user_id = :id").param("id", userId).update()
+        jdbc.sql("DELETE FROM recovery_code WHERE user_id = :id").param("id", userId).update()
         deleteSessionsOfUser(userId)
     }
 
@@ -132,6 +164,26 @@ class JdbcAuthRepository(private val jdbc: JdbcClient) : AuthRepository {
 
     override fun deleteExpiredSessions(now: Instant) {
         jdbc.sql("DELETE FROM auth_session WHERE expires_at <= :now").param("now", now.utc()).update()
+    }
+
+    override fun sessionsOf(userId: Long, now: Instant): List<SessionListing> =
+        jdbc.sql("SELECT id, client, label, created_at, last_used_at FROM auth_session WHERE user_id = :id AND expires_at > :now")
+            .param("id", userId).param("now", now.utc())
+            .query { rs, _ ->
+                SessionListing(
+                    id = rs.getLong("id"),
+                    client = ClientType.valueOf(rs.getString("client")),
+                    label = rs.getString("label"),
+                    createdAt = rs.getObject("created_at", OffsetDateTime::class.java).toInstant(),
+                    lastUsedAt = rs.getObject("last_used_at", OffsetDateTime::class.java).toInstant(),
+                )
+            }.list()
+
+    override fun deleteSessionOf(userId: Long, sessionId: Long): Boolean =
+        jdbc.sql("DELETE FROM auth_session WHERE user_id = :id AND id = :session").param("id", userId).param("session", sessionId).update() > 0
+
+    override fun deleteSessionsOfUserExcept(userId: Long, keepSessionId: Long) {
+        jdbc.sql("DELETE FROM auth_session WHERE user_id = :id AND id <> :keep").param("id", userId).param("keep", keepSessionId).update()
     }
 
     private fun Instant.utc(): OffsetDateTime = OffsetDateTime.ofInstant(this, ZoneOffset.UTC)

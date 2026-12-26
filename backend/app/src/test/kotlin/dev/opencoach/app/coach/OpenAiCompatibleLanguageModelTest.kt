@@ -13,14 +13,14 @@ import dev.opencoach.app.integrations.OutboundHttp
 import dev.opencoach.app.support.CLOSED_LOOPBACK_URL
 import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ModelUsage
-import dev.opencoach.core.coach.port.ToolCall
-import dev.opencoach.core.coach.port.ToolSpec
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ModelUsage
+import dev.opencoach.core.shared.ToolCall
+import dev.opencoach.core.shared.ToolSpec
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.catchThrowable
@@ -381,7 +381,7 @@ class OpenAiCompatibleLanguageModelTest {
         stubChat(ok(completion(text("een boterham"))))
         val request = ModelRequest(
             ModelPurpose.ESTIMATE_FOOD, "system",
-            listOf(ModelMessage.User("wat is dit", listOf(dev.opencoach.core.coach.port.ModelImage("image/jpeg", jpeg)))),
+            listOf(ModelMessage.User("wat is dit", listOf(dev.opencoach.core.shared.ModelImage("image/jpeg", jpeg)))),
         )
 
         assertThat(imageModel().complete(request).text).isEqualTo("een boterham")
@@ -398,7 +398,7 @@ class OpenAiCompatibleLanguageModelTest {
         stubChat(ok(completion(text("ok"))))
         val request = ModelRequest(
             ModelPurpose.CHAT, "system",
-            listOf(ModelMessage.User("eerder"), ModelMessage.User(" ", listOf(dev.opencoach.core.coach.port.ModelImage("image/png", jpeg)))),
+            listOf(ModelMessage.User("eerder"), ModelMessage.User(" ", listOf(dev.opencoach.core.shared.ModelImage("image/png", jpeg)))),
         )
 
         imageModel().complete(request)
@@ -411,7 +411,7 @@ class OpenAiCompatibleLanguageModelTest {
     @Test
     fun `a model that does not take images fails a call with images with the typed exception and sends nothing`() {
         stubChat(ok(completion(text("never"))))
-        val request = ModelRequest(ModelPurpose.CHAT, "system", listOf(ModelMessage.User("kijk", listOf(dev.opencoach.core.coach.port.ModelImage("image/jpeg", jpeg)))))
+        val request = ModelRequest(ModelPurpose.CHAT, "system", listOf(ModelMessage.User("kijk", listOf(dev.opencoach.core.shared.ModelImage("image/jpeg", jpeg)))))
 
         assertThat(imageModel(images = false).acceptsImages).isFalse()
         assertThatThrownBy { imageModel(images = false).complete(request) }.isInstanceOf(ModelException.ImagesUnsupported::class.java)
@@ -421,7 +421,7 @@ class OpenAiCompatibleLanguageModelTest {
 
     @Test
     fun `images are accepted for every model of the configured hosts, Gemini by default`() {
-        val default = dev.opencoach.app.config.CoachProperties().imageHosts
+        val default = dev.opencoach.app.settings.CoachProperties().imageHosts
         assertThat(default).containsExactly("generativelanguage.googleapis.com")
         fun accepts(base: String, model: String, hosts: List<String> = default) = OpenAiCompatibleLanguageModel.acceptsImages(URI.create(base), model, hosts)
 
@@ -432,7 +432,7 @@ class OpenAiCompatibleLanguageModelTest {
 
     @Test
     fun `behind Perplexity the Gemini models accept images and the others do not`() {
-        val hosts = dev.opencoach.app.config.CoachProperties().imageHosts
+        val hosts = dev.opencoach.app.settings.CoachProperties().imageHosts
         fun accepts(base: String, model: String) = OpenAiCompatibleLanguageModel.acceptsImages(URI.create(base), model, hosts)
 
         assertThat(accepts(PERPLEXITY, "google/gemini-3.5-flash-lite")).isTrue()
@@ -443,7 +443,7 @@ class OpenAiCompatibleLanguageModelTest {
 
     @Test
     fun `the image bytes appear in no exception message and no log line, however the call fails`(output: CapturedOutput) {
-        val request = ModelRequest(ModelPurpose.CHAT, "system", listOf(ModelMessage.User("kijk", listOf(dev.opencoach.core.coach.port.ModelImage("image/jpeg", jpeg)))))
+        val request = ModelRequest(ModelPurpose.CHAT, "system", listOf(ModelMessage.User("kijk", listOf(dev.opencoach.core.shared.ModelImage("image/jpeg", jpeg)))))
         for (failure in listOf(aResponse().withStatus(400).withBody("echo $imageBase64"), aResponse().withStatus(500).withBody("echo $imageBase64"), ok("not a completion $imageBase64"))) {
             server.resetAll()
             stubChat(failure)

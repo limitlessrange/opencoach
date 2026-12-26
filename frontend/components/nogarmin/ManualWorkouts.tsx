@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Chevron } from "@/components/ui/Chevron";
 import { deleteManualWorkout, getManualWorkouts, type GarminMode, type ManualWorkout } from "@/lib/api";
+import { nb } from "@/lib/food";
 import { formatHoursMinutes, formatNumber } from "@/lib/format";
 import { dayLabel, isManualWorkoutGone } from "@/lib/nogarmin";
 import { useT } from "@/components/i18n/LangProvider";
@@ -21,7 +22,7 @@ function rowLine(w: ReturnType<typeof useNog>["w"], m: ManualWorkout, withDistan
   const parts = [dayLabel(m.date), formatHoursMinutes(m.minutes * 60), w(`intensity.${m.intensity}`)];
   const km = distanceOf(m);
   if (withDistance && km !== null) parts.push(km);
-  return parts.join(" · ");
+  return parts.join(nb(" · ")); // the dot stays with the part before it: no line starts with it
 }
 
 /** Newest day first; within a day the last entered first. */

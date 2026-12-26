@@ -20,7 +20,9 @@ import { addDays, localToday } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
 import { activeLocale } from "@/lib/i18n";
 import { joinUnit, type W, type WordKey } from "@/lib/planWords";
+import { wholeRange } from "@/lib/rangeText";
 import { shortDate } from "@/lib/status";
+import { weekRange } from "@/lib/week";
 
 // ------------------------------------------------------------------ ISO weeks ("2026-W49")
 
@@ -50,9 +52,8 @@ export function isoWeekId(date: string): string {
 export const weekAfter = (weekId: string, n = 1): string => isoWeekId(addDays(mondayOf(weekId), 7 * n));
 export const weekNumber = (weekId: string): number => Number(WEEK_ID.exec(weekId)?.[2] ?? 0);
 
-/** "30 nov – 6 dec", "7 – 13 dec". */
-/** One unbreakable span ("30 nov – 6 dec"), so a wrapped eyebrow breaks before it, never inside it (design review W11). */
-export const rangeLabel = (from: string, to: string): string => `${shortDate(from, from.slice(5, 7) !== to.slice(5, 7))} – ${shortDate(to)}`.replace(/ /g, "\u00a0").replace("\u2013\u00a0", "\u2013\u2060\u00a0"); // U+2060: a break after an en dash is allowed even before a no-break space (UAX #14)
+/** "30 nov – 6 dec", "7 – 13 dec": one unbreakable span, so a wrapped eyebrow breaks before it, never inside it (design review W11). */
+export const rangeLabel = (from: string, to: string): string => wholeRange(weekRange(from, to));
 
 const NBSP = "\u00a0";
 /** A number and its unit or month never break apart: "7 dec" -> "7<nbsp>dec" (ADR 0021 section 10 notes, design review #14). */
@@ -93,9 +94,31 @@ export const workoutName = (w: W, item: { title: string; kind: PlannedKind; fixe
   item.title.trim() && !(fallback && !item.fixed) ? item.title : kindWord(w, item.kind);
 export const minutesWord = (w: W, n: number): string => noBreak(w("workout.minutes", { n: formatNumber(n) }));
 
-/** Line 2 of a workout row: `{intensity} · {n} min[ · vaste training][ · {status.inline}]`. */
-export function workoutLine(w: W, item: PlannedWorkout): string {
-  const inline = item.status === "PLANNED" ? "" : w(`status.inline.${item.status}`);
+/**
+ * R32 (#96): a planned session of today (not done, skipped or moved) whose start + minutes has passed on the browser's clock.
+ * One that ends after midnight has not passed today. `now` is passed in, never read here; `today` is the page's day: a page that
+ * shows another day than the browser's says nothing (its clock is not that day's).
+ */
+export function sessionPassed(item: Pick<PlannedWorkout, "status" | "start" | "minutes">, clock: { now: Date; today: string }): boolean {
+  return item.status === "PLANNED" && timeOver(item, clock);
+}
+
+/**
+ * R37 (#277): start + minutes of a session of today has passed, whatever its status, by the rules of `sessionPassed`. From then
+ * on Vandaag gives no advice for beforehand (the sign of its row).
+ */
+export function timeOver(item: Pick<PlannedWorkout, "start" | "minutes">, clock: { now: Date; today: string }): boolean {
+  const { now, today } = clock;
+  if (localToday(now) !== today) return false;
+  const at = /^(\d{1,2}):(\d{2})$/.exec(item.start);
+  if (!at) return false;
+  const end = Number(at[1]) * 60 + Number(at[2]) + item.minutes;
+  return end < 24 * 60 && now.getHours() * 60 + now.getMinutes() >= end;
+}
+
+/** Line 2 of a workout row: `{intensity} · {n} min[ · vaste training][ · {status.inline}]`. `passed`: R32, a planned session of today whose time is over. */
+export function workoutLine(w: W, item: PlannedWorkout, passed = false): string {
+  const inline = passed ? w("status.inline.PASSED") : item.status === "PLANNED" ? "" : w(`status.inline.${item.status}`);
   return w("workout.line", { intensity: intensityWord(w, item.intensity), minutes: minutesWord(w, item.minutes), fixed: item.fixed ? w("workout.fixed") : "", "status.inline": inline });
 }
 
@@ -280,16 +303,15 @@ export interface WeightWords {
   spoken: string;
 }
 
-/** `weight.steady` below 0.1 kg per week; `weight.toGoal` / `weight.atGoal` from the latest weigh-in, the number shown beside it (as `goalLine`). */
+/** `weight.steady` below 0.1 kg per week; `weight.atGoal` by the server's `goalReached`, else `weight.toGoal` with its `toGoalKg` (R35; none without them). */
 export function weightWords(w: W, wt: Weight): WeightWords | null {
   if (wt.latestKg === null) return null;
   const kg = (n: number) => formatNumber(n, 1);
   const c = wt.changePerWeekKg;
   const trend = c === null ? w(noTrendKey(wt.noTrend)) : Math.abs(c) < 0.1 ? w("weight.steady") : c < 0 ? w("weight.down", { kg: kg(Math.abs(c)) }) : w("weight.up", { kg: kg(c) });
   let goal: string | null = null;
-  if (wt.goalKg !== null) {
-    const diff = Math.abs(wt.latestKg - wt.goalKg);
-    goal = diff < 0.1 ? w("weight.atGoal", { goal: kg(wt.goalKg) }) : w("weight.toGoal", { kg: kg(diff), goal: kg(wt.goalKg) });
+  if (wt.goalKg != null && wt.toGoalKg != null && wt.goalReached != null) {
+    goal = wt.goalReached ? w("weight.atGoal", { goal: kg(wt.goalKg) }) : w("weight.toGoal", { kg: kg(wt.toGoalKg), goal: kg(wt.goalKg) });
   }
   const date = wt.latestDate ? longDay(wt.latestDate) : "";
   const spoken = [w("weight.spoken", { kg: kg(wt.latestKg), date }), trend, goal].filter(Boolean).join(" ");

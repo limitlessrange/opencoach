@@ -9,6 +9,7 @@ import dev.opencoach.app.support.seedEveryDataTable
 import org.assertj.core.api.Assertions.assertThat
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
@@ -19,6 +20,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource
  * on the allow-list has user_id, a policy and row-level security; keys and indexes lead with user_id; the app role can
  * do nothing but read and write rows; deleting a user removes all of their data and nobody else's.
  */
+@Tag("guard")
 class MultiUserSchemaTest {
 
     private val postgres = TestPostgres.newDatabase()
@@ -136,12 +138,14 @@ class MultiUserSchemaTest {
             "food_saved_meal_item FOREIGN KEY (user_id, own_product_id) REFERENCES food_own_product(user_id, id) ON DELETE SET NULL (own_product_id)",
             // V51 (ADR 0034 section 4.4): a moment uses an own category of its own user; a category with moments is archived, never deleted under them.
             "energy_moment FOREIGN KEY (user_id, own_category) REFERENCES energy_category(user_id, id)",
+            // ADR 0050 P5 (V66): the iPhone app's device ends with its login, and can only point at the same person's session.
+            "push_subscription FOREIGN KEY (user_id, session_id) REFERENCES auth_session(user_id, id) ON DELETE CASCADE",
         )
         val toUsers = strings(
             "SELECT conrelid::regclass::text FROM pg_constraint WHERE contype = 'f' AND confrelid = 'app_user'::regclass " +
                 "AND pg_get_constraintdef(oid) = 'FOREIGN KEY (user_id) REFERENCES app_user(id) ON DELETE CASCADE'",
         )
-        assertThat(toUsers).containsExactlyInAnyOrderElementsOf(ALL_DATA_TABLES + "auth_session")
+        assertThat(toUsers).containsExactlyInAnyOrderElementsOf(ALL_DATA_TABLES + "auth_session" + "second_factor" + "recovery_code")
     }
 
     @Test
@@ -160,7 +164,7 @@ class MultiUserSchemaTest {
         // ... while the tables do have an owner: the migrating user.
         assertThat(strings("SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'")).containsExactly(postgres.user)
 
-        for (table in ALL_DATA_TABLES + "app_user" + "auth_session") {
+        for (table in ALL_DATA_TABLES + "app_user" + "auth_session" + "second_factor" + "recovery_code") {
             val privileges = listOf("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE").associateWith {
                 jdbc.queryForObject("SELECT has_table_privilege('garmincoach_app', ?, ?)", Boolean::class.java, table, it)
             }

@@ -1,8 +1,8 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.OwnProductRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.PlanParser
-import dev.opencoach.core.port.OwnProductRepository
+import dev.opencoach.core.model.cleanLine
 import java.time.Clock
 
 /**
@@ -95,9 +95,9 @@ class OwnProductService(private val repository: OwnProductRepository, private va
      * (name, 100, unit, kcal, protein, carbs, fat, alcohol) as ENTERED, so the energy balance holds (field `macros`). The unit is already g or ml.
      */
     fun checked(draft: OwnProductDraft): OwnProductDraft {
-        val name = PlanParser.clean(draft.name)
+        val name = cleanLine(draft.name)
         if (name.isEmpty() || name.codePointCount(0, name.length) > MAX_TEXT) throw InvalidNutritionException(NutritionField.NAME)
-        val brand = draft.brand?.let(PlanParser::clean)?.takeIf { it.isNotEmpty() }
+        val brand = draft.brand?.let(::cleanLine)?.takeIf { it.isNotEmpty() }
         if (brand != null && brand.codePointCount(0, brand.length) > MAX_TEXT) throw InvalidNutritionException(NutritionField.BRAND)
         val barcode = draft.barcode?.trim()?.takeIf { it.isNotEmpty() }
         if (barcode != null && !BARCODE.matches(barcode)) throw InvalidNutritionException(NutritionField.BARCODE)

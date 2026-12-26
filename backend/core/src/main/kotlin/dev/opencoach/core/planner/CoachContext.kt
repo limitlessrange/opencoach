@@ -2,40 +2,24 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.builder.Focus
 import dev.opencoach.core.notify.Feel
-import dev.opencoach.core.call.TodayCall
+import dev.opencoach.core.dashboard.ReadinessModel
 import dev.opencoach.core.food.FuelAdvice
 import dev.opencoach.core.food.NutritionFacts
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.FunctionName
-import dev.opencoach.core.port.MealieRecipe
+import dev.opencoach.core.plan.DayWords
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.weight.Composition
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.time.temporal.IsoFields
-
-/** The ISO week id of ADR 0021 section 9 (`2026-W49`). A week is identified by its Monday. */
-object IsoWeeks {
-    private val PATTERN = Regex("""(\d{4})-W(\d{2})""")
-
-    fun id(weekStart: LocalDate): String =
-        "%04d-W%02d".format(weekStart.get(IsoFields.WEEK_BASED_YEAR), weekStart.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
-
-    fun mondayOf(date: LocalDate): LocalDate = date.with(DayOfWeek.MONDAY)
-
-    /** The Monday of [text], or null when it is not a valid ISO week id. */
-    fun parse(text: String): LocalDate? {
-        val m = PATTERN.matchEntire(text) ?: return null
-        val year = m.groupValues[1].toInt()
-        val week = m.groupValues[2].toInt()
-        if (week !in 1..53) return null
-        val monday = LocalDate.of(year, 1, 4).with(IsoFields.WEEK_OF_WEEK_BASED_YEAR, week.toLong()).with(DayOfWeek.MONDAY)
-        return monday.takeIf { id(it) == text }
-    }
-}
 
 /** One finished activity of the last 14 days, as the model sees it. */
 data class HistoryActivity(
@@ -129,7 +113,7 @@ class CoachContext(
             "body" to linkedMapOf(
                 "todaysCall" to mapOf("level" to s.callLevel?.name, "reasons" to s.callReasons, "worseSigns" to s.callWorseSigns, "basis" to s.callBasis.name),
                 "weekVerdict" to s.weekVerdict?.name,
-                "loadRatio" to mapOf("acute7d" to s.acute7d, "chronic28dWeekly" to s.chronic28dWeekly, "ratio" to s.loadRatio, "safeMax" to TodayCall.SAFE_MAX_LOAD_RATIO),
+                "loadRatio" to mapOf("acute7d" to s.acute7d, "chronic28dWeekly" to s.chronic28dWeekly, "ratio" to s.loadRatio, "safeMax" to ReadinessModel.SAFE_LOAD_MAX),
                 "lastCheckinEnergies" to s.energies.map { mapOf("date" to it.first.toString(), "energy" to it.second) },
                 "openSpots" to s.spots.map { mapOf("part" to it.part, "kind" to it.kind.name, "severity" to it.severity.name, "mode" to it.mode.name) },
                 "heldStrengthExercises" to s.heldExercises,

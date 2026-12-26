@@ -1,15 +1,13 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.FoodRepository
+import dev.opencoach.core.food.port.OwnProductRepository
+import dev.opencoach.core.food.port.PlannedMealQueries
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.FixedMeal
-import dev.opencoach.core.planner.PlanMeal
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.MealieRecipe
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.OwnProductRepository
-import dev.opencoach.core.port.PlannedMealQueries
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.plan.port.MealieRecipeQueries
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -28,8 +26,7 @@ class FoodService(
     private val products: FoodProductService,
     private val clock: Clock,
     private val zone: ZoneId,
-    /** The fixed meals of ADR 0022 F15 live on the coach profile. */
-    private val profiles: CoachProfileRepository,
+    private val fixedMeals: FixedMealSource,
     /** ADR 0030: the person's memory of their portions; an entry that counts a portion teaches it. */
     private val portions: FoodPortions = FoodPortions(),
     /** ADR 0022 F28: the person's own products, behind source OWN; null = none can exist (an OWN entry is then an invalid source). */
@@ -37,7 +34,7 @@ class FoodService(
 ) {
     fun today(): LocalDate = LocalDate.now(clock.withZone(zone))
 
-    private val copier = FoodCopy(repository, profiles, clock)
+    private val copier = FoodCopy(repository, fixedMeals, clock)
 
     /**
      * ADR 0022 F20: the counted entries of [from]'s [slot] copied to [date]'s slot (the caller's transaction makes it all or nothing).
@@ -261,7 +258,7 @@ class FoodService(
 
     // ------------------------------------------------------------------------------------------------- sources
 
-    private fun fixedMeals(userId: UserId): List<FixedMeal> = profiles.find(userId)?.fixedMeals.orEmpty()
+    private fun fixedMeals(userId: UserId): List<FixedMeal> = fixedMeals.fixedMeals(userId)
 
     /**
      * ADR 0022 F21.1: one entry per item of a fixed meal, in the meal's item order: the item's name, amount, unit, kcal and macros

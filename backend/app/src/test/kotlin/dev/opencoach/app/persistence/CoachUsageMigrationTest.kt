@@ -1,10 +1,11 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelUsage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelUsage
 import dev.opencoach.core.model.UserId
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

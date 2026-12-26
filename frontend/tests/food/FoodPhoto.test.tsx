@@ -51,11 +51,12 @@ const estimateBody = (fetch: ReturnType<typeof serve>) => {
 };
 
 describe("Beschrijven with a photo (ADR 0029)", () => {
-  it("has a plain Foto button (not a second ink primary) and 'Schat in' is the only primary", async () => {
+  it("has an outlined Foto button with the camera (#313: not a heading) and 'Schat in' is the only primary", async () => {
     serve(base());
     await open();
     const photo = screen.getByRole("button", { name: "Foto" });
-    expect(photo).toHaveClass("wk-textbtn");
+    expect(photo).toHaveClass("wk-outline");
+    expect(photo.querySelector("svg[aria-hidden]")).not.toBeNull();
     expect(photo).not.toHaveClass("wk-primary");
     expect(document.querySelectorAll(".wk-primary")).toHaveLength(1); // D6: one ink button
     expect(screen.getByTestId("photo-input")).toHaveAttribute("capture", "environment");

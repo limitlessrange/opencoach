@@ -4,7 +4,7 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.RoutePoint
 import dev.opencoach.core.model.RouteStatus
-import dev.opencoach.core.port.GarminSourceException
+import dev.opencoach.core.sync.port.GarminSourceException
 import dev.opencoach.core.sync.port.RouteBackfillRepository
 import dev.opencoach.core.sync.port.RouteDecoder
 import org.assertj.core.api.Assertions.assertThat
@@ -120,12 +120,16 @@ class RouteBackfillTest {
     }
 
     @Test
-    fun `a stored file without bytes is FAILED`() {
-        repo.rows[1] = FakeRouteRepository.Row(null, true)
+    fun `a file without bytes (deleted, ADR 0046) is not FAILED and its points stay, and the next file is still decoded`() {
+        repo.rows[1] = FakeRouteRepository.Row(null, true, RouteStatus.PENDING, pts)
+        add(2, 1)
 
-        RouteBackfill(repo, decoder, settings).run(TEST_USER)
+        val stored = RouteBackfill(repo, decoder, settings).run(TEST_USER)
 
-        assertThat(repo.rows.getValue(1).status).isEqualTo(RouteStatus.FAILED)
+        assertThat(stored).isEqualTo(1)
+        assertThat(repo.rows.getValue(1).status).isEqualTo(RouteStatus.PENDING)
+        assertThat(repo.rows.getValue(1).points).isEqualTo(pts)
+        assertThat(repo.rows.getValue(2).status).isEqualTo(RouteStatus.DONE)
     }
 
     private val source = FakeGarminDataSource()

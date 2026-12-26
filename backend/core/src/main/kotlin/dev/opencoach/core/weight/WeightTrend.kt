@@ -31,6 +31,8 @@ data class WeightTrendResult(
     val canEnter: Boolean = false,
     /** ADR 0036: where the 28-day change sits; null without a composition day in the last [WeightTrend.POINT_DAYS] days. Only [WeightService] sets it. */
     val composition: Composition? = null,
+    /** ADR 0048 R35: distance to the goal and whether it is reached; null without a goal or a weigh-in. Only [WeightService] sets it (it knows the direction). */
+    val goalProgress: GoalProgress? = null,
 )
 
 /** Pure weight maths (ADR 0021 section 7). Weigh-ins are kilograms (ADR 0021 R1); only Garmin's goal is in grams. */

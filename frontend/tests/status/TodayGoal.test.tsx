@@ -6,6 +6,9 @@ import type { CoachProfile, Home, Status, Weight, WeightDirection } from "@/lib/
 import { setActiveLang } from "@/lib/i18n";
 import { dictionaries } from "@/lib/i18n";
 import { DIRECTION_KEY, MORE_KEY, goalLine } from "@/lib/todayGoal";
+import { announceRefresh } from "@/lib/refresh";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import * as f from "../fixtures/status";
 import { fixtures } from "../strength/helpers";
 import { nextWeek, profile, proposal, weight, weekResponse } from "../week/fixtures";
@@ -26,6 +29,9 @@ afterEach(() => {
   Object.defineProperty(window, "scrollY", { value: 0, configurable: true, writable: true });
   localStorage.clear();
 });
+
+/** An ADR 0048 fixture, as the server answers it (R35). */
+const adrFixture = (name: string): Weight => JSON.parse(readFileSync(resolve(__dirname, `../../../docs/adr/0048-fixtures/${name}.json`), "utf8"));
 
 const NOTE = { status: "READY", date: "2026-11-30", partOfDay: "MORNING", text: "Rustig aan vandaag.", writtenAt: "2026-11-30T06:00:00Z" };
 
@@ -326,21 +332,71 @@ describe("the goal line in the Gewicht row (D78 section 3)", () => {
   });
 
   it("GAIN: reads the same, with the goal above the weight", async () => {
-    const { container } = await today("GAIN", weight({ avg7Kg: 77.5, latestKg: 78, goalKg: 80 }));
+    const { container } = await today("GAIN", weight({ avg7Kg: 77.5, latestKg: 78, goalKg: 80, toGoalKg: 2, goalReached: false }));
     expect(row(container)).toContain("78,0 kg · nog 2,0 kg tot 80,0 kg");
   });
 
-  it("reached: LOSE at or under the goal says streefgewicht bereikt (by the shown weight, whatever the average)", async () => {
-    const { container } = await today("LOSE", weight({ avg7Kg: 80.4, latestKg: 79.9 }));
+  it("reached: the server's goalReached says streefgewicht bereikt (by the shown weight, whatever the average)", async () => {
+    const { container } = await today("LOSE", weight({ avg7Kg: 80.4, latestKg: 79.9, toGoalKg: 0.1, goalReached: true }));
     expect(row(container)).toContain("79,9 kg · streefgewicht bereikt");
   });
 
-  it("a goal on the far side counts as reached (GAIN with a goal below the weight, LOSE with a goal above it)", async () => {
-    const gain = await today("GAIN");
-    expect(row(gain.container)).toContain("streefgewicht bereikt");
-    gain.unmount();
-    const lose = await today("LOSE", weight({ goalKg: 90 }));
+  it("goalReached is read before the distance: reached with a distance still sent says reached, not unreached with the same numbers", async () => {
+    const reached = await today("GAIN", weight({ goalKg: 80, toGoalKg: 4.2, goalReached: true }));
+    expect(row(reached.container)).toContain("streefgewicht bereikt");
+    expect(row(reached.container)).not.toContain("nog");
+    reached.unmount();
+    const lose = await today("LOSE", weight({ goalKg: 90, toGoalKg: 5.8, goalReached: true }));
     expect(row(lose.container)).toContain("streefgewicht bereikt");
+  });
+
+  it("ADR fixture weight-to-goal (R35): 'nog 4,1 kg tot 90,0 kg'; weight-beyond-goal: 'streefgewicht bereikt', not 'nog 0,6'", async () => {
+    const to = await today("LOSE", adrFixture("weight-to-goal"));
+    expect(row(to.container)).toContain("94,1 kg · nog 4,1 kg tot 90,0 kg");
+    to.unmount();
+    const beyond = await today("LOSE", adrFixture("weight-beyond-goal"));
+    expect(row(beyond.container)).toContain("89,4 kg · streefgewicht bereikt");
+    expect(row(beyond.container)).not.toContain("0,6");
+  });
+
+  it("HOLD: no goal line on Vandaag, whatever the server says", async () => {
+    const { container } = await today("HOLD", adrFixture("weight-beyond-goal"));
+    expect(row(container)).toContain("89,4 kg");
+    expect(row(container)).not.toContain("bereikt");
+    expect(row(container)).not.toContain("tot 90,0");
+  });
+
+  it("an older server (no toGoalKg, goalReached): the weight and no goal line, nothing breaks", async () => {
+    const { toGoalKg: _d, goalReached: _r, ...older } = weight();
+    const { container } = await today("LOSE", older);
+    expect(row(container)).toContain("84,2 kg");
+    expect(row(container)).not.toContain("tot 80,0");
+    expect(row(container)).not.toContain("bereikt");
+  });
+
+  it("a saved goal weight or direction (the 'profile' refresh) re-reads the weight: the line follows without a reload", async () => {
+    const view = await today("LOSE");
+    expect(row(view.container)).toContain("84,2 kg · nog 4,2 kg tot 80,0 kg");
+    serve({ profile: profile({ weightDirection: "LOSE" }), weight: weight({ goalKg: 90, toGoalKg: 5.8, goalReached: true }) });
+    await act(async () => {
+      announceRefresh(["profile"]);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(row(view.container)).toContain("streefgewicht bereikt");
+    expect(row(view.container)).not.toContain("nog 4,2");
+    // only the direction: with GAIN the same weight is below the goal and not there yet
+    serve({ profile: profile({ weightDirection: "GAIN" }), weight: weight({ goalKg: 90, toGoalKg: 5.8, goalReached: false }) });
+    await act(async () => {
+      announceRefresh(["profile"]);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(row(view.container)).toContain("84,2 kg · nog 5,8 kg tot 90,0 kg");
+    serve({ profile: profile({ weightDirection: "HOLD" }), weight: weight({ goalKg: 90, toGoalKg: 5.8, goalReached: false }) });
+    await act(async () => {
+      announceRefresh(["profile"]);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(row(view.container)).not.toContain("tot 90,0");
   });
 
   it("no goal weight: just the weight, no goal line", async () => {
@@ -358,15 +414,23 @@ describe("the goal line in the Gewicht row (D78 section 3)", () => {
 
 describe("goalLine (unit)", () => {
   const g = dictionaries.nl.status.todayGoal;
-  it("HOLD and not chosen have none; LOSE reached at |diff| < 0,1", () => {
+  it("HOLD and not chosen have none; reached by goalReached; the distance as the server gives it; none without the keys (R35)", () => {
     expect(goalLine(g, weight(), "HOLD")).toBeNull();
     expect(goalLine(g, weight(), null)).toBeNull();
-    // LOSE 80,05 vs goal 80,0: not under the goal, but within 0,1 -> reached by the |diff| < 0,1 branch
-    expect(goalLine(g, weight({ latestKg: 80.05, goalKg: 80 }), "LOSE")).toBe("streefgewicht bereikt");
-    expect(plain(goalLine(g, weight({ latestKg: 80.2, goalKg: 80 }), "LOSE"))).toBe("nog 0.2 kg tot 80.0 kg"); // (the unit test runs in the en number locale)
+    expect(goalLine(g, weight({ latestKg: 80.05, goalKg: 80, toGoalKg: 0, goalReached: true }), "LOSE")).toBe("streefgewicht bereikt");
+    // reached is read before the distance
+    expect(goalLine(g, weight({ latestKg: 78, goalKg: 80, toGoalKg: 2, goalReached: true }), "LOSE")).toBe("streefgewicht bereikt");
+    // the distance is toGoalKg, not a subtraction of the two weights (the unit test runs in the en number locale)
+    expect(plain(goalLine(g, weight({ latestKg: 80.2, goalKg: 80, toGoalKg: 0.7, goalReached: false }), "LOSE"))).toBe("nog 0.7 kg tot 80.0 kg");
     // owner 2026-12-12: the tile shows 94,1, so the distance is 4,1 (the 7-day average 94,9 said 4,9)
-    expect(plain(goalLine(g, weight({ latestKg: 94.1, avg7Kg: 94.9, goalKg: 90 }), "LOSE"))).toBe("nog 4.1 kg tot 90.0 kg");
-    expect(goalLine(g, weight({ avg7Kg: null, latestKg: null }), "LOSE")).toBeNull();
+    expect(plain(goalLine(g, weight({ latestKg: 94.1, avg7Kg: 94.9, goalKg: 90, toGoalKg: 4.1, goalReached: false }), "LOSE"))).toBe("nog 4.1 kg tot 90.0 kg");
+    expect(goalLine(g, weight({ avg7Kg: null, latestKg: null, toGoalKg: null, goalReached: null }), "LOSE")).toBeNull();
+    // missing or null: no sentence (an older server sends neither)
+    const { toGoalKg: _d, goalReached: _r, ...older } = weight();
+    expect(goalLine(g, older, "LOSE")).toBeNull();
+    expect(goalLine(g, weight({ toGoalKg: null }), "LOSE")).toBeNull();
+    expect(goalLine(g, weight({ goalReached: null }), "GAIN")).toBeNull();
+    expect(goalLine(g, weight({ goalKg: null, goalSource: null }), "LOSE")).toBeNull();
   });
 });
 
@@ -415,6 +479,34 @@ describe("the disclosure Training, herstel en slaap (D78 section 2)", () => {
     expect(screen.getByRole("link", { name: /^Wat werkt/ })).toBeInTheDocument();
     expect(button().getAttribute("aria-controls")).toBe(container.querySelector(".v4-more-body")!.id);
     expect(localStorage.getItem(MORE_KEY)).toBe("1");
+  });
+
+  // #212: the row is the last thing on the page: what it opened stood under the dock and the tap seemed to do nothing.
+  it("a tap that opens moves the page up, never past the row; closing and a remembered open row move nothing", async () => {
+    localStorage.removeItem(MORE_KEY);
+    const scrollBy = vi.fn();
+    vi.stubGlobal("scrollBy", scrollBy);
+    vi.stubGlobal("innerHeight", 800);
+    const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 390, width: 390, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    let bodyEnd = 900;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("v4-more-btn")) return rect(600, 660);
+      if (this.classList.contains("v4-more-body")) return rect(672, bodyEnd);
+      return rect(0, 0);
+    });
+    const first = await plainToday();
+    fireEvent.click(button());
+    // no dock in this page: the content may end at 800 - 8
+    expect(scrollBy.mock.calls).toEqual([[{ top: 108, behavior: "smooth" }]]);
+    fireEvent.click(button());
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    bodyEnd = 2400; // longer than the page: the row stays on it
+    fireEvent.click(button());
+    expect(scrollBy.mock.calls[1]).toEqual([{ top: 592, behavior: "smooth" }]);
+    first.unmount();
+    await plainToday();
+    expect(button()).toHaveAttribute("aria-expanded", "true");
+    expect(scrollBy).toHaveBeenCalledTimes(2);
   });
 
   it("opened: the three answers are rows of ONE card, Bij jou gezien is its own card, the content is below (not inside) the doors card", async () => {

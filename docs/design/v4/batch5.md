@@ -274,7 +274,7 @@ Placement within the rulings is the designer's to adjust; a word change goes bac
   14,2 km · belasting 210"; a Trainingen run row reads "za 21 nov · 0:43 · 7,5 km · 5:44 /km" (app) and the web row
   shows the same duration and pace; a ride shows no pace.
 - **B11:** on a future planned session "Verplaats naar…" → "do 3 dec" → the card "Verplaatsen?" with the new and the
-  old day → "Doe maar" → the session is on Thursday, marked "verplaatst"; a day that breaks a guardrail answers "Dat
+  old day → "Pas het plan aan" → the session is on Thursday, marked "verplaatst"; a day that breaks a guardrail answers "Dat
   past niet in je week. Kies een andere dag."
 - **B19:** pinning bench press on its page puts it under "Vastgezet" on Kracht with "geschat max … kg" and its last
   five best sets; a sixth pin is refused with "Je kunt 5 oefeningen vastzetten. Maak er eerst een los."; the

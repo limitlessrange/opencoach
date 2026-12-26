@@ -11,7 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.atFirstLine
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,8 +27,20 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
+import dev.opencoach.mobile.state.SECURITY_GUIDE_BACKUP_URL
+import dev.opencoach.mobile.state.SECURITY_GUIDE_DISK_URL
+import dev.opencoach.mobile.state.SECURITY_GUIDE_HTTPS_URL
+import dev.opencoach.mobile.state.SECURITY_GUIDE_LOGIN_ROLE_URL
+import dev.opencoach.mobile.state.SECURITY_GUIDE_VERSION_URL
+import dev.opencoach.mobile.text.SecurityGuide
+import dev.opencoach.mobile.ui.LocalNativeNav
+import dev.opencoach.mobile.ui.components.gcClickable
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
@@ -58,13 +71,36 @@ import dev.opencoach.mobile.ui.theme.Gc
 object SecurityTags {
     const val ROOT = "security-page"
     const val INTRO = "security-intro"
+    /** The overview line under the intro, and a guide link ([GUIDE] plus the guide's name). */
+    const val SUMMARY = "security-summary"
+    const val GUIDE = "security-guide-"
     const val ROW = "security-row-"
     const val NOTE = "security-note-"
     /** The state line (mark and word) under an item's title; the version has none. */
     const val STATE = "security-state-"
+    /** The round mark of a state line, and the out-arrow of a guide link (a position test finds them; both are decorative). */
+    const val MARK = "security-mark-"
+    const val GUIDE_OUT = "security-guide-out-"
     const val ERROR = "security-error"
     /** The loading bands (until the first answer). */
     const val LOADING = "security-loading"
+}
+
+/**
+ * A guide under a text (ADR 0046 section 5): a whole row, 44 pt at least, the words underlined, then the mark for a page that opens
+ * elsewhere (the same as the Garmin hint and Perplexity's key link). Reads `LocalListInset`, so it lines up with the text above it.
+ */
+@Composable
+private fun GuideLink(guide: SecurityGuide, words: String, open: (SecurityGuide) -> Unit) {
+    dev.opencoach.mobile.ui.components.DisclosureRow(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag(SecurityTags.GUIDE + guide.name)
+            .gcClickable(role = Role.Button) { open(guide) }.padding(horizontal = LocalListInset.current),
+    ) {
+        // At an accessibility size the words fill the row, so the arrow stands at the right edge, at the first line; the usual size is untouched.
+        val ax = Gc.a11y.accessibilitySize
+        Text(words, style = Gc.type.footnote, color = Gc.colors.ink, fontWeight = FontWeight(600), textDecoration = TextDecoration.Underline, modifier = Modifier.weight(1f, fill = ax))
+        Box(Modifier.padding(start = 4.dp).then(if (ax) Modifier.atFirstLine(Gc.type.footnote, 16.dp) else Modifier).testTag(SecurityTags.GUIDE_OUT + guide.name)) { ExternalMark() }
+    }
 }
 
 /**
@@ -73,16 +109,23 @@ object SecurityTags {
  * the mark is decorative (cleared from accessibility), the word carries the meaning.
  */
 @Composable
-private fun StateLine(state: SecurityState?, word: String, modifier: Modifier = Modifier) {
+private fun StateLine(state: SecurityState?, word: String, modifier: Modifier = Modifier, markTag: String? = null) {
     val style = Gc.type.title3
     val markSize = with(LocalDensity.current) { (1.25f * style.fontSize.toPx()).toDp() }
     Row(
         modifier.fillMaxWidth().padding(horizontal = LocalListInset.current).padding(bottom = Gc.spacing.s8).semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = dev.opencoach.mobile.ui.components.markAlignment(),
         horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8),
     ) {
-        StateMark(state, Modifier.size(markSize))
-        Text(word, style = style.copy(fontWeight = FontWeight(if (state == SecurityState.ACT) 760 else 650)), color = Gc.colors.ink)
+        StateMark(state, Modifier.atFirstLine(style, markSize).size(markSize).then(if (markTag != null) Modifier.testTag(markTag) else Modifier))
+        // The round is 1.25 of the font size, taller than a line: it cannot stand higher than the row's top, so at an accessibility size the word goes down
+        // by the difference and its FIRST line is centred on the round, instead of the round being 2 to 3 pt below the line (#323 part B).
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val density = LocalDensity.current
+        val down = if (!Gc.a11y.accessibilitySize) 0.dp else remember(style, density, markSize) {
+            with(density) { maxOf(0.dp, (markSize - measurer.measure("0", style).size.height.toDp()) / 2) }
+        }
+        Text(word, style = style.copy(fontWeight = FontWeight(if (state == SecurityState.ACT) 760 else 650)), color = Gc.colors.ink, modifier = Modifier.padding(top = down))
     }
 }
 
@@ -139,6 +182,19 @@ internal fun SecurityPage(admin: AdminStore, serverUrl: String, back: () -> Unit
     val w = lang.security
     val state by admin.security.state.collectAsState()
     val today = remember { deviceToday() }
+    val native = LocalNativeNav.current
+    val uri = LocalUriHandler.current
+    // One navigate call per guide, each with its own constant: SafariLinksLintTest reads them against the shell's `ExternalPages.hosts`.
+    val openGuide: (SecurityGuide) -> Unit = { g ->
+        if (native == null) uri.openUri(g.url)
+        else when (g) {
+            SecurityGuide.DISK -> native.navigate("safari", SECURITY_GUIDE_DISK_URL)
+            SecurityGuide.HTTPS -> native.navigate("safari", SECURITY_GUIDE_HTTPS_URL)
+            SecurityGuide.LOGIN_ROLE -> native.navigate("safari", SECURITY_GUIDE_LOGIN_ROLE_URL)
+            SecurityGuide.BACKUP -> native.navigate("safari", SECURITY_GUIDE_BACKUP_URL)
+            SecurityGuide.VERSION -> native.navigate("safari", SECURITY_GUIDE_VERSION_URL)
+        }
+    }
     LaunchedEffect(admin) { admin.security.reload() }
     Column(Modifier.fillMaxSize().testTag(SecurityTags.ROOT)) {
         SubBar(w["security.title"], back)
@@ -153,6 +209,9 @@ internal fun SecurityPage(admin: AdminStore, serverUrl: String, back: () -> Unit
                     }
                 is LoadState.Data -> {
                     GroupNote(w["security.intro"], modifier = Modifier.testTag(SecurityTags.INTRO))
+                    // The intro and its disk guide, then the overview line, then the items (ADR 0046 section 5).
+                    GcListSection { GuideLink(SecurityGuide.DISK, w[SecurityGuide.DISK.wordKey], openGuide) }
+                    GroupNote(SecurityText.summary(SecurityText.verdict(s.value, serverUrl), lang), modifier = Modifier.testTag(SecurityTags.SUMMARY))
                     SecurityText.rows(s.value, serverUrl, lang, today).forEach { row ->
                         // Web parity (security.css): the state line under the title, an ACT card ringed in 2 px ink (drawn inside, nothing shifts).
                         val ring = if (SecurityText.ringed(row.state)) Modifier.border(2.dp, Gc.colors.ink, MaterialTheme.shapes.medium) else Modifier
@@ -160,8 +219,9 @@ internal fun SecurityPage(admin: AdminStore, serverUrl: String, back: () -> Unit
                         val room = if (Gc.a11y.accessibilitySize) Modifier.padding(8.dp) else Modifier
                         GcListSection(ring.then(room)) {
                             GcListItem(row.title, modifier = Modifier.testTag(SecurityTags.ROW + row.item.name))
-                            row.badge?.let { StateLine(row.state, it, Modifier.testTag(SecurityTags.STATE + row.item.name)) }
+                            row.badge?.let { StateLine(row.state, it, Modifier.testTag(SecurityTags.STATE + row.item.name), markTag = SecurityTags.MARK + row.item.name) }
                             GcListNote(row.text, testTag = SecurityTags.NOTE + row.item.name)
+                            row.guide?.let { GuideLink(it, w[it.wordKey], openGuide) }
                         }
                     }
                 }

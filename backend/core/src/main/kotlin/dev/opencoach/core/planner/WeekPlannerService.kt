@@ -1,17 +1,27 @@
 package dev.opencoach.core.planner
 
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.LanguageModels
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.MealPlanWriter
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.FallbackReason
+import dev.opencoach.core.plan.MealieSync
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.profile.CoachProfiles
+import dev.opencoach.core.planner.port.MealPlanWriter
+import dev.opencoach.core.planner.port.WeekPlanRepository
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
@@ -25,7 +35,7 @@ import java.time.ZoneId
  */
 class WeekPlannerService(
     private val plans: WeekPlanRepository,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfiles,
     private val contexts: PlannerContexts,
     private val models: LanguageModels,
     private val mealWriter: MealPlanWriter,

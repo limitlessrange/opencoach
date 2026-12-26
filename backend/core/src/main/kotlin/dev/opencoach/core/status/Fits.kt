@@ -1,10 +1,13 @@
 package dev.opencoach.core.status
 
 import dev.opencoach.core.body.PainPatterns
+import dev.opencoach.core.body.Spot
 import dev.opencoach.core.call.Call
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.call.CallStatus
-import dev.opencoach.core.port.StatusSession
+import dev.opencoach.core.status.port.StatusSession
+import dev.opencoach.core.workout.Intensity
+import dev.opencoach.core.workout.TrainingEffect
 import java.time.LocalDate
 
 /** ADR 0014 S11: what fits today, from the user's own sport types. Types only, never movements. */
@@ -13,21 +16,6 @@ object Fits {
     const val MIN_SESSIONS = 2
     const val MAX_OK = 4
     const val MAX_AVOID = 3
-    const val LIGHT_AEROBIC = 2.0
-    const val LIGHT_ANAEROBIC = 1.0
-    const val HARD_AEROBIC = 3.0
-    const val HARD_ANAEROBIC = 2.0
-
-    /** LIGHT aerobic < 2.0 and anaerobic < 1.0; HARD aerobic >= 3.0 or anaerobic >= 2.0; no aerobic TE: UNKNOWN. */
-    fun intensity(aerobic: Double?, anaerobic: Double?): Intensity {
-        if (aerobic == null) return Intensity.UNKNOWN
-        val an = anaerobic ?: 0.0
-        return when {
-            aerobic >= HARD_AEROBIC || an >= HARD_ANAEROBIC -> Intensity.HARD
-            aerobic < LIGHT_AEROBIC && an < LIGHT_ANAEROBIC -> Intensity.LIGHT
-            else -> Intensity.MODERATE
-        }
-    }
 
     data class SportType(val typeKey: String, val intensity: Intensity, val sessions56d: Int)
 
@@ -41,7 +29,7 @@ object Fits {
                 val intensity = if (measured.isEmpty()) {
                     Intensity.UNKNOWN
                 } else {
-                    intensity(median(measured.mapNotNull { it.aerobicTrainingEffect }), median(measured.map { it.anaerobicTrainingEffect ?: 0.0 }))
+                    TrainingEffect.intensity(median(measured.mapNotNull { it.aerobicTrainingEffect }), median(measured.map { it.anaerobicTrainingEffect ?: 0.0 }))
                 }
                 SportType(type, intensity, list.size)
             }

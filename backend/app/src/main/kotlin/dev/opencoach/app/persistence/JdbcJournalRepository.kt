@@ -77,7 +77,22 @@ class JdbcJournalRepository(private val jdbc: JdbcClient) : JournalRepository {
             .list()
             .firstOrNull()
 
-    override fun findForUpdate(userId: UserId, date: LocalDate, item: JournalItem): JournalEntry? =
+    /**
+     * FOR UPDATE locks a row that exists; for an absent row it locks nothing, so two first marks of a day both found none and the
+     * second upsert replaced the first one's parts (ADR 0048 R15). A per-user transaction-scoped advisory lock first closes that gap:
+     * the second caller waits here until the first one's transaction ends, then reads (and locks) the row the first one made. A
+     * per-user lock needs no table and no migration; it is coarser than per day, but marks are a few taps a day. Inside this method
+     * the order is always lock, then row. That alone does not stop two callers from waiting for each other: a caller that already
+     * holds the lock of another resource (a `exercise_done` row it deleted) before it asks for this one can deadlock with one that
+     * holds this lock and wants that row. So a caller takes this lock as its FIRST statement (`BodyCoachService.markDone` and
+     * `undoDone`, ADR 0048 R15), before it touches any other row of the same person.
+     */
+    override fun findForUpdate(userId: UserId, date: LocalDate, item: JournalItem): JournalEntry? {
+        jdbc.sql("SELECT pg_advisory_xact_lock(:key)").param("key", AdvisoryLock.JOURNAL.key(userId)).query { _, _ -> Unit }.list()
+        return selectForUpdate(userId, date, item)
+    }
+
+    private fun selectForUpdate(userId: UserId, date: LocalDate, item: JournalItem): JournalEntry? =
         jdbc.sql("SELECT $ENTRY_COLUMNS FROM journal_entry WHERE user_id = :userId AND calendar_date = :date AND item = :item FOR UPDATE")
             .param("userId", userId.value)
             .param("date", date)

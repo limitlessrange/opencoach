@@ -156,7 +156,7 @@ or sparkle language. "Voorstel" keeps its Kracht meaning: something suggested th
 | This week / Next week | Deze week / Volgende week | the week switch; ISO week number in lines: "Week 49 · 30 nov – 6 dec" (Dutch use week numbers) |
 | Week plan / plan | weekplan / plan | "Maak een weekplan", "Je plan voor 30 nov – 6 dec". Never "schema", "trainingsschema" or "agenda" (agenda = calendar) |
 | Draft (plan) | voorstel | "Voorstel voor 30 nov – 6 dec", "Nieuw voorstel voor …"; accept "Neem dit plan", discard "Gooi weg" |
-| Proposal (change to one item) | voorstel | title "De coach stelt voor"; rule-made: "Voorstel voor je plan" (never voiced as the coach); "Doe maar" / "Hou het plan" (hou, never houd) |
+| Proposal (change to one item) | voorstel | title "De coach stelt voor"; rule-made: "Voorstel voor je plan" (never voiced as the coach); "Pas het plan aan" / "Hou het plan" (hou, never houd) |
 | instead of | in plaats van | "in plaats van Zwaar · 90 min": only the values that change |
 | Intensity (form label) | Zwaarte | values Rust / Rustig / Gewoon / Zwaar; never "intensiteit", "licht/matig" or "hard" |
 | Fixed session | vaste training | profile list "Vaste trainingen"; line suffix "· vaste training" |

@@ -1,8 +1,12 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.chat.ChatPrompts
+import dev.opencoach.core.chat.DailyNotePrompts
+import dev.opencoach.core.chat.PartOfDay
 import dev.opencoach.core.notify.Feel
 import dev.opencoach.core.notify.FakeFeels
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.workout.workout
 import dev.opencoach.core.weight.port.WeightQueries

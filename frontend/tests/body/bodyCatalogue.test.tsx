@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ZOOM_MAX_H, ZOOM_MAX_W, zoomScale } from "@/components/body/BodyMap";
 import { visibleTargetDiameters } from "@/components/body/body-geometry";
 import { MUSCLES, PARTS, SHAPES, WINDOWS, ZOOM_REGIONS, regionById } from "@/components/body/body-parts";
 
@@ -70,14 +69,12 @@ describe("body map catalogue", () => {
       back: visibleTargetDiameters(SHAPES.filter((s) => s.view === "back").map((s) => ({ key: s.id, poly: s.poly })), 0.25),
     };
     for (const r of ZOOM_REGIONS) {
-      const scale = zoomScale(r);
+      const scale = Math.min(328 / r.box.w, 560 / r.box.h); // the zoomed figure at 360 px: the card's width, or 35rem tall (body-map.css .bm-zoom)
       for (const id of r.parts) {
         const px = (byView[r.view].get(id) ?? 0) * scale;
         if (px < 44) small.push(`${r.id} ${id} ${px.toFixed(1)} px`);
       }
     }
-    expect(ZOOM_MAX_W).toBe(328); // 360 px minus the 16 px gutters
-    expect(ZOOM_MAX_H).toBe(560);
     expect(small).toEqual([]);
   }, 20000);
 });

@@ -83,6 +83,15 @@ class FoodDecodeTest {
     }
 
     @Test
+    fun `the weight grip reason decodes and an absent or unknown word does not fail`() {
+        fun grip(g: String) = ApiJson.decodeFromString(WeightGrip.serializer(), g)
+        assertEquals("SHORT", grip("""{"state":"SPARSE","weighIns":6,"reason":"SHORT"}""").reason)
+        assertNull(grip("""{"state":"SPARSE","weighIns":1,"reason":null}""").reason)
+        assertNull(grip("""{"state":"NOISY","weighIns":9}""").reason, "absent on other states")
+        assertEquals("LATER", grip("""{"state":"SPARSE","weighIns":1,"reason":"LATER"}""").reason)
+    }
+
+    @Test
     fun `an unknown code decodes to UNKNOWN and the answer still reads`() {
         val json = """{"date":"2026-12-01","intakeSource":"SOMETHING_NEW","target":{"kcal":2000,"source":"FUTURE"},
             "entries":[{"id":1,"slot":"ELEVENSES","source":"TELEPATHY","unit":"cups","amount":2,"kcal":10}],"extra":true}"""

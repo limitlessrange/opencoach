@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,7 @@ import dev.opencoach.mobile.text.Portions
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.stepper
 import dev.opencoach.mobile.ui.platform.withGcIme
 import dev.opencoach.mobile.ui.theme.Gc
 import kotlinx.coroutines.flow.StateFlow
@@ -98,14 +101,14 @@ internal fun CountStepper(
     val fieldWidth = maxOf(72.dp, textWidth + 32.dp)
     // PO2: one accessible control. Its value is spoken as "4 plakjes"; increase and decrease are its actions, the buttons and the field are not stops of their own.
     Column(
-        modifier.semantics(mergeDescendants = true) {
-            contentDescription = label
-            stateDescription = "$text $word" + (error?.let { ". $it" } ?: "")
-            customActions = listOf(
-                CustomAccessibilityAction(decrease) { if (enabled) onStep(-1); true },
-                CustomAccessibilityAction(increase) { if (enabled) onStep(1); true },
-            )
-        },
+        // #89: adjustable (swipe up or down = one step); the field and buttons merge into the node, and typing stays possible (double tap).
+        modifier.stepper(
+            label, "$text $word" + (error?.let { ". $it" } ?: ""), (Portions.countOf(text) ?: 1.0).toFloat(),
+            Portions.MIN_COUNT.toFloat()..Portions.MAX_COUNT.toFloat(), Portions.MIN_COUNT.toFloat(), onStep, enabled,
+            // #89 review: ONE stop, no − / + / field node of its own; the double tap puts the cursor in the field (typing, finger taps on the buttons and focusKey stay).
+            onActivate = { runCatching { field.requestFocus() } },
+            activateLabel = LocalLang.current.portion["portion.typeCount"],
+        ),
     ) {
         AmountRow {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -171,35 +174,36 @@ internal fun PortionFields(d: EstimateDraft, list: List<PortionWords>, errors: M
 
 /** A field that shows the chosen word and expands in place into the list; one tap picks and closes. */
 @Composable
-private fun PortionPicker(label: String, options: List<PortionWords>, selected: String, enabled: Boolean, onPick: (String) -> Unit) {
+internal fun PortionPicker(label: String, options: List<PortionWords>, selected: String, enabled: Boolean, onPick: (String) -> Unit) {
     val lang = LocalLang.current
     val c = Gc.colors
     var open by remember { mutableStateOf(false) }
     val chosen = Portions.singular(options, selected, lang)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(start = 16.dp).clearAndSetSemantics { })
-        Row(
+        dev.opencoach.mobile.ui.components.DisclosureRow(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Gc.shapes.control).background(c.surface2).border(1.dp, c.edge, Gc.shapes.control)
-                .gcClickable(enabled = enabled) { open = !open }.padding(horizontal = 14.dp)
-                .semantics { contentDescription = "$label: $chosen"; role = Role.DropdownList },
-            verticalAlignment = Alignment.CenterVertically,
+                .gcClickable(role = Role.Button, enabled = enabled, shape = Gc.shapes.control) { open = !open }.padding(horizontal = 14.dp)
+                .clearAndSetSemantics { contentDescription = "$label: $chosen"; role = Role.Button; stateDescription = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"] },
         ) {
             Text(chosen, style = Gc.type.body, color = c.ink, modifier = Modifier.weight(1f))
-            Text(if (open) "⌃" else "⌄", style = Gc.type.takeaway, color = c.ink3, modifier = Modifier.clearAndSetSemantics { })
+            DisclosureArrowAtFirstLine(open, Gc.type.body)
         }
-        if (open) Column(Modifier.fillMaxWidth().clip(Gc.shapes.control).background(c.surface2).border(1.dp, c.hair, Gc.shapes.control)) {
+        // The list clips itself: it is the panel of its rows, so a row's ring stays inside it (#217).
+        val place = remember { dev.opencoach.mobile.ui.components.GcPanelBounds() }
+        if (open) androidx.compose.runtime.CompositionLocalProvider(dev.opencoach.mobile.ui.components.LocalGcPanel provides place) { Column(Modifier.fillMaxWidth().onPlaced { place.coords = it }.clip(Gc.shapes.control).background(c.surface2).border(1.dp, c.hair, Gc.shapes.control)) {
             options.forEach { p ->
                 val on = p.name == selected
                 val word = Portions.singular(options, p.name, lang)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable { onPick(p.name); open = false }.padding(horizontal = 14.dp)
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(role = Role.RadioButton) { onPick(p.name); open = false }.padding(horizontal = 14.dp)
                         .semantics { this.selected = on; role = Role.RadioButton; contentDescription = word },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(word, style = Gc.type.subheadRegular.copy(fontWeight = if (on) FontWeight(600) else FontWeight.Normal), color = c.ink, modifier = Modifier.weight(1f).clearAndSetSemantics { })
-                    if (on) Text("✓", style = Gc.type.subhead, color = c.ink, modifier = Modifier.clearAndSetSemantics { })
+                    Text(word, style = if (on) Gc.type.subhead.copy(fontWeight = FontWeight(600)) else Gc.type.subheadRegular.copy(fontWeight = FontWeight.Normal), color = c.ink, modifier = Modifier.weight(1f).clearAndSetSemantics { })
+                    dev.opencoach.mobile.ui.components.RowTick(on)
                 }
             }
-        }
+        } }
     }
 }

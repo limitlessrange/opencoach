@@ -20,11 +20,11 @@ import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.home.Home
 import dev.opencoach.core.home.HomeService
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.journal.Journal
 import dev.opencoach.core.journal.JournalDay
-import dev.opencoach.core.status.Availability
-import dev.opencoach.core.status.AvailabilityUnit
+import dev.opencoach.core.model.Availability
+import dev.opencoach.core.model.AvailabilityUnit
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.mockito.BDDMockito.given

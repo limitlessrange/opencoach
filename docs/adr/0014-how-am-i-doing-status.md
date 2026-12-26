@@ -628,6 +628,14 @@ Source: `docs/design/ux/2026-12-16-vandaag.md` (F1, F2, F3). No REST change: bot
   5. **One place per page.** The why card draws its movers line only when the hero draws no line (S31.1, "the headline is
      the whole cause", or the app's fold dropped it: `docs/design/v5/system.md` §13.4). With a hero line the card starts at
      the notes or Past / Liever niet; without any content there is no card.
+  6. **The states of point 1 say the same on both clients** *(2026-12-24, #213)*. The why card's line is the first of these that holds:
+     no night today and something was fetched ("Herstel en slaap slaan we vandaag over; de rest weet je al.") · lead LEARNING ·
+     FEEL_LOWER · EVENING with a Body Battery value · AFTER_SESSION with a session today, unless WEEK_CAREFUL is a mover (ADR 0048
+     R33): "Vandaag {basketbal 1:12}, {zwaar}." (EN "Today …") · the movers. So an evening without a Body Battery names the reasons
+     and never leaves the line empty. Only the movers are a link (S9a); a sentence is plain text that a screen reader reads. Two
+     exceptions: an awaited night is said by the app in its hero and by the web in this line, and a CHECKIN call has its movers
+     alone (ADR 0033). The rest note ("Rust telt mee …") of a GARMIN call stands only with a night in, and not in the evening. The
+     English words are the web's. Cases: `heroReason` with `card: OWN`.
 - **S32 "Normaal" means the 28-day range, nowhere else.** Which values count as off does not change (S4). A value that is only worse than
   the last 7 days is called "lager" or "hoger", never "onder/boven je normaal":
   - the movers: "lagere HRV", "hogere rusthartslag", "lagere Body Battery", "lagere slaapscore" (EN "lower HRV", "higher resting heart

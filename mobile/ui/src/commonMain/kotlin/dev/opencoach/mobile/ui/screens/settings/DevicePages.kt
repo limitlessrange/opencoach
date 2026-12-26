@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,10 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.CalendarFeed
 import dev.opencoach.mobile.api.FeedKind
@@ -38,7 +38,9 @@ import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.GcListItem
 import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.components.Hairline
+import dev.opencoach.mobile.ui.components.RowTick
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.theme.Gc
 
 // Settings > Koppelingen > Agenda's, the phone's part (ADR 0023 section 7, week-coach.md 11.3.1): the section "Agenda's op deze iPhone"
@@ -184,12 +186,12 @@ internal fun DeviceChecklistPage(device: DeviceCalendarStore, onBack: () -> Unit
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row)
                             .gcClickable(role = Role.Checkbox) { if (!saving) form.toggle(cal.id) }
-                            .semantics { contentDescription = cal.title + if (on) ", ✓" else "" }
+                            .spokenOnce(cal.title) { toggleableState = ToggleableState(on) }
                             .padding(horizontal = Gc.spacing.panel),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(cal.title, style = Gc.type.body, color = c.ink, modifier = Modifier.weight(1f))
-                        if (on) Text("✓", style = Gc.type.body.copy(fontWeight = FontWeight(640)), color = c.ink)
+                        RowTick(on)
                     }
                 }
             }

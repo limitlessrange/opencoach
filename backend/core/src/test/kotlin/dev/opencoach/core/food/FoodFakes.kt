@@ -2,13 +2,13 @@ package dev.opencoach.core.food
 
 import dev.opencoach.core.model.RawJson
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.PlanMeal
-import dev.opencoach.core.port.FoodPortionMemory
-import dev.opencoach.core.port.RememberedPortion
-import dev.opencoach.core.port.FoodProductSource
-import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.OwnProductRepository
-import dev.opencoach.core.port.PlannedMealQueries
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.food.port.FoodPortionMemory
+import dev.opencoach.core.food.port.RememberedPortion
+import dev.opencoach.core.food.port.FoodProductSource
+import dev.opencoach.core.food.port.FoodRepository
+import dev.opencoach.core.food.port.OwnProductRepository
+import dev.opencoach.core.food.port.PlannedMealQueries
 import java.time.Instant
 import java.time.LocalDate
 

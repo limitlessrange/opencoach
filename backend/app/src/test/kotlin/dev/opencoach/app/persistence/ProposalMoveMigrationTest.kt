@@ -1,13 +1,14 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.ProposalChange
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.ProposalChange
 import dev.opencoach.core.planner.AdjustTriggers
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -101,7 +102,7 @@ class ProposalMoveMigrationTest @Autowired constructor(
         proposal(1, 1, "USER", "2026-12-03")
         UserScope.run(user) {
             val p = plans.proposal(UserId(user), 1)!!
-            assertThat(p.trigger).isEqualTo(dev.opencoach.core.planner.ProposalTrigger.USER)
+            assertThat(p.trigger).isEqualTo(dev.opencoach.core.plan.ProposalTrigger.USER)
             assertThat(p.change).isEqualTo(ProposalChange(date = LocalDate.parse("2026-12-03")))
         }
     }

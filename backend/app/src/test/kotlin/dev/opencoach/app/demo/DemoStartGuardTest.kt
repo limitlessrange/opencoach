@@ -1,11 +1,11 @@
 package dev.opencoach.app.demo
 
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.config.CoachProperties
-import dev.opencoach.app.config.DemoProperties
+import dev.opencoach.app.settings.CoachProperties
+import dev.opencoach.app.settings.DemoProperties
 import dev.opencoach.app.config.DemoStartGuard
-import dev.opencoach.app.config.FeedbackProperties
-import dev.opencoach.app.config.GarminProperties
+import dev.opencoach.app.settings.FeedbackProperties
+import dev.opencoach.app.settings.GarminProperties
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatCode
 import org.assertj.core.api.Assertions.assertThatThrownBy

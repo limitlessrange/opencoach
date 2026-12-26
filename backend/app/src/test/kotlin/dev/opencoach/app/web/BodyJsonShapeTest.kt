@@ -1,7 +1,7 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.support.WebMvcCurrentUser
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.MutableClock
 import dev.opencoach.core.body.BodyActivity

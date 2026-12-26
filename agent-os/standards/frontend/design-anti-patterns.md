@@ -148,22 +148,25 @@ Added 2026-11-24 (retro 020, ADR 0020):
   stabiel." / "Deze week vraagt nu al om rust."), or a severity word beyond the action ("vraagt om rust" on a day
   capped at Gewone dag). Generated UIs render every state the API returns, written per feature. Show the effective
   state in one sentence; history carries the other.
-- A multi-column page switched on the viewport width while it sits beside a sidebar or in a split view: at medium
-  windows a column is one word wide. Switch on the page's own width (container query; `BoxWithConstraints` in the
-  app), same numbers on web (px) and app (pt).
+- A page with columns, a block in a column, or a block's loading stand-in switched on the viewport width: beside a
+  sidebar it is wrong at some windows (retros 020, 071, 072). Switch on its own width (container query;
+  `BoxWithConstraints` in the app), same numbers on web (px) and app (pt); a stand-in takes the step of what it
+  replaces. Shoot both sides of that step, not the usual widths.
 
 Added 2026-12-03 (backlog batch 4 design review):
 - A unit word split from its number by the list separator ("g · 338 kcal · eiwit 12 g"): what concatenating the API's
   fields gives when nobody reads the line. The unit belongs to its number (after the input, or "60 g" as one part).
 - A list separator starting a wrapped line ("· vet 9 g") or a part split from its value ("koolhydraten / 9 g"): a
   template join with plain spaces. Keep the dot with the part before it (no-break space before " ·") and a no-break
-  space inside a part; at accessibility sizes put one part per line.
+  space inside a part; at accessibility sizes put one part per line. The same for a gap typed as spaces: use a spacer,
+  or the first line indents alone.
 
 Added 2026-12-03 (backlog batch 5 design review):
 - Two clock-shaped values with different meanings side by side in one meta line ("08:00 · 1:11": a start time and a
   duration), which reads as a time range. Keep one of the two, or give the duration a unit.
-- A label run in a bold style that does not scale with Dynamic Type next to values that do ("Hardlopen 3 keer"
-  smaller than "21,4 km" at AX5). Give the whole line one style.
+- A bold text role that stops growing before the plain one beside or under it: at AX5 the name or the value that counts
+  is the smaller one ("Hardlopen 3 keer" beside "21,4 km"; today's "52" beside the old "54"). Weight was styled at the
+  usual size and never looked at at the largest. Use the plain role in a bolder weight (retro 074).
 - Choices drawn as plain text lines with no separators and no open state on the button that showed them: they read
   as static text and nobody can tell how to close the list. Separate the rows, show the open state, offer a way out.
 
@@ -188,8 +191,9 @@ decisions D92-D94):
 - A chat-style onboarding that asks known fields one message at a time, with typing dots between them. It is slower
   than the form it replaces and it is the stock "AI onboarding" look. Ask known fields in a form in the app's voice; the
   coach speaks only once a model is on, in its own place.
-- An error reused from another flow that tells the person to do something this screen cannot do ("beschrijf het anders"
-  in an editor that sends the stored name). Every reused error must fit the place it is shown in (retro 024).
+- An error or hint reused from another flow or client that tells the person to do something this screen cannot do
+  ("beschrijf het anders" in an editor that sends the stored name; "Scan deze code" above a button, retro 063). Every
+  reused line must fit the place it is shown in (retro 024).
 - A busy or used-once action that disables or removes the focused button, so focus falls to the page top, or that
   shows its progress on another button (one shared busy flag). Busy and its spoken state belong to the button that
   started it, kept with `aria-disabled`; the other only ignores taps; move focus to what the person must look at next
@@ -236,3 +240,9 @@ Added 2026-12-17 (ADR 0022 F38, design review of issue 11):
 - A button whose words are a statement ("Er ontbreekt nog iets", "I logged everything") drawn as bold text in the
   colour of the text above it: it reads as the next sentence, not as a control. A text button that is not a command
   always carries the text-button colour (`accent-text`).
+
+Added 2026-12-22 (retro 063, second step and own data):
+- Good news drawn as an error: a success line in the ruled error style, or where errors stand ("Je account is verwijderd."
+  under the password field). One alert box serves every message. Success is plain ink without a rule, away from errors.
+- A row that unfolds in place but looks like a door: a › on it, or its form opening under the whole list. Use ⌄ and ⌃,
+  and open the form directly under its own row.

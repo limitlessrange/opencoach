@@ -14,12 +14,12 @@ import dev.opencoach.app.coach.cost.Cost
 import dev.opencoach.core.coach.ActionCard
 import dev.opencoach.core.coach.ActionOutcome
 import dev.opencoach.core.coach.MessageExtras
-import dev.opencoach.core.planner.ChatError
-import dev.opencoach.core.planner.ChatException
-import dev.opencoach.core.planner.CoachChatService
-import dev.opencoach.core.planner.DailyNoteService
+import dev.opencoach.core.chat.ChatError
+import dev.opencoach.core.chat.ChatException
+import dev.opencoach.core.chat.CoachChatService
+import dev.opencoach.core.chat.DailyNoteService
 import com.fasterxml.jackson.annotation.JsonInclude
-import dev.opencoach.core.port.CoachMessage
+import dev.opencoach.core.chat.port.CoachMessage
 import com.fasterxml.jackson.annotation.JsonIgnore
 import com.fasterxml.jackson.annotation.JsonSetter
 import jakarta.servlet.http.HttpServletRequest
@@ -255,9 +255,15 @@ class CoachChatController(private val chat: CoachChatService) {
     }
 }
 
+/** ADR 0027 N8: the workout the note asks about, while it has no feel. */
+data class NoteFeelAskResponse(val activityId: Long)
+
 /** `GET /api/coach/note` (ADR 0027 section 3): `status` READY, WRITING or NONE; the other fields are absent when they do not apply. */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-data class CoachNoteResponse(val status: String, val date: String? = null, val partOfDay: String? = null, val text: String? = null, val writtenAt: Instant? = null)
+data class CoachNoteResponse(
+    val status: String, val date: String? = null, val partOfDay: String? = null, val text: String? = null, val writtenAt: Instant? = null,
+    val feelAsk: NoteFeelAskResponse? = null,
+)
 
 /** ADR 0027: the note never waits for the model; a missing note is written on the coach executor and answered WRITING. */
 @RestController
@@ -267,7 +273,7 @@ class CoachNoteController(private val notes: DailyNoteService) {
     @GetMapping
     fun note(request: HttpServletRequest): CoachNoteResponse {
         val v = notes.current(request.userId())
-        return CoachNoteResponse(v.state.name, v.date?.toString(), v.part?.name, v.text, v.writtenAt)
+        return CoachNoteResponse(v.state.name, v.date?.toString(), v.part?.name, v.text, v.writtenAt, v.feelAskActivityId?.let(::NoteFeelAskResponse))
     }
 }
 

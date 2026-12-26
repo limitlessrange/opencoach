@@ -950,6 +950,12 @@ data class LoginInput(val username: String, val password: String, val client: St
     override fun toString() = "LoginInput(username=$username, password=***, client=$client, label=$label)"
 }
 
+/** The login body once the server asked for the second step (ADR 0049 section 3.3): [code] is sent only then, so an older server never sees the field. Never prints the password or the code. */
+@Serializable
+data class LoginInputWithCode(val username: String, val password: String, val client: String, val label: String, val code: String) {
+    override fun toString() = "LoginInputWithCode(username=$username, password=***, client=$client, label=$label, code=***)"
+}
+
 @Serializable
 data class LoginResponse(val token: String) {
     /** Never prints the token. */

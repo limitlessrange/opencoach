@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- ADR 0050 A3, OPENCOACH_PUSH = NO: no shared keychain group; the extension then always leaves Apple's own copy (nothing registers in such a build). -->
+</dict>
+</plist>

@@ -2,13 +2,12 @@ package dev.opencoach.core.coach
 
 import dev.opencoach.core.food.EstimatedItem
 import dev.opencoach.core.food.FoodUnit
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.FixedSession
-import dev.opencoach.core.planner.ProfileFields
-import dev.opencoach.core.planner.Words
+import dev.opencoach.core.model.numberText
+import dev.opencoach.core.plan.Words
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.profile.ProfileFields
 import dev.opencoach.core.weight.WeightDirection
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -84,11 +83,11 @@ object ActionCards {
             val count = it.count
             if (portion != null && count != null) {
                 // ADR 0030: "4 plakjes kalkoenfilet · 44 kcal"
-                CoachActionWords.text("action.FOOD_LOG.linePortion", lang, mapOf("portion" to portionCount(portion.name, count, lang), "name" to it.name, "kcal" to number(it.kcal, lang, 0)))
+                CoachActionWords.text("action.FOOD_LOG.linePortion", lang, mapOf("portion" to portionCount(portion.name, count, lang), "name" to it.name, "kcal" to numberText(it.kcal, lang, 0)))
             } else {
                 CoachActionWords.text(
                     "action.FOOD_LOG.line", lang,
-                    mapOf("name" to it.name, "amount" to number(it.amount, lang), "unit" to unit(it.unit, it.amount, lang), "kcal" to number(it.kcal, lang, 0)),
+                    mapOf("name" to it.name, "amount" to numberText(it.amount, lang), "unit" to unit(it.unit, it.amount, lang), "kcal" to numberText(it.kcal, lang, 0)),
                 )
             }
         }.toMutableList()
@@ -96,7 +95,7 @@ object ActionCards {
         if (items.any { it.proteinG != null }) {
             lines += CoachActionWords.text(
                 "action.FOOD_LOG.total", lang,
-                mapOf("kcal" to number(items.sumOf { it.kcal }, lang, 0), "protein" to number(items.sumOf { it.proteinG ?: 0.0 }, lang)),
+                mapOf("kcal" to numberText(items.sumOf { it.kcal }, lang, 0), "protein" to numberText(items.sumOf { it.proteinG ?: 0.0 }, lang)),
             )
         }
         return lines
@@ -150,7 +149,7 @@ object ActionCards {
         }
         return when (c.field) {
             "goalText" -> after.goalText.ifBlank { DASH }
-            "weightGoalKg" -> after.weightGoalKg?.let { number(it, lang) + NBSP + "kg" } ?: DASH
+            "weightGoalKg" -> after.weightGoalKg?.let { numberText(it, lang) + NBSP + "kg" } ?: DASH
             "weightGoalDate" -> after.weightGoalDate?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.forLanguageTag(lang))) ?: DASH
             "sessionsPerWeek" -> after.sessionsPerWeek?.toString() ?: DASH
             "fixedSessions" -> after.fixedSessions.joinToString("; ") { session(it, lang) }.ifBlank { DASH }
@@ -170,12 +169,12 @@ object ActionCards {
     }
 
     private fun direction(direction: WeightDirection, kg: Double, lang: String): String =
-        CoachActionWords.directionText(direction.name, lang, number(kg, lang, 2))
+        CoachActionWords.directionText(direction.name, lang, numberText(kg, lang, 2))
 
     private fun pace(kg: Double, lang: String): String = when {
         kg == 0.0 -> CoachActionWords.directionText("HOLD", lang, "")
-        lang == "en" -> "${number(kg, lang, 2)} kg a week"
-        else -> "${number(kg, lang, 2)} kg per week"
+        lang == "en" -> "${numberText(kg, lang, 2)} kg a week"
+        else -> "${numberText(kg, lang, 2)} kg per week"
     }
 
     internal fun session(s: FixedSession, lang: String): String {
@@ -193,22 +192,13 @@ object ActionCards {
     /** `portion.count` of ADR 0030: "4 plakjes", "1 plakje" (singular only for exactly one). */
     internal fun portionCount(portion: String, count: Double, lang: String): String = CoachActionWords.text(
         "portion.count", lang,
-        mapOf("count" to number(count, lang), "portion" to CoachActionWords.text("portion.$portion.${if (count == 1.0) "one" else "other"}", lang)),
+        mapOf("count" to numberText(count, lang), "portion" to CoachActionWords.text("portion.$portion.${if (count == 1.0) "one" else "other"}", lang)),
     )
 
     internal fun unit(unit: FoodUnit, amount: Double, lang: String): String = when {
         unit != FoodUnit.SERVING -> unit.wire
         lang == "en" -> if (amount == 1.0) "serving" else "servings"
         else -> if (amount == 1.0) "portie" else "porties"
-    }
-
-    /** At most [decimals] decimals, none when whole; the NL format has a comma. */
-    internal fun number(value: Double, lang: String, decimals: Int = 1): String {
-        val text = BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
-        val whole = text.substringBefore('.')
-        val fraction = text.substringAfter('.', "")
-        val grouped = whole.reversed().chunked(GROUP).joinToString(if (lang == "en") "," else ".").reversed()
-        return if (fraction.isEmpty()) grouped else grouped + (if (lang == "en") "." else ",") + fraction
     }
 
     // ------------------------------------------------------------------------------------------------ links
@@ -232,7 +222,6 @@ object ActionCards {
         return LinkView(route, CoachActionWords.text(key, lang))
     }
 
-    private const val GROUP = 3
     private const val NBSP =" "
     private const val SEP = "·"
     private const val DASH = "–"

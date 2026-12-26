@@ -25,7 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -36,10 +36,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import dev.opencoach.mobile.ui.LocalBottomClearance
 import androidx.compose.ui.geometry.Size
@@ -48,8 +51,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +74,8 @@ import dev.opencoach.mobile.ui.screens.plan.WeightRow
 import dev.opencoach.mobile.text.Domain
 import dev.opencoach.mobile.text.Mark
 import dev.opencoach.mobile.text.StatusText
+import dev.opencoach.mobile.text.SwitcherPlace
+import dev.opencoach.mobile.ui.LocalDomainSwitcherInPage
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalNativeNav
 import dev.opencoach.mobile.ui.Page
@@ -85,10 +88,14 @@ import dev.opencoach.mobile.ui.components.KvRow
 import dev.opencoach.mobile.ui.components.MarkGlyph
 import dev.opencoach.mobile.ui.components.Metric
 import dev.opencoach.mobile.ui.components.Panel
+import dev.opencoach.mobile.ui.components.PeriodAndKey
 import dev.opencoach.mobile.ui.components.RichText
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.drawMetricShape
+import dev.opencoach.mobile.ui.components.drawnOnly
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.platform.Haptics
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -140,12 +147,14 @@ internal fun DomainPageV4(
         BoxWithConstraints {
             val wide = maxWidth >= 820.dp
             Column {
-                // Compose chrome only: back + the switcher as one bar (under the shell both are native).
-                if (LocalNativeNav.current == null) DomainBar(domain, onBack) { open(TodaySub.DomainPage(it)) }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
-                    MarkGlyph(mark, Modifier.size(11.dp))
-                    Text("  ${answer.label}", style = Gc.type.subhead, color = c.ink2)
+                // #90: exactly one switcher. Compose chrome: back + switcher as one bar. Under the shell: the native bar's picker (iPad, normal text) or,
+                // when the shell says so (a phone, large text), the segmented alone at the top of the page; the bar then has the title and back.
+                when (SwitcherPlace.of(LocalNativeNav.current != null, LocalDomainSwitcherInPage.current)) {
+                    SwitcherPlace.OWN_BAR -> DomainBar(domain, onBack, withBack = true) { open(TodaySub.DomainPage(it)) }
+                    SwitcherPlace.IN_PAGE -> DomainBar(domain, onBack, withBack = false) { open(TodaySub.DomainPage(it)) }
+                    SwitcherPlace.NATIVE_BAR -> Unit
                 }
+                MarkedHead(mark, answer.label, Gc.type.subhead, c.ink2, Modifier.padding(top = 12.dp).testTag(TodayTags.MARKED_HEAD))
                 Text(
                     buildAnnotatedString {
                         withStyle(Gc.type.lede.toSpanStyle()) { append("${answer.word}. ") }
@@ -266,16 +275,51 @@ private fun plainLine(r: dev.opencoach.mobile.text.Rich) = r.joinToString("") { 
 
 /** Compose chrome: ‹ + the domain switcher (our segmented, D23). */
 @Composable
-private fun DomainBar(domain: Domain, onBack: () -> Unit, onSwitch: (Domain) -> Unit) {
+private fun DomainBar(domain: Domain, onBack: () -> Unit, withBack: Boolean, onSwitch: (Domain) -> Unit) {
     val t = LocalLang.current.v3
     val domains = listOf(Domain.PERFORMING, Domain.RECOVERY, Domain.SLEEP)
     val backLabel = t.back(LocalLang.current.dict.common.nav.today)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).semantics { contentDescription = backLabel }.gcClickable(onClick = onBack), contentAlignment = Alignment.CenterStart) {
+        if (withBack) Box(Modifier.size(44.dp).gcClickable(role = Role.Button, onClick = onBack).spokenOnce(backLabel), contentAlignment = Alignment.CenterStart) {
             Text("‹", style = Gc.type.title3, color = Gc.colors.ink)
         }
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).testTag(TodayTags.DOMAIN_SWITCHER)) {
             Segmented(listOf(t.domainPerforming, t.domainRecovery, t.domainSleep), domains.indexOf(domain), { onSwitch(domains[it]) }, minHeight = 32.dp, hug = true)
+        }
+    }
+}
+
+/** The vertical scale of the VO2 max chart: the series and the normal band (first ± 1), 12 % of air above and below. */
+internal class Vo2Scale(values: List<Double?>, first: Double) {
+    private val all = values.filterNotNull() + listOf(first - 1, first + 1)
+    private val pad = (all.max() - all.min()) * 0.12
+    private val lo = all.min() - pad
+    private val hi = all.max() + pad
+
+    /** How far down from the top of the plot [v] stands, 0 (top) to 1 (bottom). */
+    fun fracFromTop(v: Double): Float = (1 - (v - lo) / (hi - lo)).toFloat()
+}
+
+/** Where the value at a chart's end stands: the [gutter] it has to the right of the plot, and its [height]. */
+internal class EndLabel(val gutter: Dp, private val height: Dp) {
+    /** Its top in a chart of [chart] high, level with the value at [frac] from the top and always inside the chart. */
+    fun top(chart: Dp, frac: Float): Dp = (chart * frac - height / 2).coerceIn(0.dp, chart - height)
+}
+
+/**
+ * The room of a chart's end label: [gutter] and 18 high as drawn for the usual size; at large text the label is wider and taller than that, and it
+ * lay over the line and over the key under the chart (#283), so there both follow the label.
+ */
+@Composable
+internal fun rememberEndLabel(label: String, style: androidx.compose.ui.text.TextStyle, gutter: Dp = 46.dp): EndLabel {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // 12 clears the now mark (radius 7) and the cap of the last bar, which else read as a minus before the value. The usual size keeps its gutter.
+    val air = if (gcIconSize(12.dp) > 12.dp) 12.dp else 0.dp
+    return remember(label, style, density, gutter, air) {
+        with(density) {
+            val size = measurer.measure(label, style, softWrap = false).size
+            EndLabel(maxOf(gutter, size.width.toDp() + air), maxOf(18.dp, size.height.toDp()))
         }
     }
 }
@@ -284,6 +328,7 @@ private fun DomainBar(domain: Domain, onBack: () -> Unit, onSwitch: (Domain) -> 
  * A detail metric card (v4 §6): title with its mark, the takeaway, a chart that fills the card (band, 2 pt line, end
  * label in a 46 pt right gutter, now = shape r 5 with a ring and ink outline), span · "▭ je normaal" captions, then
  * key values. Scrub: a dashed ink rule follows the finger with the value; selection haptic per day.
+ * The chart and what is written in and under it are drawn only (#304): the takeaway and the key values say all of it.
  */
 @Composable
 private fun MetricCard(
@@ -301,10 +346,7 @@ private fun MetricCard(
     val v4 = LocalLang.current.v4
     val lang = LocalLang.current
     Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MarkGlyph(metric.mark(), Modifier.size(11.dp))
-            Text("  $title", style = Gc.type.takeaway, color = c.ink)
-        }
+        MarkedHead(metric.mark(), title, Gc.type.takeaway, c.ink, Modifier.testTag(TodayTags.MARKED_HEAD))
         Text(takeaway, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
         val known = values.filterNotNull()
         if (known.size < 3) {
@@ -313,19 +355,22 @@ private fun MetricCard(
         } else {
             var scrub by remember(values) { mutableStateOf<Int?>(null) }
             val ink = c.ink
-            Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(110.dp)) {
+            val endStyle = Gc.type.chartEnd.copy(fontWeight = FontWeight(640)).tabular()
+            val end = rememberEndLabel(endLabel, endStyle)
+            val gutterWidth = end.gutter
+            Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(110.dp).testTag(TodayTags.METRIC_CHART)) {
                 Canvas(
-                    Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = "$title: $takeaway" }
-                        .pointerInput(values) {
+                    Modifier.fillMaxWidth().height(110.dp)
+                        .pointerInput(values, gutterWidth) {
                             detectHorizontalDragGestures(onDragEnd = { scrub = null }, onDragCancel = { scrub = null }) { change, _ ->
-                                val plotW = size.width - 46.dp.toPx()
+                                val plotW = size.width - gutterWidth.toPx()
                                 val i = ((change.position.x / plotW) * (values.size - 1)).toInt().coerceIn(0, values.lastIndex)
                                 if (i != scrub) Haptics.selection()
                                 scrub = i
                             }
                         },
                 ) {
-                    val gutter = 46.dp.toPx()
+                    val gutter = gutterWidth.toPx()
                     val plotW = size.width - gutter
                     val all = known + listOfNotNull(low, high)
                     val pad = ((all.max() - all.min()).takeIf { it > 0 } ?: 1.0) * 0.12
@@ -363,16 +408,13 @@ private fun MetricCard(
                 val frac = if (lastV == null) 0.5f else (1 - (lastV - (allV.min() - padV)) / ((allV.max() + padV) - (allV.min() - padV))).toFloat()
                 Text(
                     endLabel,
-                    style = Gc.type.footnoteStrong.copy(fontWeight = FontWeight(640)).tabular(),
+                    style = endStyle,
                     color = c.ink,
-                    modifier = Modifier.align(Alignment.TopEnd).offset(y = (110.dp * frac - 9.dp).coerceIn(0.dp, 92.dp)),
+                    modifier = Modifier.align(Alignment.TopEnd).offset(y = end.top(110.dp, frac)).drawnOnly().testTag(TodayTags.METRIC_END),
                 )
-                scrub?.let { i -> values.getOrNull(i)?.let { v -> Text(formatNumber(v, lang), style = Gc.type.caption, color = c.ink, modifier = Modifier.align(Alignment.TopStart)) } }
+                scrub?.let { i -> values.getOrNull(i)?.let { v -> Text(formatNumber(v, lang), style = Gc.type.caption, color = c.ink, modifier = Modifier.align(Alignment.TopStart).drawnOnly()) } }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(spanLabel, style = Gc.type.chart, color = c.ink2, modifier = Modifier.weight(1f))
-                NormalKey(metric)
-            }
+            PeriodAndKey(spanLabel, Modifier.fillMaxWidth().padding(top = 6.dp), Modifier.drawnOnly()) { NormalKey(metric) }
         }
         if (kv.isNotEmpty()) {
             Hairline(Modifier.padding(top = 12.dp))
@@ -385,8 +427,22 @@ private fun MetricCard(
 }
 
 /**
+ * A head with its mark in front: the mark (11 dp, growing with the words as every drawn sign beside a word) stands level with the FIRST line, 8 dp
+ * before the words, which keep one left edge when they wrap (two typed spaces indented only the first line at AX3/AX5).
+ */
+@Composable
+internal fun MarkedHead(mark: Mark, text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
+    val size = gcIconSize(11.dp)
+    Row(modifier) {
+        MarkGlyph(mark, Modifier.padding(top = tickTop(style, size)).size(size).testTag(TodayTags.MARKED_HEAD_MARK))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = style, color = color, modifier = Modifier.weight(1f).testTag(TodayTags.MARKED_HEAD_TEXT))
+    }
+}
+
+/**
  * The "je normaal" legend key (V5-2 §15.4): a swatch that looks like the band it explains, the metric's `<m>-tint` fill and the same
- * 1 dp dashed `<m>` border as the chart's band edges (solid 2 dp in Increase Contrast), then the word.
+ * 1 dp dashed `<m>` border as the chart's band edges (solid 2 dp in Increase Contrast), then the word. A key to a drawing: drawn only (#304).
  */
 @Composable
 internal fun NormalKey(metric: Metric?, word: String = LocalLang.current.v4.yourNormal, modifier: Modifier = Modifier) {
@@ -396,7 +452,7 @@ internal fun NormalKey(metric: Metric?, word: String = LocalLang.current.v4.your
     val hue = metric?.color(c) ?: c.edge
     val e = bandEdge(c, hue)
     Row(modifier.testTag(TodayTags.NORMAL_KEY), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(width = 14.dp, height = 10.dp)) {
+        Canvas(Modifier.size(width = gcIconSize(14.dp), height = gcIconSize(10.dp))) {
             drawRect(tint)
             val w = e.widthDp.dp.toPx()
             drawRect(
@@ -405,7 +461,7 @@ internal fun NormalKey(metric: Metric?, word: String = LocalLang.current.v4.your
             )
         }
         Spacer(Modifier.width(4.dp))
-        Text(word, style = Gc.type.chart, color = c.ink2)
+        Text(word, style = Gc.type.chartKey, color = c.ink2, modifier = Modifier.drawnOnly())
     }
 }
 
@@ -417,25 +473,25 @@ private fun Metric.mark(): Mark = when (this) {
     Metric.LOAD -> Mark.LOAD
 }
 
-/** Slaap page (§6.7): absolute bars + a per-day need tick. */
+/** Slaap page (§6.7): absolute bars + a per-day need tick; drawn only (#304), the takeaway and the rows of the next card say the numbers. */
 @Composable
 private fun SleepCard(slept: List<Double?>, needs: List<Double?>, spanLabel: String, takeaway: String) {
     val c = Gc.colors
     val t = LocalLang.current.v3
     val v4 = LocalLang.current.v4
     Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MarkGlyph(Mark.SLEEP, Modifier.size(11.dp))
-            Text("  ${t.sleepName}", style = Gc.type.takeaway, color = c.ink)
-        }
+        MarkedHead(Mark.SLEEP, t.sleepName, Gc.type.takeaway, c.ink, Modifier.testTag(TodayTags.MARKED_HEAD))
         Text(cap(takeaway), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
         if (slept.count { it != null } >= 3) {
             val max = ((slept.filterNotNull() + needs.filterNotNull()).maxOrNull() ?: 480.0) * 1.12
+            val endStyle = Gc.type.chartEnd.copy(fontWeight = FontWeight(640)).tabular()
+            val lastWords = slept.lastOrNull()?.let { SleepRows.duration(it.toInt(), LocalLang.current) }
+            val end = rememberEndLabel(lastWords.orEmpty(), endStyle, LoadChartScale.GUTTER.dp)
             Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(110.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 fun y(v: Double) = (size.height * (1 - v / max)).toFloat()
                 // The web's end label: the last night's duration in ink, in a right gutter, at the bar's height.
-                val slot = (size.width - LoadChartScale.GUTTER.dp.toPx()) / slept.size
+                val slot = (size.width - end.gutter.toPx()) / slept.size
                 val bw = minOf(slot / 2f, 14.dp.toPx())
                 drawLine(c.edge, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx())
                 slept.forEachIndexed { i, v ->
@@ -448,14 +504,13 @@ private fun SleepCard(slept: List<Double?>, needs: List<Double?>, spanLabel: Str
             slept.lastOrNull()?.let { last ->
                 val frac = (1 - last / max).toFloat()
                 Text(
-                    SleepRows.duration(last.toInt(), LocalLang.current), style = Gc.type.footnoteStrong.copy(fontWeight = FontWeight(640)).tabular(), color = c.ink,
-                    modifier = Modifier.align(Alignment.TopEnd).offset(y = (110.dp * frac - 9.dp).coerceIn(0.dp, 92.dp)).testTag(TodayTags.SLEEP_END),
+                    lastWords.orEmpty(), style = endStyle, color = c.ink,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(y = end.top(110.dp, frac)).testTag(TodayTags.SLEEP_END).drawnOnly(),
                 )
             }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(spanLabel, style = Gc.type.chart, color = c.ink2, modifier = Modifier.weight(1f))
-                Text("— ${v4.need}", style = Gc.type.chart, color = c.ink2)
+            PeriodAndKey(spanLabel, Modifier.fillMaxWidth().padding(top = 6.dp), Modifier.drawnOnly()) {
+                Text("— ${v4.need}", style = Gc.type.chartKey, color = c.ink2, modifier = Modifier.drawnOnly())
             }
         }
     }
@@ -463,7 +518,7 @@ private fun SleepCard(slept: List<Double?>, needs: List<Double?>, spanLabel: Str
 
 /**
  * LoadTwoLines as small multiples (§6.12, no dual axis): the 7-day sum on the normal-week band, then the daily bars
- * below on their own scale.
+ * below on their own scale. Drawn only (#304): the takeaway and the rows under it say the numbers.
  */
 @Composable
 private fun LoadSmallMultiples(days: List<LoadDay>, status: Status) {
@@ -473,10 +528,7 @@ private fun LoadSmallMultiples(days: List<LoadDay>, status: Status) {
     val v4 = lang.v4
     val p = status.performing
     Panel {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MarkGlyph(Mark.LOAD, Modifier.size(11.dp))
-            Text("  ${v4.load7Title}", style = Gc.type.takeaway, color = c.ink)
-        }
+        MarkedHead(Mark.LOAD, v4.load7Title, Gc.type.takeaway, c.ink, Modifier.testTag(TodayTags.MARKED_HEAD))
         Text(t.loadTakeaway(p.state), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
         if (days.size >= 3) {
             val sums = days.map { it.acute7d }
@@ -486,12 +538,16 @@ private fun LoadSmallMultiples(days: List<LoadDay>, status: Status) {
             val lo = ((all.minOrNull() ?: 0.0) - spread * 0.12).coerceAtLeast(0.0)
             val hi = (all.maxOrNull() ?: 0.0) + spread * 0.12
             val lastI = sums.indexOfLast { it != null }
+            val endStyle = Gc.type.chartEnd.tabular()
+            val endWords = sums.getOrNull(lastI)?.let { formatNumber(it, lang) }.orEmpty()
+            // The bars under the line take the same gutter: one x scale for both.
+            val end = rememberEndLabel(endWords, endStyle, LoadChartScale.GUTTER.dp)
             // V5-2 §15.6: the line, the bars and the now mark share ONE x scale (LoadChartScale) over the same plot, with the end value
             // written in the right gutter.
             Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(90.dp).testTag(TodayTags.LOAD_LINE)) {
                 Canvas(Modifier.fillMaxSize()) {
                     if (all.isEmpty()) return@Canvas
-                    val plot = size.width / density - LoadChartScale.GUTTER
+                    val plot = size.width / density - end.gutter.value
                     fun y(v: Double) = (size.height * (1 - (v - lo) / (hi - lo))).toFloat()
                     fun x(i: Int) = LoadChartScale.x(i, days.size, plot) * density
                     // The 7-day band: `load-tint` with the same dashed `load` top and bottom edges as the Herstel bands.
@@ -509,19 +565,19 @@ private fun LoadSmallMultiples(days: List<LoadDay>, status: Status) {
                 sums.getOrNull(lastI)?.let { last ->
                     val frac = (1 - (last - lo) / (hi - lo)).toFloat()
                     Text(
-                        formatNumber(last, lang), style = Gc.type.footnoteStrong.tabular(), color = c.ink,
-                        modifier = Modifier.align(Alignment.TopEnd).offset(y = (90.dp * frac - 9.dp).coerceIn(0.dp, 72.dp)),
+                        endWords, style = endStyle, color = c.ink,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(y = end.top(90.dp, frac)).drawnOnly(),
                     )
                 }
             }
             // The gap between the plots holds the bars' label, placed explicitly on its bottom edge: it sits right above the bars and
             // clear of the line plot above and of the caption row under the bars.
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp)) {
-                Text(v4.loadDailyTitle, style = Gc.type.footnoteStrong, color = c.ink2, modifier = Modifier.align(Alignment.BottomStart).testTag(TodayTags.LOAD_PER_DAY))
+                Text(v4.loadDailyTitle, style = Gc.type.chartEnd, color = c.ink2, modifier = Modifier.align(Alignment.BottomStart).testTag(TodayTags.LOAD_PER_DAY).drawnOnly())
             }
             Canvas(Modifier.fillMaxWidth().height(48.dp).testTag(TodayTags.LOAD_BARS)) {
                 val max = (days.mapNotNull { it.load }.maxOrNull() ?: 1.0).coerceAtLeast(1.0) * 1.12
-                val plot = size.width / density - LoadChartScale.GUTTER
+                val plot = size.width / density - end.gutter.value
                 val bw = LoadChartScale.barWidth(plot, days.size) * density
                 days.forEachIndexed { i, d ->
                     val v = d.load ?: 0.0
@@ -539,10 +595,7 @@ private fun LoadSmallMultiples(days: List<LoadDay>, status: Status) {
                 drawLine(c.edge, Offset(0f, size.height - 0.5f), Offset(plot * density, size.height - 0.5f), 1.dp.toPx())
             }
             // ONE caption row, under the bars: the span left, the "je normaal" key right.
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp).testTag(TodayTags.LOAD_CAPTION)) {
-                Text(v4.rangeNames[if (days.size <= 7) 0 else 1], style = Gc.type.chart, color = c.ink2, modifier = Modifier.weight(1f))
-                NormalKey(Metric.LOAD)
-            }
+            PeriodAndKey(v4.rangeNames[if (days.size <= 7) 0 else 1], Modifier.fillMaxWidth().padding(top = 6.dp).testTag(TodayTags.LOAD_CAPTION), Modifier.drawnOnly()) { NormalKey(Metric.LOAD) }
         }
         Hairline(Modifier.padding(top = 12.dp))
         KvRow(t.load7, formatNumber(p.load7d, lang), Modifier.padding(vertical = 6.dp))
@@ -566,15 +619,14 @@ private fun Vo2Card(status: Status) {
         val values = vo2.series.map { it.value }
         val first = values.firstOrNull { it != null }
         if (values.count { it != null } >= 3 && first != null) {
-            Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(96.dp)) {
+            val end = rememberEndLabel(formatNumber(value, lang), Gc.type.chartEnd.tabular())
+            // The scale is computed once: the plot and the end label both read it, so the label cannot drift from its dot.
+            val scale = Vo2Scale(values, first)
+            Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(96.dp).testTag(TodayTags.VO2_CHART)) {
                 Canvas(Modifier.fillMaxWidth().height(96.dp)) {
-                    val gutter = 46.dp.toPx()
+                    val gutter = end.gutter.toPx()
                     val plotW = size.width - gutter
-                    val all = values.filterNotNull() + listOf(first - 1, first + 1)
-                    val pad = (all.max() - all.min()) * 0.12
-                    val lo = all.min() - pad
-                    val hi = all.max() + pad
-                    fun y(v: Double) = (size.height * (1 - (v - lo) / (hi - lo))).toFloat()
+                    fun y(v: Double) = size.height * scale.fracFromTop(v)
                     fun x(i: Int) = i * plotW / (values.size - 1).coerceAtLeast(1)
                     drawNormalBand(c, y(first + 1), y(first - 1), right = plotW, tint = c.loadTint, edgeColor = c.load)
                     val path = Path()
@@ -587,10 +639,17 @@ private fun Vo2Card(status: Status) {
                         drawCircle(c.ink, 5.dp.toPx(), Offset(x(i), y(last)))
                     }
                 }
-                Text(formatNumber(value, lang), style = Gc.type.footnoteStrong.tabular(), color = c.ink, modifier = Modifier.align(Alignment.CenterEnd))
+                // The end label stands level with its dot, as in the other cards (it stood in the middle of the plot whatever the last value was).
+                val frac = scale.fracFromTop(values.lastOrNull { it != null } ?: first)
+                Text(
+                    formatNumber(value, lang), style = Gc.type.chartEnd.tabular(), color = c.ink,
+                    modifier = Modifier.align(Alignment.TopEnd).offset(y = end.top(96.dp, frac)).drawnOnly().testTag(TodayTags.VO2_END),
+                )
             }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Box(Modifier.weight(1f))
+                // At the usual size the key stands right (as the other keys, beside a period); at an accessibility size those keys stand left under their
+                // period (`PeriodAndKey`), and this one has no period: left too (N4).
+                if (!Gc.a11y.accessibilitySize) Box(Modifier.weight(1f))
                 NormalKey(Metric.LOAD, v4.vo2Steady)
             }
         }

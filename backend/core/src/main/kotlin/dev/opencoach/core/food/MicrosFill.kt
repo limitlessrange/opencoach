@@ -1,8 +1,7 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.FoodRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.FoodDuplicates
-import dev.opencoach.core.port.FoodRepository
 import java.time.Clock
 import java.time.LocalDate
 

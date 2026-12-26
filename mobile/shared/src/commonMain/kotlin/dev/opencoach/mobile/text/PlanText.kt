@@ -124,6 +124,25 @@ object PlanText {
     }
 
     /**
+     * ADR 0048 R32 (#96): a session of TODAY that is still PLANNED (not done, skipped or moved) and whose start + minutes is on or before
+     * [nowMinute] (the clock, minutes since local midnight, passed in by the caller). A session that ends after midnight (end > 24:00)
+     * has not passed today. A start that does not parse never passes. Vandaag only; the Week page keeps its own form.
+     */
+    fun sessionPassed(w: PlannedWorkout, nowMinute: Int): Boolean = w.status == ItemStatus.PLANNED && timeOver(w, nowMinute)
+
+    /**
+     * ADR 0048 R37 (#277): start + minutes of a session of today is on or before [nowMinute], whatever its status, by the rules of
+     * [sessionPassed]. From then on Vandaag gives no advice for beforehand (the sign of its row).
+     */
+    fun timeOver(w: PlannedWorkout, nowMinute: Int): Boolean {
+        val parts = w.start.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return false
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return false
+        val end = h * 60 + m + w.minutes
+        return end <= 24 * 60 && end <= nowMinute
+    }
+
+    /**
      * The status track of a day's item: empty = no track. A plan row of an accepted plan has Gepland, Gedaan, Overgeslagen up to today and none
      * later. An item without a plan row (`occurrenceId`, ADR 0025 A15) has the track on every day of the week, but on a future day only
      * Gepland and Overgeslagen: Gedaan is for today and earlier. An item matched to an activity has none.
@@ -306,19 +325,20 @@ object PlanText {
     fun setupStep(id: String, lang: Lang): String = if (lang.plan.has("setup.step.$id")) lang.plan["setup.step.$id"] else id
 
     /** `{intensity} · {n} min[ · vaste training][ · ✓ gedaan]` (week-coach.md section 4). */
-    fun workoutLine(w: PlannedWorkout, lang: Lang): String = fill(
+    fun workoutLine(w: PlannedWorkout, lang: Lang, passed: Boolean = false): String = fill(
         lang.plan["workout.line"],
         mapOf(
             "intensity" to intensity(w.intensity, lang),
             "minutes" to minutes(w.minutes, lang),
             "fixed" to if (w.fixed) lang.plan["workout.fixed"] else null,
-            "status.inline" to statusInline(w.status, lang),
+            // R32: [passed] only from Vandaag (see [sessionPassed]); a status of its own always wins.
+            "status.inline" to (statusInline(w.status, lang) ?: if (passed) lang.plan["status.inline.PASSED"] else null),
         ),
     )
 
     /** "19:30 Basketbal, Zwaar, 90 min, vaste training": what the disclosure button says aloud. */
-    fun workoutSpoken(w: PlannedWorkout, lang: Lang, fallbackPlan: Boolean = false): String =
-        "${w.start} ${workoutTitle(w, lang, fallbackPlan)}, ${workoutLine(w, lang).replace(" · ", ", ")}"
+    fun workoutSpoken(w: PlannedWorkout, lang: Lang, fallbackPlan: Boolean = false, passed: Boolean = false): String =
+        withoutTick("${w.start} ${workoutTitle(w, lang, fallbackPlan)}, ${workoutLine(w, lang, passed).replace(" · ", ", ")}")
 
     /** One adjusted line, first match wins: G3, G2, G1 or G5, G7; other ids show nothing. */
     fun adjustedLine(adjustedBy: List<String>, lang: Lang): String? = when {
@@ -348,6 +368,12 @@ object PlanText {
         val titles = day.workouts.joinToString(", ") { workoutTitle(it, lang, fallbackPlan) }.ifEmpty { none }
         val status = day.workouts.map { statusInline(it.status, lang) }.firstOrNull { it != null }
         return titles to status
+    }
+
+    /** What the "Eerder deze week" row says aloud: the day, the titles, the status in words (no check mark). The open/closed state is the row's own state. */
+    fun pastRowSpoken(day: PlanDay, lang: Lang, fallbackPlan: Boolean = false, hasPlan: Boolean = true): String {
+        val (titles, status) = pastRow(day, lang, fallbackPlan, hasPlan)
+        return "${daySpoken(day, null, false, lang).removeSuffix(".")}: $titles${status?.let { ", ${withoutTick(it)}" } ?: ""}."
     }
 
     // ---- Proposals ----
@@ -567,6 +593,15 @@ object PlanText {
         NoTrend.FEW, NoTrend.UNKNOWN, null -> "weight.noTrend"
     }
 
+    /** ADR 0048 R35: `weight.atGoal` by `goalReached`, else `weight.toGoal` with `toGoalKg`; null unless goal, distance and judgement are all there. */
+    fun goalSentence(r: WeightResponse, lang: Lang): String? {
+        val goal = r.goalKg ?: return null
+        val to = r.toGoalKg ?: return null
+        val reached = r.goalReached ?: return null
+        val goalText = formatNumber(goal, lang, 1)
+        return if (reached) w(lang, "weight.atGoal", "goal" to goalText) else w(lang, "weight.toGoal", "kg" to kg(to, lang), "goal" to goalText)
+    }
+
     /** week-coach.md section 12: the number, the trend sentence, the goal sentence, the window; the unit joined by no-break space. */
     fun weight(r: WeightResponse, lang: Lang): WeightView {
         val latest = r.latestKg ?: return WeightView(null, null, null, null, null, lang.plan["weight.none"])
@@ -578,11 +613,8 @@ object PlanText {
             change < 0 -> w(lang, "weight.down", "kg" to kg(change, lang))
             else -> w(lang, "weight.up", "kg" to kg(change, lang))
         }
-        // From the weigh-in shown above it, as TodayGoal: from the 7-day average the sum did not add up (owner 2026-12-12 and 2026-12-16).
-        val goal = r.goalKg?.let { g ->
-            val diff = abs(latest - g)
-            if (diff < 0.1) w(lang, "weight.atGoal", "goal" to formatNumber(g, lang, 1)) else w(lang, "weight.toGoal", "kg" to kg(diff, lang), "goal" to formatNumber(g, lang, 1))
-        }
+        // ADR 0048 R35: the server judges and measures; no subtraction, no tolerance here. One key missing (no goal, an older server) = no sentence.
+        val goal = goalSentence(r, lang)
         val latestText = formatNumber(latest, lang, 1)
         val latestLine = w(lang, "weight.latest", "kg" to latestText, "date" to date)
         // ADR 0033 D92: "· zelf ingevoerd" ends the readout line when the day's winning reading is the person's own. A word, never a badge.
@@ -592,8 +624,8 @@ object PlanText {
             latest = latestLine.substringBefore(" · "),
             trend = trend,
             goal = goal,
-            // E46: " ·" + a no-break space before `nog.weight.manual`, so the dot never starts a line and the word never stands alone.
-            foot = "${latestLine.substringAfter(" · ")} · ${lang.plan["weight.window"]}" + (ownWord?.let { " ·${Char(0xA0)}$it" } ?: ""),
+            // E46 (#189): a no-break space before each dot, so no line starts with one; `nog.weight.manual` keeps its own words together.
+            foot = listOfNotNull(latestLine.substringAfter(" · "), lang.plan["weight.window"], ownWord).joinToString("$NBSP· "),
             spoken = listOfNotNull(
                 w(lang, "weight.spoken", "kg" to latestText, "date" to formatDayMonth(r.latestDate, lang)),
                 trend,
@@ -690,7 +722,8 @@ object PlanText {
 
     fun weightGoalLine(p: dev.opencoach.mobile.api.CoachProfile, lang: Lang): String {
         val kg = p.weightGoalKg ?: return DASH
-        val date = p.weightGoalDate?.let { formatDayMonth(it, lang) }
+        // The day stays with its month where the value wraps (#303).
+        val date = p.weightGoalDate?.let { formatDayMonth(it, lang).replace(' ', NBSP) }
         return if (date == null) "${formatNumber(kg, lang, 1)}${NBSP}kg"
         else w(lang, "profile.weightGoalLine", "kg" to formatNumber(kg, lang, 1), "date" to date)
     }

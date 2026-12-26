@@ -50,6 +50,8 @@ class EnergyStoreTest {
     private class Server(answers: Map<String, Pair<Int, String>>) {
         val answers = answers.toMutableMap()
         val log = ConcurrentLog<String>()
+        /** `METHOD path` -> milliseconds the answer is held back. */
+        val delays = mutableMapOf<String, Long>()
         fun api(scope: TestScope) = OpenCoachApi(
             "http://stub",
             HttpClient(MockEngine(MockEngineConfig().apply {
@@ -57,6 +59,7 @@ class EnergyStoreTest {
                 addHandler { req ->
                     val line = "${req.method.value} ${req.url.encodedPath}"
                     log += "$line ${(req.body as? TextContent)?.text.orEmpty()}".trimEnd()
+                    this@Server.delays[line]?.let { kotlinx.coroutines.delay(it) }
                     val hit = this@Server.answers[line] ?: (200 to "{}")
                     if (hit.first == 0) throw IllegalStateException("offline")
                     if (hit.first == 204) respond("", HttpStatusCode.NoContent)
@@ -347,6 +350,30 @@ class EnergyStoreTest {
         assertEquals(FunctionsResult.ConsentRequired, r.functions.result.value)
         assertTrue(seen.drop(1).none { it == null }, "no moment without a sheet once it opened: $seen")
         assertTrue(seen.contains(EnergyFlow.Medication(busy = true)), "the sheet waits busy for the PUT: $seen")
+    }
+
+    // ADR 0048 R26 (#62): the sheet's PUT is refused (409) after a newer switch tap took the result line; its settle still hears ITS outcome.
+    @Test
+    fun `a 409 of the Energie switch after a newer switch tap took the result line keeps the consent open`() = runTest {
+        val r = rig(
+            Server(
+                mapOf(
+                    "GET /api/energy/consent" to consentNone, "POST /api/energy/consent" to consentDone, "PUT /api/energy/settings" to settings(med = "false"),
+                    "PUT /api/functions/energy" to (409 to """{"code":"ENERGY_CONSENT_REQUIRED","message":"x"}"""),
+                    "PUT /api/functions/food" to energyOn,
+                ),
+            ),
+        )
+        r.server.delays["PUT /api/functions/energy"] = 1000
+        r.energy.openConsent(); advanceUntilIdle()
+        r.energy.agree(); advanceUntilIdle()
+        r.energy.answerMedication(false)
+        advanceTimeBy(100)
+        r.functions.set(FunctionKey.FOOD, false)
+        advanceTimeBy(200)
+        assertTrue(r.functions.result.value is FunctionsResult.Done, "the newer tap's done line is on show: ${r.functions.result.value}")
+        advanceUntilIdle()
+        assertEquals(EnergyFlow.Consent(), r.energy.flow.value, "the 409 reopened the consent and the older tap's end did not close it")
     }
 
     @Test

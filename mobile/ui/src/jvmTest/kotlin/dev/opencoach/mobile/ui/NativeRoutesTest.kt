@@ -112,8 +112,8 @@ class NativeRoutesTest {
         val insights = ApiJson.decodeFromString(InsightsResponse.serializer(), read("insights"))
         val home = ApiJson.decodeFromString(Home.serializer(), read("home"))
         val card = WhatWorksText.build(insights, home.painPatterns, Lang.NL).ranked.first { it.clear }
-        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription(card.a11y)).fetchSemanticsNodes().isNotEmpty() }
-        onAllNodes(hasContentDescription(card.a11y)).onFirst().performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription(card.cardSpoken)).fetchSemanticsNodes().isNotEmpty() }
+        onAllNodes(hasContentDescription(card.cardSpoken)).onFirst().performScrollTo().performClick()
         assertEquals(listOf("insight" to card.id), shell.pushed)
     }
 

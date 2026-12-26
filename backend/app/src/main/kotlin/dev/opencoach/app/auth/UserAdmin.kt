@@ -40,7 +40,7 @@ interface UserAdminRepository {
 
     /**
      * The `finishedAt` of the newest SUCCEEDED or PARTIAL sync run of [userId], else null. `sync_run` is under
-     * row-level security: the caller runs this in that user's [dev.opencoach.app.persistence.UserScope].
+     * row-level security: the caller runs this in that user's [dev.opencoach.app.scope.UserScope].
      */
     fun lastSuccessfulSyncAt(userId: Long): Instant?
 }

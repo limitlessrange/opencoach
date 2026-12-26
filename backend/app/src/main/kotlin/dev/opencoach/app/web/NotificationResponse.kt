@@ -42,6 +42,9 @@ data class TestPushResponse(val ok: Boolean, val status: Int?, val reason: Strin
 
 data class VapidKeyResponse(val publicKey: String)
 
+/** ADR 0050 P6: the push relay the iPhone app may subscribe at; null when this server has none. */
+data class AppPushResponse(val relay: String?)
+
 data class FeelResponse(val feel: String, val note: String?, val updatedAt: Instant)
 
 // Request bodies: every member nullable and loosely typed, so that a missing or bad value is the endpoint's own 400 with a field.

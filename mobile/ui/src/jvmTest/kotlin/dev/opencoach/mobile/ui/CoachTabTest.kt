@@ -11,6 +11,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -348,6 +349,6 @@ class CoachTabTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Kracht", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         // Both segments and the five tabs (Verloop selected) are there; no sixth Trainingen tab item.
         assertTrue(onAllNodes(hasText("Overzicht")).fetchSemanticsNodes().isNotEmpty())
-        assertTrue(onAllNodes(hasText("Coach") and hasClickAction()).fetchSemanticsNodes().isNotEmpty(), "the Coach tab is in the bar")
+        assertTrue(onAllNodes(hasContentDescription("Coach") and hasClickAction()).fetchSemanticsNodes().isNotEmpty(), "the Coach tab is in the bar")
     }
 }

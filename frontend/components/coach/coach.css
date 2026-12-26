@@ -18,27 +18,33 @@
 .wh-rows { background: var(--surface); border-radius: var(--r-panel); overflow: hidden; }
 .wh-rows > li + li { border-top: 1px solid var(--hair); }
 /* Line 1 = the link (72 x 48 photo at the library's 3:2, name, role, ›); line 2 = Gedaan under the name (D7). */
-.wh-link { display: grid; grid-template-columns: 72px minmax(0, 1fr) 20px; gap: var(--sp-3); align-items: center; min-height: 3.5rem; padding: 12px var(--sp-4) 6px; color: var(--ink); }
+.wh-link { display: grid; grid-template-columns: 72px minmax(0, 1fr) calc(20 * var(--gl)); gap: var(--sp-3); align-items: center; min-height: 3.5rem; padding: 12px var(--sp-4) 6px; color: var(--ink); }
 .wh-link:hover { background: var(--surface2); }
 .wh-thumb { width: 72px; height: 48px; object-fit: cover; border-radius: var(--r-control); background: var(--surface2); }
 .wh-name { display: grid; min-width: 0; line-height: 1.25; }
 .wh-name > b { font-weight: 640; font-size: var(--fs-body); overflow-wrap: anywhere; }
 .wh-name > span { font-size: var(--fs-footnote); color: var(--ink2); line-height: 1.4; }
-.wh-link .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.wh-link .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }
+/* #319: on a phone with a much bigger text the picture stands above the name, which broke in the middle of a word beside it */
+@media (max-width: 18rem) {
+  .wh-link { grid-template-columns: minmax(0, 1fr) calc(20 * var(--gl)); row-gap: var(--sp-2); }
+  .wh-thumb { grid-column: 1 / -1; }
+}
 .wh-act { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-3); padding: 0 var(--sp-4) var(--sp-3) calc(var(--sp-4) + 72px + var(--sp-3)); }
 /* Gedaan: an outline toggle (the Secondary capsule of app/ui.css), never ink-filled (D6); pressed = band fill + check,
    same size so nothing moves. */
-.wh-done { gap: 6px; min-width: 7.5rem; font-size: var(--fs-subhead); }
+.wh-done { gap: 6px; min-width: min(7.5rem, 100%); font-size: var(--fs-subhead); } /* never past the card's edge at a bigger text (#318) */
 .wh-done[aria-pressed="true"], .wh-done[aria-pressed="true"]:hover:not(:disabled) { background: var(--surface2); }
 .wh-done[aria-pressed="false"] .wh-check { display: none; }
-.wh-check { width: 12px; height: 12px; flex: none; }
+.wh-check { width: calc(12 * var(--gl)); height: calc(12 * var(--gl)); flex: none; }
+@media (max-width: 18rem) { .wh-act { padding-left: var(--sp-4); } } /* #319: under the name, which has no picture beside it there */
 .wh-saved { padding: 0; }
 /* The held weights: one door row to Kracht, after the rows. */
-.wh-door { display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: var(--sp-3); align-items: center; min-height: 3.5rem; margin-top: var(--sp-3); padding: 10px var(--sp-4); background: var(--surface); border-radius: var(--r-panel); color: var(--ink); }
+.wh-door { display: grid; grid-template-columns: minmax(0, 1fr) calc(20 * var(--gl)); gap: var(--sp-3); align-items: center; min-height: 3.5rem; margin-top: var(--sp-3); padding: 10px var(--sp-4); background: var(--surface); border-radius: var(--r-panel); color: var(--ink); }
 .wh-door:hover { background: var(--surface2); }
 .wh-door b { display: block; font-weight: 640; font-size: var(--fs-subhead); }
 .wh-door small { display: block; font-size: var(--fs-footnote); line-height: 1.4; color: var(--ink2); }
-.wh-door .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.wh-door .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }
 
 /* Exercise page: the two photos side by side at every width (start and end of the move read as one), steps, facts. */
 .wh-photos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); max-width: 40rem; }
@@ -56,12 +62,12 @@
 /* Kracht: "Voor je lichaam": part on line 1, "mode · N oefeningen" on line 2. */
 .wh-body { background: var(--surface); border-radius: var(--r-panel); overflow: hidden; }
 .wh-body li + li a { border-top: 1px solid var(--hair); }
-.wh-body a { display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: var(--sp-3); align-items: center; min-height: 3.5rem; padding: 10px var(--sp-4); color: var(--ink); }
+.wh-body a { display: grid; grid-template-columns: minmax(0, 1fr) calc(20 * var(--gl)); gap: var(--sp-3); align-items: center; min-height: 3.5rem; padding: 10px var(--sp-4); color: var(--ink); }
 .wh-body a:hover { background: var(--surface2); }
 .wh-body a > span { display: grid; min-width: 0; }
 .wh-body b { font-weight: 640; font-size: var(--fs-body); line-height: 1.3; overflow-wrap: anywhere; }
 .wh-body small { font-size: var(--fs-footnote); color: var(--ink2); line-height: 1.4; }
-.wh-body .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.wh-body .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }
 
 @media (max-width: 420px) {
   .wh-facts > div { grid-template-columns: minmax(0, 1fr); gap: 0; }

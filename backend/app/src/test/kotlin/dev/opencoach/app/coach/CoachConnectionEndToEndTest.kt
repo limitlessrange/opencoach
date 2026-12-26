@@ -19,7 +19,8 @@ import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
-import dev.opencoach.core.coach.port.LanguageModels
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.app.coach.model.NotConfiguredLanguageModel
 import dev.opencoach.core.model.UserId
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -232,6 +233,23 @@ class CoachConnectionEndToEndTest {
             assertThat(r.status).describedAs(bad).isEqualTo(400)
             assertThat(code(r)).describedAs(bad).isEqualTo("INVALID_URL")
             assertThat(r.contentAsString).doesNotContain(bad.takeIf { it.isNotEmpty() } ?: "\u0000").doesNotContain(KEY)
+        }
+        assertThat(modelServer.allServeEvents).isEmpty()
+        assertThat(count("coach_connection")).isZero()
+    }
+
+    @Test
+    fun `plain http to a public address, a public name or a name that does not resolve is 400 INVALID_URL on the PUT and on the model list (ADR 0048 R34)`() {
+        stubModels()
+        // The test JVM resolves only loopback names, so a made-up public name does not resolve; the lookup of a name that resolves publicly is in UrlPolicyTest.
+        for (bad in listOf("http://api.example.com/v1", "http://8.8.8.8/v1/", "http://[2606:4700:4700::1111]/v1/", "http://100.63.255.255/v1/", "http://100.128.0.1/v1/")) {
+            val saved = put(url = bad)
+            assertThat(saved.status).describedAs("PUT $bad").isEqualTo(400)
+            assertThat(code(saved)).describedAs("PUT $bad").isEqualTo("INVALID_URL")
+            val listed = models(url = bad)
+            assertThat(listed.status).describedAs("list $bad").isEqualTo(400)
+            assertThat(code(listed)).describedAs("list $bad").isEqualTo("INVALID_URL")
+            assertThat(saved.contentAsString + listed.contentAsString).doesNotContain(bad).doesNotContain(KEY)
         }
         assertThat(modelServer.allServeEvents).isEmpty()
         assertThat(count("coach_connection")).isZero()
@@ -814,6 +832,15 @@ class CoachConnectionEndToEndTest {
         seedConnection("http://localhost:11434/v1/", "llama3.1:8b", null, "Ollama", keySet = false, structured = true)
         seedUsage("llama3.1:8b", calls = 96, days = 10, input = 5000, output = 100)
         assertThat(answer(call("GET", "/api/coach/connection"))).describedAs("local").isEqualTo(fixture("connection-local.json"))
+    }
+
+    @Test
+    fun `a stored address with plain http to a public host still gives a model, R34 judges only what is given, and nothing is sent`() {
+        seedConnection("http://public-model.example/v1/", "m", null, null, keySet = false, structured = true)
+
+        assertThat(models.forUser(UserId(ownerId))).isNotSameAs(NotConfiguredLanguageModel)
+        assertThat(modelServer.allServeEvents).isEmpty()
+        assertThat(otherServer.allServeEvents).isEmpty()
     }
 
     @Test

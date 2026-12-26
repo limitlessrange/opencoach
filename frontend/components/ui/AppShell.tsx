@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { nav } from "@/lib/authRedirect";
-import { useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { rememberPage } from "@/lib/lastPage";
 import { getOnboarding, type FunctionName } from "@/lib/api";
@@ -88,6 +88,22 @@ function HiddenRoute({ fn }: { fn: FunctionName }) {
   );
 }
 
+const BODY = "/body";
+
+/**
+ * Tells the shell that this page was opened from Vandaag (`?from=today`). Mounted on `/body` only: reading the search
+ * params there keeps every other page free of the Suspense boundary, and the nav itself is never mounted anew.
+ */
+function FromToday({ onChange }: { onChange: (fromToday: boolean) => void }) {
+  const fromToday = useSearchParams().get("from") === "today";
+  // before the paint: a tap on Vandaag never lights Verloop first (a page opened at this address does until it is hydrated)
+  useLayoutEffect(() => {
+    onChange(fromToday);
+    return () => onChange(false);
+  }, [fromToday, onChange]);
+  return null;
+}
+
 /**
  * The shared chrome (v4 D20/D22): ONE nav, last in the DOM. Below 700 px it is the flat full-width tab bar with the
  * five tabs (Settings is the round corner button on the tab roots); from 700 px the same nav is the 220 px floating
@@ -103,7 +119,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const unsure = status !== "ready";
   const flags = { ...stored, energy: stored.energy || (unsure && start === "ENERGY") };
   const routeFlags = { ...flags, energy: flags.energy || unsure };
-  const active = activeTab(pathname, routeFlags);
+  // #320: "Er doet iets pijn" opens the pain map over Vandaag and saving returns there, so the nav stays on Vandaag.
+  const [fromToday, setFromToday] = useState(false);
+  const active = fromToday ? "/" : activeTab(pathname, routeFlags);
   const hidden = hiddenRoute(pathname, routeFlags);
   // The login page is outside the app: no navigation to pages that would send you straight back (ADR 0018).
   const outside = within(pathname, "/login") || within(pathname, "/password");
@@ -141,6 +159,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (flow) return <div className="ui-shell ob-shell">{children}</div>;
   return (
     <div className="ui-shell">
+      {within(pathname, BODY) && (
+        <Suspense fallback={null}>
+          <FromToday onChange={setFromToday} />
+        </Suspense>
+      )}
       <div className="ui-content">{hidden ? <HiddenRoute fn={hidden} /> : children}</div>
       <ShellNav flags={flags} active={active} start={start} />
     </div>

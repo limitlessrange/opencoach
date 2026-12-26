@@ -4,4 +4,5 @@
 .git
 *api-key*
 *.key
+**/*.p8
 .env*

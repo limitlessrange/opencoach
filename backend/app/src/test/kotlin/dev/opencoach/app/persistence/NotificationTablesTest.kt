@@ -1,6 +1,8 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
+import dev.opencoach.app.support.MutableClock
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.model.UserId
@@ -8,6 +10,7 @@ import dev.opencoach.core.notify.Feel
 import dev.opencoach.core.notify.GarminHealth
 import dev.opencoach.core.notify.PushType
 import dev.opencoach.core.notify.SentPush
+import dev.opencoach.core.notify.SessionEndedException
 import dev.opencoach.core.notify.StoredNotificationSettings
 import dev.opencoach.core.notify.WeighCadence
 import org.assertj.core.api.Assertions.assertThat
@@ -46,11 +49,12 @@ class NotificationTablesTest @Autowired constructor(
     private val manager: PlatformTransactionManager,
 ) {
     private val settings = JdbcNotificationSettingsRepository(named)
-    private val devices = JdbcPushDeviceRepository(named)
+    private val now = Instant.parse("2026-12-02T10:00:00Z")
+    private val clock = MutableClock(now)
+    private val devices = JdbcPushDeviceRepository(named, clock)
     private val ledger = JdbcNotificationLedger(named)
     private val feels = JdbcActivityFeelRepository(named)
     private val reads = JdbcNotificationReads(named, ZoneId.of("Europe/Amsterdam"))
-    private val now = Instant.parse("2026-12-02T10:00:00Z")
     private var a = 0L
     private var b = 0L
 
@@ -83,7 +87,7 @@ class NotificationTablesTest @Autowired constructor(
         activity(a, 1, "2026-12-01T08:00:00Z", "2026-12-01T09:00:00")
         UserScope.run(a) {
             settings.saveLanguage(UserId(a), "en", now)
-            devices.upsert(UserId(a), "https://push.example/a", "k", "s", "Mac", null, now)
+            devices.upsert(UserId(a), "https://push.example/a", "k", "s", "Mac", null, null, now)
             ledger.record(UserId(a), listOf(SentPush(PushType.WORKOUT, "1", now, LocalDate.parse("2026-12-02"))))
             feels.save(UserId(a), 1, Feel.GOOD, null, now)
         }
@@ -107,10 +111,10 @@ class NotificationTablesTest @Autowired constructor(
 
     @Test
     fun `the same endpoint is one device per user, a second subscribe updates it, and two users each have their own`() {
-        val first = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/shared", "k1", "s1", "Mac", "https://coach.example", now) }
+        val first = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/shared", "k1", "s1", "Mac", "https://coach.example", null, now) }
         UserScope.run(a) { devices.update(UserId(a), first.id, enabled = false, label = null) }
-        val again = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/shared", "k2", "s2", "iPhone", null, now.plusSeconds(60)) }
-        val ofB = UserScope.run(b) { devices.upsert(UserId(b), "https://push.example/shared", "k3", "s3", "Pixel", null, now) }
+        val again = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/shared", "k2", "s2", "iPhone", null, null, now.plusSeconds(60)) }
+        val ofB = UserScope.run(b) { devices.upsert(UserId(b), "https://push.example/shared", "k3", "s3", "Pixel", null, null, now) }
 
         assertThat(again.id).isEqualTo(first.id)
         assertThat(again).matches { it.p256dh == "k2" && it.label == "iPhone" && it.enabled && it.createdAt == now && it.origin == null }
@@ -123,13 +127,13 @@ class NotificationTablesTest @Autowired constructor(
         }
         assertThat(UserScope.run(a) { devices.find(UserId(a), first.id) }).matches { it?.lastSuccessAt == now && it.lastFailureAt == now.plusSeconds(5) }
         assertThat(UserScope.run(b) { devices.find(UserId(b), ofB.id) }).matches { it?.label == "Pixel" && it.lastSuccessAt == null }
-        assertThatThrownBy { UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/y", "k", "s", "x".repeat(81), null, now) } }
+        assertThatThrownBy { UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/y", "k", "s", "x".repeat(81), null, null, now) } }
             .isInstanceOf(DataAccessException::class.java)
     }
 
     @Test
     fun `A3_3 a permanent failure turns the device off with its time, a label change keeps the failure, turning it on clears it`() {
-        val device = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/d", "k", "s", "Mac", null, now) }
+        val device = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/d", "k", "s", "Mac", null, null, now) }
         UserScope.run(a) { devices.disable(UserId(a), device.id, now.plusSeconds(10)) }
         assertThat(UserScope.run(a) { devices.find(UserId(a), device.id) }).matches { it?.enabled == false && it.lastFailureAt == now.plusSeconds(10) }
 
@@ -146,15 +150,118 @@ class NotificationTablesTest @Autowired constructor(
 
     @Test
     fun `A4_2 re-subscribing a device the server turned off turns it on and clears its failure, an enabled device keeps its passing failure`() {
-        val device = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/r", "k", "s", "Mac", null, now) }
+        val device = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/r", "k", "s", "Mac", null, null, now) }
         UserScope.run(a) { devices.disable(UserId(a), device.id, now.plusSeconds(10)) }
 
-        val again = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/r", "k2", "s2", "Mac", null, now.plusSeconds(60)) }
+        val again = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/r", "k2", "s2", "Mac", null, null, now.plusSeconds(60)) }
         assertThat(again).matches { it.id == device.id && it.enabled && it.lastFailureAt == null && it.p256dh == "k2" }
 
         UserScope.run(a) { devices.markFailure(UserId(a), device.id, now.plusSeconds(120)) }
-        val resting = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/r", "k3", "s3", "Mac", null, now.plusSeconds(180)) }
+        val resting = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/r", "k3", "s3", "Mac", null, null, now.plusSeconds(180)) }
         assertThat(resting.lastFailureAt).describedAs("a re-subscribe does not skip a passing failure's rest").isEqualTo(now.plusSeconds(120))
+    }
+
+    private fun session(user: Long, token: String, expiresAt: Instant = now.plusSeconds(86_400)): Long = checkNotNull(
+        postgres.owner.queryForObject(
+            "INSERT INTO auth_session (user_id, token_sha256, client, created_at, last_used_at, expires_at) VALUES (?, ?, 'APP', now(), now(), ?) RETURNING id",
+            Long::class.java, user, token.repeat(64), java.sql.Timestamp.from(expiresAt),
+        ),
+    )
+
+    @Test
+    fun `P5 a device is stored with its session, the same address from a second session moves, and a session that has ended is SessionEnded`() {
+        postgres.owner.execute("DELETE FROM auth_session")
+        val first = session(a, "a")
+        val second = session(a, "b")
+        val ofB = session(b, "c")
+        val address = "https://relay.example/v1/push/${"0".repeat(64)}"
+
+        val stored = UserScope.run(a) { devices.upsert(UserId(a), address, "k", "s", "iPhone", null, first, now) }
+        assertThat(postgres.owner.queryForObject("SELECT session_id FROM push_subscription WHERE id = ?", Long::class.java, stored.id)).isEqualTo(first)
+
+        val moved = UserScope.run(a) { devices.upsert(UserId(a), address, "k", "s", "iPhone", null, second, now.plusSeconds(60)) }
+        assertThat(moved.id).describedAs("one device, not two").isEqualTo(stored.id)
+        assertThat(postgres.owner.queryForObject("SELECT session_id FROM push_subscription WHERE id = ?", Long::class.java, stored.id)).isEqualTo(second)
+        postgres.owner.update("DELETE FROM auth_session WHERE id = ?", first)
+        assertThat(UserScope.run(a) { devices.all(UserId(a)) }).describedAs("the first session ending does not end a device that moved").hasSize(1)
+
+        val twoPeople = UserScope.run(b) { devices.upsert(UserId(b), address, "k", "s", "iPhone", null, ofB, now) }
+        assertThat(twoPeople.id).describedAs("two people on one phone: each their own row").isNotEqualTo(stored.id)
+        assertThat(UserScope.run(a) { devices.all(UserId(a)) }.map { it.id }).containsExactly(stored.id)
+        assertThat(UserScope.run(b) { devices.all(UserId(b)) }.map { it.id }).containsExactly(twoPeople.id)
+
+        postgres.owner.update("DELETE FROM auth_session WHERE id = ?", second)
+        assertThat(UserScope.run(a) { devices.all(UserId(a)) }).describedAs("the session's end deletes the device").isEmpty()
+        assertThat(UserScope.run(b) { devices.all(UserId(b)) }).describedAs("and not the other person's").hasSize(1)
+
+        assertThatThrownBy { UserScope.run(a) { devices.upsert(UserId(a), address, "k", "s", "iPhone", null, second, now) } }
+            .describedAs("the login ended during the call: 401 in the web layer").isInstanceOf(SessionEndedException::class.java)
+        assertThatThrownBy { UserScope.run(a) { devices.upsert(UserId(a), address, "k", "s", "iPhone", null, ofB, now) } }
+            .describedAs("another person's session is no session of this person").isInstanceOf(SessionEndedException::class.java)
+        assertThat(UserScope.run(a) { devices.all(UserId(a)) }).isEmpty()
+    }
+
+    @Test
+    fun `P5 a device whose session has expired but is not deleted yet is not read, found or listed, with the injected clock`() {
+        postgres.owner.execute("DELETE FROM auth_session")
+        val live = session(a, "a", expiresAt = now.plusSeconds(3600))
+        val browser = UserScope.run(a) { devices.upsert(UserId(a), "https://push.example/browser", "k", "s", "Mac", null, null, now) }
+        val phone = UserScope.run(a) { devices.upsert(UserId(a), "https://relay.example/v1/push/${"1".repeat(64)}", "k", "s", "iPhone", null, live, now) }
+        assertThat(UserScope.run(a) { devices.all(UserId(a)) }.map { it.id }).containsExactly(browser.id, phone.id)
+
+        clock.now = now.plusSeconds(3599)
+        assertThat(UserScope.run(a) { devices.all(UserId(a)) }.map { it.id }).describedAs("a second before the end").containsExactly(browser.id, phone.id)
+        clock.now = now.plusSeconds(3600)
+        assertThat(UserScope.run(a) { devices.all(UserId(a)) }.map { it.id }).describedAs("at the end: only the browser's device").containsExactly(browser.id)
+        assertThat(UserScope.run(a) { devices.find(UserId(a), phone.id) }).describedAs("not found either").isNull()
+        assertThat(UserScope.run(a) { devices.find(UserId(a), browser.id) }).isNotNull()
+        assertThat(count("push_subscription", a)).describedAs("the row itself is still there until the session is deleted").isEqualTo(2)
+    }
+
+    @Test
+    fun `P5 an update (PATCH) of a device whose session has expired finds nothing, a delete still removes it, a live device updates`() {
+        postgres.owner.execute("DELETE FROM auth_session")
+        val live = session(a, "a", expiresAt = now.plusSeconds(3600))
+        val phone = UserScope.run(a) { devices.upsert(UserId(a), "https://relay.example/v1/push/${"2".repeat(64)}", "k", "s", "iPhone", null, live, now) }
+        clock.now = now
+        assertThat(UserScope.run(a) { devices.update(UserId(a), phone.id, enabled = null, label = "Nieuw") }?.label).isEqualTo("Nieuw")
+
+        clock.now = now.plusSeconds(3600)
+        assertThat(UserScope.run(a) { devices.update(UserId(a), phone.id, enabled = false, label = "Weer nieuw") }).describedAs("PATCH on an expired phone: 404").isNull()
+        assertThat(postgres.owner.queryForMap("SELECT label, enabled FROM push_subscription WHERE id = ?", phone.id))
+            .describedAs("and nothing was written").containsEntry("label", "Nieuw").containsEntry("enabled", true)
+        assertThat(UserScope.run(a) { devices.delete(UserId(a), phone.id) }).describedAs("DELETE stays without the condition").isTrue()
+    }
+
+    @Test
+    fun `P5 on a server with logins a relay device without a session is left out of list, find and update, browser rows stay, and without logins it stays`() {
+        postgres.owner.execute("DELETE FROM auth_session")
+        val prefix = "https://relay.example/v1/push/"
+        val withoutLogins = JdbcPushDeviceRepository(NamedParameterJdbcTemplate(jdbc), clock, prefix, loginsOn = false)
+        val withLogins = JdbcPushDeviceRepository(NamedParameterJdbcTemplate(jdbc), clock, prefix, loginsOn = true)
+        clock.now = now
+        val address = "$prefix${"3".repeat(64)}"
+        val browser = UserScope.run(a) { withoutLogins.upsert(UserId(a), "https://push.example/browser", "k", "s", "Mac", null, null, now) }
+        val phone = UserScope.run(a) { withoutLogins.upsert(UserId(a), address, "k", "s", "iPhone", null, null, now) }
+        assertThat(UserScope.run(a) { withoutLogins.all(UserId(a)) }.map { it.id }).describedAs("no logins: both stay").containsExactly(browser.id, phone.id)
+
+        // The logins are turned on: the phone has no session, so it finds itself gone; the browser's row does not change.
+        assertThat(UserScope.run(a) { withLogins.all(UserId(a)) }.map { it.id }).containsExactly(browser.id)
+        assertThat(UserScope.run(a) { withLogins.find(UserId(a), phone.id) }).describedAs("not found, so not sent to").isNull()
+        assertThat(UserScope.run(a) { withLogins.find(UserId(a), browser.id) }).isNotNull()
+        assertThat(UserScope.run(a) { withLogins.update(UserId(a), phone.id, enabled = null, label = "x") }).isNull()
+        assertThat(UserScope.run(a) { withLogins.update(UserId(a), browser.id, enabled = null, label = "x") }).isNotNull()
+
+        // The app registers again, now with a session: it is back, as the same device.
+        val session = session(a, "d")
+        val back = UserScope.run(a) { withLogins.upsert(UserId(a), address, "k", "s", "iPhone", null, session, now.plusSeconds(60)) }
+        assertThat(back.id).isEqualTo(phone.id)
+        assertThat(UserScope.run(a) { withLogins.all(UserId(a)) }.map { it.id }).containsExactly(browser.id, phone.id)
+
+        // The same relay address on the other side of the switch: a server without a relay never calls anything a relay device.
+        val noRelay = JdbcPushDeviceRepository(NamedParameterJdbcTemplate(jdbc), clock, relayEndpointPrefix = null, loginsOn = true)
+        postgres.owner.update("UPDATE push_subscription SET session_id = NULL WHERE id = ?", phone.id)
+        assertThat(UserScope.run(a) { noRelay.all(UserId(a)) }.map { it.id }).describedAs("no relay configured: nothing is a relay row").containsExactly(browser.id, phone.id)
     }
 
     @Test
@@ -204,15 +311,15 @@ class NotificationTablesTest @Autowired constructor(
         val held = UserScope.run(a) {
             template.execute {
                 ledger.lock(UserId(a))
-                val other = postgres.owner.queryForObject("SELECT pg_try_advisory_lock(?)", Boolean::class.java, JdbcNotificationLedger.LOCK_BASE + a)
-                val otherUser = postgres.owner.queryForObject("SELECT pg_try_advisory_lock(?)", Boolean::class.java, JdbcNotificationLedger.LOCK_BASE + b)
-                postgres.owner.queryForObject("SELECT pg_advisory_unlock(?)", Boolean::class.java, JdbcNotificationLedger.LOCK_BASE + b)
+                val other = postgres.owner.queryForObject("SELECT pg_try_advisory_lock(?)", Boolean::class.java, AdvisoryLock.NOTIFICATIONS.key(a))
+                val otherUser = postgres.owner.queryForObject("SELECT pg_try_advisory_lock(?)", Boolean::class.java, AdvisoryLock.NOTIFICATIONS.key(b))
+                postgres.owner.queryForObject("SELECT pg_advisory_unlock(?)", Boolean::class.java, AdvisoryLock.NOTIFICATIONS.key(b))
                 other to otherUser
             }
         }
         assertThat(held).isEqualTo(false to true)
-        assertThat(postgres.owner.queryForObject("SELECT pg_try_advisory_lock(?)", Boolean::class.java, JdbcNotificationLedger.LOCK_BASE + a)).describedAs("released at commit").isTrue()
-        postgres.owner.queryForObject("SELECT pg_advisory_unlock(?)", Boolean::class.java, JdbcNotificationLedger.LOCK_BASE + a)
+        assertThat(postgres.owner.queryForObject("SELECT pg_try_advisory_lock(?)", Boolean::class.java, AdvisoryLock.NOTIFICATIONS.key(a))).describedAs("released at commit").isTrue()
+        postgres.owner.queryForObject("SELECT pg_advisory_unlock(?)", Boolean::class.java, AdvisoryLock.NOTIFICATIONS.key(a))
     }
 
     @Test
@@ -300,7 +407,7 @@ class NotificationTablesTest @Autowired constructor(
         activity(b, 1, "2026-12-01T08:00:00Z", "2026-12-01T09:00:00")
         for (u in listOf(a, b)) UserScope.run(u) {
             settings.saveLanguage(UserId(u), "nl", now)
-            devices.upsert(UserId(u), "https://push.example/$u", "k", "s", "Mac", null, now)
+            devices.upsert(UserId(u), "https://push.example/$u", "k", "s", "Mac", null, null, now)
             ledger.record(UserId(u), listOf(SentPush(PushType.WEEK, "2026-W49", now, LocalDate.parse("2026-12-06"))))
             feels.save(UserId(u), 1, Feel.GOOD, null, now)
         }

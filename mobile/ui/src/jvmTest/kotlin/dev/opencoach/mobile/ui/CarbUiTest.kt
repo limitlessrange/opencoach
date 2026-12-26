@@ -298,7 +298,8 @@ class CarbUiTest {
         val plus = hasContentDescription("+") and hasClickAction()
         val minus = hasContentDescription("−") and hasClickAction()
         // The first pair is the start time's stepper; the second is Minuten.
-        fun press(m: SemanticsMatcher, times: Int) = repeat(times) { onAllNodes(m)[1].performClick(); waitForIdle() }
+        // #89: the stepper is one adjustable node on the merged tree; its − and + are still the finger's targets, found on the unmerged tree.
+        fun press(m: SemanticsMatcher, times: Int) = repeat(times) { onAllNodes(m, useUnmergedTree = true)[1].performClick(); waitForIdle() }
         fun minutes(n: Int) = onAllNodesWithText(n.toString(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         assertTrue(minutes(60), "starts at 60")
         // A strength session (the default kind) stops at 120.

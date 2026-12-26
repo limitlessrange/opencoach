@@ -499,7 +499,7 @@ class ModelForm(parent: CoroutineScope, private val api: OpenCoachApi, private v
     fun openPicker(target: PickTarget = PickTarget.MODEL, onReady: () -> Unit) {
         if (keyFirst || _list.value == ModelList.LOADING) return
         pickTarget = target
-        if (_url.value.isBlank()) { fail(FormError(Slot.ADDRESS, Msg.INVALID_URL_MODEL)); return }
+        if (_url.value.isBlank()) { fail(FormError(Slot.ADDRESS, Msg.MODEL_URL_REQUIRED)); return }
         if (_list.value == ModelList.READY && _models.value.isNotEmpty()) { onReady(); return }
         loadModels(onReady)
     }
@@ -550,7 +550,7 @@ class ModelForm(parent: CoroutineScope, private val api: OpenCoachApi, private v
 
     override fun preflight(): List<FormError>? {
         val found = mutableListOf<FormError>()
-        if (_url.value.isBlank()) found += FormError(Slot.ADDRESS, Msg.INVALID_URL_MODEL)
+        if (_url.value.isBlank()) found += FormError(Slot.ADDRESS, Msg.MODEL_URL_REQUIRED)
         if (_model.value.isBlank()) found += FormError(Slot.MODEL, Msg.MODEL_REQUIRED)
         // ADR 0043 section 7: one empty, or out of 0..1000 / more than 4 decimals, is caught here; the server's 400 for it is never expected.
         when (CostText.parsePrices(_inPrice.value, _outPrice.value)) {
@@ -654,20 +654,34 @@ class PasswordForm(scope: CoroutineScope, private val api: OpenCoachApi, val ini
 
     private val wrong get() = if (initial) Msg.WRONG_INITIAL else Msg.WRONG_CURRENT
 
+    /**
+     * The code under the passwords (ADR 0049 sections 3.3 and 3.6): shown once the server asks. The forced first password ([initial], `mustChangePassword`)
+     * asks no code, so that form never reads an answer about it and never shows the field.
+     */
+    val ask = CodeAsk()
+
+    /** The last answer was about the second step: the attempt is given back, so the typed passwords stay for the retry. */
+    private var givenBack = false
+
     override fun preflight(): List<FormError>? = when {
         _current.value.isEmpty() -> listOf(FormError(Slot.CURRENT, wrong))
         _new.value != _repeat.value -> listOf(FormError(Slot.REPEAT, Msg.MISMATCH))
         _new.value.length < MIN_PASSWORD_LENGTH -> listOf(FormError(Slot.NEW, Msg.TOO_SHORT))
         bytes(_new.value) > MAX_PASSWORD_BYTES -> listOf(FormError(Slot.NEW, Msg.TOO_LONG))
+        !initial && ask.blocksSend() -> emptyList()
         else -> null
     }
 
     override suspend fun attempt(): FormOutcome = try {
-        api.changePassword(_current.value, _new.value)
+        givenBack = false
+        api.changePassword(_current.value, _new.value, if (initial) null else ask.payload())
+        ask.reset()
         onChanged()
         FormOutcome.SAVED
     } catch (e: ApiException) {
-        fail(
+        if (!initial && ask.answered(e)) {
+            givenBack = true
+        } else fail(
             when {
                 e.isCode("INVALID_CREDENTIALS") -> FormError(Slot.CURRENT, wrong)
                 e.isCode("PASSWORD_UNCHANGED") -> FormError(Slot.NEW, Msg.UNCHANGED)
@@ -683,7 +697,12 @@ class PasswordForm(scope: CoroutineScope, private val api: OpenCoachApi, val ini
         FormOutcome.STAY
     }
 
-    override fun clearSecrets() { _current.value = ""; _new.value = ""; _repeat.value = ""; refresh() }
+    override fun clearSecrets() {
+        ask.spent()
+        // Given back by the second step: the person only adds the code, the three passwords stay.
+        if (givenBack) { givenBack = false; return }
+        _current.value = ""; _new.value = ""; _repeat.value = ""; refresh()
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -729,6 +748,9 @@ class AdminStore(private val scope: CoroutineScope, private val api: OpenCoachAp
 
     /** "Inschakelen" commits at once; "Uitschakelen" comes here after the confirm. */
     fun setDisabled(id: Long, disabled: Boolean) = run({ api.setUserDisabled(id, disabled) })
+
+    /** "Tweede stap uitzetten", after the confirm (ADR 0049 section 3.6); the list is read again, so the badge goes. */
+    fun resetSecondFactor(id: Long) = run({ api.resetUserSecondFactor(id) })
 
     /** "Verwijderen", after the confirm; [onDone] pops the user page. */
     fun delete(id: Long, onDone: () -> Unit) = run({ api.deleteUser(id) }, onDone)

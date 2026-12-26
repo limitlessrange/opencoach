@@ -228,6 +228,7 @@ export function EntryEditor({
   };
   // F33.1: where the focus goes after an answer, applied once the editor has re-rendered (the link may unmount, a field may appear)
   const errorLine = useRef<HTMLParagraphElement>(null);
+  const [focusedError, setFocusedError] = useState<string | null>(null); // the error that took the focus: read by that, so it is no alert too (#191)
   const [focusAfter, setFocusAfter] = useState<{ n: number; id: string } | null>(null);
   useEffect(() => {
     if (!focusAfter) return;
@@ -260,10 +261,12 @@ export function EntryEditor({
       if (e instanceof ApiError && code === "ENTRY_NOT_FOUND") return onGone(entry);
       // an older server has no route: 404 without a code removes the link, silently (F32.5)
       if (e instanceof ApiError && e.status === 404 && code === null) return setFillLink("gone");
-      setGeneral(code === "MODEL_BUSY" ? w("error.MODEL_BUSY") : f((code && FILL_ERRORS[code]) || "food.entry.estimateFailed"));
+      const text = code === "MODEL_BUSY" ? w("error.MODEL_BUSY") : f((code && FILL_ERRORS[code]) || "food.entry.estimateFailed");
+      setGeneral(text);
       const removed = !!code && !FILL_RETRY.includes(code) && !!FILL_ERRORS[code];
       setFillLink(removed ? "gone" : "idle");
       // F33.1 (d): a removed link takes the focus to the error line; a kept link keeps it
+      setFocusedError(removed ? text : null);
       if (removed) setFocusAfter((cur) => ({ n: (cur?.n ?? 0) + 1, id: "error" }));
     }
   }
@@ -524,7 +527,7 @@ export function EntryEditor({
             (the server scales them on save). */}
         {microsShown && <MicrosItemBlock micros={entry.micros} />}
         {general && (
-          <p className="fa-err" role="alert" tabIndex={-1} ref={errorLine}>
+          <p className="fa-err" role={general === focusedError ? undefined : "alert"} tabIndex={-1} ref={errorLine}>
             {general}
           </p>
         )}

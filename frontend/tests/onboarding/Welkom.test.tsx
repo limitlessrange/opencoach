@@ -161,11 +161,16 @@ describe("step 1: Garmin", () => {
     expect(writes(fetch)).toEqual(['PUT /api/functions/garmin {"answer":"YES"}']);
     for (const k of ["read", "own", "hidden", "revoke"] as const) {
       expect(screen.getByText(O()[`garmin.fact.${k}.label`])).toBeInTheDocument();
-      expect(screen.getByText(O()[`garmin.fact.${k}`])).toBeInTheDocument();
+      expect(screen.getByText(O()[`garmin.fact.${k === "revoke" ? "revoke.web" : k}`])).toBeInTheDocument(); // the web's key has its own card
     }
     expect(screen.getByLabelText(dictionaries.en.settings.connection.keyLabel)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: O()["garmin.later"] })).toBeInTheDocument();
     expect(screen.getByText(O()["garmin.how"])).toBeInTheDocument();
+  });
+
+  it.each(["nl", "en"] as const)("#188 - the place of the key is called what its card on the settings page is called (%s)", (lang) => {
+    const { onboarding, settings } = dictionaries[lang];
+    for (const k of ["garmin.fact.revoke.web", "nogarmin.later.web"] as const) expect(onboarding.words[k]).toContain(` › ${settings.connection.title}`);
   });
 
   it("a failed answer write shows the failure line", async () => {
@@ -185,7 +190,7 @@ describe("step 1: Garmin", () => {
     const fetch = await step1(unanswered(), { "PUT /api/functions/garmin": json(functionsNone()), "GET /api/coach/profile": json(profile()) });
     await userEvent.click(await screen.findByRole("radio", { name: O()["garmin.no"] }));
     expect(await screen.findByRole("heading", { level: 2, name: O()["nogarmin.title"] })).toBeInTheDocument();
-    for (const k of ["works.label", "works", "not.label", "not", "later"] as const) expect(screen.getByText(O()[`nogarmin.${k}`])).toBeInTheDocument();
+    for (const k of ["works.label", "works", "not.label", "not", "later.web"] as const) expect(screen.getByText(O()[`nogarmin.${k}`])).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: O()["nogarmin.next"] }));
     expect(await screen.findByRole("heading", { level: 1, name: /What do you want to use/ })).toBeInTheDocument();
     expect(writes(fetch)).toEqual(['PUT /api/functions/garmin {"answer":"NO"}', 'PUT /api/onboarding {"step":"FUNCTIONS"}']);

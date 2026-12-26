@@ -279,6 +279,7 @@ Design sign-off (2026-12-07, D1-D8 in "Amendments"): signed off with the rows be
 | composition.verdict.LOSS_MIXED | Wat je afvalt, is deels vet en deels spieren en vocht. | What you're losing is partly fat, partly muscle and water. |
 | composition.verdict.LOSS_MOSTLY_LEAN | Wat je afvalt, is vooral spieren en vocht. | What you're losing is mostly muscle and water. |
 | composition.verdict.STEADY | Vet, spieren en vocht blijven gelijk. | Fat, muscle and water are holding steady. |
+| composition.verdict.STEADY_NO_WATER | Vet en spieren blijven gelijk. | Fat and muscle are holding steady. |
 | composition.verdict.STEADY_FAT_DOWN | Je gewicht blijft gelijk, maar vet daalt en spieren en vocht stijgen. | Your weight is steady, but fat is going down and muscle and water are going up. |
 | composition.verdict.STEADY_FAT_UP | Je gewicht blijft gelijk, maar vet stijgt en spieren en vocht dalen. | Your weight is steady, but fat is going up and muscle and water are going down. |
 | composition.verdict.UNCLEAR | Nog niet te zien hoe vet en spieren veranderen. | It's not clear yet how fat and muscle are changing. |
@@ -307,7 +308,7 @@ Design sign-off (2026-12-07, D1-D8 in "Amendments"): signed off with the rows be
 | composition.chart.same | even hoog als op {date} | same as on {date} |
 | composition.chart.legendLine | lopend gemiddelde | running average |
 | composition.chart.legendDot | weegmoment | weigh-in |
-| composition.chart.legendGap | niet gewogen | not weighed |
+| composition.chart.legendGap | niet gemeten | not measured |
 
 Rows `composition.water` and `composition.chart.*` added by ADR 0037 §7 (signed off with D10-D13). ADR 0038 §4 removed
 `composition.chart.rangeKg` / `rangePct` and added `changeKg`, `changePct`, `same` and the three `legend*` rows (design
@@ -489,3 +490,7 @@ Design sign-off 2026-12-07 (ui-ux-designer, signed off with changes; applied by 
   appears once the profile answers. Accepted: the verdict never waits on a second read.
 - D9 (lead, from the design review) `COMPOSITION_RULE` (§6) adds: "In Dutch, say 'spieren en vocht', never 'vetvrije
   massa'." so the coach and the page use one language.
+- D10 (lead, 2026-12-24, #183) STEADY with `waterPct` null reads `composition.verdict.STEADY_NO_WATER`, "Vet en spieren
+  blijven gelijk.": without a water measurement the sentence does not say that the water holds steady. The server's
+  verdict stays STEADY; both clients pick the row. The other verdicts keep "spieren en vocht": there it is the name of
+  what the scale calls muscle (D2), not a measurement of its own.

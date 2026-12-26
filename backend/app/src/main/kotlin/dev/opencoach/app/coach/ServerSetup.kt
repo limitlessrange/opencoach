@@ -1,22 +1,23 @@
 package dev.opencoach.app.coach
 
 import dev.opencoach.app.auth.Role
-import dev.opencoach.app.config.MealieProperties
 import dev.opencoach.app.connection.ConnectionState
 import dev.opencoach.app.connection.GarminConnectionService
 import dev.opencoach.app.integrations.IntegrationError
 import dev.opencoach.app.integrations.IntegrationException
 import dev.opencoach.app.integrations.IntegrationsService
 import dev.opencoach.app.integrations.UrlPolicy
-import dev.opencoach.app.persistence.JdbcCoachProfileRepository
-import dev.opencoach.app.persistence.JdbcServerSettings
-import dev.opencoach.core.coach.port.ModelStatus
+import dev.opencoach.app.settings.MealieProperties
+import dev.opencoach.app.settings.ServerSettings
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
+import dev.opencoach.core.profile.port.CoachProfileQueries
+import dev.opencoach.core.shared.ModelStatus
 import java.time.Clock
+import java.time.Instant
 
 /** `GET /api/admin/setup` (ADR 0021 R15.3, R16.3): the household Mealie address and who sets it. */
 data class MealieDefaultView(val defaultUrl: String?, val managedBy: String?)
@@ -26,7 +27,7 @@ data class MealieDefaultView(val defaultUrl: String?, val managedBy: String?)
  * the admin's value in `server_setting` (`managedBy: UI`), else none. Read at call time, so a change needs no restart.
  */
 class MealieDefaultService(
-    private val settings: JdbcServerSettings,
+    private val settings: ServerSettings,
     private val properties: MealieProperties,
     private val urls: UrlPolicy,
     private val clock: Clock,
@@ -65,6 +66,11 @@ data class SetupStep(val id: SetupStepId, val done: Boolean)
 /** `GET /api/setup` (R15.4, R16.6): [show] is "not dismissed and any step not done". */
 data class SetupView(val steps: List<SetupStep>, val show: Boolean)
 
+/** Remembers that a user does not want the first-time setup offered again (ADR 0021 R15.4). */
+fun interface SetupDismissals {
+    fun dismissSetup(userId: UserId, now: Instant)
+}
+
 /**
  * The first-time setup checklist of one user. The step lists follow R16.6 (ADMIN: Garmin key, goal (F23), Mealie server, Mealie token,
  * calendar, model, coach on; USER without the server step; COACH_ON only once a model is linked); `done` is read from
@@ -75,7 +81,8 @@ class SetupService(
     private val integrations: IntegrationsService,
     private val mealieDefaults: MealieDefaultService,
     private val connections: CoachConnectionService,
-    private val profiles: JdbcCoachProfileRepository,
+    private val profiles: CoachProfileQueries,
+    private val dismissals: SetupDismissals,
     private val clock: Clock,
     /** ADR 0033 section 3.3: the functions and the Garmin mode that decide which steps exist. */
     private val functions: ActiveFunctionsReader,
@@ -98,7 +105,7 @@ class SetupService(
         return SetupView(steps, show = profile?.setupDismissedAt == null && steps.any { !it.done })
     }
 
-    fun dismiss(userId: UserId) = profiles.dismissSetup(userId, clock.instant())
+    fun dismiss(userId: UserId) = dismissals.dismissSetup(userId, clock.instant())
 }
 
 /** The step list of one user (ADR 0033 section 3.3 "Aan de slag"): pure, so that every function and mode is tested without a database. */

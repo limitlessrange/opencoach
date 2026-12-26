@@ -273,7 +273,8 @@ Errors: ProblemDetail with `code`. Times are local wall-clock `HH:mm` in the syn
 ```
 `points`: last 90 days with a weigh-in, oldest first. Empty data: all scalars `null`, `points: []`.
 Added 2026-12-15 (ADR 0022 F24.10): `noTrend`, `FEW` | `SHORT` | `NOISY`, right after `changePerWeekKg` and non-null
-exactly when that is null (so `FEW` without any data).
+exactly when that is null (so `FEW` without any data). Added 2026-12-22 (ADR 0048 R35): `toGoalKg`, `goalReached`, right after
+`garminGoalKg` (ADR 0040).
 
 **`GET /api/integrations`** → 200 (status only, never a URL or token)
 ```json
@@ -374,7 +375,7 @@ opens the intake in an empty conversation (R37).
 | meal.SNACK | Tussendoor | Snack |
 | mealie.FAILED | niet in Mealie | not in Mealie |
 | proposal.title | De coach stelt voor | The coach suggests |
-| proposal.accept | Doe maar | Go ahead |
+| proposal.accept | Pas het plan aan | Change the plan |
 | proposal.keep | Hou het plan | Keep the plan |
 | proposal.fallback.T1 | Je advies vandaag is rustiger dan wat er gepland stond. | Today's call is easier than what was planned. |
 | proposal.fallback.T2 | Er staat nu iets in je agenda op dit tijdstip. | Something is in your calendar at this time now. |
@@ -431,6 +432,7 @@ opens the intake in an empty conversation (R37).
 | status.inline.DONE | ✓ gedaan | ✓ done |
 | status.inline.SKIPPED | overgeslagen | skipped |
 | status.inline.MOVED | verplaatst | moved |
+| status.inline.PASSED | tijd voorbij | time passed |
 | workout.minutes | {n} min | {n} min |
 | workout.fixed | vaste training | fixed session |
 | workout.line | {intensity} · {minutes}[ · {fixed}][ · {status.inline}] | {intensity} · {minutes}[ · {fixed}][ · {status.inline}] |
@@ -559,7 +561,7 @@ opens the intake in an empty conversation (R37).
 | profile.invalid | Dit kon niet worden opgeslagen. Kijk de tijden en aantallen na. | This couldn't be saved. Check the times and numbers. |
 | profile.saved | Opgeslagen. | Saved. |
 | weight.latest | {kg} kg · gewogen {date} | {kg} kg · weighed {date} |
-| weight.atGoal | Je zit op je streefgewicht van {goal} kg. | You're at your goal weight of {goal} kg. |
+| weight.atGoal | Je hebt je streefgewicht van {goal} kg bereikt. | You've reached your goal weight of {goal} kg. |
 | weight.noTrend | Nog te weinig weegmomenten voor een trend. | Too few weigh-ins for a trend yet. |
 | weight.noTrend.SHORT | Je weegmomenten beslaan nog een te korte periode voor een trend. | Your weigh-ins cover too short a period for a trend yet. |
 | weight.noTrend.NOISY | Je gewicht schommelt nog te veel voor een trend. | Your weight still moves around too much for a trend. |
@@ -641,7 +643,8 @@ opens the intake in an empty conversation (R37).
 | week.retry | Probeer opnieuw | Try again |
 | week.pastWeek | Deze week is al voorbij. | This week is already over. |
 | action.notSaved | Niet opgeslagen. | Not saved. |
-| error.INVALID_URL.model | Dit is geen geldig adres, bijvoorbeeld http://localhost:11434/v1/. | This isn't a valid address, for example http://localhost:11434/v1/. |
+| error.INVALID_URL.model | Dit adres kan niet. Gebruik https://, of http:// voor een server thuis, zoals http://localhost:11434/v1/. | This address can't be used. Use https://, or http:// for a server at home, like http://localhost:11434/v1/. |
+| model.urlRequired | Vul het adres van de server in. | Enter the server's address. |
 | model.required | Vul de naam van het model in. | Enter the model's name. |
 | form.discardTitle | Wijzigingen weggooien? | Discard changes? |
 | form.discard | Weggooien | Discard |
@@ -655,8 +658,8 @@ opens the intake in an empty conversation (R37).
 `weight.steady` when |changePerWeekKg| < 0.1. Numbers via `Intl` with one decimal.
 - Separator " · " is space, U+00B7, space. Ranges from `Intl` ("30 nov – 6 dec", en dash with spaces). `{kg}`
   and its unit are joined with a no-break space. Square brackets in a template = optional part.
-- `weight.toGoal` / `weight.atGoal` use `latestKg`, the number shown beside them, so the sum adds up (owner 2026-12-16;
-  was `avg7Kg`); "at goal" when |difference| < 0.1.
+- `weight.toGoal` / `weight.atGoal` show the server's `toGoalKg` and `goalReached` (ADR 0048 R35), counted from `latestKg`, the
+  number shown beside them, so the sum adds up (owner 2026-12-16; was `avg7Kg`).
 - `mealie.FAILED` is a meal-line suffix (" · niet in Mealie").
 - `source=FALLBACK`: clients render `proposal.fallback.{trigger}` / `fallback.focus` / `draft.fallback.{reason}`
   and ignore the server's `why`/`focus` text (R5).
@@ -880,7 +883,8 @@ off §10/§11): web and app in parallel against this contract. Phase C: stub sta
   8. `settings.secretsMissing` is the UNWRITABLE sentence; INVALID_KEY_FILE and INVALID_ENV_KEY have their own words
      (§10). The setup offer flag is removed as soon as Vandaag reads it. `chat.placeholderShort` below 480 px.
      Client-only helper strings move into §10 (`week.earlier`, `week.expand`, `week.collapse`, `week.retry`,
-     `week.pastWeek`, `action.notSaved`, `error.INVALID_URL.model`, `model.required`); others may stay as extras.
+     `week.pastWeek`, `action.notSaved`, `error.INVALID_URL.model`, `model.required`, `model.urlRequired`: an empty
+     address, #297); others may stay as extras.
   9. 3440 layout: the docked chat keeps its width (no change requested by the user).
 - **R25 (A3 re-review):**
   1. `rest: true` normalises to a pure rest change (kind/start/minutes ignored); accepting it sets `intensity=REST`

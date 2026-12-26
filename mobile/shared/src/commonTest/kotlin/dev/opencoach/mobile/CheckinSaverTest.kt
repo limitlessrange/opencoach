@@ -490,7 +490,7 @@ class CheckinSaverTest {
         assertEquals(TrackState.Pending, t.view.tracks["energy"])
         advanceTimeBy(200)
         runCurrent()
-        assertEquals(TrackState.Failed(energy(2), retrying = false), t.view.tracks["energy"])
+        assertEquals(TrackState.Failed(energy(2), retrying = false, offline = true), t.view.tracks["energy"])
         assertNull(t.view.picked["energy"])
         assertEquals(10_000L, CheckinSaver.SAVE_TIMEOUT_MS, "the web gives a save 10 s too")
     }

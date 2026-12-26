@@ -1,11 +1,11 @@
 package dev.opencoach.core.bodycoach
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.bodycoach.port.ExerciseDone
+import dev.opencoach.core.bodycoach.port.ExerciseDoneRepository
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ExerciseDone
-import dev.opencoach.core.port.ExerciseDoneRepository
-import dev.opencoach.core.port.ExerciseLibrarySource
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import java.time.LocalDate
 
 /** In-memory [ExerciseDoneRepository] with the adapter semantics of the port's KDoc. */

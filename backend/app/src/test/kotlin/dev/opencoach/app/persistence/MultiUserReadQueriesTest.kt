@@ -149,9 +149,9 @@ class MultiUserReadQueriesTest @Autowired constructor(private val db: TestDataba
         assertThat(workouts.typeCounts(a).map { it.typeKey }).containsExactlyInAnyOrder("running", "walking")
         assertThat(workouts.typeCounts(b).map { it.typeKey }).containsExactlyInAnyOrder("cycling", "swimming")
 
-        assertThat(workouts.earlierOfType(a, "running", Instant.parse("2026-03-20T00:00:00Z"), 5).map { it.name }).containsExactly("A-run")
-        assertThat(workouts.earlierOfType(a, "cycling", Instant.parse("2026-03-20T00:00:00Z"), 5)).isEmpty()
-        assertThat(workouts.earlierOfType(b, "cycling", Instant.parse("2026-03-20T00:00:00Z"), 5).map { it.name }).containsExactly("B-ride")
+        assertThat(workouts.earlierOfType(a, "running", Instant.parse("2026-03-20T00:00:00Z"), Long.MAX_VALUE, 5).map { it.name }).containsExactly("A-run")
+        assertThat(workouts.earlierOfType(a, "cycling", Instant.parse("2026-03-20T00:00:00Z"), Long.MAX_VALUE, 5)).isEmpty()
+        assertThat(workouts.earlierOfType(b, "cycling", Instant.parse("2026-03-20T00:00:00Z"), Long.MAX_VALUE, 5).map { it.name }).containsExactly("B-ride")
         val day = Instant.parse("2026-03-14T00:00:00Z") to Instant.parse("2026-03-15T00:00:00Z")
         assertThat(workouts.startingBetween(a, day.first, day.second).map { it.name }).containsExactly("A-run")
         assertThat(workouts.startingBetween(b, day.first, day.second).map { it.name }).containsExactly("B-ride")

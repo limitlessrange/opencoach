@@ -5,8 +5,8 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.DailySummary
 import dev.opencoach.core.model.ProgressSnapshot
 import dev.opencoach.core.model.RawJson
-import dev.opencoach.core.port.GarminSourceException
-import dev.opencoach.core.port.ProgressSnapshotRepository
+import dev.opencoach.core.sync.port.GarminSourceException
+import dev.opencoach.core.sync.port.ProgressSnapshotRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout

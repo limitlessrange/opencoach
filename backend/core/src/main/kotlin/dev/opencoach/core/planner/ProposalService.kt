@@ -1,15 +1,23 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.port.CoachProfileQueries
 import java.time.Clock
 import java.time.LocalDate
 
 /** Accept or keep (dismiss) a proposal of the adjust triggers (ADR 0021 section 4.2). Nothing is applied without the user. */
 class ProposalService(
     private val plans: WeekPlanRepository,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfileQueries,
     private val contexts: PlannerContexts,
     private val signals: PlannerSignalSource,
     private val clock: Clock,
@@ -38,7 +46,9 @@ class ProposalService(
         // The week and the calendar may have changed since the proposal was made: the same validator decides again (R26.4).
         val sig = signals.signals(userId)
         val input = contexts.adjustInput(userId, plan.weekStart, profiles.find(userId) ?: CoachProfile(), sig)
-        if (!ProposalValidator.isValid(plans.workouts(userId, plan.id), p.workoutId, p.change, p.why, input, allowDate = p.trigger == ProposalTrigger.USER)) {
+        // ADR 0048 R8: the stored source decides which rule applies, the same one the proposal was made under; a person's own move (USER) is stored as FALLBACK too and stays strict.
+        val relaxed = p.source == PlanSource.FALLBACK && p.trigger != ProposalTrigger.USER
+        if (!ProposalValidator.isValid(plans.workouts(userId, plan.id), p.workoutId, p.change, p.why, input, allowDate = p.trigger == ProposalTrigger.USER, relaxed = relaxed)) {
             plans.resolveProposal(userId, proposalId, ProposalStatus.EXPIRED, clock.instant())
             throw PlannerException(PlannerError.PROPOSAL_CLOSED)
         }

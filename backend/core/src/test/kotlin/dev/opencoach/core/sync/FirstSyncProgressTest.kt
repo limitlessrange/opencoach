@@ -3,7 +3,7 @@ package dev.opencoach.core.sync
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.port.SleepDays
+import dev.opencoach.core.sync.port.SleepDays
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -65,6 +65,30 @@ class FirstSyncProgressTest {
         assertThat(result.daysWithData).isEqualTo(9)
         assertThat(result.normalNeeds).isEqualTo(14)
         assertThat(result.daysWithData).isLessThan(result.normalNeeds)
+    }
+
+    private fun keeping(days: Long?) = FirstSyncProgress(modes, sleepDays, 180, clock, ZoneOffset.UTC, { _, now -> days?.let { now.minusDays(it) } }) { running }
+
+    @Test
+    fun `the planned days stop at the first day kept, later than, equal to and before the lowest day`() {
+        for (d in 0..120) sleepRows += today.minusDays(d.toLong())
+        val streams = listOf(state(SyncStream.SLEEP, today.minusDays(179)), state(SyncStream.HRV, today.minusDays(179)))
+
+        val later = checkNotNull(keeping(days = 59).of(TEST_USER, streams))
+        assertThat(later.daysPlanned).describedAs("today and 59 days back").isEqualTo(60)
+        assertThat(later.daysIn).isEqualTo(60)
+        assertThat(later.daysWithData).describedAs("only the days inside the kept window").isEqualTo(60)
+
+        assertThat(checkNotNull(keeping(days = 179).of(TEST_USER, streams)).daysPlanned).describedAs("equal to the lowest day").isEqualTo(180)
+        assertThat(checkNotNull(keeping(days = 365).of(TEST_USER, streams)).daysPlanned).describedAs("before the lowest day").isEqualTo(180)
+        assertThat(checkNotNull(keeping(days = null).of(TEST_USER, streams)).daysPlanned).describedAs("no choice").isEqualTo(180)
+        assertThat(checkNotNull(keeping(days = 0).of(TEST_USER, streams)).daysPlanned).describedAs("never fewer than today").isEqualTo(1)
+    }
+
+    @Test
+    fun `a failed read of the choice plans as usual`() {
+        val failing = FirstSyncProgress(modes, sleepDays, 180, clock, ZoneOffset.UTC, { _, _ -> error("db down") }) { running }
+        assertThat(checkNotNull(failing.of(TEST_USER, emptyList())).daysPlanned).isEqualTo(180)
     }
 
     @Test

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { MorningResponse as Morning, WorkoutDetail } from "@/lib/api";
 import { DASH, formatDayHeadingShort, hrvBandNote } from "@/lib/format";
+import { keepRanges } from "@/lib/rangeText";
 import "./workout-detail.css";
 import { overlapSentence } from "@/lib/workouts";
 import { useT } from "@/components/i18n/LangProvider";
@@ -84,7 +85,7 @@ function MorningMetrics({ morning, year }: { morning: Morning; year: number }) {
               recoveryKey="hrv"
               band={{ low: band?.balancedLow ?? null, high: band?.balancedUpper ?? null }}
             >
-              <p className="metricNote">{hrvBandNote(band)}</p>
+              <p className="metricNote">{keepRanges(hrvBandNote(band))}</p>
             </MetricRow>
           )}
           {morning.restingHeartRate && (

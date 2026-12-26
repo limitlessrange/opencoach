@@ -30,6 +30,7 @@ val NlComposition = CompositionDict(
         "composition.verdict.LOSS_MIXED" to "Wat je afvalt, is deels vet en deels spieren en vocht.",
         "composition.verdict.LOSS_MOSTLY_LEAN" to "Wat je afvalt, is vooral spieren en vocht.",
         "composition.verdict.STEADY" to "Vet, spieren en vocht blijven gelijk.",
+        "composition.verdict.STEADY_NO_WATER" to "Vet en spieren blijven gelijk.",
         "composition.verdict.STEADY_FAT_DOWN" to "Je gewicht blijft gelijk, maar vet daalt en spieren en vocht stijgen.",
         "composition.verdict.STEADY_FAT_UP" to "Je gewicht blijft gelijk, maar vet stijgt en spieren en vocht dalen.",
         "composition.verdict.UNCLEAR" to "Nog niet te zien hoe vet en spieren veranderen.",
@@ -58,7 +59,7 @@ val NlComposition = CompositionDict(
         "composition.chart.same" to "even hoog als op {date}",
         "composition.chart.legendLine" to "lopend gemiddelde",
         "composition.chart.legendDot" to "weegmoment",
-        "composition.chart.legendGap" to "niet gewogen",
+        "composition.chart.legendGap" to "niet gemeten",
         // END GENERATED words
     ),
 )
@@ -74,6 +75,7 @@ val EnComposition = CompositionDict(
         "composition.verdict.LOSS_MIXED" to "What you're losing is partly fat, partly muscle and water.",
         "composition.verdict.LOSS_MOSTLY_LEAN" to "What you're losing is mostly muscle and water.",
         "composition.verdict.STEADY" to "Fat, muscle and water are holding steady.",
+        "composition.verdict.STEADY_NO_WATER" to "Fat and muscle are holding steady.",
         "composition.verdict.STEADY_FAT_DOWN" to "Your weight is steady, but fat is going down and muscle and water are going up.",
         "composition.verdict.STEADY_FAT_UP" to "Your weight is steady, but fat is going up and muscle and water are going down.",
         "composition.verdict.UNCLEAR" to "It's not clear yet how fat and muscle are changing.",
@@ -102,7 +104,7 @@ val EnComposition = CompositionDict(
         "composition.chart.same" to "same as on {date}",
         "composition.chart.legendLine" to "running average",
         "composition.chart.legendDot" to "weigh-in",
-        "composition.chart.legendGap" to "not weighed",
+        "composition.chart.legendGap" to "not measured",
         // END GENERATED words
     ),
 )

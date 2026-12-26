@@ -4,7 +4,8 @@ Status: accepted (owner, 2026-12-17: the four steps, their order and the periods
 2026-12-17: §1.1, §1.3 (`ServerComposeTest`), §1.2 (`deploy/backup.sh`, `tools/backup-test.sh`) and §1.7, which reach an existing
 install only when its host takes the new `compose.yml` and `backup.sh`; §1.4 (`StartScriptTest`, `DatabaseSetupTest`) and §1.6,
 which come with the images. §1.5 (contract and words in §5) on 2026-12-18 (`AdminSecurityEndToEndTest`, the words' parity tests), which comes with
-the images and needs the new `backup.sh` for its backup item. So step 1 is done. Details marked "lead" were filled in while writing and may be changed by the build's ruling; §7 lists what the owner still decides.
+the images and needs the new `backup.sh` for its backup item. So step 1 is done. Ruled for the build on 2026-12-22: §2.1 to §2.4 here,
+§2.5, §2.6 and §3 in ADR 0049. #40 and #41 remove existing data: they stay on their branches until the owner has answered §7.1 and §7.2. Details marked "lead" were filled in while writing and may be changed by the build's ruling; §7 lists what the owner still decides.
 
 Amends ADR 0001 (raw JSON and FIT files are kept for good), ADR 0009 (routes are always stored) and ADR 0018 (§6 and §8:
 both ports open on the own network, no variables; "Not doing (here)": no 2FA) and ADR 0019 (U19.1: the login role is optional),
@@ -127,29 +128,95 @@ What makes it worse than it has to be:
 
 ### 2. Keep less
 1. **FIT files** are deleted as soon as every decoder (heart rate, route, strength) is finished with them. A file whose
-   decoding failed is kept for at most 30 days (lead). A deleted file is not fetched again.
+   decoding failed is kept for at most 30 days (lead). A deleted file is not fetched again. Build (lead, 2026-12-22; #40):
+   - Heart rate is decoded when the file is saved; only `RouteBackfill` and `StrengthBackfill` read a stored file later. So **finished** is
+     `file_status = 'DONE'` and neither `route_status` nor `strength_status` is `PENDING`. A finished file is deleted when it is
+     `garmincoach.retention.fit-file-days` old (`activity_file.stored_at`, default 1), one with a `FAILED` status after
+     `garmincoach.retention.failed-fit-file-days` (default 30). Only the `activity_file` row goes; every status stays. `JdbcActivityRepository`
+     looks for `PENDING` only, so nothing is fetched again.
+   - **A missing file never costs a result.** Today both backfills mark an activity without bytes `FAILED`, and `markRoute` then removes the
+     points there are. Both `pending…Ids` queries get `EXISTS (SELECT 1 FROM activity_file …)`.
+   - There is no decoder version, and none comes. A new or better decoder sets its status to `PENDING` in its own migration,
+     only where the `activity_file` row still exists; older activities keep what they have.
 2. **Raw Garmin JSON** is cleared after 90 days. The parsed columns stay. Three values are read from `raw` today and get
    their own storage, with a backfill, before anything is cleared: `sleepScoreFeedback`, `sleepScoreInsight`
    (`JdbcDashboardInputs`) and `heartRateValues` (`JdbcJournalQueries`). The build searches for others first. Whether the
    heart-rate series itself needs to be kept longer than 90 days is part of that ruling. Product and recipe data (Open Food
-   Facts, Mealie) is not personal and is left alone.
+   Facts, Mealie) is not personal and is left alone. Build (lead, 2026-12-22; #40; searched in core, app and SQL):
+   - These three are the only reads of personal `raw` at runtime. `heartRateValues` needs **no** storage of its own: its one caller
+     (`JournalService.kt`) reads it for open moments of today and yesterday with a usual value over 14 days
+     (`MomentRules.HR_USUAL_DAYS`), so at most 17 days back. The series is not kept longer than the rest.
+   - **V64** (after ADR 0049's V62 and V63): `sleep.score_feedback text` and `sleep.score_insight text`, filled from `raw` in the same migration; `raw` (and
+     `activity.summary_raw`) loses `NOT NULL` where it has it. `SleepRecord`, its mapping, the upsert and `JdbcDashboardInputs` use the columns. V64 clears nothing.
+   - Cleared = set to `NULL`, never `{}`. By `calendar_date`: `daily_summary`, `sleep`, `hrv`, `body_battery`, `stress`, `vo2_max`, `daily_heart_rate`,
+     `fitness_age`, `weight_entry`, `garmin_food_day`, `food_entry`. `activity.summary_raw` and `detail_raw` by `start_time`, else `first_synced_at`.
+     `heart_rate_zones` and `weight_goal` by `synced_at` (they are fetched anew every day). `detail_status` stays, so no detail is fetched again.
+   - `garmincoach.retention.raw-days`, default 90. 1 to 29 counts as 30, with one WARN at the start: the journal needs 17 days. A first import of 180 days loses its older half
+     the next night; the columns were filled when it was saved.
+   - **The job**, `scheduling/GarminDataRetention.kt`: the shape of `FeedbackRetention`, `garmincoach.retention.garmin-cron`, default `0 45 3 * * *`; per person in their own
+     `UserScope`, 200 rows per transaction, at most 20 000 rows per person per night, so a small server does its first clean-up over some nights. Idempotent (`raw IS NOT NULL`). One INFO with counts.
+   - All three settings also as `OPENCOACH_RETENTION_RAW_DAYS`, `…_FIT_FILE_DAYS`, `…_FAILED_FIT_FILE_DAYS`; `0` = keep for ever.
+   - PostgreSQL does not shrink its files by itself; the next backup is smaller. No `VACUUM FULL`: it locks the tables.
+   - The same commit changes `CLAUDE.md`, `raw-plus-parsed.md` and ADR 0001's words on `raw`.
+   - Tests: the dashboard and the journal give the same answer before and after the job; twice is once; a re-sync of the last 3 days works; a finished, a failed and a pending file; a removed file and a status set to `PENDING` leaves the route standing; `0` keeps; two people.
 3. **Routes are off for new users.** Someone who has not turned them on gets no stored points, and no coordinates in `raw`
-   either, if Garmin's activity JSON turns out to hold them. Existing users keep their setting on.
+   either, if Garmin's activity JSON turns out to hold them. Existing users keep their setting on. Build (lead, 2026-12-22; #41, after #40: a
+   kept FIT file holds the whole track):
+   - It does hold them: `startLatitude`, `startLongitude`, `endLatitude`, `endLongitude` and `locationName` in the search result, and in the detail also inside
+     `summaryDTO` and every `splitSummaries[]`. Nothing reads them, and with routes **on** they would give away the very start that §2.4 cuts off. So they are taken out
+     of the JSON **for everyone**, before it is stored: every key, at any depth, whose name contains `latitude` or `longitude`, and `locationName`. What is stored already is done by the
+     nightly job, with the same function, for rows whose JSON still has such a key.
+   - **V65**: `route_settings` (`user_id` primary key, `routes boolean NOT NULL`, `updated_at`; RLS and grant as V46), a row with `true` for every existing user; no row = off. `activity.route_status` also
+     allows `OFF`; `activity.route_trimmed boolean NOT NULL DEFAULT false` (§2.4). `DataTables.kt` and `OwnTables.kt` gain the table (exported, never cleared).
+   - **Off:** the route decoder does not run, status `OFF`, no points. The FIT file goes in the first night after its other decoders are done, also when one failed and also when the host keeps files (`0`).
+   - `GET` / `PUT /api/account/routes` `{"on":bool}`; turning off needs `"confirmed": true`, else `409 ROUTES_CONFIRM_REQUIRED`; the demo refuses the PUT. **Turning off** removes all stored points and sets
+     `DONE`, `PENDING` and `FAILED` to `OFF`, in that request, for good. **Turning on** sets `OFF` to `PENDING` where the file is still there; otherwise it counts from the next workout.
+   - Clients: a switch "Routes bewaren" on the page *Hoe lang bewaren* (ADR 0049 §2.6), and nothing else: a workout without a route already draws none.
+     It reads and draws on its own: when the periods of that page cannot be read, the switch still stands there under the error, because it is the only way to turn routes off.
 4. **Start and end are cut off** every stored route, 200 m each (lead), also from the routes that are there already.
    Distance and time come from the activity and do not change. Limit: many routes from one door still point at a
-   neighbourhood.
+   neighbourhood. Build (lead, 2026-12-22; #41):
+   - One pure function, `RouteTrim` in `core/route`, for new and stored routes, on the points before thinning out. It adds up the straight distance from point to point and drops
+     every point less than 200 m from the start and less than 200 m from the end, along the route. The cut never falls inside a pair of points, so it is 200 m or a little more. The number is a constant, not a setting.
+   - A **gap** counts as the straight line across it. A hop faster than 50 m/s is a GPS jump and counts as 0; otherwise one wrong first point would use up the 200 m and leave the front door in.
+   - Fewer than two points left (**shorter than about 400 m**, laps in a hall): no route, status `NONE`.
+   - **Sharpened after the review of the build (lead, 2026-12-22): distance along the route alone does not hide a door.** Mowing the lawn, laps round the block or ten minutes of
+     GPS noise at the door use up 200 m without leaving. So a point is kept only when it is **also 200 m in a straight line** from the start and from the end, everywhere on the route:
+     a loop that passes the door halfway gets a gap there too. The start is the first point that is not a GPS jump: over 50 m/s, or over 3 times the fastest speed the points carry.
+     When that is in doubt, all candidates count as the door: every point that comes right after a jump within the first 200 m along the route, and mirrored at the end (a wrong position is often recorded twice).
+     New routes are cut before thinning out. Price, accepted: laps on a 400 m track lose their route.
+   - **A stored route was thinned out, and thinned hops can hide a wrong first position.** So while its FIT file is still there, the night cuts it from the file (the full track, then thinned out as a new one), and a file
+     never goes before its route is cut. At most 200 files per person per night, a constant; the rest waits with its file. Without a file, or when it does not decode, the stored points are cut, with the first two and the last two all counting as the door.
+   - Limits, told to the owner: a position that drifts slowly from an indoor start looks like walking, so the door can stay closer by than 200 m; a route that starts and ends elsewhere and passes home still shows it.
+   - A **loop** is cut on both sides of the door. Limit: the hole in the drawing then lies around the home. Accepted: the API gives metres, no coordinates (ADR 0009 §6).
+   - Turning routes off lets the FIT files of that person go whatever the route's status is, also `NONE` and `FAILED`. The cut takes the settings row before the activity (one lock order).
+   - The name of a workout is not changed: Garmin often puts the place in it, and people know the workout by it. The release note says so. The demo user and the stub's people have routes on.
+   - `route_trimmed` makes it once only: new routes are saved cut and `true`; the nightly job does the stored ones (`DONE` and `false`), one activity per transaction.
+   - Distance, time, heart rate and `t` of every point do not change; the first point simply has a later `t`. Under the map, both clients: `route.cut`.
+   - **The line is broken where the route was cut halfway**, else it runs straight through the hole around the home, over a road nobody took. Both clients: no line between two points whose `t` differs more
+     than the larger of 20 s and 3 times the median step of that route (an even number of steps: the lower one of the two in the middle). No direction arrow there, a part of one point draws nothing. Cases: `0046-fixtures/route-breaks.json`.
+   - Tests: straight, loop, 399 m, 401 m, 450 m, a gap of 300 m at the start, a jump, two points, twice is once; no `latitude` in any stored JSON; off, on, off again; a new user has no row.
+
+   | Key | NL | EN |
+   |---|---|---|
+   | route.cut | Binnen 200 meter van je start en einde staat je route er niet op. | Your route is left out within 200 metres of where you started and finished. |
+   | routes.title | Routes bewaren | Keep routes |
+   | routes.note | De kaart van je buitentrainingen. Uit betekent dat deze server geen routes van je bewaart. | The map of your outdoor workouts. Off means this server keeps no routes of yours. |
+   | routes.confirm | Al je bewaarde routes worden nu verwijderd. Dit kan niet ongedaan worden. | All your stored routes are deleted now. This cannot be undone. |
+   | routes.confirmVerb | Routes verwijderen | Delete routes |
 5. **A period per person** for their own history and, separately, coach chats. The default is "keep everything": comparing
-   over years is what the product is for.
+   over years is what the product is for. Build: ADR 0049 §2 (#46).
 6. **Export and delete.** Everyone can download their own data (never a key or token) and delete their own account, both
    after entering the password again. Deleting covers what deleting by an admin covers today; the owner account stays
-   protected (ADR 0019 U8). The page says that older backups still hold the data.
+   protected (ADR 0019 U8). The page says that older backups still hold the data. Build: ADR 0049 §1 (#45).
 
 Clearing is final, also on existing installs. The release notes say so first, advise a backup, and name the setting that
 turns the 90 days off (`0` = keep). The first clean-up runs after that release is installed, never as part of a migration.
 
 ### 3. Accounts
 A second factor (TOTP with recovery codes, or passkeys: ruled at the build) and a list of signed-in devices that can be
-ended one by one. Optional per person; the Veiligheid page shows admins without one.
+ended one by one. Optional per person; the Veiligheid page shows admins without one. Ruled 2026-12-22: TOTP with recovery codes,
+no passkeys. Build, contract and words, also of the Veiligheid item: ADR 0049 §3 (#47).
 
 ### 4. Encrypt the most sensitive fields
 Coach chats, free text and route points are sealed in the database with the server's key (`SecretCipher`). It protects a
@@ -171,11 +238,36 @@ because §1.2 and §2 take away most of what it would protect; check then whethe
   `{date}` is `lastAt` in the device's zone, formatted as the users page's "Laatst opgehaald". `{n}` is `admins`. A
   failed read shows the client's usual load error with a retry; `403` shows `err.ADMIN_REQUIRED` (ADR 0019 words).
 
+Overview and guides (lead, 2026-12-21; #42, #44; replaces "nothing links"):
+- **Overview line**, under the intro and the intro's guide link (they belong together; design review 2026-12-22), on a loaded page only: the number of items with state ACT (the client's own
+  *Verbinding* included): one `security.summary.actOne`, more `security.summary.act`; none, but an UNKNOWN or a state the
+  client does not know: `security.summary.unknown`; else `security.summary.ok`. NOT_AVAILABLE and *Versie* do not count.
+- **The "Veiligheid ›" row in Beheer** carries the same verdict as its value: `security.state.act`, `security.state.unknown`
+  or `security.state.ok`. It is one more read when Beheer is drawn (admins only); while it loads or when it fails the row has no
+  value and still opens the page. Nothing announces it.
+- **Guides.** What the text used to call "zie deploy/README.md, het stuk …" is one link under the text, to the public README
+  (`https://github.com/limitlessrange/opencoach/blob/main/deploy/README.md` + anchor; a new tab on the web, the in-app Safari
+  page in the app, whose hosts gain `github.com`), with the clients' existing mark for an outside link: intro `guide.disk`
+  `#encrypt-the-servers-disk`; https ACT `guide.https` `#one-time-setup`; loginRole ACT and UNKNOWN `guide.loginRole`
+  `#the-apps-rights-in-the-database`; backup ACT and UNKNOWN `guide.backup` `#backups`; version `guide.version` `#day-to-day`.
+  An item that is OK, or whose state the client does not know, has no link.
+- **Login off (#43).** On `404 AUTH_DISABLED` there are no users to manage and no page to read: the *Gebruikers* and *Veiligheid*
+  rows are not drawn, in both clients. The app's Mealie server row stays; the web draws no Beheer then, as before.
+
 ### Words (§5; NL / EN; clients copy verbatim)
 | Key | NL | EN |
 |---|---|---|
 | security.title | Veiligheid | Security |
-| security.intro | Wat deze server over zijn eigen veiligheid kan zien, en wat je kunt doen. Wat hij niet kan zien, staat hier niet, zoals of de schijf versleuteld is: zie deploy/README.md, het stuk "Encrypt the server's disk". | What this server can see about its own safety, and what you can do. What it cannot see is not here, such as whether its disk is encrypted: see deploy/README.md, the part "Encrypt the server's disk". |
+| security.intro | Wat deze server over zijn eigen veiligheid kan zien, en wat je kunt doen. Wat hij niet kan zien, staat hier niet, zoals of de schijf versleuteld is. | What this server can see about its own safety, and what you can do. What it cannot see is not here, such as whether its disk is encrypted. |
+| security.guide.disk | Lees hoe je de schijf versleutelt | Read how to encrypt the disk |
+| security.guide.https | Lees hoe je https instelt | Read how to set up https |
+| security.guide.loginRole | Lees over de rechten in de database | Read about the rights in the database |
+| security.guide.backup | Lees hoe je back-ups maakt | Read how to make backups |
+| security.guide.version | Lees hoe je bijwerkt | Read how to update |
+| security.summary.ok | Alles wat hier staat, is in orde. | Everything shown here is OK. |
+| security.summary.actOne | 1 punt vraagt actie. | 1 item needs action. |
+| security.summary.act | {n} punten vragen actie. | {n} items need action. |
+| security.summary.unknown | Geen punt vraagt actie, maar niet alles is te zien. | No item needs action, but not everything can be seen. |
 | security.state.ok | In orde | OK |
 | security.state.act | Actie nodig | Needs action |
 | security.state.unknown | Onbekend | Unknown |
@@ -183,20 +275,20 @@ because §1.2 and §2 take away most of what it would protect; check then whethe
 | security.unknownState | Deze versie van de app kent dit antwoord van de server nog niet. Werk de app bij. | This version of the app does not know this answer from the server yet. Update the app. |
 | security.https.title | Verbinding | Connection |
 | security.https.ok | Je verbinding met deze server is versleuteld (https). | Your connection to this server is encrypted (https). |
-| security.https.act | Je verbinding met deze server is niet versleuteld: wie op hetzelfde netwerk zit, kan je wachtwoord en gegevens meelezen. Zet er een reverse proxy met https voor en gebruik daarna het adres met https://. Zie deploy/README.md, het stuk "One-time setup", stap 2. | Your connection to this server is not encrypted: anyone on the same network can read your password and data. Put a reverse proxy with https in front of it and then use the address with https://. See deploy/README.md, the part "One-time setup", step 2. |
+| security.https.act | Je verbinding met deze server is niet versleuteld: wie op hetzelfde netwerk zit, kan je wachtwoord en gegevens meelezen. Zet er een reverse proxy met https voor en gebruik daarna het adres met https://. | Your connection to this server is not encrypted: anyone on the same network can read your password and data. Put a reverse proxy with https in front of it and then use the address with https://. |
 | security.https.unknown | Je opent OpenCoach op de server zelf. Of anderen het via https bereiken, is hier niet te zien. | You are opening OpenCoach on the server itself. Whether others reach it over https cannot be seen here. |
 | security.loginRole.title | Rechten in de database | Rights in the database |
 | security.loginRole.ok | De server werkt met een eigen databaserol die alleen gegevens mag lezen en schrijven. | The server uses a database role of its own that may only read and write data. |
-| security.loginRole.act | De server werkt met de rechten van de eigenaar van de database. Start hem met het image van OpenCoach, zonder eigen startcommando. Zie deploy/README.md, het stuk "The app's rights in the database". | The server runs with the rights of the database's owner. Start it with the OpenCoach image, without a start command of your own. See deploy/README.md, the part "The app's rights in the database". |
-| security.loginRole.unknown | De server kon zijn eigen rechten in de database niet nagaan. Zie deploy/README.md, het stuk "The app's rights in the database". | The server could not check its own rights in the database. See deploy/README.md, the part "The app's rights in the database". |
+| security.loginRole.act | De server werkt met de rechten van de eigenaar van de database. Start hem met het image van OpenCoach, zonder eigen startcommando. | The server runs with the rights of the database's owner. Start it with the OpenCoach image, without a start command of your own. |
+| security.loginRole.unknown | De server kon zijn eigen rechten in de database niet nagaan. | The server could not check its own rights in the database. |
 | security.backup.title | Back-up | Backup |
 | security.backup.ok | De laatste versleutelde back-up is van {date}, gemeld door backup.sh. Of dat bestand en je herstelsleutel er nog zijn, kan de server niet zien. | The last encrypted backup is from {date}, as reported by backup.sh. Whether that file and your recovery key still exist, the server cannot see. |
-| security.backup.act | De laatste versleutelde back-up is van {date}, meer dan twee dagen geleden. Kijk of backup.sh nog elke nacht draait. Zie deploy/README.md, het stuk "Backups". | The last encrypted backup is from {date}, more than two days ago. Check that backup.sh still runs every night. See deploy/README.md, the part "Backups". |
-| security.backup.unknown | Deze server heeft nog geen versleutelde back-up gemeld gekregen. Maak je nog geen back-ups, of gebruik je een oudere backup.sh die dit niet meldt? Zie deploy/README.md, het stuk "Backups". | This server has not been told of an encrypted backup yet. Are you not making backups yet, or using an older backup.sh that does not report it? See deploy/README.md, the part "Backups". |
+| security.backup.act | De laatste versleutelde back-up is van {date}, meer dan twee dagen geleden. Kijk of backup.sh nog elke nacht draait. | The last encrypted backup is from {date}, more than two days ago. Check that backup.sh still runs every night. |
+| security.backup.unknown | Deze server heeft nog geen versleutelde back-up gemeld gekregen. Maak je nog geen back-ups, of gebruik je een oudere backup.sh die dit niet meldt? | This server has not been told of an encrypted backup yet. Are you not making backups yet, or using an older backup.sh that does not report it? |
 | security.secondFactor.title | Tweede stap bij inloggen | Second sign-in step |
 | security.secondFactor.notAvailable | OpenCoach kent nog geen tweede stap bij inloggen. Beheerders op deze server: {n}. Zij loggen in met alleen een wachtwoord: geef elk een lang wachtwoord dat nergens anders wordt gebruikt, en maak niet meer beheerders dan nodig. | OpenCoach has no second sign-in step yet. Admins on this server: {n}. They sign in with a password only: give each a long password used nowhere else, and make no more admins than needed. |
 | security.version.title | Versie | Version |
-| security.version.text | {version}. De server kijkt niet zelf of er een nieuwere is. Bijwerken: zie deploy/README.md, het stuk "Day to day". | {version}. The server does not check for a newer one by itself. To update: see deploy/README.md, the part "Day to day". |
+| security.version.text | {version}. De server kijkt niet zelf of er een nieuwere is. | {version}. The server does not check for a newer one by itself. |
 
 ## Not chosen
 - **Data the server itself cannot read** (a key derived from the password, or end to end). Sync, the coach, the daily note
@@ -220,7 +312,11 @@ does rest with the project: safe defaults, and images people can trust.
 - Tests that hold the promises: no port on another address by default (compose file), no plain data in a backup, nothing
   older than its period after a clean-up, no coordinates for a user with routes off, an export without secrets.
 - The owner's server runs its own compose file in the homelab repo. §1.1 to §1.3 do not reach it by themselves, and its
-  nightly updater makes its own `pg_dumpall`: both need a separate change there (BL-256).
+  nightly updater makes its own `pg_dumpall`: both need a separate change there (BL-256). Done 2026-12-21 (#27, homelab
+  a13145b): §1.1 and §1.3 as in `deploy/compose.yml` (the backend port on 127.0.0.1, the database on an internal network,
+  read-only containers without capabilities; the frontend port stays open for the proxy, and the firewall lets only the
+  home network reach it). The updater's dumps stay unencrypted (0700); it keeps the newest 3 per stack, and older ones are
+  only in the encrypted nightly backup.
 
 ## 7. Open, for the owner
 1. May the clean-up (§2.1, §2.2) and the cut-off (§2.4) run on the existing data of existing installs? Written as yes.

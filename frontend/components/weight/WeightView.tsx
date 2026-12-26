@@ -151,9 +151,9 @@ export function WeightView() {
         <p className="gw-latest num" aria-hidden="true">
           {lead && <span className="gw-kg">{lead}</span>}
           <span className={lead ? "gw-when" : undefined}>
-            {latest.slice(lead.length)}
-            {/* E46 (O3 fix 2 C4): the dot stays with the readout and "zelf ingevoerd" never splits from it */}
-            {latestManual && ` ·\xA0${n("nog.weight.manual")}`}
+            {/* E46 (#189): both dots stay with the word before them, so no line starts with one; "zelf ingevoerd" is one word group (its own no-break space) */}
+            {latest.slice(lead.length).replace(/^ ·/, "\xA0·")}
+            {latestManual && `\xA0· ${n("nog.weight.manual")}`}
           </span>
         </p>
         <p className="gw-sent" data-testid="trend" aria-hidden="true">

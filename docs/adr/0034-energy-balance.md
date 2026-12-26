@@ -66,7 +66,8 @@ The next free migration is **V49** (last: `V48__coach_note_feel_ask.sql`).
 2. **Tabs.** Order: Vandaag · [Energie] · Coach · [Eten] · [Week] · Verloop. When the start screen is Energie (below),
    Energie is the first tab. ⌘1-n follow the visible tabs. Six tabs (Energie, Eten and Week all on) would break the
    iPhone's five-tab rule (`App.kt:62-65`): on compact width (iPhone app, web below 700 px) **Week leaves the tab bar**
-   and is reached from Vandaag's "Gepland" row; regular width shows all six. (Open question Q1.)
+   and is reached from Vandaag's "Gepland" row; regular width shows all six, in the iPad app from a window of
+   1000 pt wide; under that the same five as compact (#93, 2026-12-22, `docs/design/v5/p1-app-rulings.md`).
 3. **Start screen** (owner decision 2). `user_display.start_screen` `TODAY | ENERGY`, set in Instellingen › Weergave
    and as a row "Begin de app met Energie" that appears under the Energie row (Functies, flow step 2) once Energie is on.
    Effective value = `TODAY` while Energie is off (the stored value stays). App: the tab selected at launch and after

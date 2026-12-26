@@ -457,6 +457,38 @@ class FunctionsUiTest {
         assertFalse(has("Om je week te plannen"), "no week plan in the lead")
     }
 
+    // ADR 0033 section 12.5 (2026-12-24, #188): the empty chat names only parts that are on.
+    private fun ComposeUiTest.emptyChat(functions: String, intakeDone: Boolean) {
+        val profile = read("plan-profile").replace(Regex("\"intakeDone\"\\s*:\\s*\\w+"), "\"intakeDone\": $intakeDone")
+        val routes = mapOf("/api/functions" to functions, "/api/coach/messages" to """{"messages":[],"hasMore":false}""", "/api/coach/profile" to profile)
+        setContent {
+            Host(routes) { h ->
+                androidx.compose.runtime.LaunchedEffect(h) { h.stores.functions.onForeground() }
+                dev.opencoach.mobile.ui.screens.plan.CoachChatScreen(h.stores.chat, h.stores.plan, h.stores.coach, onBack = null, onOpenSettings = {})
+            }
+        }
+    }
+
+    @Test
+    fun `the empty chat with Weekplan and Eten off asks about your training or your weight`() = runDesktopComposeUiTest(393, 1200) {
+        emptyChat(off, intakeDone = true)
+        waitUntil(timeoutMillis = 10_000) { has(w["chat.empty.noWeek"]) }
+        assertFalse(has("je week"), "Weekplan is off")
+    }
+
+    @Test
+    fun `the empty chat before the intake with Weekplan and Eten off names the goals alone`() = runDesktopComposeUiTest(393, 1200) {
+        emptyChat(off, intakeDone = false)
+        waitUntil(timeoutMillis = 10_000) { has(w["chat.intro.body.goals"]) }
+        assertFalse(has("wat je eet") || has("vaste trainingen"), "both are off")
+    }
+
+    @Test
+    fun `the empty chat with everything on keeps its sentence`() = runDesktopComposeUiTest(393, 1200) {
+        emptyChat(read("adr33-functions-all-on"), intakeDone = true)
+        waitUntil(timeoutMillis = 10_000) { has(nl.plan["chat.empty"]) }
+    }
+
     // E60 / A6: a code this app does not know never leaves the card under-disclosing: the full ADR 0021 list shows.
     @Test
     fun `an unknown coachSends code shows the full optin sends`() = runDesktopComposeUiTest(393, 1800) {

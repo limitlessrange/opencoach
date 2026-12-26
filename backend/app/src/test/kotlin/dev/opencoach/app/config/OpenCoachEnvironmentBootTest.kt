@@ -1,5 +1,6 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.FeedbackProperties
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.boot.WebApplicationType

@@ -3,13 +3,16 @@ package dev.opencoach.mobile.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
@@ -18,8 +21,10 @@ import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
+import dev.opencoach.mobile.ui.screens.today.SWAP_REST_MS
 import dev.opencoach.mobile.ui.screens.today.TodayScreen
 import dev.opencoach.mobile.ui.screens.today.TodayTags
+import dev.opencoach.mobile.ui.screens.workouts.FeelTags
 import dev.opencoach.mobile.ui.snapshot.Snapshots
 import dev.opencoach.mobile.ui.theme.GcTheme
 import java.io.File
@@ -44,7 +49,7 @@ class TodayNoteUiTest {
     }
 
     private fun run(
-        answers: Answers, height: Int = 1400, lang: Lang = Lang.NL,
+        answers: Map<String, String>, height: Int = 1400, lang: Lang = Lang.NL,
         body: androidx.compose.ui.test.ComposeUiTest.(pushed: MutableList<Pair<String, String>>, host: () -> AppHost) -> Unit,
     ) = runDesktopComposeUiTest(393, height) {
         val pushed = mutableListOf<Pair<String, String>>()
@@ -132,8 +137,12 @@ class TodayNoteUiTest {
             waitUntil(timeoutMillis = 10_000) { (host().stores.today.note.state.value as? dev.opencoach.mobile.state.LoadState.Data)?.value?.text != null }
             waitForIdle()
             assertTrue(!noteShown(), "the card is not inserted above the reader")
-            repeat(4) { onRoot().performTouchInput { swipeDown() } }
+            // Back without a gesture: a swipe down at the top is a pull to refresh, which loads the note again (retro 063: red now and then).
+            val landings = host().stores.today.note.landings
+            onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange), useUnmergedTree = true)[0]
+                .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -100_000f) }
             waitForIdle()
+            assertEquals(landings, host().stores.today.note.landings, "nothing loaded the note on the way up")
             val backAt = onAllNodesWithTag(TodayTags.DATE, useUnmergedTree = true).fetchSemanticsNodes().first().positionInRoot.y
             assertTrue(backAt >= 0f, "the page is back at the top (the date line is at $backAt)")
             assertTrue(!noteShown(), "back at the top it still waits for a load")
@@ -170,6 +179,85 @@ class TodayNoteUiTest {
             onRoot().performTouchInput { swipeDown(startY = top + 20f, endY = bottom - 100f, durationMillis = 600) }
             waitUntil(timeoutMillis = 10_000) { noteShown() }
         }
+    }
+
+    private val asks = File(fixtures, "adr27-coach-note-feel-ask.json").readText()
+    private val feelPut = "PUT /api/workouts/99002077900/feel"
+
+    private fun androidx.compose.ui.test.ComposeUiTest.has(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `a note that asks has the two answers as elements of their own and one tap saves`() =
+        run(mapOf("/api/coach/note" to asks, feelPut to """{"feel":"HARD","updatedAt":"2026-12-01T09:00:00Z"}""")) { pushed, _ ->
+            waitUntil(timeoutMillis = 10_000) { has(FeelTags.HARD) }
+            val note = onAllNodesWithTag(TodayTags.NOTE).fetchSemanticsNodes().single()
+            assertTrue(note.config.getOrNull(SemanticsProperties.ContentDescription)?.single().orEmpty().endsWith("Hoe ging je duurloop van gisteren?"))
+            assertEquals("Reageer", note.config.getOrNull(SemanticsActions.OnClick)?.label)
+            val good = onAllNodesWithTag(FeelTags.GOOD).fetchSemanticsNodes().single()
+            assertTrue(good.positionInRoot.y >= note.positionInRoot.y + note.size.height, "the answers stand under the spoken note")
+            val reply = { onAllNodesWithTag(TodayTags.NOTE_REPLY, useUnmergedTree = true).fetchSemanticsNodes().single().positionInRoot.y }
+            val before = reply()
+            onAllNodesWithTag(FeelTags.HARD)[0].performClick()
+            waitUntil(timeoutMillis = 10_000) { has(TodayTags.NOTE_SAVED) }
+            waitForIdle()
+            val saved = onAllNodes(androidx.compose.ui.test.hasText("Opgeslagen: Zwaar")).fetchSemanticsNodes().single()
+            assertEquals(androidx.compose.ui.semantics.LiveRegionMode.Polite, saved.config.getOrNull(SemanticsProperties.LiveRegion), "it is said without a touch")
+            assertTrue(!has(FeelTags.GOOD) && !has(FeelTags.HARD), "the answer took the buttons' place")
+            assertEquals(before, reply(), "nothing under it moved")
+            assertTrue(pushed.isEmpty(), "answering opens nothing")
+            mainClock.advanceTimeBy(SWAP_REST_MS + 100)
+            onAllNodes(androidx.compose.ui.test.hasText("Wijzig") and androidx.compose.ui.test.hasTestTag(TodayTags.NOTE_CHANGE))[0].performClick()
+            waitForIdle()
+            assertTrue(has(FeelTags.GOOD) && has(FeelTags.HARD) && !has(TodayTags.NOTE_SAVED), "Wijzig brings the buttons back")
+            assertEquals(before, reply(), "and still nothing moved")
+        }
+
+    @Test
+    fun `the second tap of a double tap does not land on what took its place`() =
+        run(mapOf("/api/coach/note" to asks, feelPut to """{"feel":"HARD","updatedAt":"2026-12-01T09:00:00Z"}""")) { _, host ->
+            waitUntil(timeoutMillis = 10_000) { has(FeelTags.HARD) }
+            val answer = { host().stores.today.noteFeel.answers.value[99002077900L] }
+            onAllNodesWithTag(FeelTags.HARD)[0].performClick()
+            // The clock stands still from here, so the taps below come within the rest however slow the machine is.
+            waitUntil(timeoutMillis = 10_000) { answer()?.saved != null }
+            mainClock.autoAdvance = false
+            while (!has(TodayTags.NOTE_CHANGE)) mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeByFrame()
+            onAllNodesWithTag(TodayTags.NOTE_CHANGE)[0].performClick()
+            mainClock.advanceTimeByFrame()
+            assertTrue(answer()?.saved != null, "a tap right after the save does not reopen the question")
+            mainClock.advanceTimeBy(SWAP_REST_MS + 100)
+            onAllNodesWithTag(TodayTags.NOTE_CHANGE)[0].performClick()
+            while (!has(FeelTags.HARD)) mainClock.advanceTimeByFrame()
+            mainClock.advanceTimeByFrame()
+            onAllNodesWithTag(FeelTags.HARD)[0].performClick()
+            mainClock.advanceTimeByFrame()
+            assertEquals(null, answer(), "a tap right after Wijzig answers nothing")
+            mainClock.advanceTimeBy(SWAP_REST_MS + 100)
+            onAllNodesWithTag(FeelTags.HARD)[0].performClick()
+            assertTrue(answer() != null, "a later tap does")
+        }
+
+    @Test
+    fun `a failed answer says so and keeps the buttons, a refused one takes them away`() {
+        run(mapOf("/api/coach/note" to asks, feelPut to "500 {\"code\":\"BOOM\"}")) { _, _ ->
+            waitUntil(timeoutMillis = 10_000) { has(FeelTags.GOOD) }
+            onAllNodesWithTag(FeelTags.GOOD)[0].performClick()
+            waitUntil(timeoutMillis = 10_000) { has(TodayTags.NOTE_NOT_SAVED) }
+            assertTrue(has(FeelTags.GOOD), "it can be tried again")
+        }
+        run(mapOf("/api/coach/note" to asks, feelPut to "409 {\"code\":\"FEEL_CLOSED\"}")) { _, _ ->
+            waitUntil(timeoutMillis = 10_000) { has(FeelTags.GOOD) }
+            onAllNodesWithTag(FeelTags.GOOD)[0].performClick()
+            waitUntil(timeoutMillis = 10_000) { !has(FeelTags.GOOD) }
+            assertTrue(noteShown() && !has(TodayTags.NOTE_NOT_SAVED), "the note stays, without an error")
+        }
+    }
+
+    @Test
+    fun `a note that asks nothing has no answers`() = run(Answers(ready)) { _, _ ->
+        waitUntil(timeoutMillis = 10_000) { noteShown() }
+        assertTrue(!has(FeelTags.GOOD) && !has(FeelTags.HARD))
     }
 
     @Test

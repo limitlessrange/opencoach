@@ -2,7 +2,7 @@ package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
 import dev.opencoach.app.integrations.IntegrationsService
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.model.UserId
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier

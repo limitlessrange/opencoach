@@ -27,15 +27,16 @@ import dev.opencoach.core.model.WeightEntry
 import dev.opencoach.core.model.WeightGoal
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.ProgressSnapshot
-import dev.opencoach.core.port.ActivityPage
-import dev.opencoach.core.port.ActivityRepository
-import dev.opencoach.core.port.GarminDataSource
-import dev.opencoach.core.port.GarminDataSources
-import dev.opencoach.core.port.PendingActivity
-import dev.opencoach.core.port.ProgressSnapshotRepository
-import dev.opencoach.core.port.SyncRunRepository
-import dev.opencoach.core.port.SyncStateRepository
-import dev.opencoach.core.port.WellnessRepository
+import dev.opencoach.core.sync.port.ActivityPage
+import dev.opencoach.core.sync.port.ActivityRepository
+import dev.opencoach.core.sync.port.FailedRetryRule
+import dev.opencoach.core.sync.port.GarminDataSource
+import dev.opencoach.core.sync.port.GarminDataSources
+import dev.opencoach.core.sync.port.PendingActivity
+import dev.opencoach.core.sync.port.ProgressSnapshotRepository
+import dev.opencoach.core.sync.port.SyncRunRepository
+import dev.opencoach.core.sync.port.SyncStateRepository
+import dev.opencoach.core.sync.port.WellnessRepository
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -242,7 +243,12 @@ class FakeActivityRepository : ActivityRepository {
         val fileAttempts: Int = 0,
         val file: ActivityFile? = null,
         val reasons: List<String> = emptyList(),
+        val detailFailedAt: Instant? = null,
+        val fileFailedAt: Instant? = null,
     )
+
+    /** The time of a failed attempt, and what [findFailedDue] counts from: a test moves it on. */
+    var now: Instant = Instant.EPOCH
 
     private val byUser = mutableMapOf<UserId, LinkedHashMap<Long, Row>>()
 
@@ -275,6 +281,28 @@ class FakeActivityRepository : ActivityRepository {
             )
         }
 
+    override fun findFailedDue(userId: UserId, rule: FailedRetryRule, limit: Int): List<PendingActivity> {
+        fun due(failed: Boolean, at: Instant?, attempts: Int) =
+            failed && (at == null || !at.isAfter(now.minus(if (attempts >= rule.slowFromAttempts) rule.slowAfter else rule.after)))
+        return rows(userId).values
+            .map {
+                it to PendingActivity(
+                    it.summary.activityId,
+                    due(it.detailStatus == ActivityDetailStatus.FAILED, it.detailFailedAt, it.detailAttempts),
+                    due(it.fileStatus == ActivityFileStatus.FAILED, it.fileFailedAt, it.fileAttempts),
+                )
+            }
+            .filter { (_, pending) -> pending.needsDetail || pending.needsFile }
+            .sortedBy { (row, pending) ->
+                listOfNotNull(
+                    (row.detailFailedAt ?: Instant.MIN).takeIf { pending.needsDetail },
+                    (row.fileFailedAt ?: Instant.MIN).takeIf { pending.needsFile },
+                ).min()
+            }
+            .take(limit)
+            .map { (_, pending) -> pending }
+    }
+
     override fun saveDetail(userId: UserId, detail: ActivityDetail) =
         update(userId, detail.activityId) { it.copy(detail = detail, detailStatus = ActivityDetailStatus.DONE) }
 
@@ -283,7 +311,7 @@ class FakeActivityRepository : ActivityRepository {
 
     override fun recordDetailFailure(userId: UserId, activityId: Long, reason: String, maxAttempts: Int) = update(userId, activityId) {
         val attempts = it.detailAttempts + 1
-        it.copy(reasons = it.reasons + reason, detailAttempts = attempts, detailStatus = if (attempts >= maxAttempts) ActivityDetailStatus.FAILED else it.detailStatus)
+        it.copy(reasons = it.reasons + reason, detailAttempts = attempts, detailFailedAt = now, detailStatus = if (attempts >= maxAttempts) ActivityDetailStatus.FAILED else it.detailStatus)
     }
 
     override fun saveFile(userId: UserId, file: ActivityFile) =
@@ -294,7 +322,7 @@ class FakeActivityRepository : ActivityRepository {
 
     override fun recordFileFailure(userId: UserId, activityId: Long, reason: String, maxAttempts: Int) = update(userId, activityId) {
         val attempts = it.fileAttempts + 1
-        it.copy(reasons = it.reasons + reason, fileAttempts = attempts, fileStatus = if (attempts >= maxAttempts) ActivityFileStatus.FAILED else it.fileStatus)
+        it.copy(reasons = it.reasons + reason, fileAttempts = attempts, fileFailedAt = now, fileStatus = if (attempts >= maxAttempts) ActivityFileStatus.FAILED else it.fileStatus)
     }
 
     private fun update(userId: UserId, id: Long, change: (Row) -> Row) {

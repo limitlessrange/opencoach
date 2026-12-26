@@ -15,15 +15,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -41,11 +44,17 @@ import dev.opencoach.mobile.text.EffectModel
 import dev.opencoach.mobile.text.MetricLine
 import dev.opencoach.mobile.text.ProgressModel
 import dev.opencoach.mobile.ui.components.Hairline
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.markAlignment
 import dev.opencoach.mobile.ui.components.Metric
 import dev.opencoach.mobile.ui.components.MetricMark
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.screens.today.tickTop
 import dev.opencoach.mobile.ui.components.WatZieJe
 import dev.opencoach.mobile.ui.components.drawMetricShape
+import dev.opencoach.mobile.ui.components.atFirstLine
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.theme.Gc
 
 // The Wat werkt parts of design v2 §7: EffectCard (iPhone), EffectRow + compact gauge (iPad), the evidence detail,
@@ -66,7 +75,9 @@ internal fun EffectHeadline(e: EffectModel, withWhen: Boolean, modifier: Modifie
     val c = Gc.colors
     Row(modifier, verticalAlignment = Alignment.Top) {
         e.metric.mark()?.let { m ->
-            Box(Modifier.heightIn(min = 22.dp).padding(end = 6.dp), contentAlignment = Alignment.Center) { MetricMark(m) }
+            // At an accessibility size the headline wraps and the mark stands at its FIRST line, not at the top of a box of one usual line (#323, review 5).
+            if (Gc.a11y.accessibilitySize) Box(Modifier.padding(end = 6.dp).atFirstLine(Gc.type.takeaway, 12.dp)) { MetricMark(m) }
+            else Box(Modifier.heightIn(min = 22.dp).padding(end = 6.dp), contentAlignment = Alignment.Center) { MetricMark(m) }
         }
         Text(
             buildAnnotatedString {
@@ -79,13 +90,44 @@ internal fun EffectHeadline(e: EffectModel, withWhen: Boolean, modifier: Modifie
     }
 }
 
+internal const val EFFECT_META_TAG = "effect.meta"
+internal const val PROGRESS_NAME_TAG = "effect.progress.name"
+internal const val PROGRESS_TALLY_TAG = "effect.progress.tally"
+internal const val BODY_TEXT_TAG = "effect.body.text"
+internal const val BODY_TALLY_TAG = "effect.body.tally"
+
 /** "duidelijk · teken van belasting · 6 keer · 5 van 6 hoger": size word bold, the rest ink2. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EffectMeta(e: EffectModel, modifier: Modifier = Modifier) {
     val c = Gc.colors
     val rest = listOfNotNull(e.valenceWord, e.countText, e.consistencyText)
-    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    // At an accessibility size the parts stand under each other with no dot between them (a dot at the end of a line or the start of the next stood
+    // alone); spoken as the one line it is (C14).
+    if (Gc.a11y.accessibilitySize) {
+        val spoken = (listOf(e.sizeWord) + rest).joinToString(" · ")
+        Column(modifier.fillMaxWidth().testTag(EFFECT_META_TAG).clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(e.sizeWord, style = Gc.type.footnoteStrong, color = c.ink)
+            rest.forEach { Text(it, style = Gc.type.footnote, color = c.ink2) }
+        }
+        return
+    }
+    // Larger than the default but below the accessibility sizes: the parts are ONE text, so the text layer binds each dot to the word before it and a
+    // wrapped line never starts with "·" (separate texts in a FlowRow broke before the dot, review 6). The one spoken line is the same.
+    if (Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) > 1f) {
+        val spoken = (listOf(e.sizeWord) + rest).joinToString(" · ")
+        val strong = Gc.type.footnoteStrong.toSpanStyle()
+        Text(
+            buildAnnotatedString {
+                withStyle(strong.copy(color = c.ink)) { append(e.sizeWord) }
+                rest.forEach { append(" · $it") }
+            },
+            modifier.fillMaxWidth().testTag(EFFECT_META_TAG).clearAndSetSemantics { contentDescription = spoken },
+            style = Gc.type.footnote, color = c.ink2, onTextLayout = dev.opencoach.mobile.ui.components.probeLayout(spoken),
+        )
+        return
+    }
+    FlowRow(modifier.fillMaxWidth().testTag(EFFECT_META_TAG), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(e.sizeWord, style = Gc.type.footnoteStrong, color = c.ink)
         rest.forEach { Text("· $it", style = Gc.type.footnote, color = c.ink2) }
     }
@@ -102,7 +144,6 @@ internal fun EffectStripFor(e: EffectModel, lang: Lang, modifier: Modifier = Mod
         axisLower = v2.axisLower,
         axisNone = v2.axisNone,
         axisHigher = v2.axisHigher,
-        a11y = e.a11y,
         modifier = modifier,
         dots = dots,
         dotColor = e.metric.mark()?.color(Gc.colors) ?: Gc.colors.ink,
@@ -114,7 +155,7 @@ internal fun EffectStripFor(e: EffectModel, lang: Lang, modifier: Modifier = Mod
 internal fun EffectCard(e: EffectModel, lang: Lang, dots: List<Double> = emptyList(), inset: Dp? = null, onOpen: () -> Unit) {
     val c = Gc.colors
     Column(
-        Modifier.fillMaxWidth().gcClickable(onClick = onOpen).semantics(mergeDescendants = true) { contentDescription = e.a11y }
+        Modifier.fillMaxWidth().gcClickable(role = Role.Button, onClick = onOpen).clearAndSetSemantics { contentDescription = e.cardSpoken; role = Role.Button }
             .padding(horizontal = inset ?: Gc.spacing.panel, vertical = if (inset != null) 12.dp else Gc.spacing.panel),
     ) {
         Text(e.kindLine, style = Gc.type.footnoteStrong, color = c.ink2)
@@ -158,13 +199,13 @@ internal fun EffectRow(e: EffectModel, selected: Boolean, onSelect: () -> Unit) 
         Modifier.fillMaxWidth().background(if (selected) c.surface2 else c.surface)
             // The 3dp selected rule is drawn, not laid out, so the row's height follows the wrapped meta text.
             .drawBehind { if (selected) drawRect(c.ink, Offset.Zero, Size(3.dp.toPx(), size.height)) }
-            .gcClickable(onClick = onSelect).semantics(mergeDescendants = true) { contentDescription = e.a11y; this.selected = selected },
+            .gcClickable(role = Role.Button, onClick = onSelect).clearAndSetSemantics { contentDescription = e.rowSpoken; role = Role.Button; this.selected = selected },
     ) {
         Row(Modifier.weight(1f).padding(start = Gc.spacing.panel, end = Gc.spacing.panel, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = Gc.spacing.s12)) {
                 Text(e.kindLine, style = Gc.type.footnoteStrong, color = c.ink2)
-                Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    e.metric.mark()?.let { MetricMark(it, Modifier.padding(end = 6.dp)) }
+                Row(Modifier.padding(vertical = 2.dp), verticalAlignment = markAlignment()) {
+                    e.metric.mark()?.let { MetricMark(it, Modifier.padding(end = 6.dp).atFirstLine(Gc.type.bodyStrong, 12.dp)) }
                     Text(e.headline, style = Gc.type.bodyStrong, color = c.ink)
                 }
                 EffectMeta(e)
@@ -186,7 +227,7 @@ internal fun EffectDetail(e: EffectModel, lang: Lang, watZieJeTitle: String) {
         EffectMeta(e, Modifier.padding(top = Gc.spacing.s8))
         WatZieJe(watZieJeTitle, w.stripExplain(e.clear), Modifier.padding(top = Gc.spacing.s16))
         if (e.metrics.isNotEmpty()) {
-            Text(w.tableTitle, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.padding(top = Gc.spacing.s16, bottom = 4.dp))
+            Text(w.tableTitle, style = dev.opencoach.mobile.ui.theme.headingOverText(), color = c.ink, modifier = Modifier.padding(top = Gc.spacing.s16, bottom = 4.dp))
             e.metrics.forEachIndexed { i, m ->
                 if (i > 0) Hairline()
                 MetricTableRow(m, highlight = m.metric == e.metric)
@@ -199,9 +240,26 @@ internal fun EffectDetail(e: EffectModel, lang: Lang, watZieJeTitle: String) {
     }
 }
 
+/** The name of a metric row of the evidence table at an accessibility size (its mark stands at its first line). */
+internal const val METRIC_ROW_LABEL_TAG = "effect.metric.label"
+
 @Composable
-private fun MetricTableRow(m: MetricLine, highlight: Boolean) {
+internal fun MetricTableRow(m: MetricLine, highlight: Boolean) {
     val c = Gc.colors
+    if (Gc.a11y.accessibilitySize) {
+        // The change stands under the name, its count under that, on one left edge (#327): beside the name the three were a column of one word each.
+        val markSize = gcIconSize(10.dp)
+        val style = if (highlight) Gc.type.subhead else Gc.type.subheadRegular
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) { }) {
+            Box(Modifier.width(markSize + 2.dp + 8.dp).padding(top = tickTop(style, markSize + 2.dp))) { m.metric.mark()?.let { MetricMark(it, size = markSize) } }
+            Column(Modifier.weight(1f)) {
+                Text(m.label, style = style, color = c.ink, modifier = Modifier.testTag(METRIC_ROW_LABEL_TAG))
+                m.change?.let { Text(it, style = style, color = c.ink) }
+                Text(m.count, style = Gc.type.footnote, color = c.ink2)
+            }
+        }
+        return
+    }
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(18.dp)) { m.metric.mark()?.let { MetricMark(it) } }
         Text(m.label, style = if (highlight) Gc.type.subhead else Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f))
@@ -214,8 +272,10 @@ private fun MetricTableRow(m: MetricLine, highlight: Boolean) {
 @Composable
 internal fun ProgressRow(p: ProgressModel) {
     val c = Gc.colors
-    Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = p.a11y }.padding(horizontal = Gc.spacing.panel, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
+    Column(Modifier.fillMaxWidth().spokenOnce(p.a11y).padding(horizontal = Gc.spacing.panel, vertical = 12.dp)) {
+        // At an accessibility size the tally stands under the name, on its left (a column beside it had a word's width left; C15).
+        val ax = Gc.a11y.accessibilitySize
+        val name = @Composable { m: Modifier ->
             Text(
                 buildAnnotatedString {
                     append(p.name)
@@ -223,8 +283,10 @@ internal fun ProgressRow(p: ProgressModel) {
                 },
                 style = Gc.type.body,
                 color = c.ink,
-                modifier = Modifier.weight(1f).padding(end = Gc.spacing.s8),
+                modifier = m.testTag(PROGRESS_NAME_TAG),
             )
+        }
+        val tally = @Composable { m: Modifier ->
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.W700, color = c.ink)) { append(p.countText.substringBefore(' ')) }
@@ -232,7 +294,15 @@ internal fun ProgressRow(p: ProgressModel) {
                 },
                 style = Gc.type.footnote,
                 color = c.ink2,
+                modifier = m.testTag(PROGRESS_TALLY_TAG),
             )
+        }
+        if (ax) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            name(Modifier.fillMaxWidth())
+            tally(Modifier)
+        } else Row(verticalAlignment = Alignment.Top) {
+            name(Modifier.weight(1f).padding(end = Gc.spacing.s8))
+            tally(Modifier)
         }
         SegmentBar(p.have, p.of, Modifier.padding(top = 8.dp))
     }
@@ -253,13 +323,21 @@ private fun SegmentBar(have: Int, of: Int, modifier: Modifier = Modifier) {
 @Composable
 internal fun BodyRow(r: BodyRowModel) {
     val c = Gc.colors
-    Row(
+    // The tally under the text at an accessibility size (C15).
+    if (Gc.a11y.accessibilitySize) Column(
+        Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).semantics(mergeDescendants = true) { }
+            .padding(horizontal = Gc.spacing.panel, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(r.text, style = Gc.type.body, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(BODY_TEXT_TAG))
+        Text(r.tally, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.testTag(BODY_TALLY_TAG))
+    } else Row(
         Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).semantics(mergeDescendants = true) { }
             .padding(horizontal = Gc.spacing.panel, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(r.text, style = Gc.type.body, color = c.ink, modifier = Modifier.weight(1f).padding(end = Gc.spacing.s8))
-        Text(r.tally, style = Gc.type.footnoteStrong, color = c.ink)
+        Text(r.text, style = Gc.type.body, color = c.ink, modifier = Modifier.weight(1f).padding(end = Gc.spacing.s8).testTag(BODY_TEXT_TAG))
+        Text(r.tally, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.testTag(BODY_TALLY_TAG))
     }
 }
 

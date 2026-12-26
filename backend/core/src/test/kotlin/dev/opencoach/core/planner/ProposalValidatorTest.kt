@@ -3,13 +3,28 @@ package dev.opencoach.core.planner
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodySeverity
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.bodycoach.SuggestionMode
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.fitness.WeekVerdict
-import dev.opencoach.core.port.BusyInterval
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.BusyInterval
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -210,6 +225,224 @@ class ProposalValidatorTest {
         assertThat(w.plans.workouts(TEST_USER, planId).first { it.id == a.id }.start).isEqualTo(LocalTime.of(17, 0))
     }
 
+    // ------------------------------------------------------------------------------------------------ ADR 0048 R8
+
+    /** A HARD run on Monday 18:00 that a calendar item added after the plan makes not fit (G7, old and unrelated), on a day whose call is EASY (T1 hits). */
+    private fun brokenWorld(answer: ModelReply? = null): Pair<PlannerWorld, FakeLanguageModel> {
+        val (w, model) = world(workout(monday, PlannedKind.RUN, Intensity.HARD, start = "18:00"), answer = answer)
+        busy(w, monday, "17:30", "19:00")
+        w.sig.current = signals(today = monday, callLevel = CallLevel.EASY)
+        return w to model
+    }
+
+    private fun planOf(w: PlannerWorld) = w.plans.plansOfWeek(TEST_USER, WEEK).single { it.status == PlanStatus.ACCEPTED }.id
+
+    @Test
+    fun `R8 the fallback lowers an item that has an old unrelated violation, so the person gets a proposal`() {
+        val (w, model) = brokenWorld()
+
+        assertThat(w.adjust.evaluate(TEST_USER)).isEqualTo(1)
+
+        assertThat(model.requests).isEmpty()
+        assertThat(open(w).single()).matches { it.source == PlanSource.FALLBACK && it.trigger == ProposalTrigger.T1 && it.change == ProposalChange(intensity = Intensity.EASY) }
+    }
+
+    @Test
+    fun `R8 a change that adds a guardrail the item did not have is refused, relaxed or not, and the strict rule is the default`() {
+        val (w, _) = brokenWorld()
+        val week = w.plans.workouts(TEST_USER, planOf(w))
+        val item = week.single()
+        val g = w.contexts.guardrails(TEST_USER, WEEK, CoachProfile(), w.sig.current, listOf(monday, day(1)))
+        val input = AdjustInput(g, null)
+        val before = Guardrails.check(content(*week.toTypedArray()), g).filter { it.workout == 0 }.map { it.id }
+        assertThat(before).describedAs("not vacuous: the item has the calendar violation before the change").contains("G7")
+
+        val lowering = ProposalChange(intensity = Intensity.EASY)
+        assertThat(ProposalValidator.isValid(week, item.id, lowering, "ok", input)).describedAs("strict is the default").isFalse()
+        assertThat(ProposalValidator.isValid(week, item.id, lowering, "ok", input, relaxed = true)).isTrue()
+        val tooLong = ProposalChange(intensity = Intensity.EASY, minutes = 400) // G9 is a guardrail the item did not break
+        assertThat(ProposalValidator.isValid(week, item.id, tooLong, "ok", input, relaxed = true)).describedAs("a new guardrail id").isFalse()
+        assertThat(ProposalValidator.isValid(week, item.id, lowering, "Meer gewicht op de stang.", input, relaxed = true)).describedAs("G4 still holds").isFalse()
+    }
+
+    @Test
+    fun `R8 a model's change on such an item is refused as before, and only the fallback gets a proposal`() {
+        val (w, model) = brokenWorld(answer = change(intensity = "EASY"))
+
+        assertThat(w.adjust.evaluate(TEST_USER)).isEqualTo(1)
+
+        assertThat(model.requests).describedAs("the model was asked").hasSize(1)
+        assertThat(open(w).single().source).describedAs("the model's change was refused").isEqualTo(PlanSource.FALLBACK)
+    }
+
+    @Test
+    fun `R8 the accept of a FALLBACK proposal on such an item works, and of a MODEL one does not`() {
+        val lowering = ProposalChange(intensity = Intensity.EASY)
+        for ((source, accepted) in listOf(PlanSource.FALLBACK to true, PlanSource.MODEL to false)) {
+            val (w, _) = brokenWorld()
+            val planId = planOf(w)
+            val item = w.plans.workouts(TEST_USER, planId).single()
+            val id = checkNotNull(w.plans.insertProposal(TEST_USER, Proposal(0, planId, item.id, ProposalTrigger.T1, ProposalStatus.OPEN, source, lowering, "ok", w.clock.now)))
+
+            if (accepted) {
+                assertThat(w.proposalService.accept(TEST_USER, id)).isEqualTo(WEEK)
+                assertThat(w.plans.workouts(TEST_USER, planId).single().intensity).describedAs(source.name).isEqualTo(Intensity.EASY)
+            } else {
+                assertThatThrownBy { w.proposalService.accept(TEST_USER, id) }.matches { (it as PlannerException).error == PlannerError.PROPOSAL_CLOSED }
+                assertThat(w.plans.workouts(TEST_USER, planId).single().intensity).describedAs(source.name).isEqualTo(Intensity.HARD)
+                assertThat(w.plans.proposal(TEST_USER, id)?.status).isEqualTo(ProposalStatus.EXPIRED)
+            }
+        }
+    }
+
+    @Test
+    fun `R8 a FALLBACK proposal whose change adds a new guardrail is refused at accept too`() {
+        val (w, _) = brokenWorld()
+        val planId = planOf(w)
+        val item = w.plans.workouts(TEST_USER, planId).single()
+        val tooLong = ProposalChange(intensity = Intensity.EASY, minutes = 400)
+        val id = checkNotNull(w.plans.insertProposal(TEST_USER, Proposal(0, planId, item.id, ProposalTrigger.T1, ProposalStatus.OPEN, PlanSource.FALLBACK, tooLong, "ok", w.clock.now)))
+
+        assertThatThrownBy { w.proposalService.accept(TEST_USER, id) }.matches { (it as PlannerException).error == PlannerError.PROPOSAL_CLOSED }
+        assertThat(w.plans.workouts(TEST_USER, planId).single().minutes).isEqualTo(item.minutes)
+    }
+
+    /** The accept ends EXPIRED (PROPOSAL_CLOSED) and the item is as it was. */
+    private fun assertRefusedAtAccept(w: PlannerWorld, proposalId: Long, itemBefore: PlanWorkout) {
+        assertThatThrownBy { w.proposalService.accept(TEST_USER, proposalId) }.matches { (it as PlannerException).error == PlannerError.PROPOSAL_CLOSED }
+        assertThat(w.plans.proposal(TEST_USER, proposalId)?.status).isEqualTo(ProposalStatus.EXPIRED)
+        assertThat(w.plans.workouts(TEST_USER, planOf(w)).first { it.id == itemBefore.id }).isEqualTo(itemBefore)
+    }
+
+    @Test
+    fun `R8 case a, the call dropped to REST after the card was made, so the card is expired and the next evaluation offers rest`() {
+        val (w, _) = brokenWorld() // HARD run Monday 18:00, call EASY, an old G7
+        w.adjust.evaluate(TEST_USER)
+        val card = open(w).single()
+        assertThat(card.change).describedAs("not vacuous: a lowering card").isEqualTo(ProposalChange(intensity = Intensity.EASY))
+        val item = w.plans.workouts(TEST_USER, planOf(w)).single()
+        w.sig.current = signals(today = monday, callLevel = CallLevel.REST)
+
+        assertRefusedAtAccept(w, card.id, item)
+
+        w.adjust.evaluate(TEST_USER)
+        assertThat(open(w).single().change).describedAs("what today's call allows").isEqualTo(ProposalChange(rest = true))
+    }
+
+    @Test
+    fun `R8 case a2, a spot that turned from GENTLE to REST after the card was made expires the card`() {
+        val gentle = OpenSpot("knee-left", BodyKind.PAIN, BodySeverity.MODERATE, SuggestionMode.GENTLE)
+        val (w, _) = world(workout(day(1), PlannedKind.RUN, Intensity.HARD, start = "21:30")) // an old G7: it ends after the allowed hours
+        w.sig.current = signals(today = monday, callLevel = CallLevel.GO, spots = listOf(gentle))
+        w.adjust.evaluate(TEST_USER)
+        val card = open(w).single()
+        assertThat(card.change).describedAs("not vacuous: lowered to NORMAL").isEqualTo(ProposalChange(intensity = Intensity.NORMAL))
+        val item = w.plans.workouts(TEST_USER, planOf(w)).single()
+        w.sig.current = signals(today = monday, callLevel = CallLevel.GO, spots = listOf(gentle.copy(mode = SuggestionMode.REST)))
+
+        assertRefusedAtAccept(w, card.id, item)
+    }
+
+    @Test
+    fun `R8 case b, the free slot of a move is taken by a new appointment, so the card is expired and the next evaluation offers a free slot or rest`() {
+        val (w, _) = world(workout(day(1), PlannedKind.RUN, Intensity.NORMAL, start = "18:00"))
+        busy(w, day(1), "17:30", "19:00")
+        w.adjust.evaluate(TEST_USER)
+        val card = open(w).single()
+        val slot = checkNotNull(card.change.start) { "not vacuous: a move to a slot" }
+        val item = w.plans.workouts(TEST_USER, planOf(w)).single()
+        busy(w, day(1), "%02d:00".format(slot.hour), "%02d:00".format(minOf(slot.hour + 3, 23)))
+
+        assertRefusedAtAccept(w, card.id, item)
+
+        w.adjust.evaluate(TEST_USER)
+        val next = open(w).single().change
+        val g = w.contexts.guardrails(TEST_USER, WEEK, CoachProfile(), w.sig.current, listOf(monday, day(1)))
+        val after = AdjustTriggers.apply(item, next)
+        assertThat(next.rest || Guardrails.check(content(after), g).none { it.id == "G7" }).describedAs("rest or a free slot: $next").isTrue()
+    }
+
+    @Test
+    fun `R8 case c, a session that has started is not lowered or moved at accept, but a pure rest still is`() {
+        for (card in listOf(ProposalChange(intensity = Intensity.EASY), ProposalChange(start = LocalTime.of(12, 0)))) {
+            val (w, _) = brokenWorld()
+            val planId = planOf(w)
+            val item = w.plans.workouts(TEST_USER, planId).single()
+            val id = checkNotNull(w.plans.insertProposal(TEST_USER, Proposal(0, planId, item.id, ProposalTrigger.T1, ProposalStatus.OPEN, PlanSource.FALLBACK, card, "ok", w.clock.now)))
+            w.clock.now = instantAt(monday, "19:00")
+
+            assertRefusedAtAccept(w, id, item)
+        }
+        val (w, _) = brokenWorld()
+        val planId = planOf(w)
+        val item = w.plans.workouts(TEST_USER, planId).single()
+        val id = checkNotNull(w.plans.insertProposal(TEST_USER, Proposal(0, planId, item.id, ProposalTrigger.T1, ProposalStatus.OPEN, PlanSource.FALLBACK, ProposalChange(rest = true), "ok", w.clock.now)))
+        w.clock.now = instantAt(monday, "19:00")
+        w.proposalService.accept(TEST_USER, id)
+        assertThat(w.plans.workouts(TEST_USER, planId).single().intensity).isEqualTo(Intensity.REST)
+    }
+
+    @Test
+    fun `R8 case e, a time shift of a session above a call that dropped to REST meanwhile is expired, and the next evaluation offers rest`() {
+        val (w, _) = world(workout(monday, PlannedKind.RUN, Intensity.NORMAL, start = "18:00")) // call GO at the card
+        busy(w, monday, "17:30", "19:00")
+        w.adjust.evaluate(TEST_USER)
+        val card = open(w).single()
+        assertThat(card.change.start).describedAs("not vacuous: a T2 shift").isNotNull()
+        assertThat(card).matches { it.source == PlanSource.FALLBACK && it.trigger == ProposalTrigger.T2 }
+        val item = w.plans.workouts(TEST_USER, planOf(w)).single()
+        w.sig.current = signals(today = monday, callLevel = CallLevel.REST)
+
+        assertRefusedAtAccept(w, card.id, item)
+
+        w.adjust.evaluate(TEST_USER)
+        assertThat(open(w).single().change).isEqualTo(ProposalChange(rest = true))
+    }
+
+    @Test
+    fun `R8 a session that has started (start up to now, the minute included) is not changed by a model's card, a chat card or the person's move`() {
+        for ((source, trigger) in listOf(PlanSource.MODEL to ProposalTrigger.T2, PlanSource.MODEL to ProposalTrigger.CHAT, PlanSource.FALLBACK to ProposalTrigger.USER)) {
+            val (w, _) = world(workout(monday, PlannedKind.RUN, Intensity.NORMAL, start = "18:00"))
+            val planId = planOf(w)
+            val item = w.plans.workouts(TEST_USER, planId).single()
+            val change = if (trigger == ProposalTrigger.USER) ProposalChange(date = day(2)) else ProposalChange(start = LocalTime.of(20, 0))
+            val id = if (trigger == ProposalTrigger.USER) {
+                w.moveService.move(TEST_USER, item.id, day(2))
+                open(w).single().id
+            } else {
+                checkNotNull(w.plans.insertProposal(TEST_USER, Proposal(0, planId, item.id, trigger, ProposalStatus.OPEN, source, change, "ok", w.clock.now)))
+            }
+            w.clock.now = instantAt(monday, "18:00") // the start minute itself
+
+            assertRefusedAtAccept(w, id, item)
+        }
+    }
+
+    @Test
+    fun `R8 case d, the person's own move stays strict when the calendar blocks both days afterwards`() {
+        val (w, _) = world(workout(day(1), PlannedKind.RUN, Intensity.NORMAL, start = "18:00"))
+        w.moveService.move(TEST_USER, w.plans.workouts(TEST_USER, planOf(w)).single().id, day(3))
+        val stored = open(w).single()
+        assertThat(stored).describedAs("not vacuous: stored as FALLBACK by the person").matches { it.trigger == ProposalTrigger.USER && it.source == PlanSource.FALLBACK }
+        val item = w.plans.workouts(TEST_USER, planOf(w)).single()
+        busy(w, day(1), "17:30", "19:00")
+        busy(w, day(3), "17:30", "19:00")
+
+        assertRefusedAtAccept(w, stored.id, item)
+    }
+
+    @Test
+    fun `R8 the same violation is judged by id and message, so a lowering to another intensity under the same rule is refused`() {
+        val (w, _) = brokenWorld()
+        val week = w.plans.workouts(TEST_USER, planOf(w))
+        w.sig.current = signals(today = monday, callLevel = CallLevel.REST)
+        val g = w.contexts.guardrails(TEST_USER, WEEK, CoachProfile(), w.sig.current, listOf(monday, day(1)))
+        val input = AdjustInput(g, null)
+
+        assertThat(ProposalValidator.isValid(week, week.single().id, ProposalChange(intensity = Intensity.EASY), "ok", input, relaxed = true)).isFalse()
+        assertThat(ProposalValidator.isValid(week, week.single().id, ProposalChange(rest = true), "ok", input, relaxed = true)).isTrue()
+    }
+
     // ------------------------------------------------------------------------------------------------ property
 
     private fun randomWeek(random: Random): List<PlanWorkout> {
@@ -242,13 +475,78 @@ class ProposalValidatorTest {
     private fun key(v: Violation) = if (v.workout == null && (v.id == "G5" || v.id == "G6")) v.id else v.id + ":" + v.message
 
     /** What an accepted change must leave: the changed item clean, and nothing new anywhere else. */
-    private fun assertSound(before: List<PlanWorkout>, after: List<PlanWorkout>, workoutId: Long, g: GuardrailInput, what: String) {
+    private fun assertSound(
+        before: List<PlanWorkout>, after: List<PlanWorkout>, workoutId: Long, g: GuardrailInput, what: String, relaxed: Boolean = false, judgeItem: Boolean = true,
+    ) {
         val now = Guardrails.check(PlanContent(PlanSource.MODEL, null, "", after, emptyList()), g)
-        val old = Guardrails.check(PlanContent(PlanSource.MODEL, null, "", before, emptyList()), g).map(::key).groupingBy { it }.eachCount()
+        val oldViolations = Guardrails.check(PlanContent(PlanSource.MODEL, null, "", before, emptyList()), g)
+        val old = oldViolations.map(::key).groupingBy { it }.eachCount()
         val index = after.indexOfFirst { it.id == workoutId }
-        assertThat(now.filter { it.workout == index }).describedAs("$what: the changed item has no violation").isEmpty()
+        if (!judgeItem) {
+            // The accept's item is judged by checks written in the test, see [assertAcceptedItem].
+        } else if (relaxed) {
+            // ADR 0048 R8: a FALLBACK proposal may leave what the item already had, the same violation (id and message), never another.
+            val beforeKeys = oldViolations.filter { it.workout == index }.map(::key).toSet()
+            assertThat(now.filter { it.workout == index }.map(::key).filter { it !in beforeKeys }).describedAs("$what: the changed item gains no new violation").isEmpty()
+        } else {
+            assertThat(now.filter { it.workout == index }).describedAs("$what: the changed item has no violation").isEmpty()
+        }
         val others = now.filter { it.workout != index }.map(::key).groupingBy { it }.eachCount()
         assertThat(others.filter { (k, n) -> n > (old[k] ?: 0) }.keys).describedAs("$what: no new violation anywhere").isEmpty()
+    }
+
+    /**
+     * What an accepted change must be at the moment of the accept, written here and not by the validator (the oracle does not call the code
+     * under test): a non-rest change was not started; a lowered item is not above today's cap; a moved item is in the future, in the allowed
+     * hours and clear of every calendar interval with the buffer. A rest is only rest.
+     */
+    private fun assertAcceptedItem(w: PlannerWorld, p: Proposal, before: PlanWorkout, after: PlanWorkout, others: List<PlanWorkout>, profile: CoachProfile, what: String) {
+        val at = w.clock.now.atZone(ZONE)
+        fun past(date: java.time.LocalDate, start: LocalTime) = date < at.toLocalDate() || (date == at.toLocalDate() && start < at.toLocalTime())
+        if (p.change.rest) {
+            assertThat(after.intensity).describedAs("$what: rest").isEqualTo(Intensity.REST)
+            return
+        }
+        // Started = start <= now (R26.2).
+        assertThat(before.date < at.toLocalDate() || (before.date == at.toLocalDate() && before.start <= at.toLocalTime())).describedAs("$what: a session that has started is not changed").isFalse()
+        val sig = w.sig.current
+        // Today's call (G1) is never kept, whatever the source or the change; the week's verdict and the spots (G2, G3) only when the rule is strict or the intensity changed.
+        val todaysCall = if (after.date != at.toLocalDate()) Intensity.HARD else when (sig.callLevel) {
+            CallLevel.REST -> Intensity.REST
+            CallLevel.EASY -> Intensity.EASY
+            CallLevel.NORMAL -> Intensity.NORMAL
+            CallLevel.GO, null -> Intensity.HARD
+        }
+        assertThat(after.intensity).describedAs("$what: never above today's call").isLessThanOrEqualTo(todaysCall)
+        val relaxedSource = p.source == PlanSource.FALLBACK && p.trigger != ProposalTrigger.USER
+        if (!relaxedSource || p.change.intensity != null) {
+            var cap = todaysCall
+            fun limit(to: Intensity) { if (to < cap) cap = to }
+            if (sig.weekVerdict == WeekVerdict.WATCH) limit(Intensity.NORMAL)
+            for (s in sig.spots) when (s.mode) {
+                SuggestionMode.REST -> if (after.kind != PlannedKind.MOBILITY) limit(Intensity.EASY)
+                SuggestionMode.GENTLE -> limit(Intensity.NORMAL)
+                SuggestionMode.STRETCH -> Unit
+            }
+            assertThat(after.intensity).describedAs("$what: not above the cap").isLessThanOrEqualTo(cap)
+        }
+        // No overlap with another planned session of that day (written here, pairwise).
+        for (o in others) {
+            if (o.id == after.id || o.intensity == Intensity.REST || o.date != after.date) continue
+            val sA = after.start.toSecondOfDay() / 60
+            val sO = o.start.toSecondOfDay() / 60
+            assertThat(sA < sO + o.minutes && sO < sA + after.minutes).describedAs("$what: overlaps ${o.kind} at ${o.start}").isFalse()
+        }
+        if (p.change.start != null || p.change.date != null) {
+            assertThat(past(after.date, after.start)).describedAs("$what: a moved item is in the future").isFalse()
+            assertThat(after.start).describedAs("$what: allowed hours").isAfterOrEqualTo(profile.earliest)
+            assertThat(after.start.toSecondOfDay() / 60 + after.minutes).describedAs("$what: ends in the allowed hours").isLessThanOrEqualTo(profile.latestEnd.toSecondOfDay() / 60)
+            val s = instantAt(after.date, after.start.toString())
+            val e = s.plusSeconds(after.minutes * 60L)
+            val buffer = java.time.Duration.ofMinutes(profile.bufferMinutes.toLong())
+            val clash = w.calendar.intervals.any { s < it.end.plus(buffer) && e > it.start.minus(buffer) }
+            assertThat(clash).describedAs("$what: a moved item is on a free slot").isFalse()
+        }
     }
 
     @Test
@@ -256,7 +554,9 @@ class ProposalValidatorTest {
         var stored = 0
         var accepted = 0
         var liveness = 0
-        for (seed in 0 until 200) {
+        var expiredAfterChange = 0
+        val acceptedByKind = mutableMapOf<String, Int>()
+        for (seed in 0 until 1200) { // a model's accepted shift or lowering is rare (the random change must also be valid): 1200 seeds give each source its minimum
             val random = Random(seed)
             val week = randomWeek(random)
             val model = FakeLanguageModel { _, _ -> randomChange(random) }
@@ -286,24 +586,68 @@ class ProposalValidatorTest {
                 liveness++
                 assertThat(ProposalValidator.isValid(items, item.id, ProposalChange(rest = true), "ok", input)).describedAs("seed $seed: rest for ${item.date} ${item.kind}").isTrue()
             }
+            // The person's own moves (trigger USER, stored as FALLBACK) on items that have no card.
+            val withCard = w.plans.proposals(TEST_USER, planId, ProposalStatus.OPEN).map { it.workoutId }.toSet()
+            for (item in items.filter { it.id !in withCard && it.intensity != Intensity.REST }) {
+                if (random.nextBoolean()) {
+                    try {
+                        w.moveService.move(TEST_USER, item.id, day(random.nextInt(0, 7)))
+                    } catch (e: PlannerException) {
+                        assertThat(e.error).isIn(PlannerError.MOVE_NOT_VALID, PlannerError.PROPOSAL_OPEN)
+                    }
+                }
+            }
             for (p in w.plans.proposals(TEST_USER, planId, ProposalStatus.OPEN)) {
                 stored++
                 val before = w.plans.workouts(TEST_USER, planId)
                 val changed = AdjustTriggers.apply(before.first { it.id == p.workoutId }, p.change)
-                assertSound(before, before.map { if (it.id == p.workoutId) changed else it }, p.workoutId, g, "seed $seed stored proposal ${p.change}")
+                assertSound(before, before.map { if (it.id == p.workoutId) changed else it }, p.workoutId, g, "seed $seed stored proposal ${p.change}", relaxed = p.source == PlanSource.FALLBACK && p.trigger != ProposalTrigger.USER)
             }
+
+            // Between the card and the tap the world changes: the call, the spots, the calendar and the clock.
+            val later = random.nextInt(0, 4) == 0
+            val tapDay = if (later) day(1) else monday
+            w.clock.now = instantAt(tapDay, "%02d:%02d".format(random.nextInt(5, 23), random.nextInt(0, 4) * 15))
+            val newSpots = if (random.nextInt(3) == 0) listOf(OpenSpot("knee-left", BodyKind.PAIN, BodySeverity.MODERATE, SuggestionMode.entries[random.nextInt(2) + 1])) else emptyList()
+            w.sig.current = signals(
+                today = tapDay, callLevel = listOf(null, CallLevel.REST, CallLevel.EASY, CallLevel.NORMAL, CallLevel.GO)[random.nextInt(5)],
+                weekVerdict = if (random.nextInt(4) == 0) WeekVerdict.WATCH else null, energyToday = w.sig.current.energyToday, spots = newSpots,
+            )
+            repeat(random.nextInt(0, 4)) {
+                val from = random.nextInt(6, 20)
+                busy(w, day(random.nextInt(0, 3)), "%02d:00".format(from), "%02d:30".format(from + random.nextInt(1, 3)))
+            }
+            val profile = w.profiles.rows.getValue(TEST_USER)
             for (p in w.plans.proposals(TEST_USER, planId, ProposalStatus.OPEN)) {
                 val before = w.plans.workouts(TEST_USER, planId)
                 try {
                     w.proposalService.accept(TEST_USER, p.id)
                 } catch (e: PlannerException) {
                     assertThat(e.error).isEqualTo(PlannerError.PROPOSAL_CLOSED)
+                    expiredAfterChange++
+                    assertThat(w.plans.workouts(TEST_USER, planId)).describedAs("seed $seed: an expired card changes nothing").isEqualTo(before)
                     continue
                 }
                 accepted++
-                assertSound(before, w.plans.workouts(TEST_USER, planId), p.workoutId, g, "seed $seed accepted proposal ${p.change}")
+                val after = w.plans.workouts(TEST_USER, planId)
+                val kind = when {
+                    p.trigger == ProposalTrigger.USER -> "user move"
+                    p.change.rest -> "rest"
+                    p.change.start != null || p.change.date != null -> "shift ${p.source}"
+                    else -> "lowered ${p.source}"
+                }
+                acceptedByKind.merge(kind, 1, Int::plus)
+                assertAcceptedItem(w, p, before.first { it.id == p.workoutId }, after.first { it.id == p.workoutId }, after, profile, "seed $seed accepted $kind ${p.change}")
+                val gNow = w.contexts.guardrails(TEST_USER, WEEK, profile, w.sig.current, listOf(tapDay, day(1)))
+                // A strict accept (a model's, the chat's, the person's move) leaves the changed item clean; the rules' fallback is judged by the checks above.
+                val relaxedSource = p.source == PlanSource.FALLBACK && p.trigger != ProposalTrigger.USER
+                assertSound(before, after, p.workoutId, gNow, "seed $seed accepted proposal ${p.change}", judgeItem = !relaxedSource && !p.change.rest)
             }
         }
+        assertThat(acceptedByKind.keys).describedAs("every kind of change was accepted, per source")
+            .containsExactlyInAnyOrder("rest", "user move", "shift FALLBACK", "shift MODEL", "lowered FALLBACK", "lowered MODEL")
+        assertThat(acceptedByKind.values.min()).describedAs("per kind: $acceptedByKind").isGreaterThanOrEqualTo(3)
+        assertThat(expiredAfterChange).describedAs("the changes of the world expired some cards").isGreaterThan(5)
         assertThat(stored).describedAs("the property is not vacuous").isGreaterThan(60)
         assertThat(accepted).isGreaterThan(30)
         assertThat(liveness).describedAs("triggered items were checked").isGreaterThan(60)

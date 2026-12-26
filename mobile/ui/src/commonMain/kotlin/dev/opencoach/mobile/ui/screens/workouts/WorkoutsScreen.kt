@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,8 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +61,8 @@ import dev.opencoach.mobile.ui.LocalInitialDetail
 import dev.opencoach.mobile.ui.LocalInitialScroll
 import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.markAlignment
 import dev.opencoach.mobile.ui.components.EmptyState
 import dev.opencoach.mobile.ui.components.ErrorState
 import dev.opencoach.mobile.ui.components.GcButton
@@ -71,6 +76,7 @@ import dev.opencoach.mobile.ui.components.Metric
 import dev.opencoach.mobile.ui.components.MetricMark
 import dev.opencoach.mobile.ui.components.SkeletonPanels
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -305,9 +311,12 @@ private fun StrengthDoor(overview: StrengthOverview?, wide: Boolean, onOpen: () 
     }
 }
 
+/** The tag of the › of a [WorkoutRow] (a position test finds it by it). */
+internal const val WORKOUT_ROW_CHEVRON_TAG = "workout-row-chevron"
+
 /** One workout: the load mark, the type in words, "za 21 nov · 0:56 · 7,5 km". At least 56 pt high. */
 @Composable
-private fun WorkoutRow(w: WorkoutSummary, on: Boolean, chevron: Boolean, onClick: () -> Unit) {
+internal fun WorkoutRow(w: WorkoutSummary, on: Boolean, chevron: Boolean, onClick: () -> Unit) {
     val lang = LocalLang.current
     val c = Gc.colors
     val name = formatTypeKey(w.typeKey, lang)
@@ -316,17 +325,18 @@ private fun WorkoutRow(w: WorkoutSummary, on: Boolean, chevron: Boolean, onClick
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (on) c.surface2 else c.surface)
             .gcClickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { selected = on; contentDescription = spoken }
+            .clearAndSetSemantics { selected = on; contentDescription = spoken; role = Role.Button }
             .padding(horizontal = Gc.spacing.s16, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        // The marks stand at the FIRST line of the name at an accessibility size, where the name wraps (#323, review 5).
+        verticalAlignment = markAlignment(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        MetricMark(Metric.LOAD)
+        MetricMark(Metric.LOAD, Modifier.atFirstLine(Gc.type.bodyStrong, 12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = Gc.type.bodyStrong, color = c.ink)
             Text(meta, style = Gc.type.footnote, color = c.ink2)
         }
-        if (chevron) Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp))
+        if (chevron) Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.atFirstLine(Gc.type.bodyStrong, gcIconSize(18.dp)).size(gcIconSize(18.dp)).testTag(WORKOUT_ROW_CHEVRON_TAG))
     }
 }
 
@@ -337,8 +347,8 @@ private fun DetailPane(store: WorkoutsStore, pages: WorkoutPages?, showBack: Boo
     val state by store.detail.state.collectAsState()
     Page {
         if (showBack) {
-            Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(onClick = onBack), contentAlignment = Alignment.CenterStart) {
-                Text("‹ ${t.back}", style = Gc.type.body, color = Gc.colors.ink)
+            Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.CenterStart) {
+                dev.opencoach.mobile.ui.components.BackText("‹ ${t.back}")
             }
         }
         when (val s = state) {

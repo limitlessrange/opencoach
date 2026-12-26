@@ -23,8 +23,9 @@ COPY buildSrc buildSrc
 COPY garmin-client/src/buildTools garmin-client/src/buildTools
 COPY core/build.gradle.kts core/
 COPY garmin-client/build.gradle.kts garmin-client/
-# settings.gradle.kts includes garmin-stub, and Gradle needs its directory; the app image needs nothing of it.
+# settings.gradle.kts includes garmin-stub and push-relay, and Gradle needs their directories; the app image needs nothing of them.
 COPY garmin-stub/build.gradle.kts garmin-stub/
+COPY push-relay/build.gradle.kts push-relay/
 COPY app/build.gradle.kts app/
 RUN chmod +x gradlew && ./gradlew --no-daemon --console=plain help -q
 

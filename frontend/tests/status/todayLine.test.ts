@@ -72,6 +72,8 @@ interface HeroCase {
   card: "NONE" | "MOVERS" | "OWN";
   cardNl?: string;
   cardEn?: string;
+  cardLinked?: boolean;
+  bodyBattery?: number | null;
 }
 interface SevenCase {
   why: string;
@@ -135,7 +137,8 @@ function heroStatus(c: HeroCase): Status {
       because: (c.because ?? []).map((b) => ({ effect: "LIMITS", cap: null, ...b }) as CallReason),
     },
     recovery: { ...base.recovery, state: (c.recoveryState === undefined ? "RECOVERED" : c.recoveryState) as Status["recovery"]["state"], metrics: METRICS.map((m) => metricRow(m, metrics[m])), spots: [] },
-    performing: { ...base.performing, todaySessions: c.todaySessions ? [session] : [] },
+    performing: { ...base.performing, todaySessions: Array.from({ length: c.todaySessions ?? 0 }, () => session) },
+    sleepStress: { ...base.sleepStress, bodyBattery: c.bodyBattery == null ? null : ({ ...base.sleepStress.bodyBattery, latest: c.bodyBattery } as Status["sleepStress"]["bodyBattery"]) },
   };
 }
 
@@ -147,7 +150,7 @@ describe("ADR 0014 today-line cases (web)", () => {
   it("holds the four groups, every one filled", () => {
     expect(cases.planSign.cases.length).toBe(21);
     expect(cases.plannedHeadline.cases.length).toBe(11);
-    expect(cases.heroReason.cases.length).toBe(34);
+    expect(cases.heroReason.cases.length).toBe(40);
     expect(cases.lastSevenDays.cases.length).toBe(6);
   });
 
@@ -229,7 +232,13 @@ describe("ADR 0014 today-line cases (web)", () => {
               if (cardText) expect(plain(card.rich)).toBe(cardText);
               expect(becauseHref(s), "the card's line is a link").not.toBeNull();
             }
-            if (c.card === "OWN") expect(card.rich).toEqual(becauseLine(t, s));
+            if (c.card === "OWN") {
+              expect(card.rich).toEqual(becauseLine(t, s));
+              if (cardText) {
+                expect(plain(card.rich)).toBe(cardText);
+                expect(becauseHref(s) !== null, "a state sentence is never a link").toBe(c.cardLinked ?? false);
+              }
+            }
           });
         }
       });

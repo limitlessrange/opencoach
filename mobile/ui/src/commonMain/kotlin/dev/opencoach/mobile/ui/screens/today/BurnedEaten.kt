@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -97,7 +97,11 @@ import dev.opencoach.mobile.text.LogSaving
 import dev.opencoach.mobile.text.LogSend
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.text.FoodText
+import dev.opencoach.mobile.ui.components.LocalGcFocusRing
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
+import dev.opencoach.mobile.ui.components.spokenAs
 import dev.opencoach.mobile.ui.components.gcClickable
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.screens.food.Band
@@ -282,11 +286,16 @@ internal fun HistorySection(food: FoodStore, burned: BurnedHolder, noGarmin: Boo
         when (phase) {
             HistoryPhase.LOADING -> LoadingBlocks()
             HistoryPhase.CHART_LOADING -> HistoryPart(null, false, food.today(), wide = false, headingFocus = burned.headingFocus)
-            HistoryPhase.FAILED, HistoryPhase.FAILED_BUSY -> FailedBlock(
-                busy = phase == HistoryPhase.FAILED_BUSY, headingFocus = burned.headingFocus, onRetry = { food.history.reload(keepOnError = true) },
-            )
+            // The controls of the failed block and of the week draw their own rings (D98 R2): the shared one of `gcClickable` stays off, never two.
+            HistoryPhase.FAILED, HistoryPhase.FAILED_BUSY -> CompositionLocalProvider(LocalGcFocusRing provides false) {
+                FailedBlock(
+                    busy = phase == HistoryPhase.FAILED_BUSY, headingFocus = burned.headingFocus, onRetry = { food.history.reload(keepOnError = true) },
+                )
+            }
             HistoryPhase.CHART -> HistoryPart(answer?.days, false, food.today(), wide = false, headingFocus = burned.headingFocus)
-            HistoryPhase.WEEK -> if (answer != null) WeekBlock(answer, burned.st, burned::user, burned.headingFocus, food, saving)
+            HistoryPhase.WEEK -> if (answer != null) CompositionLocalProvider(LocalGcFocusRing provides false) {
+                WeekBlock(answer, burned.st, burned::user, burned.headingFocus, food, saving)
+            }
         }
     }
 }
@@ -305,7 +314,7 @@ private fun LoadingBlocks() {
 @Composable
 private fun keyboardFocus(focused: Boolean): Boolean = focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
 
-/** The ring of ‹ › and "Probeer opnieuw": 2 dp accent text, 2 dp from the control, radius 8; drawn here, not in the shared `Verb` or `gcClickable`. */
+/** The ring of ‹ › and "Probeer opnieuw": 2 dp accent text, 2 dp from the control, radius 8; drawn here, not in the shared `Verb` or `gcClickable` (whose own ring is off in this section: `LocalGcFocusRing`). */
 private fun Modifier.outerRing(show: Boolean, color: Color): Modifier =
     if (!show) this else drawWithContent {
         drawContent()
@@ -402,7 +411,8 @@ private fun WeekBlock(h: TargetHistory, st: BurnedState, onUser: (BurnedState) -
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
         SectionHeading(lang.food["burned.title"], headingFocus)
         Pager(
-            label = Burned.weekLabel(lang, h, monday, stacked), spoken = FoodText.plain(Burned.weekLabel(lang, h, monday)),
+            // From the second largest normal text size on, the name and the dates do not fit one line of a phone: each its own line (#303).
+            label = Burned.weekLabel(lang, h, monday, stacked || Gc.a11y.scale(TextStyleKey.Subheadline) >= 1.2f), spoken = FoodText.plain(Burned.weekLabel(lang, h, monday)),
             onPrev = prev?.let { { go(it, nextFocus) } }, onNext = next?.let { { go(it, prevFocus) } },
             prevLabel = lang.food["burned.prevWeek"], nextLabel = lang.food["burned.nextWeek"], prevFocus = prevFocus, nextFocus = nextFocus,
         )
@@ -431,6 +441,9 @@ private fun WeekBlock(h: TargetHistory, st: BurnedState, onUser: (BurnedState) -
     }
 }
 
+/** "30 nov" in a week label, and "7 – 13 dec" (one month): the parts that stay on one line. */
+private val DayAndMonth = Regex("""\d+( – \d+)? \p{L}+""")
+
 @Composable
 private fun Pager(
     label: String, spoken: String, onPrev: (() -> Unit)?, onNext: (() -> Unit)?, prevLabel: String, nextLabel: String,
@@ -441,9 +454,15 @@ private fun Pager(
     val air = if (Gc.a11y.accessibilitySize) 8.dp else 0.dp
     Row(Modifier.fillMaxWidth().padding(vertical = air).heightIn(min = Gc.spacing.target), verticalAlignment = Alignment.CenterVertically) {
         PagerButton(GcIcons.ChevronLeft, prevLabel, onPrev, prevFocus, BurnedTags.PREV)
+        // Drawn with its dates whole: a day never parts from its month (#303). At a large normal text size the label's two lines are higher than the
+        // buttons: 6 above and below keep them off the heading (one line is lower than the buttons: nothing moves).
+        val pad = if (Gc.a11y.accessibilitySize) 0.dp else 6.dp
+        val ax = Gc.a11y.accessibilitySize
+        val shown = remember(label, ax) { if (ax) dev.opencoach.mobile.text.TextFit.dayLabel(label) else DayAndMonth.replace(label) { it.value.replace(' ', Char(0xA0)) } }
         Text(
-            label, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, textAlign = TextAlign.Center,
-            modifier = Modifier.weight(1f).testTag(BurnedTags.LABEL).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = spoken },
+            shown, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).padding(vertical = pad).testTag(BurnedTags.LABEL).spokenAs(label, shown)
+                .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = spoken },
         )
         PagerButton(GcIcons.ChevronRight, nextLabel, onNext, nextFocus, BurnedTags.NEXT)
     }
@@ -460,7 +479,7 @@ private fun PagerButton(icon: androidx.compose.ui.graphics.vector.ImageVector, d
         val ring = keyboardFocus(focused)
         Box(
             Modifier.size(size).testTag(tag).focusRequester(focus).onFocusChanged { focused = it.isFocused }.outerRing(ring, Gc.colors.accentText)
-                .gcClickable(onClick = onClick)
+                .gcClickable(role = Role.Button, onClick = onClick)
                 .clearAndSetSemantics { contentDescription = description; role = Role.Button; if (ring) burnedFocusRing = true },
             contentAlignment = Alignment.Center,
         ) {
@@ -538,7 +557,7 @@ private fun DayRow(v: BurnedDay, open: Boolean, stacked: Boolean, ownLine: Boole
     val state = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
     val rowModifier = Modifier.fillMaxWidth().testTag(BurnedTags.row(v.date))
         .background(fill)
-        .then(if (v.canOpen) Modifier.focusRequester(hooks.rowFocus(v.date)).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.gcClickable(interactionSource = source, onClick = onToggle) else Modifier)
+        .then(if (v.canOpen) Modifier.focusRequester(hooks.rowFocus(v.date)).onFocusChanged { focused = it.isFocused; onFocus(it.isFocused) }.gcClickable(role = Role.Button, interactionSource = source, onClick = onToggle) else Modifier)
         .then(if (ring) Modifier.border(2.dp, c.accentText) else Modifier)
         .then(
             if (v.canOpen) Modifier.clearAndSetSemantics { contentDescription = v.spoken; role = Role.Button; stateDescription = state; if (ring) burnedFocusRing = true }
@@ -560,9 +579,10 @@ private fun DayRow(v: BurnedDay, open: Boolean, stacked: Boolean, ownLine: Boole
 }
 
 @Composable
-private fun Chevron(open: Boolean, canOpen: Boolean) {
-    val size = if (Gc.a11y.accessibilitySize) 28.dp else 18.dp
-    if (!canOpen) Spacer(Modifier.width(size)) else Icon(if (open) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = Gc.colors.ink3, modifier = Modifier.size(size))
+private fun androidx.compose.foundation.layout.RowScope.Chevron(open: Boolean, canOpen: Boolean, atFirstLine: Boolean = false) {
+    if (!canOpen) Spacer(Modifier.width(dev.opencoach.mobile.ui.components.gcIconSize(18.dp)))
+    else if (atFirstLine) DisclosureArrowAtFirstLine(open, Gc.type.subheadRegular)
+    else dev.opencoach.mobile.ui.components.DisclosureArrow(open)
 }
 
 @Composable
@@ -609,7 +629,7 @@ private fun BarLine(room: Dp, pct: Float?, number: String, color: Color, open: B
 /** The word of a day: the two words with a difference are 15/21 640 ink, the rest 13/18 400 (footnote), tabular. */
 @Composable
 private fun wordStyle(strong: Boolean): TextStyle =
-    if (strong) Gc.type.subheadRegular.copy(fontWeight = FontWeight(640)).tabular() else Gc.type.footnote.tabular()
+    if (strong) Gc.type.subhead.copy(fontWeight = FontWeight(640)).tabular() else Gc.type.footnote.tabular()
 
 /** At AX5 a part (label and number) is two lines: inside it the line height is 1.15 x the size (design 5 R10). */
 private fun TextStyle.inPart(ownLine: Boolean): TextStyle = Burned.stackGaps(ownLine).partLineHeight?.let { copy(lineHeight = fontSize * it) } ?: this
@@ -640,7 +660,7 @@ private fun StackedRow(v: BurnedDay, open: Boolean, ownLine: Boolean) {
                 v.burnedText?.let { Text(it, style = part, color = c.ink2, modifier = Modifier.testTag(BurnedTags.part(v.date, false))) }
             }
         }
-        Chevron(open, v.canOpen)
+        Chevron(open, v.canOpen, atFirstLine = true)
     }
 }
 
@@ -678,8 +698,8 @@ private fun OpenBlock(v: BurnedDay, start: Dp, stacked: Boolean, ownLine: Boolea
                     verticalArrangement = Arrangement.spacedBy(between),
                 ) {
                     log.lines.forEachIndexed { i, line ->
-                        // The failure of a save is a line of its own in the reason's style at weight 560 (not capped like `subhead`).
-                        val style = Gc.type.subheadRegular.inPart(ownLine).let { if (i == 1) it.copy(fontWeight = FontWeight(560)) else it }
+                        // The failure of a save is a line of its own in the reason's style at weight 560.
+                        val style = if (i == 1) Gc.type.subhead.inPart(ownLine).copy(fontWeight = FontWeight(560)) else Gc.type.subheadRegular.inPart(ownLine)
                         Text(line, style = style, color = c.ink, modifier = Modifier.testTag(BurnedTags.logLine(v.date, i)))
                     }
                 }
@@ -712,7 +732,7 @@ private fun LogButton(date: String, log: DayLog, hooks: LogHooks) {
 @Composable
 private fun PartLine(date: String, i: Int, label: String, number: String, stacked: Boolean, ownLine: Boolean) {
     val c = Gc.colors
-    val numberStyle = Gc.type.subheadRegular.copy(fontWeight = FontWeight(640)).tabular()
+    val numberStyle = Gc.type.subhead.copy(fontWeight = FontWeight(640)).tabular()
     val labelTag = Modifier.testTag(BurnedTags.pair(date, i, true))
     val numberTag = Modifier.testTag(BurnedTags.pair(date, i, false))
     if (stacked) {

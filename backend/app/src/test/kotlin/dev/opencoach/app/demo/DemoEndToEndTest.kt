@@ -204,7 +204,7 @@ class DemoEndToEndTest {
     fun `the admin security read is allowed in the demo`() {
         val response = send("GET", "/api/admin/security", demoCookie()).response
         assertThat(response.status).describedAs(response.contentAsString).isEqualTo(200)
-        assertThat(response.contentAsString).contains(""""secondFactor":{"state":"NOT_AVAILABLE","admins":1}""")
+        assertThat(response.contentAsString).contains(""""secondFactor":{"state":"ACT","admins":1,"adminsWithout":1}""")
     }
 
     @Test
@@ -238,6 +238,23 @@ class DemoEndToEndTest {
             "PUT" to "/api/functions/food",
             "PUT" to "/api/functions/garmin",
             "DELETE" to "/api/energy",
+            // ADR 0049 rule 6: every POST, PUT and DELETE under /api/account (the shared demo account is neither exported nor deleted).
+            "POST" to "/api/account/export",
+            "POST" to "/api/account/delete",
+            "PUT" to "/api/account",
+            "DELETE" to "/api/account/export/abc",
+            // ADR 0049 section 2.5: the demo's one shared history is not shortened by a visitor (the nightly job would delete it).
+            "PUT" to "/api/account/retention",
+            // ADR 0046 section 2.3: a visitor does not switch the demo's routes (turning them off deletes the stored points for everyone).
+            "PUT" to "/api/account/routes",
+            // ADR 0049 section 3 rule 6: the sessions are other visitors' devices (every method, GET too), and nobody sets a second step on the shared account.
+            "GET" to "/api/auth/sessions",
+            "DELETE" to "/api/auth/sessions/5",
+            "POST" to "/api/auth/sessions/end-others",
+            "POST" to "/api/auth/second-factor/setup",
+            "POST" to "/api/auth/second-factor/confirm",
+            "POST" to "/api/auth/second-factor/recovery-codes",
+            "POST" to "/api/auth/second-factor/off",
         ).map { Arguments.of(it.first, it.second) }
 
         /** Siblings of refused rows that must stay open: never 403 DEMO_READ_ONLY. */
@@ -245,6 +262,12 @@ class DemoEndToEndTest {
         fun open(): Stream<Arguments> = Stream.of(
             "GET" to "/api/admin/users",
             "GET" to "/api/admin/security",
+            "GET" to "/api/account",
+            "GET" to "/api/account/export/abc",
+            "GET" to "/api/account/retention",
+            "GET" to "/api/account/retention/preview",
+            "GET" to "/api/account/routes",
+            "GET" to "/api/auth/second-factor",
             "DELETE" to "/api/integrations/calendar/feeds/1",
             "PATCH" to "/api/notifications/devices/1",
             "DELETE" to "/api/energy/moments/1",

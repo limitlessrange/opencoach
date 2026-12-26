@@ -57,15 +57,49 @@ class MaterialTypographyTest {
     }
 
     @Test
-    fun `display and label slots stop growing past AX3 and body slots do not`() {
+    fun `only the button and caption slots stop growing past AX3, the bold title and label slots grow as far as their plain twins`() {
         val ax3 = slots(gcMaterialTypography(type(PlatformA11y.Ax3)))
         val ax5 = slots(gcMaterialTypography(type(PlatformA11y.Ax5)))
-        // Design pass S2: the label slots cap with the display slots, so a label never outgrows the headline at AX4/AX5.
-        listOf("displayLarge", "displayMedium", "displaySmall", "headlineLarge", "headlineMedium", "headlineSmall", "titleSmall", "labelLarge", "labelMedium", "labelSmall").forEach {
+        // #327 (before it: design pass S2, "the label slots stop at AX3"): `labelLarge` is `button` and `labelSmall` is `caption`, the named
+        // exceptions; `titleSmall` is `subhead` and `labelMedium` is `footnoteStrong`, which grow with `subheadRegular` and `footnote`.
+        listOf("labelLarge", "labelSmall").forEach {
             assertEquals(ax3.getValue(it).fontSize, ax5.getValue(it).fontSize, "$it must not grow from AX3 to AX5")
         }
-        listOf("titleLarge", "titleMedium", "bodyLarge", "bodyMedium", "bodySmall").forEach {
+        listOf("titleLarge", "titleMedium", "titleSmall", "bodyLarge", "bodyMedium", "bodySmall", "labelMedium").forEach {
             assertTrue(ax5.getValue(it).fontSize.value > ax3.getValue(it).fontSize.value, "$it keeps growing to AX5")
+        }
+        assertEquals(ax5.getValue("bodyMedium").fontSize, ax5.getValue("titleSmall").fontSize, "titleSmall is as large as its plain twin bodyMedium at AX5")
+        assertEquals(ax5.getValue("bodySmall").fontSize, ax5.getValue("labelMedium").fontSize, "labelMedium is as large as its plain twin bodySmall at AX5")
+    }
+
+    /** #82: the head slots (the verdict and lede) grow on past AX3 to the size of `body`, and no further than it. */
+    @Test
+    fun `head slots grow on past AX3 to the size of body`() {
+        val ax3 = slots(gcMaterialTypography(type(PlatformA11y.Ax3)))
+        val ax5t = type(PlatformA11y.Ax5)
+        val ax5 = slots(gcMaterialTypography(ax5t))
+        listOf("displayLarge", "displayMedium", "displaySmall", "headlineLarge", "headlineMedium", "headlineSmall").forEach {
+            assertTrue(ax5.getValue(it).fontSize.value > ax3.getValue(it).fontSize.value, "$it grows past AX3 to meet body")
+            assertEquals(ax5t.body.fontSize.value, ax5.getValue(it).fontSize.value, 0.01f, "$it stops at the size of body at AX5")
+        }
+    }
+
+    /** #82: every head role is at least `body`, `energyHead` at least `energyText`, at every size and on both devices. */
+    @Test
+    fun `a head is never smaller than body at any text size`() {
+        val sizes = listOf("default" to PlatformA11y(), "AX1" to PlatformA11y.Ax1, "AX3" to PlatformA11y.Ax3, "AX5" to PlatformA11y.Ax5) +
+            (1..10).map { i -> "t=${i / 10f}" to between(i / 10f) }
+        listOf(false, true).forEach { ipad ->
+            sizes.forEach { (name, a11y) ->
+                val g = type(a11y, ipad)
+                mapOf(
+                    "verdict" to g.verdict, "verdictAct" to g.verdictAct, "lede" to g.lede, "ledeTail" to g.ledeTail, "ledeNarrow" to g.ledeNarrow,
+                    "ledeNarrowTail" to g.ledeNarrowTail, "answerWord" to g.answerWord, "largeTitle" to g.largeTitle, "call" to g.call, "title3" to g.title3,
+                ).forEach { (h, hs) ->
+                    assertTrue(hs.fontSize.value >= g.body.fontSize.value - 0.01f, "$name (iPad=$ipad): $h ${hs.fontSize} is smaller than body ${g.body.fontSize}")
+                }
+                assertTrue(g.energyHead.fontSize.value >= g.energyText.fontSize.value, "$name (iPad=$ipad): energyHead ${g.energyHead.fontSize} is smaller than energyText ${g.energyText.fontSize}")
+            }
         }
     }
 

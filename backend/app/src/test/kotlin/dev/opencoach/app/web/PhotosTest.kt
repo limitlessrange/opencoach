@@ -3,16 +3,13 @@ package dev.opencoach.app.web
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.springframework.mock.web.MockFilterChain
-import org.springframework.mock.web.MockHttpServletRequest
-import org.springframework.mock.web.MockHttpServletResponse
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.Random
 import javax.imageio.ImageIO
 
-/** ADR 0029 section 5: the photo checks (JPEG/PNG by magic bytes, 2048 px, 1.5 MB decoded, decodable) and the 2.5 MB body limit of the two routes. */
+/** ADR 0029 section 5: the photo checks (JPEG/PNG by magic bytes, 2048 px, 1.5 MB decoded, decodable). */
 class PhotosTest {
     private fun image(width: Int, height: Int, format: String, noise: Boolean = false): ByteArray {
         val img = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
@@ -123,61 +120,5 @@ class PhotosTest {
         assertThat(PhotoBody("image/jpeg", "SECRETDATA").toString()).doesNotContain("SECRETDATA")
     }
 
-    // ------------------------------------------------------------------------------------------------ the body limit
-
-    private fun post(path: String, content: ByteArray, declared: Boolean): Triple<MockHttpServletRequest, MockHttpServletResponse, MockFilterChain> {
-        // A chunked request has no Content-Length: the mock would otherwise derive one from its content.
-        val request = object : MockHttpServletRequest("POST", path) {
-            override fun getContentLengthLong(): Long = if (declared) content.size.toLong() else -1L
-        }
-        request.servletPath = path
-        request.contentType = "application/json"
-        request.setContent(content)
-        return Triple(request, MockHttpServletResponse(), MockFilterChain())
-    }
-
-    private val filter = PhotoBodyLimitFilter()
-
-    @Test
-    fun `a body above 2_5 MB on the photo routes is 400 PHOTO_INVALID, declared or chunked, and never reaches the controller`() {
-        for (path in listOf("/api/food/estimate", "/api/coach/messages")) {
-            for (declared in listOf(true, false)) {
-                val (request, response, chain) = post(path, ByteArray(PhotoBodyLimitFilter.LIMIT + 1), declared)
-
-                filter.doFilter(request, response, chain)
-
-                assertThat(response.status).describedAs("$path declared=$declared").isEqualTo(400)
-                assertThat(response.contentAsString).contains("\"code\":\"PHOTO_INVALID\"")
-                assertThat(chain.request).describedAs("the chain was not called").isNull()
-            }
-        }
-    }
-
-    @Test
-    fun `a body of exactly 2_5 MB passes, and a chunked body is handed on intact from memory`() {
-        val content = ByteArray(PhotoBodyLimitFilter.LIMIT) { (it % 251).toByte() }
-        val (declaredRequest, declaredResponse, declaredChain) = post("/api/food/estimate", content, declared = true)
-        filter.doFilter(declaredRequest, declaredResponse, declaredChain)
-        assertThat(declaredChain.request).isNotNull
-
-        val (request, response, chain) = post("/api/coach/messages", content, declared = false)
-        filter.doFilter(request, response, chain)
-
-        assertThat(response.status).isEqualTo(200)
-        val passed = checkNotNull(chain.request)
-        assertThat(passed.inputStream.readAllBytes()).isEqualTo(content)
-    }
-
-    @Test
-    fun `other routes keep their limit, which is none, and GET is not looked at`() {
-        val (request, response, chain) = post("/api/food/entries", ByteArray(PhotoBodyLimitFilter.LIMIT + 1), declared = true)
-        assertThat(filter.shouldNotFilter(request)).isTrue()
-        filter.doFilter(request, response, chain)
-        assertThat(chain.request).isNotNull
-
-        val get = MockHttpServletRequest("GET", "/api/coach/messages").also { it.servletPath = "/api/coach/messages" }
-        assertThat(filter.shouldNotFilter(get)).isTrue()
-        val open = MockHttpServletRequest("POST", "/api/coach/messages/open").also { it.servletPath = "/api/coach/messages/open" }
-        assertThat(filter.shouldNotFilter(open)).isTrue()
-    }
+    // The body limits (2.5 MB on the photo routes, 1 MB elsewhere) are in RequestBodyLimitFilterTest.
 }

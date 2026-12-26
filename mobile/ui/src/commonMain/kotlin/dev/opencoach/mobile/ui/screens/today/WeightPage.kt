@@ -2,7 +2,7 @@ package dev.opencoach.mobile.ui.screens.today
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import dev.opencoach.mobile.format.formatNumber
 import dev.opencoach.mobile.text.garminGoalToName

@@ -1,11 +1,11 @@
 package dev.opencoach.core.food
 
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.json.MiniJson
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

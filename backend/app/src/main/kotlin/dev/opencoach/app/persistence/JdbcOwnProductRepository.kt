@@ -6,7 +6,7 @@ import dev.opencoach.core.food.OwnProduct
 import dev.opencoach.core.food.OwnProductDraft
 import dev.opencoach.core.food.Per100
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.OwnProductRepository
+import dev.opencoach.core.food.port.OwnProductRepository
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate

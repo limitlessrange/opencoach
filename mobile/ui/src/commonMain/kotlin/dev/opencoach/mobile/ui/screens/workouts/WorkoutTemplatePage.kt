@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.StepNumber
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -55,10 +57,13 @@ import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.LargeTitle
 import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.SkeletonPanels
+import dev.opencoach.mobile.ui.components.TickedWord
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.screens.coach.Photo
 import dev.opencoach.mobile.ui.screens.strength.TextAction
+import dev.opencoach.mobile.ui.components.FailedRetry
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 
 /** Test tags of the workout page. */
 object WorkoutPageTags {
@@ -145,9 +150,15 @@ private fun StepPanel(index: Int, step: WorkoutStep, store: BodyCoachStore, onOp
                 Text(step.name, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.weight(1f, fill = false).semantics { heading() })
                 if (id != null && onOpenExercise != null) Text(" ›", style = Gc.type.takeaway, color = c.ink3)
             }
-            Row {
-                Text(BuilderText.dose(step, lang), style = Gc.type.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(600)), color = c.ink)
-                BuilderText.rest(step, lang)?.let { Text(" · $it", style = Gc.type.subheadRegular, color = c.ink2) }
+            val dose = BuilderText.dose(step, lang)
+            val rest = BuilderText.rest(step, lang)
+            // At an accessibility size the rest stands under the dose with no dot: a Text of its own that began with "·" stood at the start of a line (#323 D1).
+            if (Gc.a11y.accessibilitySize && rest != null) Column(Modifier.clearAndSetSemantics { contentDescription = "$dose · $rest" }) {
+                Text(dose, style = Gc.type.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(600)), color = c.ink)
+                Text(rest, style = Gc.type.subheadRegular, color = c.ink2)
+            } else Row {
+                Text(dose, style = Gc.type.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(600)), color = c.ink)
+                rest?.let { Text(" · $it", style = Gc.type.subheadRegular, color = c.ink2) }
             }
             if (photos.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
@@ -161,7 +172,7 @@ private fun StepPanel(index: Int, step: WorkoutStep, store: BodyCoachStore, onOp
                 Label(b["workout.how"])
                 instructions.forEachIndexed { i, line ->
                     Row {
-                        Text("${i + 1}", style = Gc.type.subhead, color = c.ink2, modifier = Modifier.widthIn(min = 24.dp))
+                        StepNumber(i + 1)
                         Text(line, style = Gc.type.body, color = c.ink)
                     }
                 }
@@ -199,17 +210,14 @@ private fun DoneToggle(item: PlannedWorkout, plan: PlanStore) {
     Column {
         Box(
             (if (done) base.background(c.surface2) else base).border(BorderStroke(1.dp, c.edge), Gc.shapes.control)
-                .gcClickable(role = Role.Checkbox) { plan.setStatus(item, if (done) ItemStatus.PLANNED else ItemStatus.DONE) }
+                .gcClickable(role = Role.Checkbox, shape = Gc.shapes.control) { plan.setStatus(item, if (done) ItemStatus.PLANNED else ItemStatus.DONE) }
                 .testTag(WorkoutPageTags.DONE)
                 .semantics { contentDescription = lang.builder["workout.done"]; toggleableState = ToggleableState(done) }
                 .padding(horizontal = Gc.spacing.s16),
             contentAlignment = Alignment.Center,
-        ) { Text(if (done) "✓ " + lang.builder["workout.done"] else lang.builder["workout.done"], style = Gc.type.subhead, color = c.ink) }
+        ) { Box(Modifier.clearAndSetSemantics { }) { TickedWord(lang.builder["workout.done"], done, Gc.type.subhead.inShape(), c.ink) } }
         failed[item.id]?.let { again ->
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${lang.v4.notSaved} · ", style = Gc.type.footnote, color = c.ink)
-                TextAction(lang.v4.retry, { plan.setStatus(item, again) }, style = Gc.type.footnoteStrong)
-            }
+            FailedRetry(lang.v4.notSaved, Modifier.padding(top = 2.dp), polite = false) { flush -> TextAction(lang.v4.retry, { plan.setStatus(item, again) }, style = Gc.type.footnoteStrong, flush = flush) }
         }
     }
 }

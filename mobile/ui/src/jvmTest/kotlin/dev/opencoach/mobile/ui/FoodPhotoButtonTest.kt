@@ -119,6 +119,28 @@ class FoodPhotoButtonTest {
     }
 
     @Test
+    fun `Foto in the add form has its camera before the word`() = runDesktopComposeUiTest(393, 2000) {
+        setContent {
+            Native(Picker(picked)) { h ->
+                androidx.compose.runtime.LaunchedEffect(h) {
+                    h.stores.food.open(null)
+                    while (h.stores.food.day.state.value is dev.opencoach.mobile.state.LoadState.Loading) kotlinx.coroutines.delay(20)
+                    h.stores.foodAdd.open("2026-12-01")
+                    h.stores.foodAdd.selectMethod(AddMethod.DESCRIBE)
+                }
+                AddPanel(h.stores.foodAdd, h.stores.food, AddHooks({}, {}), AddMode.DOCKED)
+            }
+        }
+        val button = hasText("Foto") and hasClickAction()
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        val box = onAllNodes(button).fetchSemanticsNodes().first().boundsInRoot
+        val word = onAllNodes(hasText("Foto"), useUnmergedTree = true).fetchSemanticsNodes().first { it.boundsInRoot.width < box.width }.boundsInRoot
+        val before = word.left - box.left
+        val after = box.right - word.right
+        assertTrue(before - after >= 16f, "room for the icon before the word: $before before, $after after")
+    }
+
+    @Test
     fun `the dropped line names the item and Zelf invullen opens Snel with the name`() = runDesktopComposeUiTest(393, 2000) {
         var host: AppHost? = null
         setContent {

@@ -61,34 +61,49 @@ export const admin: Dict["admin"] = {
   security: {
     title: "Security",
     intro:
-      "What this server can see about its own safety, and what you can do. What it cannot see is not here, such as whether its disk is encrypted: see deploy/README.md, the part \"Encrypt the server's disk\".",
+      "What this server can see about its own safety, and what you can do. What it cannot see is not here, such as whether its disk is encrypted.",
+    guide: {
+      disk: "Read how to encrypt the disk",
+      https: "Read how to set up https",
+      loginRole: "Read about the rights in the database",
+      backup: "Read how to make backups",
+      version: "Read how to update",
+    },
+    summary: {
+      ok: "Everything shown here is OK.",
+      actOne: "1 item needs action.",
+      act: "{n} items need action.",
+      unknown: "No item needs action, but not everything can be seen.",
+    },
     state: { ok: "OK", act: "Needs action", unknown: "Unknown", notAvailable: "Not in OpenCoach yet" },
     unknownState: "This version of the app does not know this answer from the server yet. Update the app.",
     https: {
       title: "Connection",
       ok: "Your connection to this server is encrypted (https).",
-      act: "Your connection to this server is not encrypted: anyone on the same network can read your password and data. Put a reverse proxy with https in front of it and then use the address with https://. See deploy/README.md, the part \"One-time setup\", step 2.",
+      act: "Your connection to this server is not encrypted: anyone on the same network can read your password and data. Put a reverse proxy with https in front of it and then use the address with https://.",
       unknown: "You are opening OpenCoach on the server itself. Whether others reach it over https cannot be seen here.",
     },
     loginRole: {
       title: "Rights in the database",
       ok: "The server uses a database role of its own that may only read and write data.",
-      act: "The server runs with the rights of the database's owner. Start it with the OpenCoach image, without a start command of your own. See deploy/README.md, the part \"The app's rights in the database\".",
-      unknown: "The server could not check its own rights in the database. See deploy/README.md, the part \"The app's rights in the database\".",
+      act: "The server runs with the rights of the database's owner. Start it with the OpenCoach image, without a start command of your own.",
+      unknown: "The server could not check its own rights in the database.",
     },
     backup: {
       title: "Backup",
       ok: "The last encrypted backup is from {date}, as reported by backup.sh. Whether that file and your recovery key still exist, the server cannot see.",
-      act: "The last encrypted backup is from {date}, more than two days ago. Check that backup.sh still runs every night. See deploy/README.md, the part \"Backups\".",
-      unknown: "This server has not been told of an encrypted backup yet. Are you not making backups yet, or using an older backup.sh that does not report it? See deploy/README.md, the part \"Backups\".",
+      act: "The last encrypted backup is from {date}, more than two days ago. Check that backup.sh still runs every night.",
+      unknown: "This server has not been told of an encrypted backup yet. Are you not making backups yet, or using an older backup.sh that does not report it?",
     },
     secondFactor: {
       title: "Second sign-in step",
+      ok: "All admins on this server ({n}) log in with a second step.",
+      act: "Admins without a second step: {without} of {n}. Whoever knows their password can reach everything. Each turns it on at Settings, Account, Second step.",
       notAvailable: "OpenCoach has no second sign-in step yet. Admins on this server: {n}. They sign in with a password only: give each a long password used nowhere else, and make no more admins than needed.",
     },
     version: {
       title: "Version",
-      text: "{version}. The server does not check for a newer one by itself. To update: see deploy/README.md, the part \"Day to day\".",
+      text: "{version}. The server does not check for a newer one by itself.",
     },
   },
 };

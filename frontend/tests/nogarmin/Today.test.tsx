@@ -299,7 +299,7 @@ describe("Vandaag without a Garmin: the order and the check-in (O3 fixes W1, W2,
 describe("Vandaag without a Garmin: the chrome (section 5.1)", () => {
   it("NONE: the top line ends in 'Zonder Garmin', no sync control, no 'Nog geen gegevens' banner", async () => {
     const { container } = await open(checkinStatus("energy4"));
-    expect(container.querySelector(".v3-date")).toHaveTextContent("Zaterdag 5 december · Zonder Garmin");
+    expect(container.querySelector(".v3-date")).toHaveTextContent(/^Zaterdag 5 december.* · Zonder Garmin$/); // between them the phone's short date (#175)
     expect(screen.queryByRole("button", { name: /Bijgewerkt|sync/i })).not.toBeInTheDocument();
     expect(container).not.toHaveTextContent("Nog geen gegevens");
   });

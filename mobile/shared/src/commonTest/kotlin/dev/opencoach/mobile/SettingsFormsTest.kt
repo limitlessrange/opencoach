@@ -11,9 +11,11 @@ import dev.opencoach.mobile.i18n.NlForms
 import dev.opencoach.mobile.i18n.EnForms
 import dev.opencoach.mobile.state.AdminNote
 import dev.opencoach.mobile.state.AdminStore
+import dev.opencoach.mobile.state.BaseForm
 import dev.opencoach.mobile.state.CoachStore
 import dev.opencoach.mobile.state.FeedForm
 import dev.opencoach.mobile.state.FormError
+import dev.opencoach.mobile.state.FormOutcome
 import dev.opencoach.mobile.state.FormRegistry
 import dev.opencoach.mobile.state.GarminKeyForm
 import dev.opencoach.mobile.state.GarminStore
@@ -32,7 +34,10 @@ import dev.opencoach.mobile.state.sameOrigin
 import dev.opencoach.mobile.text.FormText
 import dev.opencoach.mobile.text.SettingsView
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -168,6 +173,28 @@ class SettingsFormsTest {
         assertTrue(form.dirty.value)
         form.setKey("")
         assertFalse(form.dirty.value)
+    }
+
+    /** ADR 0050 A6: a tap on a notification waits for the save and then looks at the form; a saved form holds nothing to throw away. */
+    @Test
+    fun `a saved form is clean before saving ends and a refused one stays dirty`() = runTest {
+        class Plain(private val outcome: FormOutcome) : BaseForm(this) {
+            init { publish(canSave = true, dirty = true) }
+            override suspend fun attempt() = outcome
+            // A real form publishes again here: a cleared secret, but the other fields still differ from how they opened.
+            override fun clearSecrets() = publish(canSave = true, dirty = true)
+        }
+        for ((outcome, dirtyAfter) in listOf(FormOutcome.SAVED to false, FormOutcome.LEAVE to false, FormOutcome.STAY to true)) {
+            val form = Plain(outcome)
+            val whenSavingEnded = mutableListOf<Boolean>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                form.saving.drop(1).collect { if (!it) whenSavingEnded += form.dirty.value }
+            }
+            form.save {}
+            assertTrue(form.saving.value && form.dirty.value, "$outcome: still unsaved while saving")
+            advanceUntilIdle()
+            assertEquals(listOf(dirtyAfter), whenSavingEnded, "$outcome")
+        }
     }
 
     @Test
@@ -366,7 +393,7 @@ class SettingsFormsTest {
         val (server, form, _) = model(null) { _, _, _ -> savedAnswer() }
         form.setUrl("")
         form.saveAndWait(this)
-        form.errorAt(Slot.ADDRESS).at(Slot.ADDRESS, Msg.INVALID_URL_MODEL)
+        form.errorAt(Slot.ADDRESS).at(Slot.ADDRESS, Msg.MODEL_URL_REQUIRED)
         form.errorAt(Slot.MODEL).at(Slot.MODEL, Msg.MODEL_REQUIRED)
         assertEquals(0, server.seen.size)
         assertEquals(0, done)

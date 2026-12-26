@@ -42,7 +42,12 @@ object SettingsText {
     /** The note after "Nu synchroniseren": 202 started; 409 already running; 503 disabled; anything else failed. */
     fun syncResult(result: SyncRequestResult?, error: ApiException?, lang: Lang): String {
         val w = lang.settingsWords
-        if (result != null) return if (result.result == "STARTED") w.syncStarted else w.syncFailed
+        // ADR 0048 R22: a refusal of "Nu ophalen" because the server's sync is off (200 DISABLED, like the 503) says so.
+        if (result != null) return when (result.result) {
+            "STARTED" -> w.syncStarted
+            "DISABLED" -> w.syncDisabled(null)
+            else -> w.syncFailed
+        }
         return when (error?.status) {
             409 -> w.syncAlreadyRunning
             503 -> w.syncDisabled(null)

@@ -1,7 +1,7 @@
 package dev.opencoach.app.coach.cost
 
-import dev.opencoach.core.coach.port.ModelPurpose
 import dev.opencoach.core.model.UserId
+import dev.opencoach.core.shared.ModelPurpose
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.Clock

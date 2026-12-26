@@ -3,6 +3,10 @@ package dev.opencoach.core.status
 import dev.opencoach.core.body.BodyAnswer
 import dev.opencoach.core.body.BodyEpisodes
 import dev.opencoach.core.body.BodyKind
+import dev.opencoach.core.body.HealingRules
+import dev.opencoach.core.body.HealingState
+import dev.opencoach.core.body.SpotDay
+import dev.opencoach.core.body.Usual
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.ClosedBy

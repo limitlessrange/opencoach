@@ -1,8 +1,7 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.FoodRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.FoodRepository
 import java.time.Clock
 import java.time.LocalDate
 
@@ -19,7 +18,7 @@ class InvalidCopyDateException : RuntimeException("The copy needs a day that is 
  */
 class FoodCopy(
     private val repository: FoodRepository,
-    private val profiles: CoachProfileRepository,
+    private val fixedMeals: FixedMealSource,
     private val clock: Clock,
 ) {
     /** The created entries, in the order of the source. @throws InvalidCopyDateException @throws CopyStaleException */
@@ -29,7 +28,7 @@ class FoodCopy(
         val source = repository.entries(userId, from).filter { it.slot == slot && it.counted() && it.source != FoodSource.GARMIN }
         val taken = repository.entries(userId, date).any { it.slot == slot && it.counted() }
         if (taken) throw CopyStaleException()
-        val fixedIds = profiles.find(userId)?.fixedMeals.orEmpty().map { it.id }.toSet()
+        val fixedIds = fixedMeals.fixedMeals(userId).map { it.id }.toSet()
         val copies = source.mapNotNull { copyOf(it, date, slot, fixedIds) }
         if (copies.isEmpty()) throw CopyStaleException()
         val now = clock.instant()

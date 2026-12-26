@@ -136,6 +136,27 @@ describe("Gewicht tile: the app's sparkline", () => {
     expect(mini).toHaveAttribute("aria-hidden", "true");
   });
 
+  it("the end dot is the latest weigh-in, on the side of the goal line the goal sentence says (#296)", async () => {
+    const base = weight();
+    // Just past the goal of 90 while the average is still above it.
+    const points = [
+      { ...base.points[0], date: "2026-12-05", kg: 91.5, avg7Kg: 92.2 },
+      { ...base.points[0], date: "2026-12-06", kg: 90.6, avg7Kg: 91.8 },
+      { ...base.points[0], date: "2026-12-07", kg: 89.4, avg7Kg: 91.3 },
+    ];
+    serve(today({ "GET /api/weight": json(weight({ points, latestKg: 89.4, latestDate: "2026-12-07", goalKg: 90, toGoalKg: 0.6, goalReached: true })) }));
+    const { container } = render(<TodayView />);
+    await ready();
+    const mini = await waitFor(() => {
+      const m = container.querySelector(".v5-tiles .m-weight .wk-mini");
+      expect(m).not.toBeNull();
+      return m as HTMLElement;
+    });
+    const dot = Number(mini.querySelector("circle.wk-nowmark")?.getAttribute("cy"));
+    const goal = Number(mini.querySelector("line.wk-goal")?.getAttribute("y1"));
+    expect(dot).toBeGreaterThan(goal);
+  });
+
   it("fewer than three weigh-ins draw no sparkline", async () => {
     serve(today({ "GET /api/weight": json(weight({ points: weight().points.slice(0, 2) })) }));
     const { container } = render(<TodayView />);
@@ -164,13 +185,13 @@ describe("tiles: the chart reaches the bottom edge, the goal is said once", () =
 
 describe("the phone dock: what sits above it uses one token", () => {
   it("--dock-h is the tab's min-height + the dock's padding, gap and safe area; the page, .wk-bar, .ch-foot and .ob-tabcap use it", () => {
-    expect(css("app/globals.css")).toMatch(/--dock-h: calc\(max\(52px, var\(--tap-min\)\) \+ 24px \+ env\(safe-area-inset-bottom\)\);/);
+    expect(css("app/globals.css")).toMatch(/--dock-h: calc\(var\(--tab-h\) \+ 24px \+ env\(safe-area-inset-bottom\)\);/);
     expect(css("app/ui.css")).toMatch(/\.ui-content \{ padding-bottom: calc\(var\(--dock-h\) \+ 20px\); \}/);
     expect(css("components/week/week.css")).toMatch(/\.wk-bar \{[^}]*bottom: 0;[^}]*padding: var\(--sp-3\) var\(--gutter\) calc\(var\(--dock-h,[^}]*\+ var\(--sp-3\)\);/); // sits on the dock's strip
     expect(css("components/chat/chat.css")).toMatch(/\.ch-foot \{[^}]*bottom: var\(--dock-h,/);
     expect(css("components/onboarding/onboarding.css")).toMatch(/\.ob-tabcap \{[^}]*var\(--dock-h,/);
-    expect(css("components/chat/chat.css")).toMatch(/@media \(min-width: 700px\) \{ \.ch-foot \{ bottom: 0; \} \}/); // from 700 px as before
-    expect(css("components/week/week.css")).toMatch(/@media \(min-width: 700px\) \{ \.wk-bar \{ left: 220px; padding-bottom: var\(--sp-3\); \}/); // from 700 px: no dock, the plain padding
+    expect(css("components/chat/chat.css")).toMatch(/@media \(min-width: 43\.75rem\) \{ \.ch-foot \{ bottom: 0; \} \}/); // from 700 px as before
+    expect(css("components/week/week.css")).toMatch(/@media \(min-width: 43\.75rem\) \{ \.wk-bar \{ padding-bottom: var\(--sp-3\); \}/); // from 700 px: no dock, the plain padding
   });
 });
 
@@ -222,7 +243,7 @@ describe("Gepland row: the app's sport badge, stair and subline", () => {
 
   it("the badge is in the load hue (36 x 36), the intensity word is ink 600 and only the stair takes load", () => {
     const status = css("components/status/status.css");
-    expect(status).toMatch(/\.v5-plan-badge \{[^}]*width: 36px; height: 36px;[^}]*background: var\(--load-tint\); color: var\(--load\);/);
+    expect(status).toMatch(/\.v5-plan-badge \{[^}]*width: calc\(36 \* var\(--gl\)\); height: calc\(36 \* var\(--gl\)\);[^}]*background: var\(--load-tint\); color: var\(--load\);/);
     expect(status).toMatch(/\.v5-plan-sub b \{ font-weight: 600; color: var\(--ink\); \}/);
     expect(status).toMatch(/\.v5-plan-sub \.v3-stair-on \{ fill: var\(--load\); \}/);
     const week = css("components/week/week.css");
@@ -265,7 +286,7 @@ describe("check-in card without a coach: the app's canAskCoach", () => {
 describe("phone header: one line, the buttons at its right end", () => {
   it("steps the line down one type role and tightens the gaps below 700 px; the wrap rules stay for narrower phones", () => {
     const status = css("components/status/status.css");
-    const phone = /@media \(max-width: 699\.98px\) \{\s*\.v3-top \.v3-date \{([^}]*)\}\s*\.v3-top \.v4-sync \{([^}]*)\}\s*\.v3-top \.v4-date \{([^}]*)\}[^\n]*\n\s*\.v3-top \.ui-actions \{([^}]*)\}\s*\}/.exec(status);
+    const phone = /@media \(max-width: 43\.749rem\) \{\s*\.v3-top \.v3-date \{([^}]*)\}\s*\.v3-top \.v4-sync \{([^}]*)\}\s*\.v3-top \.v4-date \{([^}]*)\}[^\n]*\n\s*\.v3-top \.ui-actions \{([^}]*)\}/.exec(status);
     expect(phone).not.toBeNull();
     expect(phone?.[1]).toMatch(/font-size: var\(--fs-foot\); --date-gap: 0\.85em;/); // the column gap and the separator box read the same variable
     expect(phone?.[2]).toMatch(/font-size: inherit;/);

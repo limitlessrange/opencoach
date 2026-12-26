@@ -97,6 +97,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-stub:5432/garmincoach
       OPENCOACH_GARMIN_BASEURL: http://garmin-stub:8090
       GARMIN_PERSONAL_API_KEY: stub-key   # any non-empty key works against the stub
+      OPENCOACH_ROUTES_BOOTSTRAPUSERON: "true"   # ADR 0046 section 2.3: routes are opt in, the synthetic stack starts with them on so the map shows
       OPENCOACH_SYNC_ZONE: ${OPENCOACH_SYNC_ZONE:-UTC}
       # ADR 0021 (week planner and coach), synthetic stand-ins only: the owner's language model is the deterministic `fake`
       # (R16.2: the environment applies to the owner; any other user links their own model), the household Mealie is the

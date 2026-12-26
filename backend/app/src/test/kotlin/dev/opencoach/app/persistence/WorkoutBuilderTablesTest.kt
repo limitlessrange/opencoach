@@ -1,6 +1,7 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.BUILDER_TABLES
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase

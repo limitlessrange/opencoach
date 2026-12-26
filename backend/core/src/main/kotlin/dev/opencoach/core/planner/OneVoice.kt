@@ -1,9 +1,10 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.call.CallLevel
-
-/** ADR 0021 R43.1: how an open card stands to today's call. [AGREE] also covers a change that is not about effort. */
-enum class OneVoiceKind { AGREE, ABOVE_CALL, EASIER_THAN_CALL }
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.OneVoiceKind
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.Proposal
 
 /** ADR 0021 R43 (backlog B12): the pure judgement behind the one-voice count. */
 object OneVoice {

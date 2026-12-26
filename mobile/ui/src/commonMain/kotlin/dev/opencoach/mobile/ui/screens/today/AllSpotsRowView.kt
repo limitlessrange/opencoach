@@ -18,6 +18,7 @@ import dev.opencoach.mobile.i18n.v3
 import dev.opencoach.mobile.text.AllSpotsState
 import dev.opencoach.mobile.text.CheckinLine
 import dev.opencoach.mobile.ui.LocalLang
+import dev.opencoach.mobile.ui.components.Text
 import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.SegmentStyle
 import dev.opencoach.mobile.ui.i18n.redesign
@@ -49,7 +50,7 @@ internal fun AllSpotsRowView(
     val line: @Composable (Modifier, CheckinLineText, Boolean) -> Unit = { m, w, shown -> CheckinLineView(m, w, shown, TodayTags.CHECK_ALL_LINE, c.ink2) }
     Column(modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp).then(placed).testTag(TodayTags.CHECK_ALL)) {
         // The group below names itself; the title is its picture, so a screen reader meets it once.
-        androidx.compose.material3.Text(title, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.clearAndSetSemantics { })
+        Text(title, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.clearAndSetSemantics { })
         // One line of room from the start; at an accessibility size the room of the longest line the row can show (a failed line may grow below it).
         Box(Modifier.fillMaxWidth()) {
             reserve.forEach { line(Modifier.alpha(0f).clearAndSetSemantics { }, checkinLineText(it, lang, ""), false) }

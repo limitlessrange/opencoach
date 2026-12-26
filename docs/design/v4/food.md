@@ -200,6 +200,8 @@ Ontbijt                         422 kcal    │ │ Je zoekwoorden en barcodes g
 | iPad / web content ≥ 940 | docked right column of the day page (§3.2) | panel title `food.add.title` 17 680, no Klaar |
 | web < 940 | page `/food/add?date=…` | back link "‹ Eten"; bottom row of each form: Annuleren left, commit right (D21 web) |
 
+*(2026-12-24, #192: opened on a wider screen, by a link or a bookmark, the page keeps its form at 36rem, the width of its steps.)*
+
 - The sheet / page **stays open after an add** (breakfast is three items): a polite result line `food.added` appears
   under the method switch ("✓ Havermout toegevoegd bij ontbijt."), the day page behind it re-reads. Klaar / back
   closes. Docked: the panel resets to its method pane and shows the same line.
@@ -585,6 +587,8 @@ number, never truncated. The expenditure line still ends yesterday (the through-
 - **Plot 2 (weight)**: `weightAvg7Kg` as the weight mini's grammar (D46): 2 pt ink line, the standard now mark, end
   label "gem. {kg} kg" (`target.history.weightEnd`, D81); shares plot 1's x positions (same left edge and gutter, so weeks line up). < 3 weight points: no
   plot 2. Together they tell the adaptive story: eating under the expenditure line, the weight line going down.
+  *Amended 2026-12-24 (ADR 0048 R40):* here the now mark stays on the end of the average line, the value of its label
+  "gem. {kg} kg".
 - < 3 complete days in 56: no plot 1, the text `target.history.few` instead (rule 11).
 - **No reference series in the 56 days** (every `targetKcal` and `expenditureKcal` null, e.g. source NONE): no plot 1
   and no key (F5 review: five dots with no dash, line or number had nothing to be read against, and union ± 12 %

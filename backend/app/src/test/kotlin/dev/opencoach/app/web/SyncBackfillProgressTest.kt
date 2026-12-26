@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.sync.SyncOutcome
 import dev.opencoach.core.sync.SyncRunStatus

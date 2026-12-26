@@ -20,9 +20,9 @@ import dev.opencoach.core.call.CallInput
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.call.CallStatus
-import dev.opencoach.core.call.RecoverySign
+import dev.opencoach.core.recovery.RecoverySign
 import dev.opencoach.core.call.ReasonEffect
-import dev.opencoach.core.call.SignVerdict
+import dev.opencoach.core.recovery.SignVerdict
 import dev.opencoach.core.call.TodayCall
 import dev.opencoach.core.call.YesterdayActivity
 import dev.opencoach.core.checkin.CheckIn
@@ -59,7 +59,7 @@ import dev.opencoach.core.journal.JournalDay
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.EntrySource
-import dev.opencoach.core.port.BodyLogRepository
+import dev.opencoach.core.body.port.BodyLogRepository
 import dev.opencoach.core.route.Route
 import dev.opencoach.core.route.RouteMapPoint
 import dev.opencoach.core.workout.BeforeView

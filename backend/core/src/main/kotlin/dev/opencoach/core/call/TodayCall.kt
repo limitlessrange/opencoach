@@ -4,14 +4,16 @@ import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.OpenPart
 import dev.opencoach.core.dashboard.ReadinessBand
+import dev.opencoach.core.dashboard.ReadinessModel
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.dashboard.ReadinessStatus
 import dev.opencoach.core.dashboard.EffectMetric
+import dev.opencoach.core.recovery.RecoverySign
+import dev.opencoach.core.recovery.RecoverySigns
+import dev.opencoach.core.recovery.SignVerdict
 
 /** ADR 0009 section 5 (3, 4): today's call. Pure and deterministic; caps only lower the level (B6). */
 object TodayCall {
-    /** ADR 0004 safe maximum of the acute:chronic load ratio. */
-    const val SAFE_MAX_LOAD_RATIO = 1.3
     const val HARD_AEROBIC_EFFECT = 4.0
     const val HARD_ANAEROBIC_EFFECT = 3.0
     const val LIGHT_AEROBIC_EFFECT = 2.0
@@ -116,7 +118,7 @@ object TodayCall {
         }
 
         val ratio = input.dashboard.load.ratio
-        if (ratio != null && ratio > SAFE_MAX_LOAD_RATIO) out += CallReason.LoadHigh(ratio, CallLevel.EASY)
+        if (ratio != null && ratio > ReadinessModel.SAFE_LOAD_MAX) out += CallReason.LoadHigh(ratio, CallLevel.EASY)
 
         input.week?.takeIf { it.effective == WeekVerdict.WATCH }
             ?.let { out += CallReason.WeekCareful(it.early, it.careful.take(MAX_WEEK_SIGNALS)) }

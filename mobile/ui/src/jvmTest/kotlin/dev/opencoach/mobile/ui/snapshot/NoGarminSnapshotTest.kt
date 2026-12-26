@@ -141,7 +141,13 @@ class NoGarminSnapshotTest {
     @Test
     fun `The workout sheet new and edit`() {
         val routes = none + ("/api/workouts/manual" to fx("adr33-manual-workouts-list"))
-        shoot("sheet-new", "manual-workout", detail = "new", routes = routes)
+        // #320: "Anders" as wide as the others, also on a narrow phone and at the largest ordinary text size
+        shoot(
+            "sheet-new", "manual-workout", detail = "new", routes = routes,
+            vs = all + listOf(
+                Variant("320-light", 320, 1300), Variant("360-light", 360, 1300), Variant("360-xxxl", 360, 1500, xxxl = true), Variant("393-xxxl", 393, 1500, xxxl = true),
+            ),
+        )
         // The edit opens on the stored values once the list is read (captured after it answered).
         shoot("sheet-edit", "manual-workout", detail = "3", routes = routes, ready = { h -> h.stores.manual.workouts.state.value is dev.opencoach.mobile.state.LoadState.Data })
     }

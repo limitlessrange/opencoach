@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -29,6 +28,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -98,10 +98,18 @@ fun MiniBandChart(metric: Metric, values: List<Double?>, low: Double?, high: Dou
 fun WatZieJe(title: String, text: String, modifier: Modifier = Modifier, key: List<Pair<Metric, String>> = emptyList()) {
     Column(modifier.fillMaxWidth()) {
         Hairline()
-        Text(title, style = Gc.type.footnoteStrong, color = Gc.colors.ink, modifier = Modifier.padding(top = Gc.spacing.s12))
+        Text(title, style = dev.opencoach.mobile.ui.theme.headingOverText(), color = Gc.colors.ink, modifier = Modifier.padding(top = Gc.spacing.s12))
         Text(text, style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.padding(top = 4.dp))
         if (key.isNotEmpty()) {
-            Row(Modifier.padding(top = Gc.spacing.s8), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) {
+            // At an accessibility size the keys stand under each other and a mark at the first line of its label (C20); a label that wrapped had it in the middle.
+            if (Gc.a11y.accessibilitySize) Column(Modifier.padding(top = Gc.spacing.s8), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+                key.forEach { (m, label) ->
+                    Row(Modifier.testTag(KEY_ROW_TAG), verticalAlignment = Alignment.Top) {
+                        MetricMark(m, Modifier.atFirstLine(Gc.type.footnote, 12.dp))
+                        Text(" $label", style = Gc.type.footnote, color = Gc.colors.ink2, modifier = Modifier.weight(1f).testTag(KEY_LABEL_TAG))
+                    }
+                }
+            } else Row(Modifier.padding(top = Gc.spacing.s8), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) {
                 key.forEach { (m, label) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MetricMark(m); Text(" $label", style = Gc.type.footnote, color = Gc.colors.ink2)
@@ -114,6 +122,8 @@ fun WatZieJe(title: String, text: String, modifier: Modifier = Modifier, key: Li
 
 /** Test tag of a [BandStrip] (V5-2 §15.3: the Herstel page has none; Alle cijfers keeps its rows). */
 const val BAND_STRIP_TAG = "band.strip"
+const val KEY_ROW_TAG = "watzie.key.row"
+const val KEY_LABEL_TAG = "watzie.key.label"
 
 /**
  * BandStrip (inside a BandRow): a shared scale, the band with solid edges, a marker in the metric shape at the value.
@@ -152,14 +162,27 @@ fun BandRow(
     modifier: Modifier = Modifier,
 ) {
     val c = Gc.colors
-    Column(modifier.fillMaxWidth().padding(vertical = Gc.spacing.s8).semantics(mergeDescendants = true) { }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    // Not merged here: the receipt's button around it is, and a merged part inside a merged part is a second stop with the same words on iOS (#304).
+    // At an accessibility size the value stands under the name, and the points under the word (#327): beside them the name and the word were a column of one word.
+    val ax = Gc.a11y.accessibilitySize
+    Column(modifier.fillMaxWidth().padding(vertical = Gc.spacing.s8)) {
+        if (ax) {
+            Row(verticalAlignment = Alignment.Top) {
+                MetricMark(metric, Modifier.atFirstLine(Gc.type.subhead, 12.dp))
+                // A gap, no typed space: a name of two lines keeps one left edge (#323).
+                Text(label, style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(start = 8.dp).weight(1f))
+            }
+            Numeral(value, unit, Gc.type.bodyStrong)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
             MetricMark(metric)
             Text(" $label", style = Gc.type.subhead, color = c.ink, modifier = Modifier.weight(1f))
             Numeral(value, unit, Gc.type.bodyStrong)
         }
         Box(Modifier.padding(vertical = 6.dp)) { strip() }
-        Row {
+        if (ax) Column {
+            Text("${arrowGlyph(arrow)} $word", style = Gc.type.footnote, color = c.ink2)
+            if (points != null) Text(points, style = Gc.type.footnoteStrong, color = c.ink)
+        } else Row {
             Text("${arrowGlyph(arrow)} $word", style = Gc.type.footnote, color = c.ink2, modifier = Modifier.weight(1f))
             if (points != null) Text(points, style = Gc.type.footnoteStrong, color = c.ink)
         }
@@ -172,12 +195,30 @@ fun arrowGlyph(direction: Int): String = when {
     else -> "–"
 }
 
+/**
+ * The caption line under a chart: its period ("14 nov – 20 nov", plot, 17) and its key (the legend, 24 at an accessibility size). Beside each other
+ * while the text is not large; at an accessibility size the period stands above the key, because the key grew and they no longer fit one line
+ * (owner, 2026-12-25). [periodModifier] carries what the caller gave the period (drawn only, a tag).
+ */
+@Composable
+fun PeriodAndKey(period: String, modifier: Modifier = Modifier, periodModifier: Modifier = Modifier, key: @Composable () -> Unit) {
+    val c = Gc.colors
+    if (Gc.a11y.accessibilitySize) Column(modifier) {
+        Text(period, style = Gc.type.chart, color = c.ink2, modifier = periodModifier)
+        key()
+    } else Row(modifier) {
+        Text(period, style = Gc.type.chart, color = c.ink2, modifier = periodModifier.weight(1f))
+        key()
+    }
+}
+
 data class ChartPoint(val value: Double?)
 
 /**
  * ExplainedChart (§7, §8): range control (7 d · 4 w · 3 m · 1 j) → takeaway → band line chart (nightly marks, a 2.5 pt
  * 7-day average line, today's big mark with an ink pill, "jouw normaal" labelled in place) → "Wat zie je?".
- * Draws in once, left to right (≤ 300 ms); not under Reduce Motion.
+ * Draws in once, left to right (≤ 300 ms); not under Reduce Motion. [a11y] is all VoiceOver says of the chart: what neither the heading nor
+ * the takeaway says, null = nothing.
  */
 @Composable
 fun ExplainedChart(
@@ -191,7 +232,7 @@ fun ExplainedChart(
     high: Double?,
     normalLabel: String?,
     todayPill: String,
-    a11y: String,
+    a11y: String?,
     watZieJeTitle: String?,
     watZieJe: String?,
     modifier: Modifier = Modifier,
@@ -206,7 +247,7 @@ fun ExplainedChart(
     Column(modifier.fillMaxWidth()) {
         Segmented(ranges, selectedRange, onRange, minHeight = 36.dp)
         Text(takeaway, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.padding(top = Gc.spacing.s16, bottom = Gc.spacing.s12))
-        BoxWithConstraints(Modifier.fillMaxWidth().height(height).semantics { contentDescription = a11y }) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(height).clearAndSetSemantics { if (a11y != null) contentDescription = a11y }) {
             val widthPx = constraints.maxWidth.toFloat()
             val heightPx = constraints.maxHeight.toFloat()
             val values = points.map { it.value }
@@ -259,7 +300,7 @@ fun SlotBar(parts: List<SlotPart>, writtenSum: String, together: String, modifie
     val total = parts.sumOf { it.max }
     Column(modifier.fillMaxWidth()) {
         Text(writtenSum, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(bottom = Gc.spacing.s12))
-        Canvas(Modifier.fillMaxWidth().height(22.dp).semantics { contentDescription = writtenSum }) {
+        Canvas(Modifier.fillMaxWidth().height(22.dp)) {
             val gap = 2.dp.toPx()
             val usable = size.width - gap * (parts.size - 1)
             var x = 0f
@@ -308,7 +349,7 @@ fun EffectStrip(
     // v5 §6 effect strip: the "geen verschil" zone is `surface2` on `bg` and `surface` alike; other sessions hollow, mean 2 pt ink + its label.
     val band = c.surface2
     val extent = (sessions.map { kotlin.math.abs(it) } + kotlin.math.abs(mean) + halfBand).max() * 1.15
-    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = a11y }) {
+    Column(modifier.fillMaxWidth().spokenOnce(a11y)) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(76.dp)) {
             val widthPx = constraints.maxWidth.toFloat()
             fun x(v: Double) = ((v + extent) / (2 * extent)).toFloat() * widthPx

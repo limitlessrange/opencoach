@@ -1,9 +1,9 @@
 package dev.opencoach.core.body
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.body.port.BodyLogRepository
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BodyLogRepository
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime

@@ -210,7 +210,7 @@ describe("Journal sheet", () => {
     render(<JournalView />);
     await ready();
     fireEvent.click(chip("Sauna"));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend right now. Your change was not saved. Tap again to retry.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server. Your change was not saved. Tap again to retry.");
   });
 
   it("a chip tap while its write is pending is shown as saving, not dropped silently; Done waits too", async () => {
@@ -311,7 +311,7 @@ describe("Journal sheet", () => {
   it("shows an error with Retry when Today cannot be read", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("down"))));
     render(<JournalView />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend right now.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 

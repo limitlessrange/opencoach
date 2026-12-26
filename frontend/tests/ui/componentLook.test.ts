@@ -167,7 +167,7 @@ describe("rows and steppers as the app's", () => {
 });
 
 describe("segmented controls follow v4 D23 everywhere (ADR 0028 item 12)", () => {
-  const SEGMENTED = /\.(ui-seg|ui-track|ui-switch|ui-switch4|wk-seg|bm-switch|bm-choice|v3-seg)\b/;
+  const SEGMENTED = /\.(ui-seg|ui-track|ui-switch|ui-switch4|wk-seg|bm-choice|v3-seg)\b/;
   const CHOSEN = /:checked|\[aria-checked="true"\]|\[aria-pressed="true"\]|\[aria-current\]/;
   const chosenRules = sheets.flatMap(([path, src]) =>
     rules(src)
@@ -177,7 +177,7 @@ describe("segmented controls follow v4 D23 everywhere (ADR 0028 item 12)", () =>
 
   it("finds the chosen state of every segmented control (check-in, settings, week, Verloop, range, body)", () => {
     const all = chosenRules.map(([, sel]) => sel).join("\n");
-    for (const name of ["ui-seg", "ui-track", "ui-switch", "ui-switch4", "bm-switch", "bm-choice", "v3-seg"]) expect(all).toContain(`.${name}`);
+    for (const name of ["ui-seg", "ui-track", "ui-switch", "ui-switch4", "bm-choice", "v3-seg"]) expect(all).toContain(`.${name}`);
   });
 
   it.each(chosenRules)("%s: %s is the knob + edge ring + 640, never ink", (_path, _sel, body) => {
@@ -194,7 +194,7 @@ describe("segmented controls follow v4 D23 everywhere (ADR 0028 item 12)", () =>
       expect(body, track).toMatch(/box-shadow: inset 0 0 0 1px var\(--hair\)/);
     }
     const all = sheets.flatMap(([, src]) => rules(src));
-    for (const track of [".v3-seg", ".bm-switch", ".bm-choice label"]) {
+    for (const track of [".v3-seg", ".bm-choice label"]) {
       const fills = all.filter(([sel, body]) => sel.trim() === track && /background:/.test(body)).map(([, body]) => body);
       expect(fills.length, track).toBeGreaterThan(0);
       for (const body of fills) expect(body, track).toMatch(/background: var\(--seg-track\)/);
@@ -251,6 +251,23 @@ describe("segmented controls follow v4 D23 everywhere (ADR 0028 item 12)", () =>
     expect(globals).toMatch(/--tap-min: 44px;/); // the token every pin above resolves to
     const status = readFileSync(join(frontend, "components/status/status.css"), "utf8");
     expect(/\.v4-sync \{([^}]*)\}/.exec(status)?.[1]).toMatch(/min-height: var\(--tap-min\)/);
+  });
+
+  it("#180: a wide domain page has two columns that run on by themselves, never rows with a hole beside a tall card", () => {
+    const status = readFileSync(join(frontend, "components/status/status.css"), "utf8");
+    const wide = rules(status).filter(([sel]) => sel.trim() === ".v4-cards").map(([, body]) => body);
+    expect(wide.at(-1)).toMatch(/display: block; columns: 2;/);
+    expect(status).toMatch(/\.v4-cards > \*, \.v4-cards > \.v4-doors-box \{[^}]*break-inside: avoid;/);
+    expect(status).toMatch(/\.v4-cards > \.v3-card \+ \.v3-card \{ border-top: 0; \}/);
+    // the doors under the weight card stay where they are when it arrives: the block looks at its own width, as the card does
+    expect(status).toMatch(/\.v4-cards > \.wk-weight-skel::before \{[^}]*height: 11rem; \}/);
+    expect(status).toMatch(/@container \(min-width: 512px\) \{ \.v4-cards > \.wk-weight-skel::before \{ height: 15\.25rem; \} \}/);
+  });
+
+  it("#181: the lines of the weight and body-composition charts keep their width where the drawing shrinks", () => {
+    const weight = readFileSync(join(frontend, "components/weight/weight.css"), "utf8");
+    expect(readFileSync(join(frontend, "components/week/week.css"), "utf8")).toMatch(/\.wk-mini-wide svg :is\(line, path\) \{ vector-effect: non-scaling-stroke; \}/);
+    expect(weight).toMatch(/\.gw-comp-chart svg :is\(line, path\) \{ vector-effect: non-scaling-stroke; \}/);
   });
 
   it("scopes the workout zone bar, so it never restyles an answer track", () => {

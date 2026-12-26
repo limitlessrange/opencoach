@@ -1,9 +1,9 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.port.ManualWorkouts
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.workout.port.ManualWorkouts
 import dev.opencoach.core.workout.ManualWorkout
 import dev.opencoach.core.workout.ManualWorkoutDraft
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource

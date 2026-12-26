@@ -9,16 +9,20 @@ import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.port.BusyInterval
-import dev.opencoach.core.port.CalendarBusyQueries
-import dev.opencoach.core.port.FocusRepository
-import dev.opencoach.core.port.MealieRecipe
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.OverrideKind
-import dev.opencoach.core.port.PlanOverrideRepository
-import dev.opencoach.core.port.ManualWorkouts
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.notify.port.ActivityFeelQueries
+import dev.opencoach.core.plan.DayWords
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.BusyInterval
+import dev.opencoach.core.planner.port.CalendarBusyQueries
+import dev.opencoach.core.builder.port.FocusQueries
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.planner.port.OverrideKind
+import dev.opencoach.core.planner.port.PlanOverrideRepository
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.workout.port.ManualWorkoutQueries
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.workout.ManualKinds
 import dev.opencoach.core.weight.WeightService
 import java.time.Clock
@@ -42,19 +46,19 @@ class PlannerContexts(
     private val zone: ZoneId,
     private val nutrition: NutritionFactsSource = NutritionFactsSource { NutritionFacts.NONE },
     /** ADR 0026 section 3: the active focuses of the context; null = none are listed. */
-    private val focuses: FocusRepository? = null,
+    private val focuses: FocusQueries? = null,
     /** ADR 0025 A15: the week's items as Vandaag shows them; null = [context] never lists them. */
     private val sessions: WeekSessions? = null,
     /** ADR 0025 A17 e: the one-day overrides the planner sees (one-off sessions as busy time, skipped fixed sessions); null = none. */
     private val overrides: PlanOverrideRepository? = null,
     /** ADR 0021 R42: the feel labels of the history's activities (never the notes); null = none are listed. */
-    private val feels: ActivityFeelRepository? = null,
+    private val feels: ActivityFeelQueries? = null,
     /** ADR 0033 section 3.1: the person's functions, read once per [context]; null = all on (no onboarding wired). */
     private val functions: ActiveFunctionsReader? = null,
     /** ADR 0033 section 1: the Garmin mode; null = CONNECTED. */
     private val modes: GarminModes? = null,
     /** ADR 0033 section 5.5: the person's own workouts join the history and the usual week (never load); null = none are read. */
-    private val manual: ManualWorkouts? = null,
+    private val manual: ManualWorkoutQueries? = null,
 ) {
     fun today(): LocalDate = LocalDate.now(clock.withZone(zone))
 

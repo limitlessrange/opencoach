@@ -1,7 +1,7 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.SleepDays
+import dev.opencoach.core.sync.port.SleepDays
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.time.LocalDate

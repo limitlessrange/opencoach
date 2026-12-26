@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { Chevron } from "@/components/ui/Chevron";
 import { acceptProposal, ApiError, dismissProposal, PROPOSAL_CLOSED, type CoachProposal, type WeekResponse } from "@/lib/api";
+import { nb } from "@/lib/food";
 import { proposalLines, proposalTitle, proposalWhy } from "@/lib/planWeek";
 import { useW } from "./useW";
 import "./week.css";
@@ -27,8 +28,8 @@ export function useDecisions() {
 }
 
 /**
- * The proposal card (week-coach.md 6): title, the new item, "in plaats van" the changed old values, the why, "Doe maar"
- * (outline) and "Hou het plan". A FALLBACK proposal shows words for its trigger and never the server's text (R5).
+ * The proposal card (week-coach.md 6): title, the new item, "in plaats van" the changed old values, the why, "Pas het
+ * plan aan" (outline) and "Hou het plan". A FALLBACK proposal shows words for its trigger and never the server's text (R5).
  * `onWeek` gets the week response an accept returns, or null to ask for a re-read (closed).
  */
 export function ProposalCard({
@@ -112,8 +113,8 @@ export function ProposalCard({
   return (
     <section className="wk-prop" role="group" aria-label={title} data-proposal={p.id} tabIndex={-1}>
       <h3 className="wk-prop-title">{title}</h3>
-      <p className="wk-prop-new">{lines.next}</p>
-      {lines.instead && <p className="wk-prop-instead">{lines.instead}</p>}
+      <p className="wk-prop-new">{nb(lines.next)}</p>
+      {lines.instead && <p className="wk-prop-instead">{nb(lines.instead)}</p>}
       {why && <p className="wk-prop-why">{why}</p>}
       <div className="wk-prop-actions">
         <button type="button" className="wk-outline" disabled={busy} onClick={() => void accept()} aria-label={`${w("proposal.accept")}: ${lines.next}`}>

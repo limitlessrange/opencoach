@@ -14,8 +14,8 @@ import dev.opencoach.core.bodycoach.DirectTransactions
 import dev.opencoach.core.bodycoach.FakeExerciseDone
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.StretchingJournal
-import dev.opencoach.core.port.ExerciseDone
-import dev.opencoach.core.port.ExerciseLibrarySource
+import dev.opencoach.core.bodycoach.port.ExerciseDone
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
 import dev.opencoach.core.strength.FakeAdviceStates
 import dev.opencoach.core.strength.FakeStrengthQueries
 import dev.opencoach.core.strength.FakeStrengthSettings

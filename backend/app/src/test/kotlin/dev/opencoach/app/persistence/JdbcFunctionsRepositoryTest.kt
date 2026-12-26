@@ -1,5 +1,6 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PersistenceTest
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.testUser

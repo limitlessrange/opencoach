@@ -4,8 +4,7 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.ActivityDetailStatus
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.notify.TestClock
-import dev.opencoach.core.port.GarminSourceException
-import dev.opencoach.core.port.WeighInRefresh
+import dev.opencoach.core.sync.port.GarminSourceException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

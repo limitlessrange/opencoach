@@ -61,34 +61,49 @@ export const admin = {
   security: {
     title: "Veiligheid",
     intro:
-      "Wat deze server over zijn eigen veiligheid kan zien, en wat je kunt doen. Wat hij niet kan zien, staat hier niet, zoals of de schijf versleuteld is: zie deploy/README.md, het stuk \"Encrypt the server's disk\".",
+      "Wat deze server over zijn eigen veiligheid kan zien, en wat je kunt doen. Wat hij niet kan zien, staat hier niet, zoals of de schijf versleuteld is.",
+    guide: {
+      disk: "Lees hoe je de schijf versleutelt",
+      https: "Lees hoe je https instelt",
+      loginRole: "Lees over de rechten in de database",
+      backup: "Lees hoe je back-ups maakt",
+      version: "Lees hoe je bijwerkt",
+    },
+    summary: {
+      ok: "Alles wat hier staat, is in orde.",
+      actOne: "1 punt vraagt actie.",
+      act: "{n} punten vragen actie.",
+      unknown: "Geen punt vraagt actie, maar niet alles is te zien.",
+    },
     state: { ok: "In orde", act: "Actie nodig", unknown: "Onbekend", notAvailable: "Nog niet in OpenCoach" },
     unknownState: "Deze versie van de app kent dit antwoord van de server nog niet. Werk de app bij.",
     https: {
       title: "Verbinding",
       ok: "Je verbinding met deze server is versleuteld (https).",
-      act: "Je verbinding met deze server is niet versleuteld: wie op hetzelfde netwerk zit, kan je wachtwoord en gegevens meelezen. Zet er een reverse proxy met https voor en gebruik daarna het adres met https://. Zie deploy/README.md, het stuk \"One-time setup\", stap 2.",
+      act: "Je verbinding met deze server is niet versleuteld: wie op hetzelfde netwerk zit, kan je wachtwoord en gegevens meelezen. Zet er een reverse proxy met https voor en gebruik daarna het adres met https://.",
       unknown: "Je opent OpenCoach op de server zelf. Of anderen het via https bereiken, is hier niet te zien.",
     },
     loginRole: {
       title: "Rechten in de database",
       ok: "De server werkt met een eigen databaserol die alleen gegevens mag lezen en schrijven.",
-      act: "De server werkt met de rechten van de eigenaar van de database. Start hem met het image van OpenCoach, zonder eigen startcommando. Zie deploy/README.md, het stuk \"The app's rights in the database\".",
-      unknown: "De server kon zijn eigen rechten in de database niet nagaan. Zie deploy/README.md, het stuk \"The app's rights in the database\".",
+      act: "De server werkt met de rechten van de eigenaar van de database. Start hem met het image van OpenCoach, zonder eigen startcommando.",
+      unknown: "De server kon zijn eigen rechten in de database niet nagaan.",
     },
     backup: {
       title: "Back-up",
       ok: "De laatste versleutelde back-up is van {date}, gemeld door backup.sh. Of dat bestand en je herstelsleutel er nog zijn, kan de server niet zien.",
-      act: "De laatste versleutelde back-up is van {date}, meer dan twee dagen geleden. Kijk of backup.sh nog elke nacht draait. Zie deploy/README.md, het stuk \"Backups\".",
-      unknown: "Deze server heeft nog geen versleutelde back-up gemeld gekregen. Maak je nog geen back-ups, of gebruik je een oudere backup.sh die dit niet meldt? Zie deploy/README.md, het stuk \"Backups\".",
+      act: "De laatste versleutelde back-up is van {date}, meer dan twee dagen geleden. Kijk of backup.sh nog elke nacht draait.",
+      unknown: "Deze server heeft nog geen versleutelde back-up gemeld gekregen. Maak je nog geen back-ups, of gebruik je een oudere backup.sh die dit niet meldt?",
     },
     secondFactor: {
       title: "Tweede stap bij inloggen",
+      ok: "Alle beheerders op deze server ({n}) loggen in met een tweede stap.",
+      act: "Beheerders zonder tweede stap: {without} van de {n}. Wie hun wachtwoord weet, kan bij alles. Ieder zet hem zelf aan bij Instellingen, Account, Tweede stap.",
       notAvailable: "OpenCoach kent nog geen tweede stap bij inloggen. Beheerders op deze server: {n}. Zij loggen in met alleen een wachtwoord: geef elk een lang wachtwoord dat nergens anders wordt gebruikt, en maak niet meer beheerders dan nodig.",
     },
     version: {
       title: "Versie",
-      text: "{version}. De server kijkt niet zelf of er een nieuwere is. Bijwerken: zie deploy/README.md, het stuk \"Day to day\".",
+      text: "{version}. De server kijkt niet zelf of er een nieuwere is.",
     },
   },
 };

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { dismissAdvice, markAdviceDone, type Strength, type StrengthAdvice } from "@/lib/api";
+import { nb } from "@/lib/food";
 import { shortDate } from "@/lib/status";
 import { adviceChange, adviceHead, adviceReason, exerciseInSentence, exerciseLabel } from "@/lib/strength";
 import { useT } from "@/components/i18n/LangProvider";
@@ -58,7 +59,7 @@ export function AdviceList({ advice, onSaved }: { advice: StrengthAdvice[]; onSa
                   <span className="kr-advice-head">{adviceHead(t, a)}</span>
                   <b className="kr-advice-change">{adviceChange(t, a)}</b>
                   <span className="kr-advice-why">
-                    {adviceReason(t, a)} · {shortDate(a.sessionDate)}
+                    {nb(`${adviceReason(t, a)} · ${shortDate(a.sessionDate)}`)}
                   </span>
                   <p className="v4-saved kr-saved" aria-live="polite">
                     {mark?.kind === "failed" && (

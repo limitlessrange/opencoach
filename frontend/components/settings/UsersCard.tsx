@@ -8,6 +8,7 @@ import {
   deleteUser,
   listUsers,
   resetUserPassword,
+  resetUserSecondFactor,
   setUserDisabled,
   type AdminUser,
   type UserRole,
@@ -17,11 +18,12 @@ import { getSession, MAX_PASSWORD_BYTES, MIN_PASSWORD_LENGTH, passwordBytes } fr
 import { loadError } from "@/lib/errors";
 import { DASH, formatDateTime } from "@/lib/format";
 import { T, type Dict } from "@/lib/i18n";
+import { fill } from "@/lib/planWords";
 import "./users.css";
 
 /** Where a result line shows: in the row it is about, in the add form, or under the list (the row is gone). */
 type Notice = { kind: "ok" | "error"; text: string; at: number | "add" | "list" };
-type Pending = { kind: "disable" | "delete" | "reset"; id: number };
+type Pending = { kind: "disable" | "delete" | "reset" | "second"; id: number };
 
 /** The section is hidden for a non-admin (403 ADMIN_REQUIRED) and with auth off or an older backend (404). */
 const isHidden = (e: unknown): boolean =>
@@ -176,6 +178,16 @@ export function UsersCard() {
       () => deleteUser(x.id),
       () => setUsers((list) => (list ?? []).filter((y) => y.id !== x.id)),
     );
+  // ADR 0049 section 3.6: the list is read again after the answer (the server is the truth; 409 CANNOT_CHANGE_SELF says its own words).
+  const resetSecond = (x: AdminUser) =>
+    run(
+      x.id,
+      () => resetUserSecondFactor(x.id),
+      () => {
+        patch(x.id, { secondFactor: false });
+        setAttempt((n) => n + 1);
+      },
+    );
   const reset = (x: AdminUser, e: FormEvent) => {
     e.preventDefault();
     if (passwordBytes(resetPw) > MAX_PASSWORD_BYTES) return setNotice({ kind: "error", text: t.auth.account.tooLong, at: x.id });
@@ -282,6 +294,7 @@ export function UsersCard() {
                         </span>
                         {own && <span className="usr-you"> ({u.extra.you})</span>}
                         {x.mustChangePassword && <span className="usr-badge">{u.mustChangeBadge}</span>}
+                        {x.secondFactor && <span className="usr-badge">{t.second.adminOn}</span>}
                       </th>
                       {fact(u.col.role, u.role[x.role])}
                       {fact(u.col.status, x.disabled ? u.status.disabled : u.status.active, "usr-status")}
@@ -310,6 +323,18 @@ export function UsersCard() {
                           >
                             {u.resetPassword}
                           </button>
+                          {x.secondFactor && !own && (
+                            <button
+                              type="button"
+                              className="usr-act"
+                              disabled={busy}
+                              aria-describedby={described}
+                              aria-expanded={open === "second"}
+                              onClick={(e) => ask("second", x.id, e.currentTarget)}
+                            >
+                              {t.second.adminReset}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="usr-act usr-del"
@@ -333,6 +358,17 @@ export function UsersCard() {
                               {cancel}
                               <button type="button" className="st-outline" disabled={busy} onClick={() => void toggle(x)}>
                                 {u.disable}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {open === "second" && (
+                          <div ref={confirmRef} className="st-confirm usr-confirm" role="group" aria-label={`${t.second.adminReset} ${x.username}`}>
+                            <p className="usr-consequence">{fill(t.second.adminResetConfirm, { name: x.username })}</p>
+                            <div className="st-formrow st-formrow-start">
+                              {cancel}
+                              <button type="button" className="st-outline" disabled={busy} onClick={() => void resetSecond(x)}>
+                                {t.second.adminReset}
                               </button>
                             </div>
                           </div>

@@ -1,11 +1,11 @@
 package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.coach.CoachWork
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.planner.SundayDraftJob
 import dev.opencoach.core.planner.SundayOutcome
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.shared.BackgroundWork
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.event.ApplicationReadyEvent
 import org.springframework.context.event.EventListener
@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Component
 class CoachScheduler(
     private val job: SundayDraftJob,
-    private val work: CoachWork,
+    private val work: BackgroundWork,
     private val users: SyncUsers,
     private val auth: AuthProperties,
     private val plans: WeekPlanRepository,

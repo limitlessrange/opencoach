@@ -109,6 +109,7 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
   const [sheet, setSheet] = useState(false);
   // E58: only the newest save of a switch clears its optimistic value and writes the result line
   const saves = useRef<Partial<Record<FunctionName, number>>>({});
+  const taps = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
   const noGarmin = view.garmin !== "CONNECTED";
   // the start row: one optimistic value, newest save wins (the display store itself drops an old answer)
@@ -123,19 +124,23 @@ export function useFunctionSwitches(view: FunctionsView, door = false) {
   async function save(fn: FunctionName, next: boolean) {
     const mine = (saves.current[fn] = (saves.current[fn] ?? 0) + 1);
     const newest = () => saves.current[fn] === mine;
+    // ADR 0048 R26: the result line belongs to the newest tap of ANY switch, so an older save of another switch that
+    // answers late never writes its line over the newest tap's
+    const tap = ++taps.current;
+    const newestTap = () => taps.current === tap;
     setOptimistic((cur) => ({ ...cur, [fn]: next }));
     setResult(null);
     try {
       // the 200 body is the view and is already in the store (E58): no follow-up read, the done line follows its switch
       const v = await putFunction(fn, next);
       if (fn === "energy") void refreshDisplay(); // the effective start screen follows the switch
-      if (newest()) setResult({ kind: "done", fn, on: v[fn].on });
+      if (newestTap()) setResult({ kind: "done", fn, on: v[fn].on });
     } catch (err) {
       void refreshFunctions(); // the server may have stored it before the connection broke: one read
       if (fn === "energy" && err instanceof ApiError && err.code === ENERGY_CONSENT_REQUIRED) {
         // the consent is not the current one (another device, a new version): show it again, no failure line
         if (newest()) setSheet(true);
-      } else if (newest()) setResult(isDemoRefusal(err) ? { kind: "demo", fn } : { kind: "failed", fn, next });
+      } else if (newestTap()) setResult(isDemoRefusal(err) ? { kind: "demo", fn } : { kind: "failed", fn, next });
     } finally {
       if (newest()) {
         setOptimistic((cur) => {

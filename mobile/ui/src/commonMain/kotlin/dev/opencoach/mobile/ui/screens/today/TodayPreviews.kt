@@ -46,6 +46,7 @@ private val sampleDay = FoodDay(
 
 private val sampleWeight = WeightResponse(
     latestKg = 84.2, latestDate = "2026-11-28", avg7Kg = 84.5, changePerWeekKg = -0.4, goalKg = 80.0, goalSource = GoalSource.GARMIN,
+    toGoalKg = 4.2, goalReached = false,
     points = listOf(87.6, 87.2, 86.9, 86.4, 86.0, 85.5, 85.1, 84.8, 84.2).mapIndexed { i, kg -> WeightPoint("2026-${if (i < 4) "10" else "11"}-${(i % 4 * 7 + 3).toString().padStart(2, '0')}", kg, kg + 0.2) },
 )
 

@@ -10,6 +10,7 @@ import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import jakarta.servlet.http.Cookie
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -163,6 +164,7 @@ class MultiUserReadEndToEndTest {
     }
 
     @Test
+    @Tag("guard")
     fun `no read endpoint of one user mentions the other user's activities`() {
         val reads = mappings.handlerMethods.keys.flatMap { info ->
             val methods = info.methodsCondition.methods.map { it.name }

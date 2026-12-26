@@ -3,11 +3,11 @@ package dev.opencoach.app.persistence
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.Vo2MaxSport
-import dev.opencoach.core.port.FitnessAgePoint
-import dev.opencoach.core.port.ProgressPoint
-import dev.opencoach.core.port.StatusQueries
-import dev.opencoach.core.port.StatusSession
-import dev.opencoach.core.port.Vo2Point
+import dev.opencoach.core.fitness.port.FitnessAgePoint
+import dev.opencoach.core.status.port.ProgressPoint
+import dev.opencoach.core.status.port.StatusQueries
+import dev.opencoach.core.status.port.StatusSession
+import dev.opencoach.core.fitness.port.Vo2Point
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.time.Instant

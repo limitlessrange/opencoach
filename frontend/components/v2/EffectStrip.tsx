@@ -39,10 +39,11 @@ export function EffectStrip({ metric, delta, effectSd }: { metric: JournalMetric
   return (
     <div className="v2-es" aria-hidden="true">
       <div className="v2-es-plot">
-        <span className="v2-es-band" style={{ left: `${x(-half)}%`, width: `${x(half) - x(-half)}%` }} />
+        <span className="v2-es-band" style={{ left: `${x(-half)}%`, width: `${x(half) - x(-half)}%` }}>
+          <span className="v2-es-normal">{v2.normalLabel}</span>
+        </span>
         <span className="v2-es-axis" />
         <span className="v2-es-zero" />
-        <span className="v2-es-normal">{v2.normalLabel}</span>
         <span className="v2-es-mean" style={{ left: `${meanPct}%` }} />
         <span
           className="v2-es-pill"

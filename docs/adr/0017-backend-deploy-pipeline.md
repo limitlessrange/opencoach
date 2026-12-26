@@ -69,7 +69,9 @@ or GitHub secrets: it is entered in the UI (the `garmin-key` volume) or set in t
     and keeps a receipt per check, keyed by the content of those files. A pre-push hook (`tools/install-hooks.sh`)
     refuses a push to main without them. It is a guard against forgetting, not against intent (`--no-verify` exists);
     the nightly run is the independent check. The mobile app has no CI job: this is its only gate.
-  - *At night.* `backend.yml` and `frontend.yml` run on main at 23:17 and 23:23 UTC. A run skips its gates when none of
+  - *At night.* `backend.yml` and `frontend.yml` run on main at 19:17 and 19:23 UTC (until 2026-12-23: 23:17 and 23:23. GitHub
+    started them 2 h 40 to 4 h 40 late on 17 to 23 December, and 11 h once, so the images often came after the update; #107).
+    What reaches main after the real start waits for the next night. A run skips its gates when none of
     its input files changed since its last green run on main. `publish` needs the gates of the SAME run to be green, so
     nothing untested is published; a red night keeps the old `:latest`. The server updates at 04:00, so a merge is live
     the next morning, as before.

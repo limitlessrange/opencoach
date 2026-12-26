@@ -1,13 +1,13 @@
 package dev.opencoach.core.manual
 
 import dev.opencoach.core.food.BodyProfile
+import dev.opencoach.core.food.port.BodyProfiles
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BodyProfiles
-import dev.opencoach.core.port.ManualWorkouts
 import dev.opencoach.core.weight.ManualWeighIn
 import dev.opencoach.core.weight.port.ManualWeights
 import dev.opencoach.core.workout.ManualWorkout
 import dev.opencoach.core.workout.ManualWorkoutDraft
+import dev.opencoach.core.workout.port.ManualWorkouts
 import java.time.Instant
 import java.time.LocalDate
 

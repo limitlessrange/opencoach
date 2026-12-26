@@ -41,7 +41,8 @@ language.
 
 ### 3. REST contract
 `GET /api/coach/note` (auth as the other coach endpoints; RLS):
-- `200 {"status": "READY", "date": "2026-11-30", "partOfDay": "EVENING", "text": "...", "writtenAt": "...Z"}`
+- `200 {"status": "READY", "date": "2026-11-30", "partOfDay": "EVENING", "text": "...", "writtenAt": "...Z"}`, and
+  `"feelAsk": {"activityId": 7101}` while the note asks how that workout went and nobody has answered (N8)
 - `200 {"status": "WRITING", "date": ..., "partOfDay": ...}`
 - `200 {"status": "NONE"}` (coach off, unavailable, NIGHT, or this part of the day FAILED)
 No query parameters (the server's clock and sync zone decide the date and the part of the day).
@@ -282,3 +283,23 @@ stack and the app's UI tests show the card.
   9. **Review nits accepted (B-coach review, 2026-12-06):** see ADR 0025 A24.2 (check order on tap), A24.7 (the limit and
      opening tests) and A24.8; the N6.6 note-line literal stays as built (it describes the latest READY note, which
      Vandaag shows).
+- **N8 (owner, 2026-12-24; #118): the question in the note is answered with one tap, under the note.** Of the workouts since
+  N6 went live about 1 in 18 got an answer, while the notes asked about four in ten. This replaces "no client change" in N6.7.
+  1. **Contract.** A READY note carries `feelAsk: {activityId}` when three things hold: the row has a `feel_ask_activity_id`,
+     that activity has no stored feel, and the note's text ends with a question mark. The last one because the column also
+     survives a rewrite that asked nothing (N6.4) and because a model can leave the question out: buttons without a question
+     would ask nothing. Accepted limit: a model that was told to ask about the workout but closes with another question gets
+     the buttons under that question; the prompt asks for one question only. Else the field is absent. An older client ignores it; a client without it draws no buttons.
+  2. **Card (app and web).** Directly under the text, above "Reageer": the two answers of the feel block, `feel.GOOD` and
+     `feel.HARD`, two equal secondary buttons (stacked at an accessibility size). One tap sends `PUT
+     /api/workouts/{activityId}/feel` with the label only (ADR 0031 A3.4: a stored note stays). Then `feel.saved` takes the
+     buttons' place, at least as high as they were, so the page does not jump, with the "Wijzig" of the check-in for a slip: it
+     brings the two buttons back (nothing is sent until the next tap). For 400 ms after each swap the new control takes no
+     tap, so a double tap does one thing. The line goes when the note is next read at the top of
+     the page. A failed save shows `action.notSaved` and the buttons stay; a 404 or 409 takes the buttons away. No new word.
+  3. **One answer everywhere.** In the app an answer given on the workout page also ends the buttons under the note, and the
+     other way round, without a new read. Deleting the answer, and changing it after the note was read again, stays on the
+     workout page.
+  4. **Speech.** The note stays one element with "Reageer" as its action; the buttons are elements of their own, after it.
+  5. **Unchanged:** which workout, once per workout, at most one question a day, and the chat answer (N6). The stand-in
+     model of the stub stack ends its note with the question when the context has `askFeel`.

@@ -1,12 +1,12 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.core.food.FuelAdvice
-import dev.opencoach.core.planner.IsoWeeks
-import dev.opencoach.core.planner.PlanMeal
-import dev.opencoach.core.planner.PlanSource
-import dev.opencoach.core.planner.PlanWorkout
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.WeekPlan
 import dev.opencoach.core.planner.ProposalView
-import dev.opencoach.core.planner.WeekPlan
 import dev.opencoach.core.planner.WeekView
 import java.time.Instant
 import java.time.LocalDate

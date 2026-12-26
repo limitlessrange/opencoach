@@ -177,9 +177,9 @@ describe("Gewicht: the chart without a Garmin (E42)", () => {
     expect(container.querySelector(".gw-skel-chart")).not.toBeNull();
   });
 
-  it("C4 (E46): the readout joins 'zelf ingevoerd' with ' ·' and a no-break space, and the words themselves never split", async () => {
+  it("C4 (E46): the readout joins 'zelf ingevoerd' with a no-break space and '· ', so no line starts with the dot, and the words themselves never split", async () => {
     const { container } = await open(routes());
-    expect(container.querySelector(".gw-when")?.textContent).toMatch(/ ·\xA0zelf\xA0ingevoerd$/);
+    expect(container.querySelector(".gw-when")?.textContent).toMatch(/^\xA0· .*\S\xA0· zelf\xA0ingevoerd$/);
   });
 
   it("with a Garmin the chart keeps 'verbrand (gemiddelde)' and its line", async () => {

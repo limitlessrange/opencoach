@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +53,11 @@ import dev.opencoach.mobile.text.Micros
 import dev.opencoach.mobile.ui.LocalInitialDetail
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
 
 // ADR 0041 section 8: vitamins and minerals. Every decision (which nutrients, order, wording, numbers, lower bound, states, which parts carry weight) is
 // [Micros]; this file only draws what it returns. The bars are thinner than the kcal meter (4 dp, track surface2): a goal bar in the food tone, the
@@ -171,18 +173,17 @@ internal fun MicrosItemBlock(micros: Map<String, Double>?, key: String, modifier
     val reduced = Gc.motion.reduced
     val state = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
     Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable { open = !open }.clearAndSetSemantics {
+        dev.opencoach.mobile.ui.components.DisclosureRow(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(role = Role.Button) { open = !open }.clearAndSetSemantics {
                 testTag = microsItemToggleTag(key)
                 contentDescription = FoodText.plain(label)
                 stateDescription = state
                 role = Role.Button
                 if (open) collapse { open = false; true } else expand { open = true; true }
             },
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             Foot(label, Modifier.weight(1f))
-            Icon(if (open) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = c.ink3, modifier = Modifier.size(20.dp))
+            DisclosureArrowAtFirstLine(open, Gc.type.footnote, size = 20.dp)
         }
         AnimatedVisibility(
             visible = open,

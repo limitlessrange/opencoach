@@ -9,6 +9,7 @@
 .gw-rows { border-top: 1px solid var(--hair); max-width: 40rem; }
 .gw-rows .fd-door { margin: 0; border-top: 0; }
 .gw-rows .fd-door span { text-align: right; }
+@media (max-width: 18rem) { .gw-rows .fd-door span { text-align: left; } } /* #318: there the value stands under its name (food.css) */
 /* ADR 0040 R4.1: the note belongs to Streefgewicht, so the row's hairline moves under the note. */
 .gw-rows .fd-door:has(+ .gw-goalnote) { border-bottom: 0; }
 .gw-goalnote { margin: 0; padding: 0 0 var(--sp-3); border-bottom: 1px solid var(--hair); font-size: var(--fs-footnote); line-height: 1.35; color: var(--ink2); text-wrap: pretty; }
@@ -26,6 +27,7 @@
 .gw-chart-title { flex: none; margin: 0; font-size: var(--fs-cap); font-weight: 560; color: var(--ink2); white-space: nowrap; }
 .gw-chart-change { flex: 1 1 0; min-width: 0; margin: 0; font-size: var(--fs-cap); font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; text-align: right; }
 .gw-comp-chart svg { display: block; width: 100%; max-width: 360px; height: auto; aspect-ratio: 360 / 48; overflow: visible; }
+.gw-comp-chart svg :is(line, path) { vector-effect: non-scaling-stroke; } /* the drawing is 360 wide: on a phone it shrinks, its lines do not (#181) */
 .gw-start { stroke: var(--edge); stroke-width: 1; }
 .gw-dot { fill: var(--ink3); stroke: none; }
 .gw-comp-charts .wk-avg.gw-gap { stroke-dasharray: 4 3; stroke-linecap: butt; }

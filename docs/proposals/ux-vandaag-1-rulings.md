@@ -53,7 +53,7 @@ Ruling:
 - App only: when the five check-in words would not fit, the line leaves the hero at step 3 (after the readout charts, v5 §13.4) and goes
   back to the why card. The web always keeps it.
 - In a case with `card: OWN` (evening, after a session, no night, learning, feeling lower, check-in call) each client keeps the why card it has
-  today. The two clients differ there today; not part of this batch.
+  today. The two clients differ there today; not part of this batch. *(2026-12-24: one order for both, ADR 0014 S31.6.)*
 
 ### U4. "Normaal" has one meaning: the 28-day range
 Binding: ADR 0014 **S32** (and S8c, S9a notes), ADR 0020 W17, v3 `system.md` §7, §9.2, §9.3; cases: `lastSevenDays` (6).

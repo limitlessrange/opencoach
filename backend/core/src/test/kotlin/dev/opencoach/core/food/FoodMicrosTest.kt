@@ -1,13 +1,12 @@
 package dev.opencoach.core.food
 
 import dev.opencoach.core.TEST_USER
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.FakeRecipes
-import dev.opencoach.core.planner.FixedMeal
 import dev.opencoach.core.planner.clockAt
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.MealieRecipe
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.port.MealieRecipe
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
@@ -282,8 +281,8 @@ class FoodMicrosTest {
     fun `fixed meal micros are no part of its validity`() {
         val withBadMicros = meal.copy(items = listOf(yoghurt.copy(micros = micros(Micro.ZINC to 99999.0))))
 
-        assertThat(dev.opencoach.core.planner.FixedMeals.validate(listOf(withBadMicros))).isTrue()
-        assertThat(dev.opencoach.core.planner.FixedMeals.validate(listOf(meal))).isTrue()
+        assertThat(FixedMeals.validate(listOf(withBadMicros))).isTrue()
+        assertThat(FixedMeals.validate(listOf(meal))).isTrue()
     }
 
     // ------------------------------------------------------------------------------------------------ copy (V8) and recent

@@ -6,6 +6,9 @@ import dev.opencoach.core.body.OpenPart
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.dashboard.ReadinessStatus
+import dev.opencoach.core.recovery.RecoverySign
+import dev.opencoach.core.recovery.RecoverySigns
+import dev.opencoach.core.recovery.SignVerdict
 
 /**
  * FROZEN copy of `TodayCall` as it was before ADR 0033 section 5.2 (commit aab64dba): the oracle of I2's "the Garmin-basis call is unchanged".

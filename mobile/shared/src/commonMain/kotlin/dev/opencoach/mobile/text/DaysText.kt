@@ -300,15 +300,13 @@ object DaysText {
         return listOfNotNull(d.chartWatZieJe1, s2, s3).joinToString(" ")
     }
 
-    /** VoiceOver label of a chart: takeaway facts as plain words (§12: no abbreviations). */
-    fun chartA11y(key: FactorKey, values: List<Double?>, range: FactorRange?, window: HistoryRange, today: Boolean, lang: Lang): String {
-        val d = lang.days
-        val band = usableBand(range)
-        return d.chartA11y(
-            d.nightsName[key] ?: "", window.days,
-            if (band) formatNumber(range?.low, lang) else null, if (band) formatNumber(range?.high, lang) else null,
-            d.unitLong[key] ?: "", values.lastOrNull()?.let { formatNumber(it, lang) }, today,
-        )
+    /**
+     * VoiceOver label of a chart: the normal in plain words (§12: no abbreviations), the one thing neither the heading (measure, days) nor
+     * the takeaway (the day's value) says (#304). Null without a normal: the chart then says nothing.
+     */
+    fun chartA11y(key: FactorKey, range: FactorRange?, lang: Lang): String? {
+        if (!usableBand(range)) return null
+        return lang.days.chartA11y(formatNumber(range?.low, lang), formatNumber(range?.high, lang), lang.days.unitLong[key] ?: "")
     }
 
     /** The rows under the explained chart: every chart metric except the one it shows (tap a row to show it there). */

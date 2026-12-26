@@ -16,15 +16,15 @@ import dev.opencoach.core.food.Micro
 import dev.opencoach.core.food.Micros
 import dev.opencoach.core.food.Nova
 import dev.opencoach.core.food.NovaSource
-import dev.opencoach.core.port.NestedTransaction
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.shared.NestedTransaction
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeCoachActions
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.FakeRecipes
 import dev.opencoach.core.planner.clockAt
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.plan.MealSlot
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -56,7 +56,7 @@ class CoachActionServiceTest {
     }
 
     private val nested = RollbackNested(foodRepo)
-    private val service = CoachActionService(actions, food, profiles, clock, ZoneOffset.UTC, nested)
+    private val service = CoachActionService(actions, food, profiles.changes, clock, ZoneOffset.UTC, nested)
 
     private val bread = EstimatedItem("Brood met kaas", 2.0, FoodUnit.SERVING, 320.0, 16.0, 38.0, 10.0)
     private val coffee = EstimatedItem("Koffie", 200.0, FoodUnit.MILLILITRE, 2.0, null, null, null)
@@ -189,7 +189,7 @@ class CoachActionServiceTest {
     @Test
     fun `a failure on the second item rolls the first back in the savepoint before the card turns FAILED`() {
         // S1 passes (the pre-check cannot see it): the food service itself refuses the second insert.
-        val flaky = object : dev.opencoach.core.port.FoodRepository by foodRepo {
+        val flaky = object : dev.opencoach.core.food.port.FoodRepository by foodRepo {
             var inserts = 0
             override fun insert(userId: dev.opencoach.core.model.UserId, entry: dev.opencoach.core.food.NewFoodEntry, now: java.time.Instant): dev.opencoach.core.food.FoodEntry {
                 if (++inserts == 2) throw InvalidFoodSourceException()
@@ -199,14 +199,14 @@ class CoachActionServiceTest {
         val flakyFood = FoodService(flaky, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), clock), clock, ZoneOffset.UTC, profiles)
         val card = foodCard(TEST_USER, bread, coffee)
         var decidedAfterRollback = false
-        val checking = object : dev.opencoach.core.port.CoachActionRepository by actions {
+        val checking = object : dev.opencoach.core.coach.port.CoachActionRepository by actions {
             override fun decide(userId: dev.opencoach.core.model.UserId, id: Long, status: ActionStatus, errorCode: String?, now: java.time.Instant) {
                 decidedAfterRollback = nested.rollbacks == 1 && entries().isEmpty()
                 actions.decide(userId, id, status, errorCode, now)
             }
         }
 
-        val outcome = CoachActionService(checking, flakyFood, profiles, clock, ZoneOffset.UTC, nested).accept(TEST_USER, card.id)
+        val outcome = CoachActionService(checking, flakyFood, profiles.changes, clock, ZoneOffset.UTC, nested).accept(TEST_USER, card.id)
 
         assertThat(outcome).isInstanceOf(ActionOutcome.Invalid::class.java)
         assertThat(entries()).describedAs("item 1 is not left behind under a nothing-changed card").isEmpty()
@@ -248,18 +248,18 @@ class CoachActionServiceTest {
         assertThat(profiles.rows.getValue(TEST_USER)).matches {
             it.weighDays == setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.WEDNESDAY, java.time.DayOfWeek.FRIDAY) && it.notes == "blijft" && it.carbGuide
         }
-        assertThat(dev.opencoach.core.planner.ChatTools.PROFILE_FIELDS).contains("weighDays")
-        assertThat(dev.opencoach.core.planner.ProfileFields.apply(CoachProfile(weighDays = setOf(java.time.DayOfWeek.MONDAY)), "weighDays", "[]").weighDays).isEmpty()
+        assertThat(dev.opencoach.core.chat.ChatTools.PROFILE_FIELDS).contains("weighDays")
+        assertThat(dev.opencoach.core.profile.ProfileFields.apply(CoachProfile(weighDays = setOf(java.time.DayOfWeek.MONDAY)), "weighDays", "[]").weighDays).isEmpty()
         for (bad in listOf("[8]", "[0]", "[\"Maandag\"]", "\"MONDAY\"", "[1.5]")) {
-            org.junit.jupiter.api.assertThrows<RuntimeException>(bad) { dev.opencoach.core.planner.ProfileFields.apply(CoachProfile(), "weighDays", bad) }
+            org.junit.jupiter.api.assertThrows<RuntimeException>(bad) { dev.opencoach.core.profile.ProfileFields.apply(CoachProfile(), "weighDays", bad) }
         }
     }
 
     @Test
     fun `update_profile accepts carbGuide as a boolean and refuses anything else`() {
-        assertThat(dev.opencoach.core.planner.ChatTools.PROFILE_FIELDS).contains("carbGuide")
-        assertThat(dev.opencoach.core.planner.ProfileFields.apply(CoachProfile(), "carbGuide", "TRUE").carbGuide).isTrue()
-        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { dev.opencoach.core.planner.ProfileFields.apply(CoachProfile(), "carbGuide", "misschien") }
+        assertThat(dev.opencoach.core.chat.ChatTools.PROFILE_FIELDS).contains("carbGuide")
+        assertThat(dev.opencoach.core.profile.ProfileFields.apply(CoachProfile(), "carbGuide", "TRUE").carbGuide).isTrue()
+        org.junit.jupiter.api.assertThrows<IllegalArgumentException> { dev.opencoach.core.profile.ProfileFields.apply(CoachProfile(), "carbGuide", "misschien") }
     }
 
     @Test
@@ -271,6 +271,23 @@ class CoachActionServiceTest {
 
         assertThat(outcome.card.status).isEqualTo("FAILED")
         assertThat(profiles.rows.getValue(TEST_USER).weightGoalKg).isNull()
+    }
+
+    @Test
+    fun `a profile card that is fine alone but impossible with the profile as it is at the tap saves nothing, is FAILED and answers INVALID (ADR 0048 R7)`() {
+        profiles.rows[TEST_USER] = CoachProfile(enabled = true) // earliest 06:30, latest end 21:30: the card's earliest 08:00 is fine
+        val card = profileCard(ProfileChange("earliest", "08:00"))
+        val meanwhile = profiles.rows.getValue(TEST_USER).copy(latestEnd = java.time.LocalTime.of(7, 30), notes = "eigen notitie") // 08:00 is not before 07:30
+        profiles.rows[TEST_USER] = meanwhile
+
+        val outcome = service.accept(TEST_USER, card.id)
+
+        assertThat(outcome).isInstanceOf(ActionOutcome.Invalid::class.java)
+        val shown = (outcome as ActionOutcome.Invalid).card
+        assertThat(shown.status).isEqualTo("FAILED")
+        assertThat(profiles.rows.getValue(TEST_USER)).describedAs("nothing is written, also not the fields that would fit").isEqualTo(meanwhile)
+        assertThat(actions.of(TEST_USER).single()).matches { it.status == ActionStatus.FAILED && it.errorCode == "INVALID" }
+        assertThat(service.accept(TEST_USER, card.id)).describedAs("the card is closed").isEqualTo(ActionOutcome.Closed)
     }
 
     private fun fixedCard(slot: MealSlot = MealSlot.BREAKFAST, days: List<DayOfWeek> = DayOfWeek.entries, name: String = "Boterham met kaas") =
@@ -439,7 +456,7 @@ class CoachActionServiceTest {
 
     @Test
     fun `a food edit of a recipe entry whose recipe changed between the card and the tap is FAILED, the update is rolled back and the entry stays`() {
-        val soup = dev.opencoach.core.port.MealieRecipe("r-soup", "soup", "Linzensoep", emptyList(), 420.0, 22.0, 55.0, 10.0)
+        val soup = dev.opencoach.core.plan.port.MealieRecipe("r-soup", "soup", "Linzensoep", emptyList(), 420.0, 22.0, 55.0, 10.0)
         recipes.recipes = listOf(soup)
         val entry = food.add(TEST_USER, dev.opencoach.core.food.EntryCommand(date = today, slot = FoodSlot.LUNCH, source = FoodSource.MEALIE, recipeId = "r-soup", servings = 1.0))
         val patch = FoodPatch(2.0, null, null, null, null, null, null)
@@ -454,7 +471,7 @@ class CoachActionServiceTest {
                 throw e
             }
         }
-        val strict = CoachActionService(actions, food, profiles, clock, ZoneOffset.UTC, restoring)
+        val strict = CoachActionService(actions, food, profiles.changes, clock, ZoneOffset.UTC, restoring)
 
         val outcome = strict.accept(TEST_USER, card.id)
 
@@ -465,7 +482,7 @@ class CoachActionServiceTest {
 
     @Test
     fun `a food edit of a recipe entry whose recipe is unchanged is DONE with exactly what the card showed`() {
-        val soup = dev.opencoach.core.port.MealieRecipe("r-soup", "soup", "Linzensoep", emptyList(), 420.0, 22.0, 55.0, 10.0)
+        val soup = dev.opencoach.core.plan.port.MealieRecipe("r-soup", "soup", "Linzensoep", emptyList(), 420.0, 22.0, 55.0, 10.0)
         recipes.recipes = listOf(soup)
         val entry = food.add(TEST_USER, dev.opencoach.core.food.EntryCommand(date = today, slot = FoodSlot.LUNCH, source = FoodSource.MEALIE, recipeId = "r-soup", servings = 1.0))
         val preview = food.previewUpdate(TEST_USER, entry.id, dev.opencoach.core.food.EntryCommand(amount = 2.0))

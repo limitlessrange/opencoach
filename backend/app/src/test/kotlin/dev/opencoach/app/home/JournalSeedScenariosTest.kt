@@ -13,8 +13,8 @@ import dev.opencoach.core.body.PatternDirection
 import dev.opencoach.core.body.PatternStatus
 import dev.opencoach.core.home.HomeService
 import dev.opencoach.core.insights.CardStatus
-import dev.opencoach.core.insights.Strength
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Strength
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.JournalInsightsService
 import dev.opencoach.core.journal.JournalItem

@@ -3,7 +3,7 @@ package dev.opencoach.core.sync
 import dev.opencoach.core.model.DailySummary
 import dev.opencoach.core.model.ProgressSnapshot
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ProgressSnapshotRepository
+import dev.opencoach.core.sync.port.ProgressSnapshotRepository
 import java.time.Clock
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit

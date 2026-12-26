@@ -27,6 +27,7 @@ const user = (over: Partial<AdminUser> = {}): AdminUser => ({
   hasGarminKey: true,
   lastSyncAt: "2026-11-24T06:00:00Z",
   mustChangePassword: false,
+  secondFactor: false,
   ...over,
 });
 const OWNER = user();

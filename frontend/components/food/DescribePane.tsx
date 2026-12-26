@@ -176,6 +176,7 @@ export function DescribePane({
       </div>
       <div className="fa-photo">
         <PhotoAttach
+          outlined
           photo={photo}
           onPhoto={onPhoto}
           onInvalid={() => setProblem("photoInvalid")}

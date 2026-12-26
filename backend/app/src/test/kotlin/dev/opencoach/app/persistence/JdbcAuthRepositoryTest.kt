@@ -113,6 +113,52 @@ class JdbcAuthRepositoryTest {
     }
 
     @Test
+    fun `the startup reset takes the second step and its recovery codes off for that person only`() {
+        val id = user()
+        val other = repo.createUser("bert", "h", Role.USER, now)
+        for (who in listOf(id, other)) {
+            jdbc.update(
+                "INSERT INTO second_factor (user_id, secret_nonce, secret_ciphertext, created_at, confirmed_at) VALUES (?, decode('000000000000000000000000', 'hex'), decode('00', 'hex'), now(), now())",
+                who,
+            )
+            jdbc.update("INSERT INTO recovery_code (user_id, code_sha256) VALUES (?, ?)", who, "c".repeat(64))
+        }
+
+        repo.resetUser(id, "reset-hash")
+
+        for (table in listOf("second_factor", "recovery_code")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM $table WHERE user_id = ?", Int::class.java, id)).describedAs("$table of the reset user").isZero()
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM $table WHERE user_id = ?", Int::class.java, other)).describedAs("$table of the other").isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `an admin's reset is one transaction, so a session delete that fails leaves the second step as it was`() {
+        val id = user()
+        jdbc.update(
+            "INSERT INTO second_factor (user_id, secret_nonce, secret_ciphertext, created_at, confirmed_at) VALUES (?, decode('000000000000000000000000', 'hex'), decode('00', 'hex'), now(), now())",
+            id,
+        )
+        jdbc.update("INSERT INTO recovery_code (user_id, code_sha256) VALUES (?, ?)", id, "c".repeat(64))
+        repo.createSession(id, hash, ClientType.WEB, null, now, now.plusSeconds(60))
+        jdbc.execute("CREATE FUNCTION fail_session_delete() RETURNS trigger LANGUAGE plpgsql AS \$\$ BEGIN RAISE EXCEPTION 'no'; END \$\$")
+        jdbc.execute("CREATE TRIGGER fail_session_delete BEFORE DELETE ON auth_session FOR EACH ROW EXECUTE FUNCTION fail_session_delete()")
+        try {
+            assertThatThrownBy { repo.endSecondFactorAndSessions(id) }.isInstanceOf(Exception::class.java)
+        } finally {
+            jdbc.execute("DROP TRIGGER fail_session_delete ON auth_session")
+            jdbc.execute("DROP FUNCTION fail_session_delete()")
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM second_factor WHERE user_id = ?", Int::class.java, id)).describedAs("step kept").isEqualTo(1)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recovery_code WHERE user_id = ?", Int::class.java, id)).isEqualTo(1)
+        assertThat(repo.findSession(hash)).isNotNull()
+
+        repo.endSecondFactorAndSessions(id)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM second_factor WHERE user_id = ?", Int::class.java, id)).isZero()
+        assertThat(repo.findSession(hash)).isNull()
+    }
+
+    @Test
     fun `touching a session and deleting expired ones`() {
         val id = user()
         repo.createSession(id, hash, ClientType.WEB, null, now, now.plusSeconds(60))

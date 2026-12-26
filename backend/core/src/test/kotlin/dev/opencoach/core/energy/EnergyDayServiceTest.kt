@@ -9,7 +9,7 @@ import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.FakeEnergySettingsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.port.EnergyQueries
+import dev.opencoach.core.energy.port.EnergyQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

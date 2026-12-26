@@ -9,6 +9,7 @@ import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.OwnerScopeExtension
 import dev.opencoach.app.support.TestDatabase
 import org.junit.jupiter.api.extension.ExtendWith
+import dev.opencoach.app.support.SYNTHETIC_KEPT
 import dev.opencoach.app.support.SYNTHETIC_ROUTE
 import dev.opencoach.app.support.activityZip
 import dev.opencoach.app.support.fitFile
@@ -102,7 +103,7 @@ class RouteEndToEndTest {
     private fun fileDownloads() = wiremock.findAll(getRequestedFor(urlPathMatching(FILE_PATH_PATTERN))).size
 
     @Test
-    fun `a new FIT with positions stores the route with the file and the API serves metres only`() {
+    fun `a new FIT with positions stores the route without its first and last 200 m and the API serves metres only`() {
         wiremock.stubActivityFile(activityZip(gpsFitFile()))
 
         runSync()
@@ -110,21 +111,29 @@ class RouteEndToEndTest {
         ids().forEach { id ->
             assertThat(status(id)).isEqualTo("DONE")
             assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_route_point WHERE activity_id = ?", Int::class.java, id))
-                .isEqualTo(SYNTHETIC_ROUTE.size)
+                .describedAs("150 records of 625.8 m, the ones from 201.6 m to 424.2 m stay").isEqualTo(SYNTHETIC_KEPT)
+            assertThat(jdbc.queryForObject("SELECT route_trimmed FROM activity WHERE activity_id = ?", Boolean::class.java, id)).isTrue()
+            val door = SYNTHETIC_ROUTE.first().lat
+            val end = SYNTHETIC_ROUTE.last().lat
+            val metres = 111_194.9266
+            assertThat(jdbc.queryForObject("SELECT min(lat) FROM activity_route_point WHERE activity_id = ?", Double::class.java, id)!!)
+                .describedAs("nothing within 200 m of where the workout began").isGreaterThanOrEqualTo(door + 200 / metres)
+            assertThat(jdbc.queryForObject("SELECT max(lat) FROM activity_route_point WHERE activity_id = ?", Double::class.java, id)!!)
+                .describedAs("nothing within 200 m of where it ended").isLessThanOrEqualTo(end - 200 / metres)
         }
         val id = ids().first()
         val body = mvc.get("/api/workouts/$id").andExpect {
             status { isOk() }
             jsonPath("$.workout.hasRoute") { value(true) }
-            jsonPath("$.route.pointCount") { value(SYNTHETIC_ROUTE.size) }
+            jsonPath("$.route.pointCount") { value(SYNTHETIC_KEPT) }
             jsonPath("$.route.points[0].bpm") { value(100) }
             jsonPath("$.route.points[2].bpm") { value(null) }
         }.andReturn().response.contentAsString
 
-        // 0.002 deg of longitude at lat 10.0005 is ~219.0 m, 0.001 deg of latitude ~111.2 m.
-        assertThat(JsonPath.read<Double>(body, "$.route.widthMeters")).isBetween(218.0, 220.0)
-        assertThat(JsonPath.read<Double>(body, "$.route.heightMeters")).isBetween(111.0, 111.5)
-        assertThat(body).doesNotContain("\"lat\"", "\"lon\"", "10.001", "20.002", "10.0005")
+        // 53 hops of 4.2 m due north, nothing east or west; and no coordinate at all.
+        assertThat(JsonPath.read<Double>(body, "$.route.widthMeters")).isBetween(0.0, 0.5)
+        assertThat(JsonPath.read<Double>(body, "$.route.heightMeters")).isBetween(222.0, 223.2)
+        assertThat(body).doesNotContain("\"lat\"", "\"lon\"")
         val list = mvc.get("/api/workouts").andReturn().response.contentAsString
         assertThat(JsonPath.read<List<Boolean>>(list, "$.workouts[*].hasRoute")).containsOnly(true)
         assertThat(list).doesNotContain("\"lat\"", "\"lon\"")
@@ -164,12 +173,25 @@ class RouteEndToEndTest {
 
         assertThat(listOf(status(first), status(second))).containsExactly("FAILED", "DONE")
         assertThat(fileDownloads()).describedAs("backfill must not download files").isZero()
-        mvc.get("/api/workouts/$second").andExpect { jsonPath("$.route.pointCount") { value(SYNTHETIC_ROUTE.size) } }
+        mvc.get("/api/workouts/$second").andExpect { jsonPath("$.route.pointCount") { value(SYNTHETIC_KEPT) } }
+        assertThat(jdbc.queryForObject("SELECT min(lat) FROM activity_route_point WHERE activity_id = ?", Double::class.java, second)!!)
+            .describedAs("the backfill cuts the first 200 m too").isGreaterThanOrEqualTo(SYNTHETIC_ROUTE.first().lat + 200 / 111_194.9266)
         mvc.get("/api/workouts/$first").andExpect { jsonPath("$.route") { value(null) } }
 
         runSync() // idempotent: nothing pending, nothing changes
         assertThat(listOf(status(first), status(second))).containsExactly("FAILED", "DONE")
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_route_point", Int::class.java)).isEqualTo(SYNTHETIC_ROUTE.size)
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_route_point", Int::class.java)).isEqualTo(SYNTHETIC_KEPT)
+    }
+
+    @Test
+    fun `a workout of under 400 m has no route through a real sync, and a route near the door is none either`() {
+        wiremock.stubActivityFile(activityZip(gpsFitFile(records = SYNTHETIC_ROUTE.take(90)))) // 373.8 m
+
+        runSync()
+
+        ids().forEach { id -> assertThat(status(id)).isEqualTo("NONE") }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM activity_route_point", Int::class.java)).isZero()
+        mvc.get("/api/workouts/${ids().first()}").andExpect { jsonPath("$.workout.hasRoute") { value(false) } }
     }
 
     companion object {

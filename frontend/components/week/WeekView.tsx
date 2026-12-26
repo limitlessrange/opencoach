@@ -26,6 +26,7 @@ import {
   type WeekResponse,
 } from "@/lib/api";
 import { localToday } from "@/lib/dates";
+import { nb } from "@/lib/food";
 import { dayHead, kindWord, ledeOf, linksValue, rangeLabel, weekdayLabel, shownPlan, stripDomain, todayOf, workoutName } from "@/lib/planWeek";
 import { DayBlock, type DayContext } from "./Day";
 import { useDecisions } from "./ProposalCard";
@@ -33,6 +34,7 @@ import { useQuiet } from "./useQuiet";
 import { useW } from "./useW";
 import { useWeekPair } from "./useWeek";
 import { useWidth } from "./useWidth";
+import { useSidebar } from "@/components/ui/useSidebar";
 import "@/components/status/status.css";
 import "./week.css";
 
@@ -79,6 +81,7 @@ export function WeekView() {
   const profile = useQuiet("profile", getCoachProfile, "profile");
   const [rootRef, rootWidth] = useWidth();
   const [colRef, colWidth] = useWidth();
+  const sidebar = useSidebar();
 
   if (state.kind === "loading") return <WeekLoading />;
   if (state.kind === "error") return <PageError title={w("week.title")} error={state.error} onRetry={retry} fallback={w("week.loadError")} actions />;
@@ -90,8 +93,8 @@ export function WeekView() {
   const planReady = plan !== null && (plan.status === "DRAFT" || plan.status === "ACCEPTED");
   const accepted = week.view === "ACCEPTED";
   const coachOn = week.coach.available && week.coach.enabled;
-  const wide = colWidth >= LEDGER_MIN;
-  const dock = rootWidth >= DOCK_MIN;
+  const wide = sidebar && colWidth >= LEDGER_MIN;
+  const dock = sidebar && rootWidth >= DOCK_MIN;
   const today = todayOf(current, localToday(now));
   const lede = ledeOf(w, week, { isNext: week !== current, coachOn });
   const calendar = integrations.state === "ready" ? integrations.data.calendar.feeds.length > 0 : true;
@@ -221,12 +224,14 @@ export function WeekView() {
   // "4 trainingen per week · basketbal di 19:30": short enough for one line at 360
   const sessions = profileData?.sessionsPerWeek;
   const firstFixed = profileData?.fixedSessions[0];
-  const coachPreview = [
-    sessions ? `${sessions} ${w("profile.sessionsPerWeek").toLowerCase()}` : null,
-    firstFixed ? `${kindWord(w, firstFixed.kind).toLowerCase()} ${weekdayLabel(firstFixed.weekday).toLowerCase()} ${firstFixed.start}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const coachPreview = nb(
+    [
+      sessions ? `${sessions} ${w("profile.sessionsPerWeek").toLowerCase()}` : null,
+      firstFixed ? `${kindWord(w, firstFixed.kind).toLowerCase()} ${weekdayLabel(firstFixed.weekday).toLowerCase()} ${firstFixed.start}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
 
   const column = (
     <main className="wk-page" data-state="ready" data-wide={wide || undefined} data-view={week.view} ref={colRef}>
@@ -244,7 +249,7 @@ export function WeekView() {
         </Link>
       )}
       <div className="wk-eyebrowrow">
-        <p className="wk-eyebrow">{lede.eyebrow}</p>
+        <p className="wk-eyebrow">{nb(lede.eyebrow)}</p>
       </div>
       <h1 className="wk-lede">
         {generating && <Spinner />}
@@ -388,8 +393,8 @@ export function WeekView() {
               <b>{w("settings.links")}</b>
               {integrations.state === "ready" && (
                 <small>
-                  {linksValue(w, integrations.data)}
-                  {!integrations.data.mealie.configured && ` · ${w("week.noMealie")}`}
+                  {nb(linksValue(w, integrations.data))}
+                  {!integrations.data.mealie.configured && nb(` · ${w("week.noMealie")}`)}
                 </small>
               )}
             </span>

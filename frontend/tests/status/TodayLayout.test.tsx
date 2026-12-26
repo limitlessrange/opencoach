@@ -374,21 +374,23 @@ describe("Vandaag layout: CSS (status.css)", () => {
     expect(css).toContain(".v5-feel-foot:has(+ .v4-q) { min-height: var(--tap-min); margin-top: 0; }"); // M1
     expect(css).not.toContain(".v5-feel-foot:not([data-linked]) + .v3-extra"); // the pain row always stands between the status line and the journal row
     expect(rule(".v5-feel .v3-extra")).toMatch(/margin: 0; padding-inline: 0;/); // S5
-    expect(css).toMatch(/@media \(max-width: 389px\) \{ \.v5-feel \.ui-track > button svg \{ position: absolute;/); // S1, second round: 375 too ("Slechter" 74-77 in 73)
-    expect(css).toMatch(/@media \(max-width: 389px\) \{ \.v5-feel \.ui-track \{ min-height: 56px; \}/); // W-S1: room for the tick above the word
-    expect(css).toMatch(/@media \(max-width: 389px\) \{ html\[data-display="large"\] \.v5-feel \.ui-track > button \{ font-size: 1\.0625rem; \}/); // W-S1: "Empty" and "Slechter" at 360 large text
+    // S1, second round: 375 too ("Slechter" 74-77 in 73) = 18.6 rem of track; 390 = 19.5 has room beside the word. In `rem` since #311, the spot page too
+    const phone = css.match(/@container track \(max-width: 19rem\) \{([\s\S]*?)\n\}/)?.[1] ?? "";
+    expect(phone).toMatch(/:is\(\.v5-feel, \.v3-panel\) \.ui-track > button svg \{ position: absolute;/);
+    expect(phone).toMatch(/:is\(\.v5-feel, \.v3-panel\) \.ui-track > button \{ min-height: 3\.125rem; \}/); // W-S1: room for the tick above the word (56 with the track's inset)
+    expect(phone).toMatch(/html\[data-display="large"\] :is\(\.v5-feel, \.v3-panel\) \.ui-track > button \{ font-size: 1\.0625rem; \}/); // W-S1: "Empty" and "Slechter" at 360 large text
     expect(rule(".v5-feel-st > .v4-taken")).toMatch(/align-items: flex-start; text-wrap: balance;/); // W-N1
     expect(rule(".v5-feel-st > .v4-taken > svg")).toMatch(/margin-top: 3px;/);
     expect(css).toMatch(/\.v4-check-done \.v3-extra \{ margin-inline: 16px; padding-inline: 0; \}/); // W-N2: the answered card's dividers are inset
-    expect(css).toMatch(/html\[data-display="large"\] \.v5-feel \.ui-track > button svg \{ position: absolute;/);
+    expect(css).toMatch(/@container track \(max-width: 25rem\) \{\s*html\[data-display="large"\] :is\(\.v5-feel, \.v3-panel\) \.ui-track > button svg \{ position: absolute;/);
     expect(rule(".ui-shell .v5-feel-st .v4-textbtn")).toMatch(/margin-inline: -2px;/); // S2
     expect(rule(".v5-feel-foot[data-linked] .v5-feel-st")).toMatch(/padding-block: 3px;/);
     expect(rule(".v3-verdict .v3-day")).toMatch(/min-height: var\(--tap-min\);/); // S4 (44 px; the token, so large text gets 56)
-    expect(rule(".v5-feel .v4-q-h")).toMatch(/padding-inline-start: 20px;/); // S6
+    expect(rule(".v5-feel .v4-q-h")).toMatch(/padding-inline-start: calc\(8px \+ 12 \* var\(--gl\)\);/); // S6: the mark (12, it grows with the text) and the gap (8)
     expect(rule(".v5-feel-st > .v4-taken, .v5-feel-st > .v4-saved-in")).toMatch(/display: flex;/); // no jump: "Meegenomen" keeps the 18 px line
-    expect(rule(".v5-feel .v4-q-h > .sev")).toMatch(/margin-inline-start: -20px;/);
+    expect(rule(".v5-feel .v4-q-h > .sev")).toMatch(/margin-inline-start: calc\(-8px - 12 \* var\(--gl\)\);/);
     expect(rule(".v3-verdict .v5-reason > span")).toMatch(/text-wrap: balance;/); // N1
-    expect(rule(".v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev")).toMatch(/width: 18px; height: 18px;/); // N2
+    expect(rule(".v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev")).toMatch(/width: calc\(18 \* var\(--gl\)\); height: calc\(18 \* var\(--gl\)\);/); // N2
   });
 
   it("'Opnieuw' while it sends (aria-disabled) is grey, not underlined and has no pointer (S3)", () => {
@@ -397,7 +399,7 @@ describe("Vandaag layout: CSS (status.css)", () => {
   });
 
   it("the tick has a class of its own: the card's class (surface, padding) never lands on the icon; 'Er doet iets pijn' keeps its 16 side padding in the answered card", () => {
-    expect(css).toMatch(/svg\.v4-tick \{[^}]*width: 12px;/);
+    expect(css).toMatch(/svg\.v4-tick \{[^}]*width: calc\(12 \* var\(--gl\)\);/);
     expect(css).not.toMatch(/svg\.v4-check/);
     // BL-268: the door is the card width minus its two 16 px margins; width 100% + the margin pushed the arrow out of the card
     expect(rule(".v4-check-edit")).toMatch(/width: calc\(100% - 32px\);/);
@@ -418,7 +420,7 @@ describe("Vandaag layout: CSS (status.css)", () => {
     const sel = css.match(/([^{}]*)\{\s*container: v5tiles \/ inline-size;\s*\}/)?.[1] ?? "";
     expect(sel).toMatch(/\.v5-stack \.v5-tiles/);
     expect(sel).toMatch(/\.v5-col-r \.v5-tiles/);
-    expect(css).toMatch(/@container v5tiles \(max-width: 319px\) \{[^}]*grid-column: 1 \/ -1;/);
+    expect(css).toMatch(/@container v5tiles \(max-width: 19\.9375rem\) \{[^}]*grid-column: 1 \/ -1;/);
   });
 
   it("S6: the spot page's question is a title (17/680) with no mark and its caption at the edge; the Vandaag card's caption keeps the mark's indent", () => {
@@ -426,7 +428,7 @@ describe("Vandaag layout: CSS (status.css)", () => {
     expect(rule(".v3-spot-q")).toMatch(/font-size: var\(--fs-title\);/);
     expect(rule(".v3-spot-q-t")).toMatch(/font-weight: 680;/);
     expect(css).not.toMatch(/\.v3-spot-q > \.sev/); // the question carries no severity mark any more (BL-263)
-    expect(rule(".v4-q-sub")).toMatch(/margin: -4px 0 8px 20px;/); // the mark (12) and the gap (8)
+    expect(rule(".v4-q-sub")).toMatch(/margin: -4px 0 8px calc\(8px \+ 12 \* var\(--gl\)\);/); // the mark (12) and the gap (8)
     expect(rule(".v3-spot-q + .v4-q-sub")).toMatch(/margin-left: 0;/);
   });
 
@@ -437,7 +439,7 @@ describe("Vandaag layout: CSS (status.css)", () => {
       ".v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev",
       ".v4-check-edit .ui-chev",
     ]) {
-      expect(rule(sel), sel).toMatch(/width: 18px; height: 18px;/);
+      expect(rule(sel), sel).toMatch(/width: calc\(18 \* var\(--gl\)\); height: calc\(18 \* var\(--gl\)\);/);
       expect(rule(sel), sel).not.toMatch(/margin-right/);
     }
   });

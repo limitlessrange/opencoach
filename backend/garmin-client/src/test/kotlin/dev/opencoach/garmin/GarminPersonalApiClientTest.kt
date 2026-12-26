@@ -841,6 +841,21 @@ class GarminPersonalApiClientTest {
         assertThat(sleeps).hasSize(2)
     }
 
+    @Test
+    fun `a clock that steps back an hour never makes the pause longer than minRequestInterval (ADR 0048 R11)`() {
+        server.stubFor(get(urlPathEqualTo("/biometric-service/heartRateZones/v2")).willReturn(aResponse().withBody("[]")))
+        val client = client(GarminClientConfig(minRequestInterval = Duration.ofMillis(250)))
+
+        client.heartRateZones()
+        clock.advance(Duration.ofHours(-1))
+        client.heartRateZones()
+
+        assertThat(sleeps).containsExactly(Duration.ofMillis(250))
+        // The pacing carries on from the new time: the next request right after waits the whole interval again.
+        client.heartRateZones()
+        assertThat(sleeps).containsExactly(Duration.ofMillis(250), Duration.ofMillis(250))
+    }
+
     private companion object {
         private val server = loopbackWireMock()
 

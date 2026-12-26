@@ -8,6 +8,7 @@ import dev.opencoach.app.support.seedEveryDataTable
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.flywaydb.core.Flyway
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
@@ -18,6 +19,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource
  * their user; afterwards an insert that leaves `user_id` out fails on NOT NULL even with `garmincoach.user_id` set, and
  * one that names it works. Runs as the database owner (no row-level security).
  */
+@Tag("guard")
 class DropUserIdDefaultsMigrationTest {
 
     private fun defaults(jdbc: JdbcTemplate): Map<String, String?> = jdbc.query(
@@ -48,7 +50,7 @@ class DropUserIdDefaultsMigrationTest {
             Flyway.configure().dataSource(connection).load().migrate()
 
             val after = defaults(jdbc)
-            assertThat(after.keys).containsExactlyInAnyOrderElementsOf(ALL_DATA_TABLES + "auth_session")
+            assertThat(after.keys).containsExactlyInAnyOrderElementsOf(ALL_DATA_TABLES + "auth_session" + "second_factor" + "recovery_code")
             assertThat(after.filterValues { it != null }).describedAs("user_id columns with a default after V38").isEmpty()
             assertThat(jdbc.rowsPerTable(user)).isEqualTo(
                 DATA_TABLES.associateWith { if (it == "sync_run") listOf(2L, 2L) else listOf(1L, 1L) },

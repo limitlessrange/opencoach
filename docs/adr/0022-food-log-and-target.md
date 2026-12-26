@@ -212,6 +212,8 @@ link reuses `food.search.estimate` and its busy line `estimate.working` (no new 
 F34 amendment (2026-12-07, backlog batch 10, `docs/design/v4/batch10.md`; designer sign-off G1-G3 pending): one row added,
 `food.fixedItems.notEstimated` (the fixed-meal editor has no macro fields, so `error.MACROS_NOT_ESTIMATED`'s "Vul het zelf
 in" cannot be done there); everything else F34 shows reuses existing rows (F34.6).
+Search hint amendment (owner, 2026-12-24, #121; D91): one row added, `food.search.placeholder.short`, drawn by the app at the
+accessibility text sizes only. The field's spoken name stays `food.search.placeholder`; the web does not draw the short row.
 
 | key | NL | EN |
 |---|---|---|
@@ -314,6 +316,7 @@ in" cannot be done there); everything else F34 shows reuses existing rows (F34.6
 | food.planned.skipped | Niet gegeten | Not eaten |
 | food.planned.unskip | Terugzetten | Put back |
 | food.search.placeholder | Zoek een product of typ een barcode | Search for a product or type a barcode |
+| food.search.placeholder.short | Naam of barcode | Name or barcode |
 | food.search.submit | Zoek | Search |
 | food.search.recent | Eerder toegevoegd | Added before |
 | food.search.recentRest | Andere maaltijden | Other meals |
@@ -479,8 +482,9 @@ in" cannot be done there); everything else F34 shows reuses existing rows (F34.6
 | target.learn.ADAPTIVE | Geleerd uit {n} volledig bijgehouden dagen in de laatste 4 weken. Het past zich elke dag een beetje aan. | Learned from {n} fully logged days in the last 4 weeks. It adjusts a little every day. |
 | target.learn.KEPT | Geleerd uit eerdere weken. Het blijft zo tot je gewicht weer genoeg houvast geeft. | Learned from earlier weeks. It stays put until your weight gives enough to go on again. |
 | target.learn.complete | Een dag telt als volledig als je minstens de helft hebt opgeschreven van wat je die dag verbrandde of meestal verbrandt, of als je zelf aangeeft dat alles erin staat. Geef je aan dat er iets ontbreekt, dan telt hij niet mee. | A day counts as complete when you logged at least half of what you burned that day or usually burn, or when you say everything is in it. When you say something is missing, it doesn't count. |
-| target.learn.weight | Daarvoor is ook je gewicht nodig: weeg je minstens een keer per week, op je weegschaal of in Garmin Connect. Schommelt je gewicht veel, dan vragen we soms een extra keer. | Your weight is needed too: weigh yourself at least once a week, on your scale or in Garmin Connect. If your weight moves around a lot, we sometimes ask for an extra weigh-in. |
+| target.learn.weight | Daarvoor is ook je gewicht nodig, van je weegschaal of zelf ingevuld in Garmin Connect. Schommelt het veel, dan vragen we soms een extra weging. | Your weight is needed too, from your scale or entered in Garmin Connect. If it moves around a lot, we sometimes ask for an extra weigh-in. |
 | target.grip.SPARSE | Nog te weinig wegingen om van te leren. Weeg je een keer per week. | Not enough weigh-ins to learn from yet. Weigh yourself once a week. |
+| target.grip.SPARSE.SHORT | Je weegt nog te kort om van te leren. Weeg je een keer per week. | You haven't been weighing long enough to learn from. Weigh yourself once a week. |
 | target.grip.NOISY | Je gewicht schommelt nu te veel om van te leren. Een paar keer extra wegen deze week helpt. | Your weight moves around too much to learn from right now. Weighing a few extra times this week helps. |
 | target.floorNote | Lager dan je ondergrens gaat je dagdoel nooit: niet onder wat je in rust verbrandt volgens Garmin en nooit onder 1.200\u00A0kcal. | Your daily target never goes below your minimum: not below what Garmin says you burn at rest and never below 1,200\u00A0kcal. |
 | target.paceLink | Afvallen of aankomen | Lose or gain |
@@ -970,7 +974,8 @@ the server's card text; `{kcal}` in the client's number format.
      100. `update_profile` refuses a pace > 0 while no direction is chosen: the coach sets `weightDirection` first.
 - **F24 (lead, 2026-12-02; the owner asked that weekly weigh-ins, and more a week when the weight gives no grip,
   really count; ADR 0031 §8 R3):** the weight change in `E_a` comes from a trend line through the weigh-ins, not from
-  two 7-day averages. `target.learn.weight` already promised "at least once a week", but §3 needed 3 weigh-ins in a
+  two 7-day averages. `target.learn.weight` already promised "at least once a week" (since #281, 2026-12-24, only the
+  `target.grip.SPARSE` lines say it: they stand right under it), but §3 needed 3 weigh-ins in a
   7-day window at both ends of the 28 days, so a weekly weigher never got an adaptive target.
   1. **Weight slope.** The weigh-ins of the 28-day window (one value per day: that day's latest reading) give the slope
      in kg/day by Theil-Sen (the median of the pairwise slopes; robust to one water-retention outlier). It needs at

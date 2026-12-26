@@ -25,7 +25,7 @@ import dev.opencoach.core.planner.FakeRecipes
 import dev.opencoach.core.planner.PlannerWorld
 import dev.opencoach.core.planner.day
 import dev.opencoach.core.planner.instantAt
-import dev.opencoach.core.port.NestedTransaction
+import dev.opencoach.core.shared.NestedTransaction
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -43,7 +43,7 @@ class CoachFeelTapTest {
     private val foodRepo = FakeFoodRepository()
     private val food = FoodService(foodRepo, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), world.clock), world.clock, ZoneOffset.UTC, world.profiles)
     private val actions = FakeCoachActions()
-    private val service = CoachActionService(actions, food, world.profiles, world.clock, ZoneOffset.UTC, NestedTransaction { it() }, notifications = notifications)
+    private val service = CoachActionService(actions, food, world.profiles.changes, world.clock, ZoneOffset.UTC, NestedTransaction { it() }, notifications = notifications)
 
     private fun activity(id: Long, date: LocalDate) {
         reads.activities.getOrPut(TEST_USER) { mutableListOf() } += NotifyActivity(id, "running", date.atTime(7, 0).toInstant(ZoneOffset.UTC), date, 2520.0, 7000.0)

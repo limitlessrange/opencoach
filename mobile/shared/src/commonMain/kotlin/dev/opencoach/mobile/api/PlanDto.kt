@@ -96,6 +96,13 @@ data class WeightResponse(
     val goalSource: GoalSource? = null,
     /** ADR 0040 R1: Garmin's own goal whatever the profile holds; null = Garmin has none, and from an older server. */
     val garminGoalKg: Double? = null,
+    /**
+     * ADR 0048 R35: the distance between [latestKg] and [goalKg] as the screens show them (one decimal, never negative); the app shows it
+     * and computes none. Null without one of the two, and from an older server.
+     */
+    val toGoalKg: Double? = null,
+    /** ADR 0048 R35: the server's judgement on the same two numbers (direction included); null exactly when [toGoalKg] is, and from an older server. */
+    val goalReached: Boolean? = null,
     val points: List<WeightPoint> = emptyList(),
     /** ADR 0033 section 5.3: true when the mode is not CONNECTED (a weigh-in may be entered by hand). An older server: false. */
     val canEnter: Boolean = false,

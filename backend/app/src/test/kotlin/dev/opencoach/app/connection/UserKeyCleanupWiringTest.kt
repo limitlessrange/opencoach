@@ -4,7 +4,8 @@ import dev.opencoach.app.auth.AuthException
 import dev.opencoach.app.auth.CurrentUser
 import dev.opencoach.app.auth.Role
 import dev.opencoach.app.auth.UserAdminService
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.persistence.JdbcGarminConnectionRepository
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.loopbackUrl

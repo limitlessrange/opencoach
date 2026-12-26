@@ -1,7 +1,7 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.BodyProfiles
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BodyProfiles
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId

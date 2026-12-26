@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -159,7 +159,7 @@ internal fun GarminKeyPage(garmin: GarminStore, api: OpenCoachApi, onBack: () ->
         val hint = buildAnnotatedString {
             append(f["garmin.hintBefore"])
             withLink(LinkAnnotation.Clickable("garmin-token", TextLinkStyles(link)) { open() }) { append(f["garmin.hintLink"]) }
-            append(" ")
+            append(Char(0xA0)) // #88: the icon stays with the last word of the link
             appendInlineContent("external", "↗")
             append(f["garmin.hintAfter"])
         }

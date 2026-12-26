@@ -2,10 +2,12 @@ package dev.opencoach.app.web
 
 import com.jayway.jsonpath.JsonPath
 import dev.opencoach.app.support.ALLOWED_ORIGIN
+import dev.opencoach.app.support.LogMessages
 import dev.opencoach.app.support.OwnerScopeExtension
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.truncateData
+import dev.opencoach.core.coach.ModelRequestForbidden
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -103,8 +105,8 @@ class ManualEntriesLogPrivacyEndToEndTest {
         call("GET", "/api/weight")
         assertThat(call("DELETE", "/api/weight/manual/2026-12-05").status).isEqualTo(204)
 
-        val values = listOf("87.3", "286.45", "86.9", "85.7", "84.6")
-        val log = output.substring(start)
+        val values = ModelRequestForbidden.MANUAL_WEIGHTS // ADR 0048 R4: the words of the shared list
+        val log = LogMessages.messages(output.substring(start)) // ADR 0048 R4: the message of each line, not the timestamp
         assertAbsent(log, "the log", values)
         assertThat(log).describedAs("not vacuous: Spring logged the bodies it read and wrote at DEBUG")
             .contains("ManualWeightRequest(***)").contains("WeightResponse(redacted)")
@@ -131,8 +133,8 @@ class ManualEntriesLogPrivacyEndToEndTest {
         call("GET", "/api/workouts/manual")
         assertThat(call("DELETE", "/api/workouts/manual/$id").status).isEqualTo(204)
 
-        val titles = listOf("Geheime-Duinloop-Q7", "Verborgen-Bospad-K3", "Te-Lange-Titel-Z9", "Rustdag-Titel-M4", "Nul-Minuten-W2", "Onbekend-Id-P8", "Lijst-Titel-J5")
-        val log = output.substring(start)
+        val titles = ModelRequestForbidden.MANUAL_TITLES
+        val log = LogMessages.messages(output.substring(start)) // ADR 0048 R4: the message of each line, not the timestamp
         assertAbsent(log, "the log", titles)
         assertThat(log).describedAs("not vacuous: Spring logged the bodies it read and wrote at DEBUG")
             .contains("ManualWorkoutRequest(***)").contains("ManualWorkoutResponse(redacted)").contains("ManualWorkoutListResponse(redacted)")

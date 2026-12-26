@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,8 @@ import dev.opencoach.mobile.state.message
 import dev.opencoach.mobile.text.BodyParts
 import dev.opencoach.mobile.text.CheckinCard
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import dev.opencoach.mobile.text.MapSwatchSize
 import androidx.compose.foundation.focusGroup
 import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
@@ -62,6 +65,7 @@ import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
+import dev.opencoach.mobile.ui.components.GcWeightPair
 import dev.opencoach.mobile.ui.components.Chip
 import dev.opencoach.mobile.ui.components.ChipFlow
 import dev.opencoach.mobile.ui.components.Hairline
@@ -71,6 +75,7 @@ import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.SegmentStyle
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.Severity
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.components.SeverityMark
 import dev.opencoach.mobile.ui.components.TwoColumns
 import dev.opencoach.mobile.ui.components.gcClickable
@@ -84,7 +89,14 @@ object BodyTags {
     const val FOLLOW_LINE = "body.follow.line."
     const val ANSWERS = "body.follow.answers."
     const val LEGEND = "body.legend."
+    /** The swatch of a key entry (`SWATCH + i`) and of a row of "Gemarkeerd" (`SWATCH + "list." + part`). */
+    const val SWATCH = "body.swatch."
 }
+
+/** The swatch next to a word of [style]: 16 at the default size, 0.9 x its font size at large text (`MapSwatchSize`). */
+@Composable
+private fun swatchSize(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.unit.Dp =
+    with(LocalDensity.current) { MapSwatchSize.dp(style.fontSize.toDp().value, Gc.a11y.accessibilitySize).dp }
 
 internal val KINDS = listOf(BodyKind.PAIN, BodyKind.SORE, BodyKind.STIFF)
 internal val SEVERITIES = listOf(BodySeverity.MILD, BodySeverity.MODERATE, BodySeverity.BAD)
@@ -209,23 +221,25 @@ private fun FigurePanel(home: Home, zoom: ZoomRegion?, selected: String?, onZoom
 private fun Legend() {
     val lang = LocalLang.current
     val sev = lang.dict.home.severity
-    val entries = listOf(Severity.MILD to BodySeverity.MILD, Severity.MODERATE to BodySeverity.MODERATE, Severity.BAD to BodySeverity.BAD)
-    val entry: @Composable (Int, Severity, BodySeverity) -> Unit = { i, mark, s ->
+    val entries = listOf(BodySeverity.MILD, BodySeverity.MODERATE, BodySeverity.BAD)
+    // Design v5 #79: the key shows what the map paints (a swatch, not the circle of the spot signs elsewhere).
+    val size = swatchSize(Gc.type.footnote)
+    val entry: @Composable (Int, BodySeverity) -> Unit = { i, s ->
         Row(Modifier.testTag(BodyTags.LEGEND + i), verticalAlignment = Alignment.CenterVertically) {
-            SeverityMark(mark)
-            Text(" ${sev[s]}", style = Gc.type.footnote, color = Gc.colors.ink)
+            MapSwatch(s, size, Modifier.testTag(BodyTags.SWATCH + i))
+            Text(sev[s].orEmpty(), style = Gc.type.footnote, color = Gc.colors.ink, modifier = Modifier.padding(start = Gc.spacing.s8))
         }
     }
     if (Gc.a11y.accessibilitySize) {
         Column(Modifier.fillMaxWidth().padding(top = Gc.spacing.s12), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
-            entries.forEachIndexed { i, (mark, s) -> entry(i, mark, s) }
+            entries.forEachIndexed { i, s -> entry(i, s) }
         }
     } else {
         FlowRow(
             Modifier.fillMaxWidth().padding(top = Gc.spacing.s12),
             horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4),
-        ) { entries.forEachIndexed { i, (mark, s) -> entry(i, mark, s) } }
+        ) { entries.forEachIndexed { i, s -> entry(i, s) } }
     }
 }
 
@@ -247,11 +261,20 @@ internal fun Zoomed(
     val t = lang.dagboek
     val c = Gc.colors
     val regionName = t.regions[zoom.region] ?: zoom.region
-    if (drawBack) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable { onZoom(null) }, contentAlignment = Alignment.CenterStart) {
-            Text("‹ ${t.wholeBody}", style = Gc.type.subhead, color = c.ink)
+    if (drawBack) {
+        val back: @Composable () -> Unit = {
+            Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button) { onZoom(null) }, contentAlignment = Alignment.CenterStart) {
+                dev.opencoach.mobile.ui.components.BackText("‹ ${t.wholeBody}", style = Gc.type.subhead, color = c.ink)
+            }
         }
-        Text(t.zoomTitle(regionName, zoom.view == BodyView.FRONT), style = Gc.type.footnoteStrong, color = c.ink2, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        // At an accessibility size the way back and the title stand under each other on the left (#327): side by side both were a column of one word.
+        if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth()) {
+            back()
+            Text(t.zoomTitle(regionName, zoom.view == BodyView.FRONT), style = Gc.type.footnoteStrong, color = c.ink2)
+        } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            back()
+            Text(t.zoomTitle(regionName, zoom.view == BodyView.FRONT), style = Gc.type.footnoteStrong, color = c.ink2, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        }
     }
     val other = BodyMap.zoomRegions.firstOrNull { it.region == zoom.region && it.view != zoom.view }
     if (other != null) {
@@ -269,7 +292,7 @@ internal fun Zoomed(
     ) { x, y -> BodyMap.nearest(zoom.view, x, y, slop = 3f, within = zoom.parts)?.let(onPart) }
     Text(t.zoomHint, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s8, bottom = Gc.spacing.s8))
     ChipFlow {
-        zoom.parts.forEach { id -> Chip(BodyParts.label(id, lang), selected = id == selected) { onPart(id) } }
+        zoom.parts.forEach { id -> Chip(BodyParts.label(id, lang), selected = id == selected, role = Role.RadioButton) { onPart(id) } }
     }
 }
 
@@ -298,8 +321,12 @@ private fun Editor(body: BodyStore, home: Home, part: String, onClose: () -> Uni
             t.save, { if (k != null && s != null) body.rate(part, k, s, onClose) }, Modifier.padding(top = Gc.spacing.s16),
             kind = ActionKind.Primary, fill = true, enabled = k != null && s != null && k != BodyKind.UNKNOWN && s != BodySeverity.UNKNOWN,
         )
-        Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s8), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
-            if (rated != null) GcButton(t.remove, { body.remove(part, onClose) }, Modifier.weight(1f), kind = ActionKind.Secondary)
+        // B6: two buttons by weight ("Verwijderen" | "Annuleren") stand one under the other at an accessibility size; one button keeps the full row.
+        if (rated != null) GcWeightPair(
+            start = { m -> GcButton(t.remove, { body.remove(part, onClose) }, m, kind = ActionKind.Secondary) },
+            end = { m -> GcButton(t.cancel, onClose, m, kind = ActionKind.Secondary) },
+            modifier = Modifier.padding(top = Gc.spacing.s8), gap = Gc.spacing.s8, verticalAlignment = Alignment.Top,
+        ) else Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s8), horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             GcButton(t.cancel, onClose, Modifier.weight(1f), kind = ActionKind.Secondary)
         }
         error?.let { Text(it.message(lang), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s8)) }
@@ -349,8 +376,7 @@ private fun ColumnScope.FollowUps(body: BodyStore, home: Home) {
                     val onRetryFocus = rememberRetryFocus(view, part, track)
                     Panel(Modifier.testTag(BodyTags.FOLLOW + part)) {
                         val q = DagboekText.followQuestion(part, lang)
-                        // subheadRegular at weight 600: `subhead` stops growing at AX3 and would be smaller than the answers under it.
-                        Text(q, style = Gc.type.subheadRegular.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, modifier = Modifier.padding(bottom = Gc.spacing.s12))
+                        Text(q, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, modifier = Modifier.padding(bottom = Gc.spacing.s12))
                         // The call of the spot page's question (and the card's): the Answer control, one row at the default size and one whole answer a
                         // row with lines between them at an accessibility size.
                         GcSegmented(
@@ -390,16 +416,19 @@ private fun Marked(home: Home, onSelect: (String) -> Unit) {
         open.forEachIndexed { i, p ->
             if (i > 0) Hairline()
             Row(
-                Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).gcClickable { onSelect(p.part) }.padding(Gc.spacing.panel),
+                Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).gcClickable(role = Role.Button) { onSelect(p.part) }.padding(Gc.spacing.panel),
                 verticalAlignment = Alignment.Top,
             ) {
-                SeverityMark(severityOf(p.severity), Modifier.padding(top = 5.dp))
+                // The swatch stands on the first line of the part's name, centred on it (the name wraps at large text).
+                val swatch = swatchSize(Gc.type.takeaway)
+                val firstLine = with(LocalDensity.current) { Gc.type.takeaway.lineHeight.toDp() }
+                MapSwatch(p.severity, swatch, Modifier.padding(top = maxOf(0.dp, (firstLine - swatch) / 2)).testTag(BodyTags.SWATCH + "list." + p.part))
                 Column(Modifier.weight(1f).padding(start = Gc.spacing.s12)) {
                     Text(BodyParts.label(p.part, lang), style = Gc.type.takeaway, color = c.ink)
                     Text(DagboekText.openMeta(p, home.date, lang), style = Gc.type.footnote, color = c.ink2)
                     p.trend?.let { tr -> lang.dict.home.answer[tr]?.let { Text(it.lowercase(), style = Gc.type.footnoteStrong.copy(fontWeight = FontWeight.W500), color = c.ink, modifier = Modifier.padding(top = 2.dp)) } }
                 }
-                Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp))
+                Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(gcIconSize(18.dp)))
             }
         }
     }

@@ -1,17 +1,17 @@
 package dev.opencoach.core.fitness
 
-import dev.opencoach.core.call.TodayCall
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.Metric
+import dev.opencoach.core.dashboard.ReadinessModel
 import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.dashboard.TrendDirection
 import dev.opencoach.core.dashboard.EffectMetric
-import dev.opencoach.core.insights.Valence
-import dev.opencoach.core.status.Availability
-import dev.opencoach.core.status.AvailabilityUnit
-import dev.opencoach.core.status.RecoveryRules
-import dev.opencoach.core.status.RecoveryState
-import dev.opencoach.core.status.ThenVsNow
+import dev.opencoach.core.effect.EffectStats
+import dev.opencoach.core.effect.Valence
+import dev.opencoach.core.model.Availability
+import dev.opencoach.core.model.AvailabilityUnit
+import dev.opencoach.core.recovery.RecoveryRules
+import dev.opencoach.core.recovery.RecoveryState
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
@@ -113,7 +113,7 @@ object WeekVerdictRules {
         signal: WeekSignal, now: Double?, then: Double?, direction: TrendDirection?, betterWhenUp: Boolean, fitterDirection: TrendDirection,
         careful: Boolean,
     ): EvidenceRow {
-        val valence = ThenVsNow.valence(direction, betterWhenUp)
+        val valence = EffectStats.valence(betterWhenUp, direction)
         val push = when {
             direction == null -> WeekPush.NONE
             direction == fitterDirection -> WeekPush.FITTER
@@ -169,7 +169,7 @@ object WeekVerdictRules {
         }
         val now = side(NOW_FROM, 0)
         val then = side(THEN_FROM, THEN_TO)
-        val margin = ThenVsNow.margin(atEnd?.baseline28d?.sd, metric.fallbackMargin)
+        val margin = metric.margin(atEnd?.baseline28d?.sd)
         val direction = if (now != null && then != null) direction(delta(now, then), MEAN_BAR * margin) else null
         val fitterDirection = if (metric.betterWhenUp) TrendDirection.UP else TrendDirection.DOWN
         return row(signal, now, then, direction, metric.betterWhenUp, fitterDirection, careful = true)
@@ -179,7 +179,7 @@ object WeekVerdictRules {
     private fun load(atEnd: Dashboard?): EvidenceRow {
         val load = atEnd?.load
         val ratio = load?.ratio
-        val careful = ratio != null && ratio > TodayCall.SAFE_MAX_LOAD_RATIO
+        val careful = ratio != null && ratio > ReadinessModel.SAFE_LOAD_MAX
         return EvidenceRow(
             signal = WeekSignal.LOAD, now = ratio, then = null, of = null, direction = null,
             valence = if (careful) Valence.WORSE else null,

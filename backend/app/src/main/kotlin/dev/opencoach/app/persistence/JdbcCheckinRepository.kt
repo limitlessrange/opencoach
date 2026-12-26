@@ -3,7 +3,7 @@ package dev.opencoach.app.persistence
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.checkin.CheckIn
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.CheckinRepository
+import dev.opencoach.core.checkin.port.CheckinRepository
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository

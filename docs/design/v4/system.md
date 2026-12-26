@@ -215,7 +215,7 @@ Forms inside sheets (body spot, Dagboek editor, key): **Annuleren top-leading ·
 row, Annuleren left, Opslaan right (the one ink button).
 
 Web: same placement; phone web bottom bar flat full-width (top `hair`, safe-area inset, no capsule/shadow); desktop
-sidebar 220 with a one-colour wordmark; `/settings` is a page with the sheet's groups; ⌘R / Ctrl+R not overridden on the
+sidebar 220 (web, 2026-12-24, #216: it widens with the text size, `--rail`) with a one-colour wordmark; `/settings` is a page with the sheet's groups; ⌘R / Ctrl+R not overridden on the
 web (browser reload): the sync button is the control.
 
 Gebruikers (web, admin only, ADR 0019; design review 2026-11-24, `frontend/components/settings/users.css`). Settings is
@@ -255,6 +255,7 @@ CANNOT_CHANGE_SELF line.
 - Herstel mini: HRV line only, no per-night dots. VO2: band "gelijk" = first value ± 1, plot 96 high.
 - **Day rail** (wide row 3): 16 pt cells day 1 … max(day, usual.high + 1), SeverityMarks, today dashed hollow until
   answered (fills on tap, same frame), `band` "meestal weg" with dashed start, label right-aligned to the band, "dag N" under today.
+  *(App, 2026-12-22, #91: a bracket above the days in place of the band; `docs/design/v5/p1-app-rulings.md`.)*
 - **Verloop band tracks**: per-metric normal as `band`, then hollow `ink3`, now metric shape, 1.5 pt ink arrow; pain days
   0 … max(then, now, 28), no band.
 - Effect strip on `bg`: `band-bg` labelled "je normaal" above; ▲ `bb` marks; other days hollow `ink3` r 3; mean 2 pt ink

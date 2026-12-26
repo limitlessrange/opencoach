@@ -3,11 +3,18 @@ package dev.opencoach.core.planner
 import dev.opencoach.core.builder.Workout
 import dev.opencoach.core.builder.WorkoutService
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.OverrideKind
-import dev.opencoach.core.port.OverrideSession
-import dev.opencoach.core.port.PlanOverrideRepository
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.OverrideKind
+import dev.opencoach.core.planner.port.OverrideSession
+import dev.opencoach.core.planner.port.PlanOverrideRepository
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.profile.port.CoachProfileQueries
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -22,7 +29,7 @@ import java.time.temporal.ChronoUnit
  */
 class OccurrenceService(
     private val overrides: PlanOverrideRepository,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfileQueries,
     private val plans: WeekPlanRepository,
     private val clock: Clock,
     private val zone: ZoneId,

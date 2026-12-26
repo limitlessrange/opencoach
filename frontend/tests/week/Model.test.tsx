@@ -149,11 +149,15 @@ describe("Taalmodel: the form", () => {
     const fetch = await open();
     await userEvent.click(screen.getByRole("button", { name: "Opslaan" }));
     expect(screen.getByText("Vul de naam van het model in.")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Adres"));
+    await userEvent.click(screen.getByRole("button", { name: "Opslaan" }));
+    const missing = screen.getByText("Vul het adres van de server in."); // #297: not "Dit adres kan niet"
+    expect(screen.getByLabelText("Adres")).toHaveAttribute("aria-describedby", missing.id);
     expect(fetch.calls().some((c) => c.startsWith("PUT"))).toBe(false);
   });
 
   it.each([
-    [400, "INVALID_URL", "Adres", "Dit is geen geldig adres, bijvoorbeeld http://localhost:11434/v1/."],
+    [400, "INVALID_URL", "Adres", "Dit adres kan niet. Gebruik https://, of http:// voor een server thuis, zoals http://localhost:11434/v1/."],
     [502, "COACH_UNREACHABLE", "Adres", "Niet bereikbaar op dit adres."],
     [422, "COACH_KEY_REJECTED", "API-sleutel", "Het taalmodel kent deze sleutel niet."],
   ])("%s %s: the words under the %s field", async (status, code, field, words) => {

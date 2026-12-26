@@ -5,6 +5,7 @@ import { WeekView } from "@/components/week/WeekView";
 import { setActiveLang } from "@/lib/i18n";
 import { integrations, json, nextWeek, profile, serve, TODAY, weekResponse, weight, type Routes } from "./fixtures";
 import type { BusyInterval } from "@/lib/api";
+import { drawn } from "../drawnRange";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -44,14 +45,14 @@ async function todayGroup(busy: BusyInterval[]) {
 describe("Week: busy spans with a sport", () => {
   it("shows the sport word in front of the time and speaks it", async () => {
     const { li, label } = await todayGroup([{ start: "19:00", end: "20:00", sport: "YOGA" }]);
-    expect(li.querySelector(".wk-sportline")?.textContent).toBe("Yoga 19:00–20:00");
+    expect(li.querySelector(".wk-sportline")?.textContent).toBe(drawn("Yoga 19:00–20:00"));
     expect(label).toContain("Yoga 19:00 tot 20:00");
     expect(label).not.toContain("Bezet 19:00");
   });
 
   it("OTHER reads 'Sport', not 'Anders'", async () => {
     const { li, label } = await todayGroup([{ start: "18:00", end: "19:00", sport: "OTHER" }]);
-    expect(li.querySelector(".wk-sportline")?.textContent).toBe("Sport 18:00–19:00");
+    expect(li.querySelector(".wk-sportline")?.textContent).toBe(drawn("Sport 18:00–19:00"));
     expect(label).toContain("Sport 18:00 tot 19:00");
   });
 

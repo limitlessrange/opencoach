@@ -70,6 +70,8 @@ class AdminSecurityEndToEndTest {
         clock.now = NOW
         jdbc.update("DELETE FROM app_user WHERE username <> 'alex'")
         jdbc.update("DELETE FROM auth_session")
+        jdbc.update("DELETE FROM recovery_code")
+        jdbc.update("DELETE FROM second_factor")
         jdbc.update("UPDATE app_user SET password_hash = ?, disabled_at = NULL, must_change_password = false WHERE username = 'alex'", passwordHash)
         jdbc.update("DELETE FROM server_setting WHERE key = 'backup.lastEncryptedAt'")
     }
@@ -96,8 +98,8 @@ class AdminSecurityEndToEndTest {
         if (bearer != null) header("Authorization", "Bearer $bearer")
     }.andReturn()
 
-    private fun securityJson(): JsonNode {
-        val result = getSecurity(token())
+    private fun securityJson(bearer: String = token()): JsonNode {
+        val result = getSecurity(bearer)
         assertThat(result.response.status).describedAs(result.response.contentAsString).isEqualTo(200)
         return json.readTree(result.response.contentAsString)
     }
@@ -132,12 +134,51 @@ class AdminSecurityEndToEndTest {
         assertThat(body.propertyNames().toList()).containsExactlyInAnyOrder("loginRole", "backup", "secondFactor", "version")
         assertThat(body.get("loginRole").propertyNames().toList()).containsExactly("state")
         assertThat(body.get("backup").propertyNames().toList()).containsExactlyInAnyOrder("state", "lastAt")
-        assertThat(body.get("secondFactor").propertyNames().toList()).containsExactlyInAnyOrder("state", "admins")
-        assertThat(body.get("secondFactor").get("state").asString()).isEqualTo("NOT_AVAILABLE")
+        assertThat(body.get("secondFactor").propertyNames().toList()).containsExactlyInAnyOrder("state", "admins", "adminsWithout")
+        assertThat(body.get("secondFactor").get("state").asString()).isEqualTo("ACT")
+        assertThat(body.get("secondFactor").get("adminsWithout").asInt()).describedAs("alex and carl have none").isEqualTo(2)
         assertThat(body.get("secondFactor").get("admins").asInt()).describedAs("alex and carl; bert is disabled, anna a USER").isEqualTo(2)
         assertThat(body.get("version").asString()).isEqualTo(AppVersion.serverVersion())
         // The tests connect as the database owner, which is exactly what the page warns about.
         assertThat(body.get("loginRole").get("state").asString()).isEqualTo("ACT")
+    }
+
+    private fun turnSecondFactorOn(username: String) {
+        jdbc.update(
+            "INSERT INTO second_factor (user_id, secret_nonce, secret_ciphertext, created_at, confirmed_at) " +
+                "SELECT id, decode('000000000000000000000000', 'hex'), decode('00', 'hex'), now(), now() FROM app_user WHERE username = ?",
+            username,
+        )
+    }
+
+    @Test
+    fun `the second step is OK when every active admin has it, and ACT with the count of those without as soon as one has not`() {
+        insertUser("carl", Role.ADMIN)
+        insertUser("bert", Role.ADMIN, disabled = true)
+        insertUser("anna", Role.USER)
+        val admin = token() // before alex has a second step: the login would ask for the code
+        turnSecondFactorOn("alex")
+        // carl has none: ACT. bert is disabled and anna is no admin: neither counts.
+        val act = securityJson(admin).get("secondFactor")
+        assertThat(act.get("state").asString()).isEqualTo("ACT")
+        assertThat(act.get("admins").asInt()).isEqualTo(2)
+        assertThat(act.get("adminsWithout").asInt()).isEqualTo(1)
+
+        turnSecondFactorOn("carl")
+        val ok = securityJson(admin).get("secondFactor")
+        assertThat(ok.get("state").asString()).isEqualTo("OK")
+        assertThat(ok.get("admins").asInt()).isEqualTo(2)
+        assertThat(ok.get("adminsWithout").asInt()).isZero()
+    }
+
+    @Test
+    fun `a second step that was only started and not confirmed does not count`() {
+        val admin = token()
+        jdbc.update(
+            "INSERT INTO second_factor (user_id, secret_nonce, secret_ciphertext, created_at) " +
+                "SELECT id, decode('000000000000000000000000', 'hex'), decode('00', 'hex'), now() FROM app_user WHERE username = 'alex'",
+        )
+        assertThat(securityJson(admin).get("secondFactor").get("state").asString()).isEqualTo("ACT")
     }
 
     @Test

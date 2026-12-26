@@ -3,7 +3,7 @@ package dev.opencoach.app.push
 import dev.opencoach.app.integrations.SealedSecret
 import dev.opencoach.app.integrations.SecretsKeyProvider
 import dev.opencoach.app.integrations.SecretsState
-import dev.opencoach.app.persistence.JdbcServerSettings
+import dev.opencoach.app.settings.ServerSettings
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.net.URI
@@ -90,7 +90,7 @@ object VapidJwt {
  * a stored key is never replaced (every subscription was made with it). The private key is never logged or returned.
  */
 class VapidKeyStore(
-    private val settings: JdbcServerSettings,
+    private val settings: ServerSettings,
     private val secrets: SecretsKeyProvider,
     private val keyFile: Path?,
     private val clock: Clock,

@@ -230,7 +230,7 @@ class PlanStore(
 
     // ---- Proposals (Week, Vandaag and the chat) ----
 
-    /** "Doe maar": the 200 week re-renders the item; 409 PROPOSAL_CLOSED says `proposal.closed` and re-reads. */
+    /** "Pas het plan aan": the 200 week re-renders the item; 409 PROPOSAL_CLOSED says `proposal.closed` and re-reads. */
     fun acceptProposal(id: Long) {
         scope.launch {
             _failed.value -= id

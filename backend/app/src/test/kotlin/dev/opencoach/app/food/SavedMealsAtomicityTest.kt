@@ -7,7 +7,7 @@ import dev.opencoach.app.persistence.JdbcIntegrationRepository
 import dev.opencoach.app.persistence.JdbcPlannedMealQueries
 import dev.opencoach.app.persistence.JdbcSavedMealRepository
 import dev.opencoach.app.persistence.JdbcWeekPlanRepository
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.food.FoodEntry
@@ -24,11 +24,12 @@ import dev.opencoach.core.food.SavedMealItemEdit
 import dev.opencoach.core.food.SavedMealService
 import dev.opencoach.core.food.port.SavedMealRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.FoodProductSource
-import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.PlannedMealQueries
+import dev.opencoach.core.profile.ProfileReads
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.food.port.FoodProductSource
+import dev.opencoach.core.food.port.FoodRepository
+import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.food.port.PlannedMealQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
@@ -125,7 +126,7 @@ class SavedMealsAtomicityTest @Autowired constructor(
                 override fun product(code: String): FoodProduct = error("not called")
                 override fun search(query: String): List<FoodProduct> = error("not called")
             }
-            val foodService = FoodService(foodRepository, planned, recipes, FoodProductService(realFood, noProducts, clock), clock, ZoneOffset.UTC, profiles)
+            val foodService = FoodService(foodRepository, planned, recipes, FoodProductService(realFood, noProducts, clock), clock, ZoneOffset.UTC, ProfileReads(profiles))
             return SavedMealTransactions(SavedMealService(savedRepository, foodRepository, foodService, clock))
         }
     }

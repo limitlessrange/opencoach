@@ -1,6 +1,9 @@
 package dev.opencoach.core.planner
 
-import dev.opencoach.core.port.BusyInterval
+import dev.opencoach.core.chat.ChatPrompts
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.planner.port.BusyInterval
+import dev.opencoach.core.profile.CoachProfile
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalTime

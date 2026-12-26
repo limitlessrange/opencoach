@@ -24,9 +24,11 @@ class WeightService(
         val today = LocalDate.now(clock.withZone(zone))
         val readings = queries.readings(userId, WeightTrend.earliestNeeded(today), today)
         val result = WeightTrend.compute(readings, today, queries.garminGoalGrams(userId), profileGoalKg(userId), queries.latest(userId, today))
+        val goalDirection = direction(userId)
         return result.copy(
             canEnter = modes != null && modes.mode(userId) != GarminMode.CONNECTED,
-            composition = BodyComposition.compute(readings, today, direction(userId)),
+            composition = BodyComposition.compute(readings, today, goalDirection),
+            goalProgress = GoalProgress.of(result.latestKg, result.goalKg, goalDirection),
         )
     }
 }

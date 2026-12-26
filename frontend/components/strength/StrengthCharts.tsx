@@ -1,9 +1,10 @@
 "use client";
 
 import { useT } from "@/components/i18n/LangProvider";
-import { Measured } from "@/components/status/Minis";
+import { endGutter, Measured } from "@/components/status/Minis";
 import type { StrengthExercise } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
+import { wholeRange } from "@/lib/rangeText";
 import { shortDate } from "@/lib/status";
 import { formatKg } from "@/lib/strength";
 import "@/components/status/status.css";
@@ -36,7 +37,7 @@ function TopLine({ points, planned, from, to, h, kg }: { points: Point[]; planne
     <Measured fallback={320} max={2000}>
       {(W) => {
         const w = Math.max(120, W);
-        const plot = w - GUTTER;
+        const plot = w - endGutter(GUTTER);
         const x = xScale(from, to, plot);
         const y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
         const line = (ps: Point[]) => ps.map((p) => `${x(p.t).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
@@ -77,7 +78,7 @@ function VolumeBars({ points, from, to, h, kg }: { points: Point[]; from: number
     <Measured fallback={320} max={2000}>
       {(W) => {
         const w = Math.max(120, W);
-        const plot = w - GUTTER;
+        const plot = w - endGutter(GUTTER);
         // Ink budget (v4 section 6 rule 2): bar <= 8 px phone / 14 px wide AND gap >= bar between the closest sessions.
         const probe = xScale(from, to, plot);
         const closest = points.slice(1).reduce((m, p, i) => Math.min(m, probe(p.t) - probe(points[i].t)), plot);
@@ -120,7 +121,7 @@ export function StrengthCharts({ exercise, span, busy = false }: { exercise: Str
   const caption = (
     <small className="v4-capt kr-capt">
       <span>
-        {shortDate(exercise.from)} – {shortDate(exercise.to)}
+        {wholeRange(`${shortDate(exercise.from)} – ${shortDate(exercise.to)}`)}
       </span>
     </small>
   );

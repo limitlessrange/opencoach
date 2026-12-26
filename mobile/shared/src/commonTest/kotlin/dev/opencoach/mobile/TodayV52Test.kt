@@ -218,6 +218,9 @@ class TodayV52Test {
         assertEquals(13f, TileScale.lineSize(13f, 26f), 0.001f)
         assertEquals(0.7f * 34f, TileScale.lineSize(41f, 34f), 0.001f)
         assertTrue(TileScale.lineSize(60f, 34f) < 34f)
+        // Stacked tiles (an accessibility size) draw the footnote itself: 44 stays 44 although the value is 34 (C18).
+        assertEquals(44f, TileScale.lineSize(44f, 34f, stacked = true), 0.001f)
+        assertEquals(0.7f * 34f, TileScale.lineSize(44f, 34f, stacked = false), 0.001f)
     }
 
     // ---- BL-210: large text moves the check-in card (v5 §13.1, §14); BL-265: Je lijf only with an open spot ----

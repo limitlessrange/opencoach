@@ -6,7 +6,7 @@ import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.Mornings
 import dev.opencoach.core.model.HeartRateSample
 import dev.opencoach.core.model.HeartRateZoneRow
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.route.Route
 import dev.opencoach.core.route.RouteProjection
 import java.time.Clock
@@ -139,7 +139,7 @@ class WorkoutResponseService(
     /** Earlier sessions of the same type, oldest first, at most [WorkoutRules.COMPARISON_SIZE] - 1; empty without a type. */
     private fun comparisonRows(userId: UserId, activity: WorkoutActivity): List<WorkoutActivity> {
         val typeKey = activity.typeKey ?: return emptyList()
-        return queries.earlierOfType(userId, typeKey, activity.startTime, WorkoutRules.COMPARISON_SIZE - 1).reversed()
+        return queries.earlierOfType(userId, typeKey, activity.startTime, activity.id, WorkoutRules.COMPARISON_SIZE - 1).reversed()
     }
 
     private fun entryEnds(userId: UserId, rows: List<WorkoutActivity>, current: WorkoutActivity, currentEnd: Instant): Map<Long, Instant> {

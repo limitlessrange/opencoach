@@ -19,45 +19,50 @@ import dev.opencoach.app.persistence.JdbcIntegrationRepository
 import dev.opencoach.app.persistence.JdbcModelUsageRepository
 import dev.opencoach.app.persistence.JdbcServerSettings
 import dev.opencoach.app.scheduling.CoachTriggerHook
+import dev.opencoach.app.settings.CoachProperties
+import dev.opencoach.app.settings.IntegrationProperties
+import dev.opencoach.app.settings.MealieProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.builder.BuilderPorts
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.port.FirstSync
+import dev.opencoach.core.sync.port.FirstSyncQueries
 import dev.opencoach.core.builder.WorkoutService
-import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.port.FocusRepository
+import dev.opencoach.core.notify.port.ActivityFeelRepository
+import dev.opencoach.core.builder.port.FocusRepository
 import dev.opencoach.core.coach.CoachActionService
 import dev.opencoach.core.food.FoodPortions
 import dev.opencoach.core.food.FoodProductService
 import dev.opencoach.core.food.FoodService
-import dev.opencoach.core.planner.CoachChatService
-import dev.opencoach.core.planner.DailyNoteService
-import dev.opencoach.core.port.DailyNoteRepository
-import dev.opencoach.core.planner.CoachReads
-import dev.opencoach.core.planner.ServiceCoachReads
-import dev.opencoach.core.port.ChatTurnStore
-import dev.opencoach.core.port.NestedTransaction
+import dev.opencoach.core.chat.CoachChatService
+import dev.opencoach.core.chat.DailyNoteService
+import dev.opencoach.core.chat.port.DailyNoteRepository
+import dev.opencoach.core.chat.CoachReads
+import dev.opencoach.core.chat.ServiceCoachReads
+import dev.opencoach.core.chat.port.ChatTurnStore
+import dev.opencoach.core.shared.NestedTransaction
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
-import dev.opencoach.core.port.CoachActionRepository
+import dev.opencoach.core.coach.port.CoachActionRepository
 import dev.opencoach.core.status.StatusService
-import dev.opencoach.core.port.CoachMessageRepository
+import dev.opencoach.core.chat.port.CoachMessageRepository
 import tools.jackson.databind.json.JsonMapper
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.bodycoach.BodyCoachService
 import dev.opencoach.core.checkin.CheckinService
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.LanguageModels
-import dev.opencoach.core.coach.port.ModelStatus
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.core.shared.ModelStatus
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.fitness.WeekVerdictService
 import dev.opencoach.core.food.TargetService
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.planner.AdjustService
-import dev.opencoach.core.planner.CoachProfileService
+import dev.opencoach.core.profile.CoachProfileService
+import dev.opencoach.core.profile.CoachProfiles
 import dev.opencoach.core.planner.HomePlannerSignals
 import dev.opencoach.core.planner.PlanTracker
 import dev.opencoach.core.planner.PlannerContexts
@@ -69,17 +74,18 @@ import dev.opencoach.core.planner.WeekPlannerService
 import dev.opencoach.core.planner.WeekViewService
 import dev.opencoach.core.planner.OccurrenceService
 import dev.opencoach.core.planner.WeekSessions
-import dev.opencoach.core.port.PlanOverrideRepository
-import dev.opencoach.core.port.CalendarBusyQueries
-import dev.opencoach.core.port.CheckinRepository
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.CoachStatus
-import dev.opencoach.core.port.CoachStatusQueries
+import dev.opencoach.core.planner.port.PlanOverrideRepository
+import dev.opencoach.core.planner.port.CalendarBusyQueries
+import dev.opencoach.core.checkin.port.CheckinRepository
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.planner.port.CoachStatus
+import dev.opencoach.core.planner.port.CoachStatusQueries
 import dev.opencoach.core.journal.port.JournalEntryQueries
-import dev.opencoach.core.port.MealPlanWriter
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.WeekPlanRepository
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.planner.port.MealPlanWriter
+import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.workout.port.ManualWorkouts
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.workout.WorkoutResponseService
@@ -172,7 +178,7 @@ class CoachConfiguration {
         clock: Clock,
         functions: ActiveFunctionsReader,
         modes: GarminModes,
-    ) = SetupService(garmin, integrations, mealieDefaults, connections, profiles, clock, functions, modes)
+    ) = SetupService(garmin, integrations, mealieDefaults, connections, profiles, profiles, clock, functions, modes)
 
     @Bean
     @Suppress("LongParameterList")
@@ -224,7 +230,7 @@ class CoachConfiguration {
         work: CoachWork,
         clock: Clock,
         sync: SyncProperties,
-        firstSync: FirstSync,
+        firstSync: FirstSyncQueries,
         feels: ActivityFeelRepository,
     ) = DailyNoteService(profiles, notes, messages, workouts, contexts, signals, models, work, clock, sync.zone, firstSync = firstSync, feelStore = feels)
 
@@ -243,7 +249,7 @@ class CoachConfiguration {
         sync: SyncProperties,
         feels: ActivityFeelRepository,
         modes: GarminModes,
-        manual: dev.opencoach.core.port.ManualWorkouts,
+        manual: ManualWorkouts,
     ): CoachReads = ServiceCoachReads(food, targets, checkins, status, workouts, journal, body, clock, sync.zone, feels, modes, manual)
 
     /** ADR 0025 sections 2 and 5: the tap on a card (the adapter wraps it in one transaction). */
@@ -270,7 +276,7 @@ class CoachConfiguration {
         val savepoint = TransactionTemplate(manager).apply { propagationBehavior = TransactionDefinition.PROPAGATION_NESTED }
         val nested = NestedTransaction { block -> savepoint.executeWithoutResult { block() } }
         return CoachActionService(
-            actions, food, profiles, clock, sync.zone, nested, workouts, focuses, checkins, body, journal, planner, plans, AfterCommitWork(work), occurrences, notifications,
+            actions, food, CoachProfiles(profiles), clock, sync.zone, nested, workouts, focuses, checkins, body, journal, planner, plans, AfterCommitWork(work), occurrences, notifications,
         )
     }
 
@@ -304,7 +310,7 @@ class CoachConfiguration {
         feels: ActivityFeelRepository,
         functions: ActiveFunctionsReader,
         modes: GarminModes,
-        manual: dev.opencoach.core.port.ManualWorkouts,
+        manual: ManualWorkouts,
     ) = PlannerContexts(signals, calendar, recipes, weights, workouts, clock, sync.zone, targets, focuses, sessions, overrides, feels, functions, modes, manual)
 
     @Bean
@@ -317,7 +323,7 @@ class CoachConfiguration {
         clock: Clock,
         sync: SyncProperties,
         @Value("\${garmincoach.coach.timeout:90s}") modelTimeout: Duration,
-    ) = WeekPlannerService(plans, profiles, contexts, models, writer, clock, sync.zone, staleAfter(modelTimeout))
+    ) = WeekPlannerService(plans, CoachProfiles(profiles), contexts, models, writer, clock, sync.zone, staleAfter(modelTimeout))
 
     @Bean
     fun adjustService(

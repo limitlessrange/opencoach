@@ -7,6 +7,7 @@ import dev.opencoach.mobile.api.BodyKind
 import dev.opencoach.mobile.api.CallLevel
 import dev.opencoach.mobile.api.CallReason
 import dev.opencoach.mobile.api.CallReasonCode
+import dev.opencoach.mobile.api.DataStatus
 import dev.opencoach.mobile.api.EffectMetric
 import dev.opencoach.mobile.api.Lead
 import dev.opencoach.mobile.api.RecoveryMetric
@@ -163,7 +164,7 @@ class StatusTextTest {
         val evening = StatusText.strip(status(Fixtures.statusEvening), Lang.NL)
         assertTrue(evening.done)
         assertEquals("Meegenomen: je voelt je oké, rechter bovenste kuit zelfde. Je advies blijft Rustige dag.", evening.saved?.plain())
-        assertEquals("Iets dat je dag kleurde? Sauna, alcohol, laat gegeten …", evening.moment?.plain())
+        assertEquals("Iets dat je dag kleurde? Sauna, alcohol, laat gegeten${Char(0xA0)}…", evening.moment?.plain())
     }
 
     @Test
@@ -192,6 +193,69 @@ class StatusTextTest {
     }
 
     @Test
+    fun `ADR 0048 R36 - before the first fetch no sentence speaks of the watch in the morning and after noon`() {
+        for (fixture in listOf(Fixtures.statusWait, Fixtures.statusMissing)) {
+            val served = status(fixture)
+            val s = served.copy(lastSyncedAt = null, verdict = served.verdict.copy(call = served.verdict.call.copy(status = DataStatus.INSUFFICIENT_DATA, level = null)))
+            val t = StatusText.today(s, Lang.NL)
+            assertEquals("Je eerste advies komt eraan.", t.verdict.sentence1)
+            assertEquals("Zodra je gegevens zijn opgehaald.", t.verdict.sentence2)
+            assertNull(t.verdict.because)
+            assertEquals(false, t.verdict.pending?.words ?: false)
+            assertEquals("Nog niet binnen", t.answers[1].word)
+            assertEquals("HRV en rusthartslag komen met de eerste keer ophalen.", t.answers[1].line.plain())
+            assertEquals("Nog niet binnen", t.answers[2].word)
+            assertEquals("Je slaap komt met de eerste keer ophalen.", t.answers[2].line.plain())
+            assertEquals("Your first advice is on its way.", StatusText.sentence1(s, Lang.EN))
+        }
+        assertEquals(true, StatusText.today(status(Fixtures.statusWait), Lang.NL).verdict.pending?.words)
+    }
+
+    @Test
+    fun `ADR 0048 R36 - before the first fetch advice the server has already stands in the hero`() {
+        val served = status(Fixtures.statusMissing)
+        val s = served.copy(lastSyncedAt = null)
+        assertEquals(DataStatus.OK, s.verdict.call.status)
+        assertEquals(StatusText.sentence1(served, Lang.NL), StatusText.sentence1(s, Lang.NL))
+        assertEquals(StatusText.sentence2(served, Lang.NL), StatusText.sentence2(s, Lang.NL))
+        val t = StatusText.today(s, Lang.NL)
+        assertEquals("Rustige dag", t.verdict.stair.word)
+        assertEquals("Nog niet binnen", t.answers[1].word)
+    }
+
+    @Test
+    fun `ADR 0048 R36 - in the evening nothing says the day was kept light while no training is known and the reason still stands`() {
+        val served = status(Fixtures.statusMissing)
+        val s = served.copy(
+            lastSyncedAt = null, phase = Phase.EVENING, performing = served.performing.copy(todaySessions = emptyList()),
+            sleepStress = served.sleepStress.copy(bodyBattery = null), // nothing fetched, so no Body Battery either
+        )
+        val t = StatusText.today(s, Lang.NL)
+        assertEquals(StatusText.sentence1(served, Lang.NL), t.verdict.sentence1)
+        assertTrue(t.verdict.because?.plain().orEmpty().startsWith("Vooral door zwaar basketbal zaterdag"), "the mover: ${t.verdict.because?.plain()}")
+        assertTrue(t.verdict.becauseTarget != null, "the reason line opens its page")
+        // Something was fetched and the night never came: the sentence says so (S31.6), and it opens nothing.
+        val fetched = StatusText.today(s.copy(lastSyncedAt = "2026-11-22T06:12:00Z"), Lang.NL).verdict
+        assertEquals("Herstel en slaap slaan we vandaag over; de rest weet je al.", fetched.because?.plain())
+        assertNull(fetched.becauseTarget)
+        assertEquals("Je hield het licht, zoals je lijf vroeg.", StatusText.sentence1(s.copy(lastSyncedAt = served.lastSyncedAt ?: "2026-11-22T06:12:00Z"), Lang.NL))
+    }
+
+    @Test
+    fun `ADR 0048 R36 - before the first fetch a night that is not in is an empty learning row and never works already`() {
+        val served = status(Fixtures.adr33StatusFirstSync)
+        val noData = { a: dev.opencoach.mobile.api.Availability -> a.copy(status = AvailabilityStatus.NO_DATA, have = null, need = null) }
+        val s = served.copy(
+            lastSyncedAt = null,
+            recovery = served.recovery.copy(availability = noData(served.recovery.availability)),
+            sleepStress = served.sleepStress.copy(availability = noData(served.sleepStress.availability)),
+        )
+        val rows = StatusText.today(s, Lang.NL).verdict.learningRows
+        assertEquals(listOf("Nog niet binnen", "Nog niet binnen"), rows.take(2).map { it.text })
+        assertEquals(listOf(0f, 0f), rows.take(2).map { it.progress })
+    }
+
+    @Test
     fun `no night after noon says so in the answers`() {
         val t = StatusText.today(status(Fixtures.statusMissing), Lang.NL)
         assertEquals("Geen slaap ontvangen", t.answers[1].word)
@@ -201,12 +265,14 @@ class StatusTextTest {
     }
 
     @Test
-    fun `a night that is not in yet is an empty bar that says it comes with the sleep`() {
-        val t = StatusText.today(status(Fixtures.adr33StatusFirstSync), Lang.NL)
-        val rows = t.verdict.learningRows
-        assertEquals(listOf("Komt met je slaap", "Komt met je slaap"), rows.take(2).map { it.text })
-        assertEquals(listOf(0f, 0f), rows.take(2).map { it.progress })
-        assertEquals(1, rows.count { it.text.contains("van 28") }, "Presteren keeps its own count")
+    fun `a night that is not in yet is an empty bar that says so and after a fetch that it comes with the sleep`() {
+        val firstSync = status(Fixtures.adr33StatusFirstSync)
+        for ((s, word) in listOf(firstSync to "Nog niet binnen", firstSync.copy(lastSyncedAt = "2026-12-05T06:12:00Z") to "Komt met je slaap")) {
+            val rows = StatusText.today(s, Lang.NL).verdict.learningRows
+            assertEquals(listOf(word, word), rows.take(2).map { it.text })
+            assertEquals(listOf(0f, 0f), rows.take(2).map { it.progress })
+            assertEquals(1, rows.count { it.text.contains("van 28") }, "Presteren keeps its own count")
+        }
     }
 
     @Test
@@ -263,6 +329,20 @@ class StatusTextTest {
         assertEquals("Achter", t.answers[1].word)
         assertEquals("HRV 41${NB}ms, rusthartslag 58 en Body Battery 34: vandaag alle drie minder goed.", t.answers[1].line.plain())
         assertEquals("Vooral door lagere HRV en hogere rusthartslag.", t.verdict.because?.plain())
+    }
+
+    @Test
+    fun `ADR 0014 S31 - the rest note stands with a night in and before the evening`() {
+        val rest = status(Fixtures.statusRest)
+        fun note(s: dev.opencoach.mobile.api.Status) = StatusText.today(s, Lang.NL).verdict.note?.plain()
+        assertEquals("Rust telt mee: daar word je sterker van. Geen reeks om vol te houden.", note(rest))
+        assertNull(note(rest.copy(phase = Phase.EVENING)))
+        for (night in listOf(NightStatus.MISSING, NightStatus.PENDING)) assertNull(note(rest.copy(night = rest.night.copy(status = night))), night.name)
+        val checkin = rest.copy(
+            phase = Phase.EVENING, night = rest.night.copy(status = NightStatus.MISSING),
+            verdict = rest.verdict.copy(call = rest.verdict.call.copy(basis = dev.opencoach.mobile.api.CallBasis.CHECKIN)),
+        )
+        assertEquals("Rust telt mee: daar word je sterker van. Geen reeks om vol te houden.", note(checkin), "a check-in call has no night and no evening (ADR 0033 E36)")
     }
 
     @Test
@@ -548,6 +628,13 @@ class StatusTextTest {
         assertNull(StatusText.today(status(Fixtures.statusEvening), Lang.NL).verdict.becauseTarget)
         assertNull(StatusText.today(status(Fixtures.statusFeelLower), Lang.NL).verdict.becauseTarget)
         assertNull(StatusText.today(status(Fixtures.statusFeelLower), Lang.NL).verdict.becauseSpoken)
+    }
+
+    @Test
+    fun `the parts of a line are its words between the dots and break at their own spaces`() {
+        val nbsp = Char(0xA0)
+        assertEquals(listOf("Gewoon", "90 min", "19:30"), StatusText.parts("Gewoon · 90${nbsp}min$nbsp· 19:30"))
+        assertEquals(listOf("Vandaag"), StatusText.parts("Vandaag"))
     }
 
     @Test

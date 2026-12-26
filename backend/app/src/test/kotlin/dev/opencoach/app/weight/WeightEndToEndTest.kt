@@ -70,6 +70,7 @@ class WeightEndToEndTest {
     @BeforeEach
     fun clean() {
         postgres.owner.execute("TRUNCATE weight_entry, weight_goal")
+        postgres.owner.update("DELETE FROM coach_profile WHERE user_id = ?", postgres.ownerId())
     }
 
     private fun entry(daysBack: Long, kg: Double, time: LocalTime = LocalTime.of(7, 0)): WeightEntry {
@@ -91,7 +92,10 @@ class WeightEndToEndTest {
                 "latestKg" to null, "latestDate" to null, "avg7Kg" to null, "changePerWeekKg" to null,
                 // ADR 0022 F24.10: the reason goes with the missing change, so it is there without data too.
                 "noTrend" to "FEW",
-                "goalKg" to null, "goalSource" to null, "garminGoalKg" to null, "points" to emptyList<Any>(), "canEnter" to true,
+                "goalKg" to null, "goalSource" to null, "garminGoalKg" to null,
+                // ADR 0048 R35: always present, null without a goal or a weigh-in.
+                "toGoalKg" to null, "goalReached" to null,
+                "points" to emptyList<Any>(), "canEnter" to true,
                 // ADR 0036 §5: `composition` is always present, null without Garmin fat and muscle readings.
                 "composition" to null,
             ),
@@ -207,6 +211,33 @@ class WeightEndToEndTest {
         assertThat(JsonPath.read<List<Any>>(body, "$.points")).isEmpty()
         assertThat(JsonPath.read<Any?>(body, "$.avg7Kg")).isNull()
         assertThat(JsonPath.read<Any?>(body, "$.changePerWeekKg")).isNull()
+    }
+
+    @Test
+    fun `a person with a LOSE direction and a profile goal gets the distance and goalReached from the latest weigh-in (ADR 0048 R35)`() {
+        postgres.owner.update(
+            "INSERT INTO coach_profile (user_id, enabled, weight_direction, weight_pace_kg_per_week, weight_goal_kg, updated_at) VALUES (?, false, 'LOSE', 0.5, 90, now())",
+            postgres.ownerId(),
+        )
+        wellness.upsertWeight(testUser(), listOf(entry(2, 95.0), entry(1, 95.0), entry(0, 89.5)))
+
+        val beyond = get()
+
+        assertThat(JsonPath.read<Double>(beyond, "$.toGoalKg")).isEqualTo(0.5)
+        assertThat(JsonPath.read<Boolean>(beyond, "$.goalReached")).isTrue()
+        assertThat(JsonPath.parse(beyond).read<Map<String, Any?>>("$").keys.toList().let { it.indexOf("goalReached") - it.indexOf("garminGoalKg") }).isEqualTo(2)
+    }
+
+    @Test
+    fun `a person without a profile counts Garmin's goal and is reached only within a tenth`() {
+        wellness.upsertWeight(testUser(), listOf(entry(0, 84.0)))
+        wellness.replaceWeightGoal(testUser(), WeightGoal(80000.0, null, null, "MANUAL", rawJson("goalValue" to 80000.0)))
+
+        val body = get()
+
+        assertThat(JsonPath.read<String>(body, "$.goalSource")).isEqualTo("GARMIN")
+        assertThat(JsonPath.read<Double>(body, "$.toGoalKg")).isEqualTo(4.0)
+        assertThat(JsonPath.read<Boolean>(body, "$.goalReached")).isFalse()
     }
 
     @Test

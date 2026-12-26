@@ -142,8 +142,8 @@ val Nl = Dict(
             invalidResponse = "Ongeldig antwoord",
             blocked = "Het verzoek is geblokkeerd. Laad de pagina opnieuw en probeer het nog eens.",
         ),
-        unreachable = "De backend is nu niet bereikbaar.",
-        unreachableHint = "Controleer of hij draait en laad de pagina opnieuw.",
+        unreachable = "Kan de server niet bereiken.",
+        unreachableHint = "Probeer het zo nog eens.",
         labels = mapOf("EXCELLENT" to "Uitstekend", "GOOD" to "Goed", "FAIR" to "Redelijk", "POOR" to "Matig"),
         codes = mapOf(
             "HRV" to "HRV", "VO2_MAX" to "VO2 max", "VO2MAX" to "VO2 max", "Vo2max" to "VO2 max", "BODY_BATTERY" to "Body Battery",

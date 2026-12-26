@@ -2,6 +2,8 @@
 
 - Status: accepted (2026-11-24; user: "Yes", after section 0 was put to them). Built as its own level after ADR 0018. Builds on ADR 0018 (login with users). The user chose "real multi-user": each
   person logs in to the same instance and sees only their own Garmin data, from their own key.
+- Amended by ADR 0049, from the moment each step is built: a person downloads their own data and deletes their own account (#45), chooses how long it
+  stays (#46), and an admin can turn off someone's second step (#47).
 
 ## 0. This reverses a deliberate rule, so it needs your explicit decision
 - **Garmin Personal API terms** (`agent-os/product/garmin-api-research.md`): the key may be used only by you, for

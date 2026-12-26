@@ -4,7 +4,20 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.checkin.CheckIn
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.port.BusyInterval
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.planner.port.BusyInterval
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.profile.InvalidProfileException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalTime
@@ -156,6 +169,29 @@ class WeekViewServiceTest {
     }
 
     @Test
+    fun `an open proposal the clock already refuses is left out, a lighter one from the start on, a rest from the end on (ADR 0048 R37)`() {
+        fun shownAt(date: java.time.LocalDate, time: String, change: ProposalChange, trigger: ProposalTrigger = ProposalTrigger.T1): Boolean {
+            val w = PlannerWorld(clock = clockAt(day(1), "08:00"), model = FakeLanguageModel { _, _ -> error("no model") })
+            val id = plan(w, PlanStatus.ACCEPTED, workout(day(1), intensity = Intensity.HARD, start = "18:00", minutes = 45))
+            val item = w.plans.workouts(TEST_USER, id).single().id
+            w.plans.insertProposal(TEST_USER, Proposal(0, id, item, trigger, ProposalStatus.OPEN, PlanSource.FALLBACK, change, "why", w.clock.now))
+            w.clock.now = instantAt(date, time)
+            val shown = w.view.week(TEST_USER, WEEK).proposals.isNotEmpty()
+            assertThat(w.plans.proposals(TEST_USER, id, ProposalStatus.OPEN)).describedAs("the read writes nothing").hasSize(1)
+            return shown
+        }
+        val lighter = ProposalChange(intensity = Intensity.EASY)
+        val rest = ProposalChange(rest = true)
+
+        assertThat(shownAt(day(1), "17:59", lighter)).isTrue()
+        assertThat(shownAt(day(1), "18:00", lighter)).isFalse()
+        assertThat(shownAt(day(1), "18:00", lighter, ProposalTrigger.CHAT)).isFalse()
+        assertThat(shownAt(day(1), "18:44", rest)).isTrue()
+        assertThat(shownAt(day(1), "18:45", rest)).isFalse()
+        assertThat(shownAt(day(2), "06:00", rest)).describedAs("an earlier day's").isFalse()
+    }
+
+    @Test
     fun `a week with a generating plan is a draft view without items`() {
         val w = world()
         plan(w, PlanStatus.GENERATING)
@@ -183,7 +219,7 @@ class WeekViewServiceTest {
             CoachProfile(language = "fr"), CoachProfile(fixedSessions = java.time.DayOfWeek.entries.map { fixed(it) }),
             CoachProfile(fixedSessions = listOf(fixed(java.time.DayOfWeek.MONDAY).copy(minutes = 5))),
             CoachProfile(fixedSessions = List(3) { fixed(java.time.DayOfWeek.MONDAY) }),
-            CoachProfile(mealSlots = listOf(dev.opencoach.core.port.MealSlot.DINNER, dev.opencoach.core.port.MealSlot.DINNER)),
+            CoachProfile(mealSlots = listOf(dev.opencoach.core.plan.MealSlot.DINNER, dev.opencoach.core.plan.MealSlot.DINNER)),
             // Two sessions of one weekday that overlap cannot both be planned as given (R24.2).
             CoachProfile(fixedSessions = listOf(fixed(java.time.DayOfWeek.MONDAY), fixed(java.time.DayOfWeek.MONDAY).copy(start = LocalTime.of(7, 30)))),
         )

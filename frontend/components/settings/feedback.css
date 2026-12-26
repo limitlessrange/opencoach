@@ -8,6 +8,8 @@
 .fb-shotrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); min-width: 0; }
 .fb-thumb { display: block; max-height: 96px; max-width: 100%; width: auto; height: auto; border-radius: 10px; border: 1px solid var(--edge); background: var(--surface2); }
 .fb-warning { margin: 0; color: var(--ink2); }
+/* #319: "gezondheidsgegevens" at 200 % text is wider than a 320 px phone; only such a long word gets a hyphen */
+@media (max-width: 18rem) { .fb-warning { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 16; } }
 .fb-sends { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
 .fb-sent { margin: 0; font-size: var(--fs-title, 1.25rem); font-weight: 650; outline: none; overflow-wrap: anywhere; }
 .fb-again { justify-self: start; }

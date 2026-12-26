@@ -230,6 +230,14 @@ class WeekTextTest {
     }
 
     @Test
+    fun `the key of the marks shows only when a row has a mark`() {
+        assertNull(assertNotNull(WeekText.page(stable, Lang.NL)).key, "no mark in any row: no key")
+        assertNull(assertNotNull(WeekText.page(stable, Lang.EN)).key)
+        assertEquals("+ in je voordeel · − in je nadeel", assertNotNull(WeekText.page(watch, Lang.NL)).key)
+        assertEquals("+ in je voordeel · − in je nadeel", assertNotNull(WeekText.page(fitter, Lang.NL)).key)
+    }
+
+    @Test
     fun `the watch page marks what works against you and says why`() {
         val p = assertNotNull(WeekText.page(watch, Lang.NL))
         assertEquals("Pas deze week op jezelf.", p.head)

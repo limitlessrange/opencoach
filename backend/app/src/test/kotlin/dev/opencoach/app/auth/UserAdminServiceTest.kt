@@ -118,6 +118,52 @@ class UserAdminServiceTest {
         assertThat(auth.users.map { it.id }).doesNotContain(plain).contains(caller)
     }
 
+    // --- ADR 0049 section 1.3: deleting your own account is the same delete without the "not yourself" rule ---
+
+    @Test
+    fun `a person deletes their own account with the same guards and the same cleanup as an admin's delete`() {
+        val owner = user("owner", Role.ADMIN)
+        val plain = user("plain", Role.USER)
+        val second = user("second", Role.ADMIN)
+        auth.createSession(plain, "token-of-plain", ClientType.WEB, null, now, now.plusSeconds(3600))
+
+        assertThat(service.ownDeletion(actor(owner))).isEqualTo(OwnDeletion.OWNER)
+        assertThat(service.ownDeletion(actor(plain))).isEqualTo(OwnDeletion.ALLOWED)
+        assertThat(service.ownDeletion(actor(second))).describedAs("another enabled admin exists").isEqualTo(OwnDeletion.ALLOWED)
+
+        service.deleteOwn(actor(plain))
+
+        assertThat(auth.users.map { it.id }).containsExactly(owner, second)
+        assertThat(auth.sessions).describedAs("the sessions go with the row").isEmpty()
+        assertThat(removedKeys).describedAs("the key directory and the sync state go").containsExactly(plain)
+        assertThat(leftAtCleanup).describedAs("row or sessions still there when the key was removed").isEmpty()
+    }
+
+    @Test
+    fun `the owner and the last enabled admin cannot delete themselves, and nothing is removed`() {
+        val owner = user("owner", Role.ADMIN)
+        val last = user("last", Role.ADMIN)
+        auth.disable("owner", now)
+
+        assertThat(error { service.deleteOwn(actor(owner)) }).isEqualTo("OWNER_PROTECTED")
+        assertThat(error { service.deleteOwn(actor(last)) }).isEqualTo("LAST_ADMIN")
+        assertThat(service.ownDeletion(actor(owner))).isEqualTo(OwnDeletion.OWNER)
+        assertThat(service.ownDeletion(actor(last))).isEqualTo(OwnDeletion.LAST_ADMIN)
+        assertThat(auth.users.map { it.id }).containsExactly(owner, last)
+        assertThat(removedKeys).isEmpty()
+    }
+
+    @Test
+    fun `deleting an account that is already gone is UNAUTHENTICATED, and a failing key cleanup does not undo the delete`() {
+        user("owner", Role.ADMIN)
+        val plain = user("plain", Role.USER)
+        assertThat(error { service.deleteOwn(CurrentUser(99, "ghost", Role.USER)) }).isEqualTo("UNAUTHENTICATED")
+        assertThat(error { service.ownDeletion(CurrentUser(99, "ghost", Role.USER)) }).isEqualTo("UNAUTHENTICATED")
+        cleanupFails = true
+        assertThat(error { service.deleteOwn(actor(plain)) }).isNull()
+        assertThat(auth.users.map { it.id }).doesNotContain(plain)
+    }
+
     @Test
     fun `the owner may be enabled again by another admin, but never disabled`() {
         val owner = user("owner", Role.ADMIN)

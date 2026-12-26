@@ -96,6 +96,19 @@ class CheckinCardUiTest {
         assertTrue(tagged(TodayTags.CHECK_STATUS + ".retry").isEmpty(), "Opnieuw is gone")
     }
 
+    /** #211: a save the server never saw names the cause; the answer that did come, an error, does not (the test above). */
+    @Test
+    fun `without a connection the failed line says so and Opnieuw stays`() = runDesktopComposeUiTest(393, 2400) {
+        val r = routes(put to "NETWORK")
+        setContent { CheckinHarness.Today(noSpots(read("status")), r, mutableListOf()) }
+        ready()
+        tap(energyWord("Moe"))
+        waitUntil(timeoutMillis = 10_000) { textOf(TodayTags.CHECK_STATUS) == "‘Moe’ is niet opgeslagen: geen verbinding" }
+        r[put] = checkinOk
+        tap(hasTestTag(TodayTags.CHECK_STATUS + ".retry"))
+        waitUntil(timeoutMillis = 10_000) { textOf(TodayTags.CHECK_STATUS) == oneTap }
+    }
+
     @Test
     fun `the link Nog 2 zere plekken opens all due spots and the focus goes to the first`() = runDesktopComposeUiTest(393, 3000) {
         val writes = mutableListOf<String>()

@@ -263,6 +263,8 @@ copy stay valid.
   - phone: bleeds 8 pt into the gutter, padding 6 / 14 / 16 (top / sides / bottom);
   - wide: radius 26, padding 22 / 32 / 32.
   - The day word is 20 pt, 760, wdth 88, nowrap, in `sig`.
+  - Between the day word and "Gereedheid N ›" at least **12** (2026-12-24, #309). Where they do not fit side by side with that gap,
+    "Gereedheid N ›" goes to its own line under the day word, on the same left edge; at an accessibility size it always stands there.
   - The stair is **52 × 26** (v4: 36 × 18), filled to its step in `sig`, outline 1.2 pt `ink2`.
   - The verdict uses `day-<s>-ink`, with the same sizes as v4 §3.
   - The reason line (2026-12-16; picture `docs/design/ux/shots/2026-12-16-vandaag-keuze-1-2640-light.png`): 15 px / pt, `ink2`, the
@@ -323,7 +325,8 @@ Rules 1, 3, 5, 7, 9–12 stay. Changed:
 - **Effect strip:** the "geen verschil" zone is `surface2` (was `band-bg`); the metric's marks and the mean line are in
   the metric hue (mean 2.5 pt), and other days are hollow `ink3`.
 - **Verloop band tracks:** each metric's normal is `<m>-tint` with dashed `<m>` edges; pain days keep no band.
-- **Day rail:** "meestal weg" is `surface2` with a dashed `edge` start (was `band`).
+- **Day rail:** "meestal weg" is a bracket of 1 `edge` above the usual days, its words in `ink2` above it, no fill (app 2026-12-22, web
+  2026-12-24, #282; `p1-app-rulings.md` #91). The spot page's curve keeps its `surface2` band.
 - **Grayscale card:** redo it for every changed mini. In IC the band edges are solid (as v4).
 
 ## 7. Fold: re-measured with the taller hero
@@ -569,7 +572,7 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
 
 | # | With a LOSE/GAIN goal | Without a goal (HOLD / not chosen) | Container |
 |---|---|---|---|
-| 1 | Date line "Zondag 22 november · Bijgewerkt 07:12 ↻" | same | loose (44 pt row) |
+| 1 | Date line "Zondag 22 november · Bijgewerkt 07:12 ↻"; the web on a phone (< 700 px) has the short month, "Zondag 22 nov" (owner, 2026-12-24, #175) | same | loose (44 pt row) |
 | 2 | **Hero**: stair + day word · Gereedheid N › · verdict · reason line › (2026-12-16, ADR 0014 S31) | same | hero panel (`day-<s>-fill`, §4) |
 | 3 | **Eten │ Gewicht** tiles, goal line in Gewicht (v4 `today-goal.md` §3) | **Gepland** header + plan | tiles: `<m>-tint` (O3), loose pair · plan: card |
 | 4 | **Gepland** header + plan | **Eten │ Gewicht** tiles (trend line, no goal line) | as row 3 |
@@ -598,7 +601,15 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
   nothing, and it still comes before the why card, so the coach's view of the day is the first thing after the
   actions. Wide keeps it at the top of the right column (§14).
 - **Disclosure content grammar:** the three answers are never three separate cards; Bij jou gezien is never loose on
-  the canvas (it was the only loose block in a page of cards, and its effect strip lost its edge).
+  the canvas (it was the only loose block in a page of cards, and its effect strip lost its edge). Its foot line says how often
+  it was seen in plain words and never a statistical size such as "0,9 SD": that stands with the method (2026-12-24, #223).
+- **A tap that opens the disclosure shows what it opened** (2026-12-24, #212; both clients): the page moves up until what opened stands
+  8 above the tab bar, and never so far that the disclosure row itself leaves the page (at large text the row comes to the top): the
+  rule of §13.5 "When it opens". With reduced motion it moves without animation. A disclosure that was left open the last time moves nothing when the page loads.
+- **While the web loads the day** (2026-12-24, #223) the placeholder stays wordless for 1.5 s; then one visible line says that it is
+  loading. A quick load never shows it.
+- **Weight tile, no trend yet** (2026-12-24, #298): the sentence that there is no trend yet stands 4 under the goal line, because it
+  is a sentence of its own. A short second line that belongs to the first ("−0,4 kg per week") keeps no gap.
 - **Next-step card** (R13 proposal / draft / Aan de slag) stays in the prompt slot: directly under the Even checken
   card, before the coach note. Variants with their own ruling keep it: no Garmin (D92: the check-in card right under the
   hero, then rows 3–4), a blocked key card, the first-sync strip (under the date line), the pending hero (no why card
@@ -611,7 +622,8 @@ table). iOS shell: nothing (`AccentColor` = `accent-text`, unchanged). Snapshots
 ### 13.2 Card grammar (both platforms)
 
 - Card = `surface`, radius 22 (web `--r-panel`), padding 16; list cards padding 0 16, rows ≥ 52 pt (≥ 44 for a
-  one-line row), `hair` separators between rows, inset with the padding. One job per card: never a card in a card.
+  one-line row), `hair` separators between rows, inset with the padding **on both sides**, none after the last row (app, 2026-12-22, #80:
+  `p1-app-rulings.md`). One job per card: never a card in a card.
 - Block gap 12 pt (roomy); the fit ladder's `gap` (8 / 4) applies to rows 2–6 as today.
 - **"Vraag je coach"** is the first row of the doors card and looks like the rows under it: their label style, `›` `ink3`, ≥ 52 pt (one line:
   ≥ 44), **no glyph**, so all labels start on one left edge (2026-12-17, BL-265). It opens the coach page with the message field focused. First,
@@ -713,7 +725,7 @@ line while the spots are closed, under the last spot once they are open.
 | A spot answered | its own line under its track: "✓ " + `checkin.saved` (or the provisional form) |
 | Energy known from an earlier visit, spots due | the same card, the stored word selected, status "✓ " + `checkin.savedShort` |
 | Everything answered, after the re-read | the status line says "✓ Meegenomen · je advies blijft {Rustige dag}" (changed: "is nu"; existing words); the card keeps its height until the next visit |
-| A save failed | the track goes back to the stored answer (D3); the line under **that** track says `checkin.failed` + " · " + **Opnieuw**, which sends the same answer again. Energy in the status line (the spots link stays), a spot in its own line. Another tap also clears it |
+| A save failed | the track goes back to the stored answer (D3); the line under **that** track says `checkin.failed` + " · " + **Opnieuw**, which sends the same answer again. No answer from the server (no connection, or none within 10 s): `checkin.failedOffline`, the same line with the cause (2026-12-24, #211). Energy in the status line (the spots link stays), a spot in its own line. Another tap also clears it |
 | Next visit, all answered | collapsed: "Meegenomen: …" + "Wijzig" (D5, unchanged). "Wijzig" opens the words and today's answered spots, all selected, status "✓ " + `checkin.savedShort`. Collapsed and after "Wijzig" "Er doet iets pijn" is there, with a hairline above it; the app's "Dagboek ›" of the collapsed card stands under it, after a hairline |
 | Night PENDING | as above with the provisional words; "Nu ophalen" in the hero is the screen's only Primary |
 | Evening | the same card; the journal row is its **last** row in every state, under "Er doet iets pijn", with a hairline between them |
@@ -726,6 +738,8 @@ line while the spots are closed, under the last spot once they are open.
 - **The spots link** is 15/640 `accent-text` in both clients (2026-12-17, BL-264; the app drew it at 17) and never wraps or shortens; the status text beside
   it takes a second line inside the same 44 when it has to. Measured widths: "Nog 2 zere plekken" 132, "2 more sore spots" 124, plus 16 for the `›`. One line at 360 px for
   "Telt mee in je advies" (116) and "✓ Opgeslagen"; two lines for the provisional and the English words below 393, and for a failed save everywhere.
+  A failed save that also names the cause (`checkin.failedOffline`, 2026-12-24, #211) is too long for that: in the app it takes the card's whole width, one line, with
+  "Opnieuw" and the link in one row under it; on the web, where "Opnieuw" stands in the sentence, it may take a third line on a phone. The card grows then, on a failure only.
   In the app at AX1 and up the link stands on a row of its own under the status text and may take a second line, between words, with the `›` after
   its last word: cut off it is worse than wrapped (lead, 2026-12-17; at AX5 on a 375 pt iPhone it does not fit one line).
 - **All sore spots in one tap** (2026-12-17, BL-264; owner; both clients).
@@ -862,11 +876,13 @@ line while the spots are closed, under the last spot once they are open.
   | A status read that no longer lists the spot | the row stays as it was; from the next visit name only | the same, with the line | the same | within the visit the row stays as it was |
   | App closed, page reloaded | ended, the spot is asked again | the same | the same | spot page: question, word, "✓ Opgeslagen …", "Weg" too; card and body page as "Away and back" |
   | New day, log-out | ended, nothing waiting is sent | the line goes | ended | the spot is asked anew when it is still open |
-- **Tick:** 12 × 12 in `ink`, directly before its word, centred on that word's first line (also when the line wraps).
+- **Tick:** 12 × 12 in `ink`, directly before its word, centred on that word's first line (also when the line wraps). *(2026-12-22, #81, app: at
+  an accessibility text size 0.9 × the size of the text beside it, 8 before the word; `p1-app-rulings.md`.)*
 - **Spoken:** the title is the track's name, so it is not read twice; the status line is a polite live region and reads "Opgeslagen …",
   "Meegenomen …" or the failed line. Focus stays on the tapped word. "Opnieuw" stays in place, not usable, while it sends: failed again =
   focus stays on it; stored = focus goes to the selected word of that track, but only if it was still on "Opnieuw".
-- Wide: the same card; the day rail beside a spot stays (D7).
+- Wide: the same card; the day rail beside a spot stays (D7). *(2026-12-22, #91, app; 2026-12-24, #282, web: "meestal weg" is a bracket above the days, no grey fill;
+  `p1-app-rulings.md`.)*
 
 ## 14. Wide: two columns, verdict top-left (finding 3)
 
@@ -906,6 +922,86 @@ line while the spots are closed, under the last spot once they are open.
      (Compose: weights from each label's max intrinsic width; web: `grid-auto-columns: auto` / `flex: 1 1 auto`, not
      `1fr`). Labels are one line at default text sizes ("Slaap & stress" never wraps); when the labels do not fit, the
      existing row wrap (`wrapAt`, AX sizes) takes over; never a break inside a word, never an ellipsis.
+   - **The native bar (2026-12-22, #90, app):** Apple's control gives equal widths and cuts "Slaap & stress" on an iPhone. On a compact width, or at large
+     text, the domain switcher is therefore not in the navigation bar but this control at the top of the page; on an iPad it stays in the
+     bar (`p1-app-rulings.md`).
+   - **A bigger browser text (2026-12-24, #311, web):** an answer track (check-in, spot page, Week's status, the forms) narrower than 15 rem of
+     its own text puts its options one under the other with `hair` between them, 44 (56 at "Grote letters") each, as the app does; Weergave's
+     choices do the same. Week's status does it from 16 rem. At 100 % text the check-in's track is 15.1 rem on a 320 px phone, so it keeps its
+     row there: side padding added to that card would stack it. Words never overlap: what does not fit goes to the next row. In the check-in
+     and on the spot page the tick stands above the word up to 19 rem of track, and beside it once the words are stacked; it grows with the
+     word (0.8 of it, never under 13 px). The nine kinds of "Training invoeren": three a row from 20 rem, else one a row, at "Grote letters"
+     two a row from 20 to 23 rem. A stack of one-word answers is centred; the forms' lists with longer lines stay left (D92).
+     **The rest of the page (#318):** the page steps at `@media (max-width: 18rem)`; a block that can stand in a column of a wide page steps on
+     its own width (`@container`: the add panel, the goal's right column, the healing chart, the readiness words). 18rem is a phone whose browser text is 125 % or more (at
+     100 % it is 288 px, narrower than any phone). There a row of name + value puts the value under the name, on the name's edge; a value with a
+     chevron keeps it at the trailing edge. The five tab words grow up to 4.75 % of the screen's width (17 px at 360, from 10), because beside
+     each other they cannot be larger. A chart's words get a gutter in rem; when the plot would keep less than 168 px, the words go into the key
+     under it. A table keeps its columns and scrolls inside its card. A page never scrolls sideways.
+     A word stays whole as long as it can (#321): the heading of Vandaag shrinks to 16 % of the screen's width, a verb beside words ("Wijzig") goes under
+     them, two buttons of a bar stand under each other at the same width; only a word longer than its line gets the browser's hyphen, never a bare break.
+     In Week the time stands above the title, as in the app, and every line of a day starts at one edge. A mark stands beside the first line of its words, a
+     source pill under its note, the word of a band taller than the band above the chart as its key, and " · " never starts a line.
+     **From the tab bar to the sidebar (#314):** the step is 43.75rem: 700 px at 100 % text, 1400 px at 200 %, as when the page is zoomed. Above the
+     tab bar a page keeps its phone layout, however wide it is (`useSidebar`: Week's ledger and docked chat, Eten's docked add flow). The
+     bar's pill is as high as the icon and the grown word need (`--tab-h`; 52 px at 100 %).
+     **Signs, the training form and the pain map (owner, 2026-12-24, #320):** a drawn sign (icon, arrow, switch, tick, the mark or stair beside a
+     word) grows half as fast as the text, 1.5 times at 200 %: `calc(N * var(--gl))` in the CSS, never a plain px, also where it is placed by half its
+     size (`signSize.test.ts` finds most of those by their name or shape, not all). The arrow of the browser's own select stays the browser's. Plots,
+     minis, scales and the markers in them keep their px: those are data. On a phone of at most 12 rem (320 to 384 px at 200 %) the word goes before
+     its sign: the tile of a row, the round of a diary row, the plus of "Wat deed je?" and the arrow of "Alle 70 lichaamsdelen als lijst" stay about as
+     big as at 100 %, so the word beside them stays whole. A tick inside a track's word follows the word (above). Just under the
+     sidebar's step at a much bigger text the page stands in the middle, on the tab bar's line, with Instellingen's column and the bar of a draft week. "Training invoeren": a lone last kind ("Anders") is as wide as the others, never the whole row; where the kinds
+     go one a row, "Hoe zwaar was het?" does too, and both stand left (web: a track of 20 rem or less; app: the rule below). Side by side, their words are centred in their
+     cells. **Choices that do not fit, in the app (owner, 2026-12-24 and 2026-12-25):** "Hoe zwaar was het?", "Soort" in "Training invoeren" and the switch on Verloop
+     (Overzicht, Trainingen, Dagboek): when the choices do not fit beside each other, at any text size, all of them stand under each other in one block, left; never
+     two and one. There every word starts at the same edge and the tick stands at the end of its row (`RowTick`), its room kept in every row. When they fit, they stay side by side; "Soort" fits while every word has room in two a row. The pain map opened from Vandaag (`/body?from=today`) keeps Vandaag lit, as the app's sheet does. A muscle picked in the diary's "Waar?" has
+     a look of its own: the accent's light tint (`accent-tint`) with a 3 px `accent-text` line, and its sample in the lists the same with a check: never the
+     ink edge, the hatch or the solid, which say licht, matig and ernstig. Without colour its shape is like licht; the check in the lists tells it apart, and that
+     map draws no severities. The app: the chevron in a button is `gcIconSize(18)`, as the rows around it (at an accessibility size it follows the last word,
+     0.6 of it), and that of "Iets dat je dag kleurde?" too; its "Waar?" is chips with a check, so it has no such look to change.
+     **A range never breaks at its dash (#319):** "16 – 22 nov", "52–71 ms" go to the next row whole (`lib/rangeText.ts`); spoken text keeps
+     plain spaces. The app does it in its one text layer, at every text size (`TextFit.ranges`, #283); there an address breaks after "/" "." ":" "_" "@"
+     and does not make the text around it smaller.
+     **How far text grows in the app (#327; overtakes "labels keep their caps" of #82):** a role that is not smaller than a text role (`body`, `bodyStrong`,
+     `takeaway`, `subhead`, `subheadRegular`, `num`, `footnote`, `footnoteStrong`, `caption`) at the default size is not smaller than it at any size. So a bold role grows as
+     far as its plain twin, and a bold value beside plain text takes the bold role itself, never a copy of the plain one. In points at AX5:
+     - to the end: `body`, `bodyStrong`, `takeaway` 53 (`body` and `bodyStrong` on an iPad 56), `subhead`, `subheadRegular`, `num` 49, `footnote`, `footnoteStrong` 44, `readout` 70;
+     - with `body` once it passes their own AX3 size (`headCap`): every head, and `stat`, so a value is never under its label: 53 (iPad 56; `lede` 62, `verdict` 69);
+     - `score` stops at 96, `caption` at 30: the largest and the smallest, nothing overtakes them.
+     Four stop earlier and are the only exceptions, because each stands in a shape or a place of its own and not in running text: `button` at 40, `dayWord` at 36,
+     a chart's words (next paragraph) and `tab` at 16. At the accessibility sizes any word inside a control's shape (segment, track, day cell, chip, outlined button, the
+     iPad's sidebar, the verb of a form or a question) takes at most the `button` size, whatever its role; "Gereedheid 83 ›" beside the day word is never larger than that word, because the verdict under them is the first read.
+     The three Energie roles stop at AX3 (37, 30, 37) and are measured against each other only; an Energie screen or sheet uses no other text role, a field in it neither. Heads are not
+     measured against each other: each follows its own iOS curve. A heading over a text ("Wat zie je?") is not smaller than that text: where it is `footnoteStrong` over `subheadRegular`
+     it takes `subhead` at the accessibility sizes. A heading names the sentences under it. The name of one value ("Duur"), of a control ("Ernst") or of a picture ("Route"), and the line that
+     says who wrote a note and when, are labels: they stay `footnoteStrong` (44). The small line under a tile's value is 0.7 of that value while the tiles stand side by side; at the accessibility sizes, where they stand
+     under each other, it is `footnote` (44).
+     **Words of a chart in the app (owner, 2026-12-25):** the legend, a key of marks or a line that says what a mark or line means ("je normaal", "gelijk", "meestal weg",
+     "— nodig", "19 okt", "nu", "gewicht (7-daggemiddelde)", "- - in je workout", the two line names of Belasting), grows to 24 at the accessibility sizes, its samples with it
+     (`gcIconSize`). It wraps between its items; a period that shared its line stands above it. What stands in or along the plot (axis, hours, days, dates, "4 weken", "doel 80", a
+     word at a line or bar) stays at 17, and a value at the end of a line stops at 33; in doubt it is plot. An end label stands level with its dot (VO2 max too) and gets the room it needs plus
+     12, so it never touches the now mark. The hours above Week's first strip get their own line plus 4 as soon as the text is larger than the default, never less than 16.
+     **Signs in the app (#283, #323):** every arrow, row tick, mini stair and mark beside a word is `gcIconSize(N)`; a mark inside a plot is data and keeps its size. An arrow that
+     opens a block is the drawn `DisclosureArrow` (`LargeTextDetailsUiTest` reads the source for typed arrows). It stands at the first line of its row, and so does every mark before a text of more lines (the state square,
+     the round of Veiligheid, a spinner); the › that leads to a page stands in the middle. The ticks of a choice and − + are drawn too, and a row of a list or an answer of a track that is not chosen keeps the tick's room, so a tap changes no size
+     or place there. A line that reports something done or saved ("✓ gedaan") keeps its typed sign, a listed few (`CheckMarkLintTest`), no new ones; at the accessibility sizes the
+     text layer draws it as the same tick, 0.9 of the text, bound to its first word. A sign at a text's edge is placed by its stroke, not by its box: the + of a stepper ends where the
+     text ends, the arrow of "Gisteren" starts where the date starts. A back link is one text, "‹", a no-break space and its word, from one shared part with one gap everywhere. The word
+     may break at a hyphen point and goes on at the left edge ("‹ Instel-" / "lingen"); it never stands under an arrow alone on its line and is never cut between other letters. A word
+     without a point that does not fit gets one; without one, arrow and word shrink together. The round and the icon of a row's tile keep their size, as on the web: the word goes first.
+     **Large text in the app (#283, #322, #323):** at the accessibility sizes a value, a state or a verb stands under its name, both on one left edge: no column of a fixed width and nothing
+     squeezed in beside a label ("Verwijderen", "Bewerken" and "Instellen ›" of a list row, "Alle 8 ›" of a section header and a sheet's own "Annuleren" too). So does the verb of a failed save, everywhere: "Niet opgeslagen", and "Opnieuw" under it at the same left edge, 44 high, without the dot. A day row on Verloop is date, sport and readiness under each other. The parts of one row ("Vorige week", "16 – 22 nov", "voorzichtig") stand equally far
+     apart, without a dot. A source pill or a mini chart stands under the words it would squeeze, a note under a list starts where the rows start (0). The names of a list have one
+     size, that of its longest (`fittedTogether`): a list of choices, the last 8 weeks with their range and word. In "Wat meetelt" all names and all their words ("richting voorzichtig") have one size, that at which the
+     longest piece fits: a word whole, or its longest part where it has a hyphen point. A name breaks at those points and never shrinks alone, and the sentence under it is not larger than that size. A date between two arrows breaks after its "·", never inside the day. The iPad's sidebar is as wide as its longest word needs (220 to 320), its icons `gcIconSize(22)` in the
+     middle of their word. Vandaag's sport chip and arrow share a row above the title when a word of it does not fit beside them (AX5: up to 393 pt).
+     At every text size: a question's link ("Vertel het de coach") goes under the question as soon as the two do not fit one line, and a link that has a line of its own ("Nog 2 zere
+     plekken") stands left; Week's "Gepland, Gedaan, Overgeslagen" goes one a row wherever a word does not fit its third, and a word that fits its third but not with its check has
+     the check above it, in room all three keep. A column of labels ("Past", "Liever niet") is as wide as its longest label plus 12, never under 86; a row without a mark ("en 1 andere: …") starts where the words of the marked rows start. As soon as the text is larger than the default, a number
+     stays with its unit ("90 min", "(28 d)"), a day with its month ("1 mei", "3 december") and "belasting" with its number, unless a unit follows that number ("Belasting
+     7 dagen" breaks before the 7), as a range does; a "·" stays with the word before it (`StatusText.dotWithPrevious`), and parts under each other have no dot.
+     A line of running text may end with a "·" ("Jumbo ·"), never start with one: where a word and its dot do not fit one line, the dot goes and the line breaks there. "in" alone on a line ("naar 51,2 / in / 12 weken") is accepted.
    - **Built deviations (lead, 2026-12-08):** the app's *compact* `GcSegmented` (Eten's meal and day controls) keeps
      2 × 4 side padding, because its five options must stay on one row at 393 pt (`FoodRedesignTest`); the 44 pt hit
      cell and the ring still apply. Web wraps the domain switcher to a second row (`flex-wrap`) and drops the side

@@ -30,7 +30,7 @@ export interface CompositionView {
 }
 
 const KNOWN_COURSES: readonly string[] = ["FITS", "PARTLY", "DIFFERS"];
-const DOT =`${String.fromCharCode(0xa0)}· `;
+const DOT = `${String.fromCharCode(0xa0)}· `;
 
 /** null -> no part; |x| < 0.1 -> steady; x < 0 -> down with |x|; else up (ADR 0036 section 8). */
 function changeWord(c: CompositionW, x: number | null | undefined): string | null {
@@ -53,7 +53,8 @@ export function compositionWords(c: CompositionW, weight: Weight, direction: Wei
     const courseKey = `composition.course.${m.course}.${direction}`;
     if (direction !== null && c.has(courseKey)) course = ` ${c(courseKey)}`;
   }
-  const sentence = `${c(verdictKey)}${course}`;
+  // ADR 0036 D10: with nothing measured of the water, the steady sentence does not say that it holds steady
+  const sentence = `${c(m.verdict === "STEADY" && m.waterPct == null ? "composition.verdict.STEADY_NO_WATER" : verdictKey)}${course}`;
   const fat = joinUnit(c("composition.fat", { kg: formatNumber(m.fatKg, 1), pct: formatNumber(m.fatPct, 1) }));
   const muscle = joinUnit(c("composition.muscle", { kg: formatNumber(m.muscleKg, 1) }));
   const fatChange = changeWord(c, m.fatChangePerWeekKg);

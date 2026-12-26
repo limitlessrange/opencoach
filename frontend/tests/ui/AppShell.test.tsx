@@ -2,8 +2,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/ui/AppShell";
 
-const nav = vi.hoisted(() => ({ pathname: "/" }));
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+const nav = vi.hoisted(() => ({ pathname: "/", search: "" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname, useSearchParams: () => new URLSearchParams(nav.search) }));
 
 const current = () => screen.queryAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent);
 
@@ -60,6 +60,24 @@ describe("AppShell", () => {
     nav.pathname = pathname;
     render(<AppShell>x</AppShell>);
     expect(current()).toEqual([label]);
+  });
+
+  // #320: "Er doet iets pijn" is Vandaag's own question (as the app's sheet over Vandaag), and saving returns there
+  it("keeps Today lit on the pain map opened from Today and Over time again on the next page", () => {
+    nav.pathname = "/body";
+    nav.search = "from=today";
+    const { rerender } = render(<AppShell>x</AppShell>);
+    expect(current()).toEqual(["Today"]);
+    nav.search = "";
+    rerender(<AppShell>x</AppShell>);
+    expect(current()).toEqual(["Over time"]);
+    nav.search = "from=today";
+    rerender(<AppShell>x</AppShell>);
+    expect(current()).toEqual(["Today"]);
+    nav.pathname = "/journal"; // the same word in another page's address says nothing about the map
+    rerender(<AppShell>x</AppShell>);
+    expect(current()).toEqual(["Over time"]);
+    nav.search = "";
   });
 
   it("marks no tab on an unknown route", () => {

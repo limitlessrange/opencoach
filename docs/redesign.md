@@ -181,10 +181,10 @@ below (Rv04 §1.3). Try removing the module-wide opt-in (`ui/build.gradle.kts:25
 | Today | Uses | → | Decision |
 |---|---|---|---|
 | `InkButton`, `PillButton(primary)`, `CommitCapsule` | 4, 13, 7 | M3 `Button` | `GcButton(Primary)`: ink capsule, **one per screen** (D6), min 44 (52 full-width commit) |
-| `PillButton(primary=false)`, "Gegeten", "Doe maar" | — | M3 `OutlinedButton` | `GcButton(Secondary)`: 1.5 pt ink border |
+| `PillButton(primary=false)`, "Gegeten", "Pas het plan aan" | — | M3 `OutlinedButton` | `GcButton(Secondary)`: 1.5 pt ink border |
 | `GhostButton`, `InkVerb`, `TextVerb`, `Verb`, `VerbRow`, `ArrowLink` | 9, 2, 10, 17, 7, 7 | M3 `TextButton` | `GcButton(Plain)`; `chevron` adds › |
 | `DangerVerb`, set-apart `InkVerb` | 3 | R | `SetApartAction`: 24 pt gap + hairline + Plain + consequence note; native confirm (D12) |
-| Button pairs (Doe maar/Hou het plan, Neem dit plan/Gooi weg) | — | R | `GcButtonRow`: stacks full width at AX, primary first |
+| Button pairs (Pas het plan aan/Hou het plan, Neem dit plan/Gooi weg) | — | R | `GcButtonRow`: stacks full width at AX, primary first |
 | `ChevronRow` ×2, `NavRow`, `PickRow`, `Door`, `DoorList`, `LabelValue`, `KvRow` | 17+ | R (M3 slot names) | `GcListItem`, iOS heights **44 / 56**, fixed › column (M3 `ListItem` 56/72/88 would add ~190 pt to a food day; Rv04 §1.4) |
 | `Panel` | 59 | R | `GcListSection(Grouped)`: M3 `Surface(medium, surface, 0 elevation)` |
 | `SectionHeader`, `SectionLabel` | 38, 20 | R | `GcSectionHeader`: sub 560 ink2, sentence case, optional mark / aside |

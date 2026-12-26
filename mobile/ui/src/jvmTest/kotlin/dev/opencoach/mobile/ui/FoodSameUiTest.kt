@@ -175,7 +175,9 @@ class FoodSameUiTest {
         onNodeWithTag(recentAddTag(0), useUnmergedTree = true).performClick()
         waitForTag(FOOD_UNDO)
         assertTrue(writes.any { it.startsWith("POST /api/food/entries") && it.contains("\"productCode\":\"8710400000011\"") && it.contains("\"slot\":\"BREAKFAST\"") && it.contains("\"amount\":60.0") }, "$writes")
-        assertTrue(shows(hasText("✓ Havermout toegevoegd bij ontbijt.")), "the pane result line")
+        // Drawn "✓ Havermout toegevoegd bij ontbijt."; the live region says the words without the mark (#293).
+        assertTrue(shows(hasText("Havermout toegevoegd bij ontbijt.")), "the pane result line")
+        assertTrue(!shows(hasText("✓ Havermout toegevoegd bij ontbijt.")), "no mark is spoken")
         // The list did not move: the same item is still the first row.
         assertEquals(listOf("Havermout toevoegen, 60 g"), onNodeWithTag(recentAddTag(0), useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.map(::plain))
         onNodeWithTag(FOOD_UNDO, useUnmergedTree = true).performClick()

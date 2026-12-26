@@ -2,11 +2,11 @@ package dev.opencoach.core.fitness
 
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.TrendDirection
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Valence
+import dev.opencoach.core.fitness.port.FitnessAgePoint
+import dev.opencoach.core.model.Availability
 import dev.opencoach.core.model.Vo2MaxSport
-import dev.opencoach.core.port.FitnessAgePoint
-import dev.opencoach.core.status.Availability
-import dev.opencoach.core.status.RecoveryState
+import dev.opencoach.core.recovery.RecoveryState
 import java.time.LocalDate
 
 // ADR 0020. Codes and numbers only (copy is the clients'); every enum here is a closed contract set.

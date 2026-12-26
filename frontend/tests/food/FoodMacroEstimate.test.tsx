@@ -196,8 +196,9 @@ describe("focus (F33.1)", () => {
     render(<FoodView />);
     await open(/^Koffie met melk/);
     await userEvent.click(await screen.findByRole("button", { name: LINK }));
-    const line = await screen.findByRole("alert");
+    const line = await screen.findByText(/^De coach kon dit niet goed schatten\./);
     await waitFor(() => expect(line).toHaveFocus());
+    expect(line).not.toHaveAttribute("role"); // read by the focus, not a second time as an alert (#191)
   });
 });
 
@@ -219,7 +220,7 @@ describe("errors (F32.5)", () => {
     render(<FoodView />);
     await open(/^Koffie met melk/);
     await userEvent.click(await screen.findByRole("button", { name: LINK }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("De coach kon dit niet goed schatten. Vul het zelf in als je het weet.");
+    expect(await screen.findByText("De coach kon dit niet goed schatten. Vul het zelf in als je het weet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: LINK })).toBeNull();
     expect(protein()).toHaveValue("");
   });
@@ -263,7 +264,7 @@ describe("errors (F32.5)", () => {
     render(<FoodView />);
     await open(/^Koffie met melk/);
     await userEvent.click(await screen.findByRole("button", { name: LINK }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Schatten doet de coach, en je hebt nog geen taalmodel gekoppeld.");
+    expect(await screen.findByText(/^Schatten doet de coach, en je hebt nog geen taalmodel gekoppeld\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: LINK })).toBeNull();
   });
 

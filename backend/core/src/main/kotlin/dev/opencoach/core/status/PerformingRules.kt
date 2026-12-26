@@ -1,7 +1,10 @@
 package dev.opencoach.core.status
 
 import dev.opencoach.core.dashboard.Rounding
-import dev.opencoach.core.port.StatusSession
+import dev.opencoach.core.model.Availability
+import dev.opencoach.core.model.AvailabilityUnit
+import dev.opencoach.core.model.Percentiles
+import dev.opencoach.core.status.port.StatusSession
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 

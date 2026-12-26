@@ -5,7 +5,7 @@ import dev.opencoach.core.bodycoach.ExerciseRole
 import dev.opencoach.core.bodycoach.LibraryExercise
 import dev.opencoach.core.bodycoach.LibrarySource
 import dev.opencoach.core.bodycoach.Mappings
-import dev.opencoach.core.port.ExerciseLibrarySource
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
 import org.springframework.core.io.ClassPathResource
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper

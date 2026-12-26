@@ -9,6 +9,7 @@ import {
   formatSigned,
   minutesToHm,
 } from "@/lib/format";
+import { keepRanges } from "@/lib/rangeText";
 import { sleepFeedbackText } from "@/lib/sleepFeedback";
 import { useT } from "@/components/i18n/LangProvider";
 import type { Dict } from "@/lib/i18n";
@@ -130,7 +131,7 @@ export function MetricGroups({ day, soFarToday = false }: { day: DashboardDay; s
                 ...(hrvStatusSet ? [[g.status, formatCode(hrv.status)] as [string, string]] : []),
               ]}
             />
-            <p className="metricNote">{hrvBandNote(band)}</p>
+            <p className="metricNote">{keepRanges(hrvBandNote(band))}</p>
           </MetricRow>
           <MetricRow label={g.restingHr} metric={day.restingHeartRate} higherIsBetter={false} recoveryKey="restingHr" />
           <MetricRow label={g.bodyBatteryAtWake} metric={bodyBattery.atWake} higherIsBetter recoveryKey="bodyBatteryAtWake">

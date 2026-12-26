@@ -1,5 +1,6 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.scope.ScopedDataSource
 import org.flywaydb.core.api.callback.Callback
 import org.flywaydb.core.api.callback.Context
 import org.flywaydb.core.api.callback.Event

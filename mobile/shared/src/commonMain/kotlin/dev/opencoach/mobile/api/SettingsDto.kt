@@ -87,6 +87,12 @@ data class AdminSetup(val mealie: AdminMealie = AdminMealie())
 @Serializable
 data class AdminMealieInput(val defaultUrl: String? = null)
 
+/** `PUT /api/auth/password` once the server asked for the second step (ADR 0049 section 3.3): [code] exists only then. */
+@Serializable
+data class PasswordInputWithCode(val currentPassword: String, val newPassword: String, val code: String) {
+    override fun toString() = "PasswordInputWithCode(currentPassword=***, newPassword=***, code=***)"
+}
+
 /** `PUT /api/auth/password` (ADR 0018). */
 @Serializable
 data class PasswordInput(val currentPassword: String, val newPassword: String) {
@@ -110,6 +116,8 @@ data class AdminUser(
     val hasGarminKey: Boolean = false,
     val lastSyncAt: String? = null,
     val mustChangePassword: Boolean = false,
+    /** ADR 0049 section 3.2 (#47): the person has the second step on. A server of before sends none: false. */
+    val secondFactor: Boolean = false,
 )
 
 /**
@@ -131,7 +139,7 @@ data class SecurityBackup(val state: SecurityState = SecurityState.UNRECOGNISED,
 
 /** [admins] = the active (not disabled) admins. */
 @Serializable
-data class SecuritySecondFactor(val state: SecurityState = SecurityState.UNRECOGNISED, val admins: Int = 0)
+data class SecuritySecondFactor(val state: SecurityState = SecurityState.UNRECOGNISED, val admins: Int = 0, val adminsWithout: Int = 0)
 
 /** `GET /api/admin/security` (ADMIN): states only, never a password, key, token, role name or path. */
 @Serializable

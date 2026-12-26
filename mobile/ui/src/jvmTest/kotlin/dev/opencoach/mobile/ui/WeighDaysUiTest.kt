@@ -29,6 +29,7 @@ import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.text.WeighText
 import dev.opencoach.mobile.ui.components.GcDayToggles
+import dev.opencoach.mobile.ui.components.WORD_TICK_TAG
 import dev.opencoach.mobile.ui.components.dayToggleTag
 import dev.opencoach.mobile.ui.screens.plan.PlanNav
 import dev.opencoach.mobile.ui.screens.plan.PlanScreen
@@ -108,7 +109,7 @@ class WeighDaysUiTest {
         assertTrue(has("Weegdagen"), "the legend")
         assertTrue(has("Op deze dagen staat Wegen in je week. Een weging telt zodra hij in Garmin Connect staat."), "the note")
         assertTrue(onAllNodes(hasContentDescription("maandag")).fetchSemanticsNodes().isNotEmpty(), "spoken with the long weekday")
-        assertTrue(has("✓ Ma") && has("✓ Di") && has("✓ Vr"), "a chosen cell carries the tick, never colour alone")
+        assertEquals(3, count(WORD_TICK_TAG), "each chosen cell carries the tick, never colour alone")
     }
 
     @Test
@@ -159,7 +160,7 @@ class WeighDaysUiTest {
         assertEquals(tops.sorted(), tops, "stacked in week order: $tops")
         assertEquals(7, tops.toSet().size, "one row each")
         assertTrue(has("maandag") && has("zondag"), "the long names are the visible text")
-        assertFalse(has("✓ Ma"), "no cells")
+        assertEquals(0, count(WORD_TICK_TAG), "no cells")
         assertEquals(listOf(1, 2, 5), (1..7).filter { state(it) == ToggleableState.On })
     }
 

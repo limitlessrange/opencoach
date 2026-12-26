@@ -14,12 +14,13 @@ FROM eclipse-temurin:25-jdk@sha256:a3004be8af9de358fb952d3535a3c3475d16d32430b9d
 WORKDIR /workspace
 
 # Gradle wrapper and build scripts first, so dependency resolution is cached until they change. Every project of
-# settings.gradle.kts needs its directory, so core and app contribute their build scripts only.
+# settings.gradle.kts needs its directory, so core, push-relay and app contribute their build scripts only.
 COPY gradlew settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle
 COPY core/build.gradle.kts core/
 COPY garmin-client/build.gradle.kts garmin-client/
 COPY garmin-stub/build.gradle.kts garmin-stub/
+COPY push-relay/build.gradle.kts push-relay/
 COPY app/build.gradle.kts app/
 # buildSrc (the Garmin spec fetch/flatten tasks, ADR 0039 phase 3 P1) is configured before any project: it needs its
 # sources and the extractor it shares with garmin-client. The stub build fetches the spec from Garmin's docs site.

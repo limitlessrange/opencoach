@@ -2,9 +2,9 @@ package dev.opencoach.core.sync
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.GarminSourceException
-import dev.opencoach.core.port.StrengthBackfillRepository
-import dev.opencoach.core.port.StrengthDecoder
+import dev.opencoach.core.sync.port.GarminSourceException
+import dev.opencoach.core.sync.port.StrengthBackfillRepository
+import dev.opencoach.core.sync.port.StrengthDecoder
 import dev.opencoach.core.strength.StrengthSession
 import dev.opencoach.core.strength.StrengthSet
 import dev.opencoach.core.strength.StrengthStatus
@@ -86,6 +86,33 @@ class StrengthBackfillTest {
     }
 
     @Test
+    fun `a run with intervals, steps without any category and no sets, is NONE and never pending again (ADR 0048 R9)`() {
+        val interval = StrengthStep(0, "TIME", null, null, null, null, 1)
+        val intervals = StrengthDecoder { StrengthSession("Intervals", listOf(interval, interval.copy(index = 1)), emptyList()) }
+        add(1, 0)
+        var calls = 0
+
+        val stored = StrengthBackfill(repo, { calls++; intervals.decode(it) }, settings).run(TEST_USER)
+        StrengthBackfill(repo, { calls++; intervals.decode(it) }, settings).run(TEST_USER)
+
+        assertThat(stored).isZero()
+        assertThat(repo.saves).isZero()
+        assertThat(repo.rows.getValue(1).status).isEqualTo(StrengthStatus.NONE)
+        assertThat(repo.rows.getValue(1).session).isNull()
+        assertThat(calls).describedAs("final: decoded once").isEqualTo(1)
+    }
+
+    @Test
+    fun `a session with sets but no categorised step is still DONE`() {
+        val uncategorised = StrengthDecoder { StrengthSession(null, listOf(StrengthStep(0, "TIME", null, null, null, null, 1)), listOf(set)) }
+        add(1, 0)
+
+        StrengthBackfill(repo, uncategorised, settings).run(TEST_USER)
+
+        assertThat(repo.rows.getValue(1).status).isEqualTo(StrengthStatus.DONE)
+    }
+
+    @Test
     fun `decodes at most the per-run cap, newest first, and the rest waits`() {
         (1L..5L).forEach { add(it, 1) }
 
@@ -96,14 +123,26 @@ class StrengthBackfillTest {
     }
 
     @Test
-    fun `files whose download is not DONE are skipped and a stored file without bytes is FAILED`() {
+    fun `files whose download is not DONE are skipped`() {
         add(1, 1, fileDone = false)
-        repo.rows[2] = FakeStrengthRepository.Row(null, true)
 
         assertThat(StrengthBackfill(repo, decoder, settings).run(TEST_USER)).isZero()
 
         assertThat(repo.rows.getValue(1).status).isEqualTo(StrengthStatus.PENDING)
-        assertThat(repo.rows.getValue(2).status).isEqualTo(StrengthStatus.FAILED)
+    }
+
+    @Test
+    fun `a file without bytes (deleted, ADR 0046) is not FAILED and its session stays, and the next file is still decoded`() {
+        val session = StrengthSession("W", listOf(step), listOf(set))
+        repo.rows[1] = FakeStrengthRepository.Row(null, true, StrengthStatus.PENDING, session)
+        add(2, 1)
+
+        val stored = StrengthBackfill(repo, decoder, settings).run(TEST_USER)
+
+        assertThat(stored).isEqualTo(1)
+        assertThat(repo.rows.getValue(1).status).isEqualTo(StrengthStatus.PENDING)
+        assertThat(repo.rows.getValue(1).session).isEqualTo(session)
+        assertThat(repo.rows.getValue(2).status).isEqualTo(StrengthStatus.DONE)
     }
 
     @Test

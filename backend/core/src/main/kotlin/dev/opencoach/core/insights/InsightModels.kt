@@ -1,13 +1,14 @@
 package dev.opencoach.core.insights
 
 import dev.opencoach.core.dashboard.EffectMetric
+import dev.opencoach.core.effect.EffectSeries
+import dev.opencoach.core.effect.Strength
+import dev.opencoach.core.effect.Valence
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 enum class CardKind { TYPE, RECOVERY, TIME_OF_DAY, BACK_TO_BACK }
 enum class CardStatus { OK, NOT_ENOUGH_DATA }
-enum class Strength { CLEAR, SMALL }
-enum class Valence { BETTER, WORSE }
 enum class RecoveredBy { MORNING_1, MORNING_2, NOT_WITHIN_2 }
 enum class GroupKey { ALL, MORNING_1, MORNING_2, MORNING, EVENING, BACK_TO_BACK, SINGLE }
 

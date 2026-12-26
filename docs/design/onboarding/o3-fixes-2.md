@@ -51,9 +51,9 @@ NoGarminWordsParityTest, OnboardingWordsParityTest). D92 is at docs/design/v4/de
   after the name); no mid-word breaks.
 - A3 (D2 A-M3) sheet and body form content at the standard 20 pt form inset (remove the extra horizontal 16 dp in
   ManualWorkout.kt:109 and the BodyForm column), so "Hoe zwaar" fits one row.
-- A4 (D2 answer 1) the kind track: 2 per row in the contract order with "Anders" spanning the last row inside the same
-  track (knob grid, no hairs); one per row with hairs at AX sizes; the span-the-orphan rule only for tracks with
-  n ≥ 5 (three-option tracks and CONNECTED screens unchanged).
+- A4 (D2 answer 1) the kind track: 2 per row in the contract order inside the same track (knob grid, no hairs), "Anders" alone
+  on the last row and as wide as the others, not the whole row (owner, 2026-12-24, #320; web and app); one per row with
+  hairs at AX sizes (three-option tracks and CONNECTED screens unchanged).
 - A5 (D2 A-M5) PENDING Vandaag: one Primary only — the key banner's button becomes Secondary (D6).
 - A6 (D2 A-S1) order under the verdict: because line → `nog.honest` → rest note (as the web).
 - A7 (D2 A-S2) weight-409: after the re-read the entry form is gone and `nog.weight.fromGarmin` shows (fixture answers

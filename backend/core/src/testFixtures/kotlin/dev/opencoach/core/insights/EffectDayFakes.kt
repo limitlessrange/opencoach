@@ -1,8 +1,8 @@
 package dev.opencoach.core.insights
 
 import dev.opencoach.core.dashboard.DashboardInputs
-import dev.opencoach.core.insights.port.EffectDay
-import dev.opencoach.core.insights.port.EffectDayQueries
+import dev.opencoach.core.effect.port.EffectDay
+import dev.opencoach.core.effect.port.EffectDayQueries
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
 

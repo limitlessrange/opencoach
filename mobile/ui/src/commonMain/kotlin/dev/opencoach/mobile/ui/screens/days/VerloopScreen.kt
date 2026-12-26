@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.dotsBound
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -24,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -65,11 +67,14 @@ import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.RoundIconButton
 import dev.opencoach.mobile.ui.components.GcSectionHeader
 import dev.opencoach.mobile.ui.components.TwoColumns
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.components.WatZieJe
 import dev.opencoach.mobile.ui.components.drawMetricShape
 import dev.opencoach.mobile.ui.components.drawSeverity
+import dev.opencoach.mobile.ui.components.drawnOnly
 import dev.opencoach.mobile.ui.components.Severity
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.components.metric
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
@@ -174,6 +179,7 @@ fun VerloopScreen(
 }
 
 /** "Jij nu, en 4 weken geleden" with band tracks (v4 §6): name + mark … direction word / then · track · now. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Slope(m: VerloopModel, status: Status) {
     val t = LocalLang.current.v3
@@ -193,11 +199,17 @@ private fun Slope(m: VerloopModel, status: Status) {
         }
     }
     // The key line: hollow = then, filled = now, band = your normal.
-    Row(Modifier.padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(10.dp)) { drawCircle(c.ink3, 4.dp.toPx(), style = Stroke(1.2.dp.toPx())) }
-        Text(" ${m.thenLabel}   ", style = Gc.type.chart, color = c.ink2)
-        Canvas(Modifier.size(10.dp)) { drawCircle(c.ink, 4.dp.toPx()) }
-        Text(" ${t.slopeNow}   ", style = Gc.type.chart, color = c.ink2)
+    // The words are a key (24 at an accessibility size, owner 2026-12-25), the samples grow with them, and the key wraps BETWEEN its items.
+    val k = gcIconSize(1.dp).value
+    FlowRow(Modifier.padding(top = 8.dp, start = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(gcIconSize(10.dp))) { drawCircle(c.ink3, 4.dp.toPx() * k, style = Stroke(1.2.dp.toPx() * k)) }
+            Text(" ${m.thenLabel}   ", style = Gc.type.chartKey, color = c.ink2, modifier = Modifier.drawnOnly().testTag(VerloopTags.KEY_THEN))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(gcIconSize(10.dp))) { drawCircle(c.ink, 4.dp.toPx() * k) }
+            Text(" ${t.slopeNow}   ", style = Gc.type.chartKey, color = c.ink2, modifier = Modifier.drawnOnly().testTag(VerloopTags.KEY_NOW))
+        }
         dev.opencoach.mobile.ui.screens.today.NormalKey(null, v4.yourNormal)
     }
 }
@@ -219,12 +231,14 @@ private fun bandFor(r: ThenNowRow, status: Status): Pair<Double, Double>? = when
 private fun SlopeRowView(r: ThenNowRow, band: Pair<Double, Double>?) {
     val c = Gc.colors
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { contentDescription = "${r.name}: ${r.then}, ${r.now}, ${r.word}" },
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).spokenOnce("${r.name}: ${r.then}, ${r.now}, ${r.word}"),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val mk = r.mark
-            if (mk != null && r.metric != SlopeMetric.PAIN_DAYS) MarkGlyph(mk, Modifier.padding(end = 8.dp).size(11.dp))
-            BreakText(r.name, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink, modifier = Modifier.weight(1f))
+        val mk = r.mark?.takeIf { r.metric != SlopeMetric.PAIN_DAYS }
+        // At an accessibility size the name may take two lines ("Rust-/hartslag"): the mark stands beside the first.
+        if (mk != null && Gc.a11y.accessibilitySize) dev.opencoach.mobile.ui.screens.today.MarkedHead(mk, r.name, strong(FontWeight(600)), c.ink)
+        else Row(verticalAlignment = Alignment.CenterVertically) {
+            if (mk != null) MarkGlyph(mk, Modifier.padding(end = 8.dp).size(gcIconSize(11.dp)))
+            BreakText(r.name, style = strong(FontWeight(600)), color = c.ink, modifier = Modifier.weight(1f))
             // D81 §4: at an accessibility size the word goes under the name; beside it "Rusthartslag" had a column too narrow for its parts.
             if (!Gc.a11y.accessibilitySize) BreakText(r.word, style = Gc.type.footnote, color = c.ink2)
         }
@@ -281,7 +295,7 @@ private fun SlopeRowView(r: ThenNowRow, band: Pair<Double, Double>?) {
             Text(r.then, style = Gc.type.subheadRegular, color = c.ink2, softWrap = false, maxLines = 1, modifier = Modifier.widthIn(min = 52.dp).testTag(VerloopTags.THEN))
         }
         val nowText: @Composable () -> Unit = {
-            Text(r.now, style = Gc.type.subhead.copy(fontWeight = FontWeight(640)), color = c.ink, softWrap = false, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 52.dp).testTag(VerloopTags.NOW))
+            Text(r.now, style = strong(FontWeight(640)), color = c.ink, softWrap = false, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 52.dp).testTag(VerloopTags.NOW))
         }
         if (Gc.a11y.accessibilitySize) {
             // The values on one line (never split), the slope under them on its own.
@@ -305,9 +319,17 @@ internal object VerloopTags {
     const val NOW = "verloop.now"
     const val WEEK_VERDICT = "verloop.weekVerdict"
     const val DAY_SPORT = "verloop.daySport"
+    /** The readiness of a day row, under the sport at an accessibility size. */
+    const val DAY_READINESS = "verloop.dayReadiness"
     /** D84: the sport lines of one week row. */
     const val SPORTS = "verloop.sports"
+    /** One sport of a week row at an accessibility size (its parts stand under each other), and its name. */
+    const val SPORT = "verloop.sport"
+    const val SPORT_NAME = "verloop.sportName"
     const val LEDE = "verloop.lede"
+    /** The words of the key under "Jij nu, en 4 weken geleden": then, now (the third item is the normal key, [dev.opencoach.mobile.ui.screens.today.TodayTags.NORMAL_KEY]). */
+    const val KEY_THEN = "verloop.keyThen"
+    const val KEY_NOW = "verloop.keyNow"
     /** One week row of Per week. */
     const val WEEK = "verloop.week"
     /** ADR 0033 E45: `nog.week.empty` under a NONE week without a manual session. */
@@ -333,7 +355,7 @@ private fun Weeks(m: VerloopModel) {
                     Text(
                         buildAnnotatedString {
                             withStyle(SpanStyle(fontWeight = FontWeight(650), color = c.ink)) { append(w.title) }
-                            append(" · ${w.range}")
+                            append(dotsBound(" · ${w.range}")) // no line starts with the dot (#312)
                         },
                         style = Gc.type.subheadRegular, color = c.ink2, modifier = mod,
                     )
@@ -341,7 +363,7 @@ private fun Weeks(m: VerloopModel) {
                 val verdict: @Composable (Modifier) -> Unit = { mod ->
                     BreakText(
                         w.word.text,
-                        style = Gc.type.subheadRegular.copy(fontWeight = if (w.word.weight == WordWeight.STRONG) FontWeight(640) else FontWeight(400)),
+                        style = if (w.word.weight == WordWeight.STRONG) strong(FontWeight(640)) else Gc.type.subheadRegular.copy(fontWeight = FontWeight(400)),
                         color = if (w.word.weight == WordWeight.MUTED) c.ink3 else c.ink,
                         modifier = mod.testTag(VerloopTags.WEEK_VERDICT),
                     )
@@ -353,8 +375,10 @@ private fun Weeks(m: VerloopModel) {
                     title(Modifier)
                     verdict(Modifier.padding(top = 2.dp))
                 } else Row(verticalAlignment = Alignment.CenterVertically) {
-                    title(Modifier.weight(1f).padding(end = 12.dp))
-                    verdict(Modifier)
+                    // Larger than the default the title may wrap: its word stands at the first line, not between the two.
+                    val first = if (Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) > 1f) Modifier.alignByBaseline() else Modifier
+                    title(Modifier.weight(1f).padding(end = 12.dp).then(first))
+                    verdict(first)
                 }
                 if (counts) {
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -369,11 +393,15 @@ private fun Weeks(m: VerloopModel) {
                 w.empty?.let { Text(it, style = Gc.type.subheadRegular, color = c.ink3, modifier = Modifier.padding(top = 4.dp).testTag(VerloopTags.WEEK_EMPTY)) }
                 // D84 (S16c): one line per sport under the counts; never a fixed width, so it wraps (C8). A separator never starts a
                 // line (non-breaking space before the dot); at an accessibility size every part gets its own line.
-                if (w.sports.isNotEmpty()) Column(Modifier.padding(top = 8.dp).testTag(VerloopTags.SPORTS), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // Stacked (S12): 12 between two sports and 2 between the parts of one, the sport's name in `subhead`; they ran together at 4 under each part.
+                if (w.sports.isNotEmpty()) Column(Modifier.padding(top = 8.dp).testTag(VerloopTags.SPORTS), verticalArrangement = Arrangement.spacedBy(if (stacked) 12.dp else 2.dp)) {
                     w.sports.forEach { s ->
                         // R2: one regular style for the whole line (ink2, no bold); the counts above carry the weight.
-                        if (stacked) Column(Modifier.padding(bottom = 4.dp)) {
-                            s.parts.forEach { p -> Text(p, style = Gc.type.subheadRegular, color = c.ink2) }
+                        if (stacked) Column(Modifier.testTag(VerloopTags.SPORT), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            s.parts.forEachIndexed { i, p ->
+                                if (i == 0) Text(p, style = Gc.type.subhead, color = c.ink, modifier = Modifier.testTag(VerloopTags.SPORT_NAME))
+                                else Text(p, style = Gc.type.subheadRegular, color = c.ink2)
+                            }
                         } else Text(
                             buildAnnotatedString {
                                 append(s.parts.first())
@@ -389,11 +417,22 @@ private fun Weeks(m: VerloopModel) {
     }
 }
 
+/**
+ * What stands out in a row of plain words: `subhead` in [weight] (by itself the role's own); the weights 600 and 640 stand in several places of this
+ * page, named here once.
+ */
+@Composable
+private fun strong(weight: FontWeight? = null): androidx.compose.ui.text.TextStyle =
+    if (weight == null) Gc.type.subhead else Gc.type.subhead.copy(fontWeight = weight)
+
 @Composable
 private fun Item(mark: Mark, text: String, bold: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        MarkGlyph(mark, Modifier.size(11.dp))
-        BreakText(" $text", style = if (bold) Gc.type.subhead else Gc.type.subheadRegular, color = Gc.colors.ink)
+    val style = if (bold) strong() else Gc.type.subheadRegular
+    // At an accessibility size the words wrap: the mark beside the first line and one left edge for all of them (the typed space indented only the first).
+    if (Gc.a11y.accessibilitySize) dev.opencoach.mobile.ui.screens.today.MarkedHead(mark, text, style, Gc.colors.ink)
+    else Row(verticalAlignment = Alignment.CenterVertically) {
+        MarkGlyph(mark, Modifier.size(gcIconSize(11.dp)))
+        BreakText(" $text", style = style, color = Gc.colors.ink)
     }
 }
 
@@ -411,23 +450,23 @@ private fun Days(m: VerloopModel, onOpenDay: (String) -> Unit) {
                     d.sub?.let { BreakText(it, style = Gc.type.footnote.hyphenated(), color = c.ink2) }
                 }
             }
-            val rowModifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable { onOpenDay(d.date) }.padding(horizontal = 16.dp, vertical = 10.dp)
+            val rowModifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button) { onOpenDay(d.date) }.padding(horizontal = 16.dp, vertical = 10.dp)
                 .semantics(mergeDescendants = true) { }
             if (Gc.a11y.accessibilitySize) {
-                // UX7: the date above the sport and the readiness, so the sport word has the whole row to break in.
-                Column(rowModifier) {
-                    Text(d.label, style = Gc.type.subhead, color = c.ink)
-                    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        sport(Modifier.weight(1f).padding(end = 8.dp))
-                        Text(d.readiness, style = Gc.type.subhead, color = c.ink)
-                        Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp))
+                // UX7: the date, the sport and the readiness under each other, so every word has the row to itself; only the arrow stands beside them.
+                Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(d.label, style = strong(), color = c.ink)
+                        sport(Modifier.padding(top = 2.dp))
+                        Text(d.readiness, style = strong(), color = c.ink, modifier = Modifier.padding(top = 2.dp).testTag(VerloopTags.DAY_READINESS))
                     }
+                    Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(gcIconSize(18.dp)))
                 }
             } else Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
                 Text(d.label, style = Gc.type.subhead, color = c.ink, modifier = Modifier.width(72.dp))
                 sport(Modifier.weight(1f))
                 Text(d.readiness, style = Gc.type.subhead, color = c.ink)
-                Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp))
+                Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(gcIconSize(18.dp)))
             }
         }
     }

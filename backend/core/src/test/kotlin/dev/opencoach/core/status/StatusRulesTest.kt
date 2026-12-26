@@ -1,6 +1,12 @@
 package dev.opencoach.core.status
 
-import dev.opencoach.core.call.SignVerdict
+import dev.opencoach.core.body.Usual
+import dev.opencoach.core.model.Availability
+import dev.opencoach.core.model.AvailabilityStatus
+import dev.opencoach.core.model.AvailabilityUnit
+import dev.opencoach.core.recovery.RecoveryRules
+import dev.opencoach.core.recovery.RecoveryState
+import dev.opencoach.core.recovery.SignVerdict
 import dev.opencoach.core.dashboard.HrvBand
 import dev.opencoach.core.dashboard.RangeSource
 import dev.opencoach.core.dashboard.RangeStatus

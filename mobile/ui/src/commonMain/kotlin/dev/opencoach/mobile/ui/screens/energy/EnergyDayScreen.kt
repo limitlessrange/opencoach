@@ -6,6 +6,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.dotsBound
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,13 +41,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +83,8 @@ import dev.opencoach.mobile.ui.components.drawMetricShape
 import dev.opencoach.mobile.ui.components.GcListItem
 import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.platform.Haptics
 import dev.opencoach.mobile.ui.theme.ET
 import dev.opencoach.mobile.ui.theme.Gc
@@ -109,10 +115,17 @@ internal object DayTags {
     const val CHECK = "energy-check"
     const val ROWS = "energy-rows"
     const val OUTLOOK_LINE = "energy-outlook-line"
+    const val DATE = "energy-date"
     const val YESTERDAY = "energy-yesterday"
     const val PATTERNS_DOOR = "energy-patterns-door"
+    const val CONNECT_GARMIN = "energy-connect-garmin"
     const val SETTINGS_DOOR = "energy-settings-door"
     const val GRID = "energy-grid"
+    /** #94: under "Je hebt 5 eigen activiteiten", the way to Instellingen › Energie. */
+    const val GRID_DOOR = "energy-grid-door"
+    /** The twelve pictures of an own activity (`ICON_PREFIX + EnergyIcon.name`) and the line under them when none is chosen. */
+    const val ICON_PREFIX = "energy-own-icon."
+    const val ICON_ERROR = "energy-own-icon-error"
     const val OWN = "energy-own"
     const val OWN_SAVE = "energy-own-save"
     const val ADD_OWN = "energy-add-own"
@@ -195,10 +208,22 @@ fun EnergyDayScreen(
 @Composable
 private fun Doors(open: (String) -> Unit, patterns: Boolean) {
     val words = LocalLang.current.energy
-    GcListSection {
-        if (patterns) GcListItem(words["energy.patterns.title"], Modifier.heightIn(min = 56.dp).testTag(DayTags.PATTERNS_DOOR), onClick = { open("energy-patterns") })
-        GcListItem(words["energy.settingsDoor"], Modifier.heightIn(min = 56.dp).testTag(DayTags.SETTINGS_DOOR), onClick = { open("settings:energy") })
+    val doors: @Composable () -> Unit = {
+        GcListSection {
+            if (patterns) GcListItem(words["energy.patterns.title"], Modifier.heightIn(min = 56.dp).testTag(DayTags.PATTERNS_DOOR), onClick = { open("energy-patterns") })
+            GcListItem(words["energy.settingsDoor"], Modifier.heightIn(min = 56.dp).testTag(DayTags.SETTINGS_DOOR), onClick = { open("settings:energy") })
+        }
     }
+    InEnergyText(doors)
+}
+
+/**
+ * This page's text stops growing at AX3 (ET); a door's `body` went on to 53 beside heads of 37 (#283). At an accessibility size a list row takes the page's text:
+ * the doors, and "Garmin koppelen" (an Energie screen uses no other text role, system.md 15.2).
+ */
+@Composable
+private fun InEnergyText(content: @Composable () -> Unit) {
+    if (Gc.a11y.accessibilitySize) MaterialTheme(typography = MaterialTheme.typography.copy(bodyLarge = ET.text), content = content) else content()
 }
 
 @Composable
@@ -234,6 +259,7 @@ private fun DayBody(store: EnergyDayStore, day: EnergyDay, yesterday: Boolean, o
         sheet = when {
             startSheet == "grid" -> DaySheet.Grid
             startSheet == "outlook" -> DaySheet.Outlook
+            startSheet == "own" -> DaySheet.Own
             startSheet?.startsWith("moment:") == true -> day.moments.firstOrNull { it.id == startSheet.substringAfter(':') }?.let { DaySheet.MomentOf(it, null) }
             else -> null
         }
@@ -250,17 +276,28 @@ private fun DayBody(store: EnergyDayStore, day: EnergyDay, yesterday: Boolean, o
 
     // ---- blocks ----
     val dateLine: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(formatDayHeading(day.date, lang).replaceFirstChar { ch -> ch.uppercase() }, style = ET.smallStrong, color = c.ink2, modifier = Modifier.weight(1f).semantics { heading() })
-            if (!yesterday) {
-                Row(
-                    Modifier.heightIn(min = 56.dp).gcClickable(role = Role.Button) { open("energy-yesterday:${EnergyChart.yesterdayOf(day.date)}") }.testTag(DayTags.YESTERDAY),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    EnergyPathIcon(EnergyPaths.CHEVRON_LEFT, c.ink, 20.dp)
-                    Text(words["energy.yesterday"], style = ET.smallStrong, color = c.ink)
-                }
+        val date: @Composable (Modifier) -> Unit = { m ->
+            Text(formatDayHeading(day.date, lang).replaceFirstChar { ch -> ch.uppercase() }, style = ET.smallStrong, color = c.ink2, modifier = m.semantics { heading() }.testTag(DayTags.DATE))
+        }
+        val back: @Composable () -> Unit = {
+            if (!yesterday) Row(
+                Modifier.heightIn(min = 56.dp).gcClickable(role = Role.Button) { open("energy-yesterday:${EnergyChart.yesterdayOf(day.date)}") }.testTag(DayTags.YESTERDAY),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Under the date (accessibility size) the arrow starts where the date starts: placed by its stroke, not by its box. The chevron is drawn
+                // from 8 of 24 (its round cap reaches 0.875 further left), so it moves left by its own air, size x (8 - 0.875) / 24.
+                val arrow = gcIconSize(20.dp)
+                EnergyPathIcon(EnergyPaths.CHEVRON_LEFT, c.ink, gcIconSize(20.dp), if (Gc.a11y.accessibilitySize) Modifier.offset(x = -(arrow * ((8f - 0.875f) / 24f))) else Modifier)
+                Text(words["energy.yesterday"], style = ET.smallStrong, color = c.ink)
             }
+        }
+        // At an accessibility size the way to yesterday stands under the date: beside it "donderdag" had half a line.
+        if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth()) {
+            date(Modifier.fillMaxWidth())
+            back()
+        } else Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            date(Modifier.weight(1f))
+            back()
         }
     }
 
@@ -305,7 +342,7 @@ private fun DayBody(store: EnergyDayStore, day: EnergyDay, yesterday: Boolean, o
                 } else {
                     Text(if (day.state == EnergyState.NO_GARMIN) EnergyText.noGarmin(lang) else words["energy.none"], style = ET.text, color = c.ink)
                     if (outlookShown != null) OutlookLine(outlookShown) { sheet = DaySheet.Outlook }
-                    if (day.state == EnergyState.NO_GARMIN) GcListSection { GcListItem(words["energy.noGarmin.connect"], Modifier.heightIn(min = 56.dp), onClick = { open("settings:garmin-key") }) }
+                    if (day.state == EnergyState.NO_GARMIN) InEnergyText { GcListSection { GcListItem(words["energy.noGarmin.connect"], Modifier.heightIn(min = 56.dp).testTag(DayTags.CONNECT_GARMIN), onClick = { open("settings:garmin-key") }) } }
                 }
             }
         }
@@ -370,7 +407,7 @@ private fun DayBody(store: EnergyDayStore, day: EnergyDay, yesterday: Boolean, o
             }
         }
         when (val s = sheet) {
-            DaySheet.Grid -> LogGridSheet(cats, yesterday, onPick = ::pick, onAdd = { sheet = DaySheet.Own }, onClose = { sheet = null })
+            DaySheet.Grid -> LogGridSheet(cats, yesterday, onPick = ::pick, onAdd = { sheet = DaySheet.Own }, onClose = { sheet = null }, onSettings = { sheet = null; open("settings:energy") })
             DaySheet.Outlook -> if (outlook != null) OutlookSheet(outlook) { sheet = null }
             DaySheet.Own -> OwnCategorySheet(
                 onSave = { name, icon ->
@@ -417,9 +454,10 @@ private fun NumberBlock(level: Int, around: String, age: String, stale: Boolean)
             Text(level.toString(), style = if (Gc.a11y.accessibilitySize) Gc.type.score.copy(fontSize = 96.sp, lineHeight = 87.sp) else Gc.type.score, color = c.ink)
             Text(words["energy.unit.of100"], style = ET.smallStrong, color = c.ink2, modifier = Modifier.padding(start = Gc.spacing.s8, bottom = Gc.spacing.s8))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8), modifier = Modifier.clearAndSetSemantics { }) {
-            Text(around, style = ET.smallStrong, color = if (stale) c.ink else c.ink2)
-            Text(age, style = ET.smallStrong, color = if (stale) c.ink else c.ink2)
+        // Two facts, a dot between them as everywhere (#283); at an accessibility size each on its own line, so none starts with the dot (#312).
+        Column(Modifier.clearAndSetSemantics { }) {
+            val lines = if (Gc.a11y.accessibilitySize) listOf(around, age) else listOf(dotsBound("$around · $age"))
+            lines.forEach { Text(it, style = ET.smallStrong, color = if (stale) c.ink else c.ink2) }
         }
     }
 }
@@ -444,7 +482,7 @@ private fun OutlookLine(outlook: dev.opencoach.mobile.api.EnergyOutlook, onOpen:
     if (outlook.state == OutlookState.READY && level != null && level != OutlookLevel.UNKNOWN) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button, onClick = onOpen).testTag(DayTags.OUTLOOK_LINE), verticalAlignment = Alignment.CenterVertically) {
             LeadText(words["energy.outlook.$level"], Modifier.weight(1f))
-            EnergyPathIcon("M9.5 6l6 6-6 6", c.ink2, 20.dp)
+            EnergyPathIcon("M9.5 6l6 6-6 6", c.ink2, gcIconSize(20.dp))
         }
     } else if (outlook.state == OutlookState.LEARNING) {
         Text(words.fill("energy.outlook.learning", "n" to (outlook.learningDays ?: 0).toString()), style = ET.text, color = c.ink2, modifier = Modifier.heightIn(min = 56.dp).testTag(DayTags.OUTLOOK_LINE))
@@ -455,18 +493,18 @@ private fun OutlookLine(outlook: dev.opencoach.mobile.api.EnergyOutlook, onOpen:
 
 /** "Wat is dit?": the three explaining lines of the Body Battery, folded. */
 @Composable
-private fun Explain() {
+internal fun Explain() {
     val lang = LocalLang.current
     val words = lang.energy
     val c = Gc.colors
     var open by remember { mutableStateOf(false) }
     Column {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button) { open = !open }.semantics { selected = open }.testTag(DayTags.EXPLAIN),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button) { open = !open }.semantics { stateDescription = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"] }.testTag(DayTags.EXPLAIN),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(lang.energy["energy.explain"], style = ET.smallStrong, color = c.ink2, modifier = Modifier.weight(1f))
-            EnergyPathIcon(if (open) "M6 14.5l6-6 6 6" else "M6 9.5l6 6 6-6", c.ink2, 20.dp)
+            EnergyPathIcon(if (open) "M6 14.5l6-6 6 6" else "M6 9.5l6 6 6-6", c.ink2, gcIconSize(20.dp))
         }
         if (open) Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             Text(words["energy.explain.1"], style = ET.small, color = c.ink2)
@@ -484,7 +522,7 @@ private fun MomentRow(m: EnergyMoment, name: String, glyph: EnergyGlyph, onClick
     val time = EnergyChart.hhmm(m.at)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(name, duration, time).joinToString(", ") },
+            .spokenOnce(listOfNotNull(name, duration, time).joinToString(", ")),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12),
     ) {
@@ -496,7 +534,7 @@ private fun MomentRow(m: EnergyMoment, name: String, glyph: EnergyGlyph, onClick
             if (Gc.a11y.accessibilitySize) Text(time, style = ET.smallStrong, color = c.ink2)
         }
         if (!Gc.a11y.accessibilitySize) Text(time, style = ET.smallStrong, color = c.ink2)
-        EnergyPathIcon("M9.5 6l6 6-6 6", c.ink2, 20.dp)
+        EnergyPathIcon("M9.5 6l6 6-6 6", c.ink2, gcIconSize(20.dp))
     }
 }
 
@@ -568,7 +606,7 @@ private fun RowsBlock(day: EnergyDay, yesterday: Boolean) {
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.hair))
             Column(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = Gc.spacing.s8)
-                    .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(r.label, spoken, word).joinToString(", ") },
+                    .spokenOnce(listOfNotNull(r.label, spoken, word).joinToString(", ")),
             ) {
                 // at an accessibility size the label and its value stack: a label is never broken inside a word ("Rusthartsla/g")
                 val stacked = Gc.a11y.accessibilitySize

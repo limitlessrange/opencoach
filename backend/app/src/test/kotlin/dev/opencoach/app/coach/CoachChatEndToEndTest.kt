@@ -9,17 +9,17 @@ import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.testUser
 import dev.opencoach.app.week.SwitchableModels
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ToolCall
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlanContent
-import dev.opencoach.core.planner.PlanSource
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ToolCall
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.garmin.ApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -86,9 +86,9 @@ class CoachChatEndToEndTest {
     @Autowired lateinit var postgres: TestDatabase
     @Autowired lateinit var models: SwitchableModels
     @Autowired lateinit var plans: JdbcWeekPlanRepository
-    @Autowired lateinit var turnStore: dev.opencoach.core.port.ChatTurnStore
+    @Autowired lateinit var turnStore: dev.opencoach.core.chat.port.ChatTurnStore
     @Autowired lateinit var coachMessages: dev.opencoach.app.persistence.JdbcCoachMessageRepository
-    @Autowired lateinit var coachProfiles: dev.opencoach.core.port.CoachProfileRepository
+    @Autowired lateinit var coachProfiles: dev.opencoach.core.profile.port.CoachProfileRepository
     @Autowired lateinit var transactions: org.springframework.transaction.PlatformTransactionManager
 
     @BeforeEach
@@ -456,7 +456,7 @@ class CoachChatEndToEndTest {
         assertThat(json.read<String>("$.reply.text")).isEqualTo("Hoi! Wat is je doel?")
         assertThat(json.read<String>("$.reply.kind")).isEqualTo("TEXT")
         assertThat(json.read<List<Any>>("$.proposals")).isEmpty()
-        assertThat(model.requests.single().messages).containsExactly(ModelMessage.User(dev.opencoach.core.planner.ChatPrompts.OPEN))
+        assertThat(model.requests.single().messages).containsExactly(ModelMessage.User(dev.opencoach.core.chat.ChatPrompts.OPEN))
         assertThat(JsonPath.read<String>(call("GET", "/api/coach/profile").contentAsString, "$.language")).isEqualTo("en")
 
         val second = call("POST", "/api/coach/messages/open", """{"language":"en"}""")
@@ -566,7 +566,7 @@ class CoachChatEndToEndTest {
 
         val written = turnStore.writeOpening(testUser(), "Hoi!", "en", NOW)
 
-        assertThat(written).matches { it != null && it.role == dev.opencoach.core.port.ChatRole.COACH && it.text == "Hoi!" && it.proposalIds.isEmpty() }
+        assertThat(written).matches { it != null && it.role == dev.opencoach.core.chat.port.ChatRole.COACH && it.text == "Hoi!" && it.proposalIds.isEmpty() }
         assertThat(stored()).isEqualTo(1)
         assertThat(JsonPath.read<String>(call("GET", "/api/coach/profile").contentAsString, "$.language")).isEqualTo("en")
     }
@@ -582,7 +582,7 @@ class CoachChatEndToEndTest {
         fun profileCard(field: String, value: Any?, vararg more: Pair<String, Any?>) =
             dev.opencoach.core.coach.ProfilePayload((listOf(field to value) + more).map { (f, v) -> dev.opencoach.core.coach.ProfileChange(f, v) })
         fun turn(vararg cards: dev.opencoach.core.coach.ActionPayload) =
-            turnStore.write(user, "x", "y", dev.opencoach.core.port.ChatKind.TEXT, emptyList(), cards.toList(), emptyList(), null, NOW)
+            turnStore.write(user, "x", "y", dev.opencoach.core.chat.port.ChatKind.TEXT, emptyList(), cards.toList(), emptyList(), null, NOW)
         fun statuses(): Map<Long, String> = postgres.owner.queryForList("SELECT id, status FROM coach_action ORDER BY id").associate { (it["id"] as Number).toLong() to it["status"] as String }
 
         turn(food(dev.opencoach.core.food.FoodSlot.BREAKFAST, 150.0), food(dev.opencoach.core.food.FoodSlot.LUNCH, 100.0), food(dev.opencoach.core.food.FoodSlot.BREAKFAST, 80.0, today.minusDays(1)), food(dev.opencoach.core.food.FoodSlot.BREAKFAST, 40.0, name = "Toast"))
@@ -612,14 +612,14 @@ class CoachChatEndToEndTest {
             val sender = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Future<*>>()
             // T1 is an opening in progress: it holds the advisory lock, and takes the profile row lock (saveLanguage) only afterwards.
             val opening = java.util.concurrent.CompletableFuture.supplyAsync {
-                dev.opencoach.app.persistence.UserScope.run(user.value) {
+                dev.opencoach.app.scope.UserScope.run(user.value) {
                     tx.execute {
                         coachMessages.lockOpening(user)
                         sender.set(
                             pool.submit {
-                                dev.opencoach.app.persistence.UserScope.run(user.value) {
+                                dev.opencoach.app.scope.UserScope.run(user.value) {
                                     turnStore.write(
-                                        user, "hallo", "hoi", dev.opencoach.core.port.ChatKind.TEXT, emptyList(),
+                                        user, "hallo", "hoi", dev.opencoach.core.chat.port.ChatKind.TEXT, emptyList(),
                                         emptyList(), emptyList(), "en", NOW,
                                     )
                                 }
@@ -649,8 +649,8 @@ class CoachChatEndToEndTest {
     fun `the stub model opens with a Dutch or English greeting and the first intake question`() {
         val stub = dev.opencoach.app.coach.model.FakeLanguageModel()
         fun reply(system: String) = stub.complete(
-            dev.opencoach.core.coach.port.ModelRequest(
-                dev.opencoach.core.coach.port.ModelPurpose.CHAT, system, listOf(ModelMessage.User(dev.opencoach.core.planner.ChatPrompts.OPEN)), emptyList(),
+            dev.opencoach.core.shared.ModelRequest(
+                dev.opencoach.core.shared.ModelPurpose.CHAT, system, listOf(ModelMessage.User(dev.opencoach.core.chat.ChatPrompts.OPEN)), emptyList(),
                 timeout = java.time.Duration.ofSeconds(5),
             ),
         )

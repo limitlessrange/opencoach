@@ -1,5 +1,6 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.DemoProperties
 import dev.opencoach.app.web.DemoReadOnlyFilter
 import org.slf4j.LoggerFactory
 import org.springframework.boot.SpringApplication

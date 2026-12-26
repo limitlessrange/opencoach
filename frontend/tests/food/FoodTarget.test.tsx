@@ -28,9 +28,10 @@ const ready = async () => {
   return lede;
 };
 const rows = () => Array.from(document.querySelectorAll(".ft-row")).map((r) => Array.from(r.children).map((c) => plain(c.textContent)));
-const WEIGHT_LINE = "Daarvoor is ook je gewicht nodig: weeg je minstens een keer per week, op je weegschaal of in Garmin Connect. Schommelt je gewicht veel, dan vragen we soms een extra keer.";
+const WEIGHT_LINE = "Daarvoor is ook je gewicht nodig, van je weegschaal of zelf ingevuld in Garmin Connect. Schommelt het veel, dan vragen we soms een extra weging.";
 const KEPT_LINE = "Geleerd uit eerdere weken. Het blijft zo tot je gewicht weer genoeg houvast geeft.";
 const SPARSE_LINE = "Nog te weinig wegingen om van te leren. Weeg je een keer per week.";
+const SHORT_LINE = "Je weegt nog te kort om van te leren. Weeg je een keer per week.";
 const NOISY_LINE = "Je gewicht schommelt nu te veel om van te leren. Een paar keer extra wegen deze week helpt.";
 const learned = async () => {
   await screen.findByRole("heading", { name: "Zo leert het" });
@@ -259,6 +260,7 @@ describe("Dagdoel: the ledger (food.md 8.1)", () => {
     expect(screen.queryByText(/^Geleerd uit \d+ volledig/)).toBeNull();
     expect(screen.getByText(WEIGHT_LINE)).toBeInTheDocument();
     expect(screen.getByText(SPARSE_LINE)).toBeInTheDocument();
+    expect(document.body.textContent?.match(/een keer per week/g)).toHaveLength(1); // #281: the advice is said once
   });
 
   it.each([
@@ -300,6 +302,29 @@ describe("Dagdoel: the ledger (food.md 8.1)", () => {
     expect(await screen.findByText(shown)).toBeInTheDocument();
     expect(screen.queryByText(hidden)).toBeNull();
     expect(document.querySelectorAll(".ft-grip")).toHaveLength(1);
+  });
+
+  it.each([
+    ["SHORT", { state: "SPARSE", weighIns: 6, reason: "SHORT" } as const, SHORT_LINE, SPARSE_LINE],
+    ["FEW", { state: "SPARSE", weighIns: 1, reason: "FEW" } as const, SPARSE_LINE, SHORT_LINE],
+    ["no reason (older server)", { state: "SPARSE", weighIns: 1 } as const, SPARSE_LINE, SHORT_LINE],
+    ["null", { state: "SPARSE", weighIns: 1, reason: null } as const, SPARSE_LINE, SHORT_LINE],
+    ["a word the client does not know", { state: "SPARSE", weighIns: 1, reason: "LATER" } as const, SPARSE_LINE, SHORT_LINE],
+  ])("ADR 0048 R16: SPARSE with reason %s says why", async (_name, weightGrip, shown, hidden) => {
+    serve(routes({}, day({ target: target({ weightGrip }) })));
+    render(<TargetView />);
+    await learned();
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(hidden)).toBeNull();
+    expect(document.querySelectorAll(".ft-grip")).toHaveLength(1);
+  });
+
+  it("a reason on a grip that is not SPARSE changes nothing", async () => {
+    serve(routes({}, day({ target: target({ weightGrip: { state: "NOISY", weighIns: 9, reason: "SHORT" } }) })));
+    render(<TargetView />);
+    await learned();
+    expect(await screen.findByText(NOISY_LINE)).toBeInTheDocument();
+    expect(screen.queryByText(SHORT_LINE)).toBeNull();
   });
 
   it.each([

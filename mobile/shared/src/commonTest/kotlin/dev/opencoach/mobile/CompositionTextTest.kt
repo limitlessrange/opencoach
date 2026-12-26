@@ -42,6 +42,18 @@ class CompositionTextTest {
         )
     }
 
+    /** #183 (ADR 0036 D10): the steady sentence does not speak of water that nobody measured; with a measurement it does. */
+    @Test
+    fun `a steady week without a water measurement leaves the water out of its sentence`() {
+        val dry = decode(Fixtures.adr37WeightChartsNoWater)
+        val v = assertNotNull(CompositionText.view(dry, null, Lang.NL))
+        assertEquals("Vet en spieren blijven gelijk.", v.sentence)
+        assertTrue(v.spoken.startsWith("Vet en spieren blijven gelijk. "), v.spoken)
+        assertEquals("Fat and muscle are holding steady.", CompositionText.view(dry, null, Lang.EN)?.sentence)
+        val wet = dry.copy(composition = dry.composition?.copy(waterPct = 55.1))
+        assertEquals("Vet, spieren en vocht blijven gelijk.", CompositionText.view(wet, null, Lang.NL)?.sentence)
+    }
+
     @Test
     fun `gain lean with GAIN fits and a zero change is steady`() {
         val v = assertNotNull(CompositionText.view(lean, WeightDirection.GAIN, Lang.NL))

@@ -4,7 +4,7 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.HeartRateSample
 import dev.opencoach.core.model.HeartRateZoneRow
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.workout.port.WorkoutQueries
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -47,8 +47,9 @@ class FakeWorkoutQueries : WorkoutQueries {
         .groupingBy { it }.eachCount()
         .map { TypeCount(it.key, it.value) }.sortedWith(compareByDescending<TypeCount> { it.count }.thenBy { it.typeKey })
 
-    override fun earlierOfType(userId: UserId, typeKey: String, before: Instant, limit: Int) = of(userId).activities
-        .filter { it.typeKey == typeKey && it.startTime.isBefore(before) }.sortedByDescending { it.startTime }.take(limit)
+    override fun earlierOfType(userId: UserId, typeKey: String, before: Instant, beforeId: Long, limit: Int) = of(userId).activities
+        .filter { it.typeKey == typeKey && (it.startTime.isBefore(before) || (it.startTime == before && it.id < beforeId)) }
+        .sortedWith(compareByDescending<WorkoutActivity> { it.startTime }.thenByDescending { it.id }).take(limit)
 
     override fun startingBetween(userId: UserId, from: Instant, toExclusive: Instant) = of(userId).activities
         .filter { !it.startTime.isBefore(from) && it.startTime.isBefore(toExclusive) }.sortedBy { it.startTime }

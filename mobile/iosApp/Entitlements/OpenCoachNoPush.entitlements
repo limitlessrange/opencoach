@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- ADR 0050 A3, OPENCOACH_PUSH = NO: nothing a free Apple team cannot sign (no push, no shared keychain group). The app then says "not in this build". -->
+</dict>
+</plist>

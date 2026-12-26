@@ -1,16 +1,11 @@
 package dev.opencoach.core.planner
 
-import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.body.BodySeverity
-import dev.opencoach.core.bodycoach.SuggestionMode
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.call.CallBasis
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.model.UserId
 import java.time.LocalDate
-
-/** An open body spot as the planner sees it (ADR 0016): [part] is the part id, [mode] decides guardrail G3. */
-data class OpenSpot(val part: String, val kind: BodyKind, val severity: BodySeverity, val mode: SuggestionMode)
 
 /** The body-side facts of one user today, all computed by the existing services (never re-derived by the planner). */
 data class PlannerSignals(

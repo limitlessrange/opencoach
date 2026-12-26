@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,8 +48,11 @@ import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.Spinner
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.icons.GcIcons
+import dev.opencoach.mobile.ui.components.FailedRetry
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 
 // D75 (docs/design/v4/food-same.md): "Gisteren ... Ook vandaag" in an empty slot, the undo of a result line and the one-tap "+" of
 // "Eerder toegevoegd". Words are `food.same.*`, `food.undo*`, `food.recent.add`, `error.COPY_STALE`; no new colour or token.
@@ -104,10 +107,7 @@ internal fun CopyRowView(row: CopyRow, busy: Boolean, failed: Boolean, focusNow:
             }
             eat()
         }
-        if (failed) Row(verticalAlignment = Alignment.CenterVertically) {
-            Polite(lang.food["food.saveFailed"] + " · ", style = Gc.type.footnote)
-            Verb(lang.food["food.saveRetry"], onClick = onEat)
-        }
+        if (failed) FailedRetry(lang.food["food.saveFailed"]) { Verb(lang.food["food.saveRetry"], onClick = onEat) }
         Hairline()
     }
 }
@@ -121,16 +121,13 @@ internal fun UndoVerb(undo: UndoLine, onUndo: () -> Unit) {
         return
     }
     if (undo.failed) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Polite(lang.food["food.saveFailed"] + " · ", style = Gc.type.footnote)
-            Verb(lang.food["food.saveRetry"], Modifier.testTag(FOOD_UNDO), onClick = onUndo)
-        }
+        FailedRetry(lang.food["food.saveFailed"]) { Verb(lang.food["food.saveRetry"], Modifier.testTag(FOOD_UNDO), onClick = onUndo) }
         return
     }
     val name = undo.line.name ?: lang.food["food.entry.unnamed"]
     val spoken = FoodText.w(lang, "food.undo.spoken", "name" to name)
     Box(
-        Modifier.heightIn(min = 44.dp).gcClickable(onClick = onUndo).clearAndSetSemantics { contentDescription = spoken; role = Role.Button; testTag = FOOD_UNDO },
+        Modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onUndo).clearAndSetSemantics { contentDescription = spoken; role = Role.Button; testTag = FOOD_UNDO },
         contentAlignment = Alignment.CenterStart,
     ) { Text(lang.food["food.undo"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink) }
 }
@@ -154,12 +151,13 @@ internal fun RecentSlotMenu(selected: MealSlot?, missing: Boolean, asks: Int, on
                     // N16: the focus target before the click handler, so the row's one semantics node says Focused while it has the focus
                     // (after it, the click handler's own unfocused state overwrote it in the merged node).
                     Modifier.heightIn(min = 44.dp).clip(Gc.shapes.control).border(1.dp, c.edge, Gc.shapes.control)
-                        .focusRequester(focus).focusable().gcClickable { open = true }.padding(horizontal = 12.dp)
+                        .focusRequester(focus).focusable().gcClickable(role = Role.Button, shape = Gc.shapes.control) { open = true }.padding(horizontal = 12.dp)
                         .clearAndSetSemantics { contentDescription = "$label: $shown"; role = Role.Button; testTag = RECENT_SLOT_MENU },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(shown, style = Gc.type.subhead, color = c.ink)
-                    Icon(GcIcons.ChevronDown, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp))
+                    // A word in a shape is at most `button` at an accessibility size (#327): the box does not grow with the word.
+                    Text(shown, style = Gc.type.subhead.inShape(), color = c.ink)
+                    Icon(GcIcons.ChevronDown, contentDescription = null, tint = c.ink2, modifier = Modifier.size(gcIconSize(18.dp)))
                 }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(c.surface)) {
                     FoodText.SLOTS.forEach { slot ->
@@ -195,7 +193,7 @@ internal fun RecentRow(title: String, second: String?, spoken: String, plus: Rec
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
             Column(
                 // The requester sits above the click: it asks the row's own focus target (a second focusable under a clickable reads as unfocused).
-                Modifier.weight(1f).heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(onClick = onOpen)
+                Modifier.weight(1f).heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(role = Role.Button, onClick = onOpen)
                     .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (bodyTag != null) testTag = bodyTag }.padding(vertical = 6.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -205,17 +203,14 @@ internal fun RecentRow(title: String, second: String?, spoken: String, plus: Rec
             }
             Box(
                 Modifier.padding(start = 8.dp, top = 4.dp).size(44.dp).clip(Gc.shapes.capsule).border(1.dp, c.edge, Gc.shapes.capsule)
-                    .gcClickable(enabled = !plus.busy, onClick = plus.onAdd)
+                    .gcClickable(role = Role.Button, enabled = !plus.busy, shape = Gc.shapes.capsule, onClick = plus.onAdd)
                     .clearAndSetSemantics { contentDescription = plus.spoken; role = Role.Button; testTag = plus.tag },
                 contentAlignment = Alignment.Center,
             ) {
                 if (plus.busy) Spinner() else Icon(GcIcons.Plus, contentDescription = null, tint = c.ink, modifier = Modifier.size(22.dp))
             }
         }
-        if (plus.failed) Row(verticalAlignment = Alignment.CenterVertically) {
-            Polite(LocalLang.current.food["food.saveFailed"] + " · ", style = Gc.type.footnote)
-            Verb(LocalLang.current.food["food.saveRetry"], onClick = plus.onAdd)
-        }
+        if (plus.failed) FailedRetry(LocalLang.current.food["food.saveFailed"]) { Verb(LocalLang.current.food["food.saveRetry"], onClick = plus.onAdd) }
         Hairline()
     }
 }

@@ -57,7 +57,7 @@ tasks.withType<Test>().configureEach {
     jvmArgs("-XX:+ExitOnOutOfMemoryError")
     // junit-platform.properties gives every test 3 minutes; the scenario tests sync a whole stub database first and
     // take longer on CI, so they get 15 (a system property overrides the properties file).
-    if (name == "scenarioTest") systemProperty("junit.jupiter.execution.timeout.default", "15 m")
+    if (name == "scenarioTest" || name == "guardTest") systemProperty("junit.jupiter.execution.timeout.default", "15 m")
 }
 
 // The app version (ADR 0022 ruling F6.4): in the jar manifest (Implementation-Version) and in META-INF/build-info.properties,

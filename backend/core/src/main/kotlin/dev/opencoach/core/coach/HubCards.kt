@@ -1,7 +1,8 @@
 package dev.opencoach.core.coach
 
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.Words
+import dev.opencoach.core.model.numberText
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.Words
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -35,7 +36,7 @@ internal object HubCards {
     fun foodEdit(p: FoodEditPayload, lang: String): ActionCards.Rendered {
         val slotChanged = p.before.slot != p.after.slot
         fun line(key: String, s: FoodSnapshot): String {
-            val text = CoachActionWords.text(key, lang, mapOf("amount" to ActionCards.number(s.amount, lang), "unit" to ActionCards.unit(s.unit, s.amount, lang), "kcal" to kcal(s, lang)))
+            val text = CoachActionWords.text(key, lang, mapOf("amount" to numberText(s.amount, lang), "unit" to ActionCards.unit(s.unit, s.amount, lang), "kcal" to kcal(s, lang)))
             return if (slotChanged) text + SEP + CoachActionWords.mealWord(s.slot.name, lang) else text
         }
         return ActionCards.Rendered(
@@ -55,7 +56,7 @@ internal object HubCards {
             listOf(
                 CoachActionWords.text(
                     "action.FOOD_DELETE.line", lang,
-                    mapOf("name" to s.name, "amount" to ActionCards.number(s.amount, lang), "unit" to ActionCards.unit(s.unit, s.amount, lang), "kcal" to kcal(s, lang)),
+                    mapOf("name" to s.name, "amount" to numberText(s.amount, lang), "unit" to ActionCards.unit(s.unit, s.amount, lang), "kcal" to kcal(s, lang)),
                 ),
             ),
             CoachActionWords.text("action.FOOD_DELETE.confirm", lang),
@@ -92,7 +93,7 @@ internal object HubCards {
         return from + " – " + sunday.format(DateTimeFormatter.ofPattern("d MMMM", locale))
     }
 
-    private fun kcal(s: FoodSnapshot, lang: String): String = s.kcal?.let { ActionCards.number(it, lang, 0) } ?: DASH
+    private fun kcal(s: FoodSnapshot, lang: String): String = s.kcal?.let { numberText(it, lang, 0) } ?: DASH
 
     private const val SEP = " · "
     private const val DASH = "–"

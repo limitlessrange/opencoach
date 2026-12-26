@@ -9,7 +9,7 @@
 set -uo pipefail
 SIM="${1:?usage: run-chord-tests.sh <simulator-udid> [derived-data-path]}"
 DD="${2:-build/dd}"
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 status=0
 for t in testCommandNumbersFollowTheFiveTabs testKeyboardCommands testTheVandaagLineFocusesTheComposerOnTheSecondUseToo; do
   xcrun simctl shutdown "$SIM" 2>/dev/null

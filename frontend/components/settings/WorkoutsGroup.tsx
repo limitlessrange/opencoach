@@ -8,6 +8,7 @@ import { useB } from "@/components/workouts/useB";
 import { useQuiet } from "@/components/week/useQuiet";
 import { ApiError, closeFocus, deleteWorkoutTemplate, INVALID_WORKOUT, getFocus, getWorkoutTemplate, getWorkoutTemplates, patchWorkoutTemplate, type CoachFocus, type WorkoutStep, type WorkoutTemplate } from "@/lib/api";
 import { doseText, moved, stepOut, workoutHref } from "@/lib/builder";
+import { nb } from "@/lib/food";
 import { shortDay } from "@/lib/planWeek";
 import "@/components/workouts/builder.css";
 
@@ -74,7 +75,7 @@ function WorkoutEditor({ workout, onSaved, onRemoved, onCancel }: { workout: Wor
           return (
             <li key={`${s.exerciseId ?? "own"}-${i}`} className="wb-editstep">
               <b>
-                {s.name} · {doseText(b, s)}
+                {nb(`${s.name} · ${doseText(b, s)}`)}
               </b>
               <div className="wb-dosein">
                 <input

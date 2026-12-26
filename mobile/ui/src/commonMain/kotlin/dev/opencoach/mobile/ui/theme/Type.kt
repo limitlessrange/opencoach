@@ -88,6 +88,10 @@ data class GcType(
     val tab: TextStyle,
     /** Chart labels: caption, capped at 17 pt (§5). */
     val chart: TextStyle,
+    /** The words of a chart's legend or key (what a mark or a line means): `chart`, but 24 at the accessibility sizes (owner, 2026-12-25). */
+    val chartKey: TextStyle,
+    /** #327: the value at the end of a chart's line ("41", "72 ms"): footnote strong, 13/18 · 560, stopping at its AX3 size (33) so it stays in the plot. */
+    val chartEnd: TextStyle,
     /** v4 §3 `verdict` s1, the headline: 33/35 (wide 48/50), 760 · wdth 86, tracking −1.2 % (wide −1.8 %). */
     val verdict: TextStyle,
     /** v4 §3 `verdict-deck` s2: same size, 440 · wdth 100, in the same ink. */
@@ -131,6 +135,29 @@ private const val NUMERAL_FEATURES = "tnum, lnum"
 /** V5-2 §15.6: figures that change in place or sit in a column are tabular (web `.num`): the same style with the `tnum, lnum` features. */
 fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = NUMERAL_FEATURES)
 
+/**
+ * [this] no larger than [limit] (size and line height together); unchanged when it is not larger. Pure, so a test reads it.
+ */
+fun TextStyle.atMost(limit: TextStyle): TextStyle {
+    val own = fontSize.value
+    val max = limit.fontSize.value
+    return if (own <= max) this else copy(fontSize = limit.fontSize, lineHeight = (lineHeight.value * max / own).sp)
+}
+
+/**
+ * #327: a word inside a control's shape (a segment, a track, a day cell, a chip, an outlined button, the iPad's sidebar) is at most as large as
+ * `button` at an accessibility size, whatever its role: the shape does not grow with the word. At the usual sizes it is [this], untouched.
+ */
+@Composable
+fun TextStyle.inShape(): TextStyle = if (Gc.a11y.accessibilitySize) atMost(Gc.type.button) else this
+
+/**
+ * #327 (design review S7): the small bold heading over a text of `subheadRegular` size. At an accessibility size `footnoteStrong` is smaller than the
+ * text under it (44 over 49), so the heading is `subhead` there; at the usual sizes it is `footnoteStrong`, untouched.
+ */
+@Composable
+fun headingOverText(): TextStyle = if (Gc.a11y.accessibilitySize) Gc.type.subhead else Gc.type.footnoteStrong
+
 fun gcType(
     text: FontFamily,
     numerals: FontFamily,
@@ -144,9 +171,12 @@ fun gcType(
         w < 640 -> 680
         else -> 760
     }
-    fun role(size: Float, line: Float, weight: Int, style: TextStyleKey, num: Boolean = false, cap: Float? = null, family: FontFamily? = null, track: Float = 0f, tnum: Boolean = false): TextStyle {
+    /** The size of `body` at this text size, uncapped (the same arithmetic as the `body` role below). */
+    val bodyNow = (if (iPad) 18f else 17f) * a11y.scale(TextStyleKey.Body)
+    fun role(size: Float, line: Float, weight: Int, style: TextStyleKey, num: Boolean = false, cap: Float? = null, family: FontFamily? = null, track: Float = 0f, tnum: Boolean = false, head: Boolean = false): TextStyle {
         val scale = a11y.scale(style)
-        val s = (size * scale).let { if (cap != null) minOf(it, cap) else it }
+        // #82: a head (`head = true`) is never smaller than `body` at this size (on an iPad the title3 starts below it at AX3).
+        val s = (size * scale).let { if (cap != null) minOf(it, cap) else it }.let { if (head) maxOf(it, bodyNow) else it }
         val l = line * (s / size)
         return TextStyle(
             fontFamily = family ?: if (num) numerals else text,
@@ -173,42 +203,54 @@ fun gcType(
     val w90 = display?.second
     /** Display roles stop growing at their AX3 size (the table of [PlatformA11y.Ax3]): a 33 pt verdict at AX5 would not fit a phone line. */
     fun ax3(size: Float, style: TextStyleKey): Float = size * PlatformA11y.Ax3.scale(style)
+    /**
+     * #82: a head is never smaller than the text under it, at any text size. Its cap is the larger of its own AX3 size and the size of
+     * `body` at this moment, so it grows on with `body` after AX3 and stops where `body` stops. The same goes for `stat` (a value is never
+     * under its label, #327). Only the named exceptions of #327 keep [ax3]: `button`, `dayWord`, `caption` and the chart roles.
+     */
+    fun headCap(size: Float, style: TextStyleKey): Float = maxOf(ax3(size, style), bodyNow)
     return GcType(
         score = role(64f, 58f, 700, TextStyleKey.LargeTitle, num = true, cap = 96f),
-        largeTitle = if (iPad) role(30f, 33f, 750, TextStyleKey.LargeTitle) else role(32f, 35f, 750, TextStyleKey.LargeTitle),
-        call = if (iPad) role(30f, 34f, 750, TextStyleKey.Title1) else role(28f, 32f, 750, TextStyleKey.Title1),
+        largeTitle = if (iPad) role(30f, 33f, 750, TextStyleKey.LargeTitle, head = true, cap = headCap(30f, TextStyleKey.LargeTitle)) else role(32f, 35f, 750, TextStyleKey.LargeTitle, head = true, cap = headCap(32f, TextStyleKey.LargeTitle)),
+        call = if (iPad) role(30f, 34f, 750, TextStyleKey.Title1, head = true, cap = headCap(30f, TextStyleKey.Title1)) else role(28f, 32f, 750, TextStyleKey.Title1, head = true, cap = headCap(28f, TextStyleKey.Title1)),
         readout = if (iPad) role(38f, 40f, 650, TextStyleKey.Title1, num = true) else role(34f, 36f, 650, TextStyleKey.Title1, num = true),
-        stat = role(26f, 29f, 650, TextStyleKey.Title2, num = true, cap = ax3(26f, TextStyleKey.Title2)),
-        title3 = role(22f, 26f, 700, TextStyleKey.Title2),
+        // #327: a value is never under its label: `stat` grows on past its AX3 size with `body`, as a head does.
+        stat = role(26f, 29f, 650, TextStyleKey.Title2, num = true, cap = headCap(26f, TextStyleKey.Title2)),
+        title3 = role(22f, 26f, 700, TextStyleKey.Title2, head = true, cap = headCap(22f, TextStyleKey.Title2)),
         // v4 §3 `title` 17/23 680 (panel heads, card titles).
         takeaway = role(17f, 23f, 680, TextStyleKey.Headline),
         body = if (iPad) role(18f, 26f, 400, TextStyleKey.Body) else role(17f, 24f, 400, TextStyleKey.Body),
         bodyStrong = if (iPad) role(18f, 26f, 640, TextStyleKey.Body) else role(17f, 24f, 640, TextStyleKey.Body),
-        // Design pass S2: the label roles (eyebrow and section header `subhead`, `footnoteStrong`, `caption`, and `button` below) stop
-        // growing at AX3 like the display roles, so a headline is never smaller than its labels (MaterialTypographyTest, every size).
-        subhead = role(15f, 21f, 560, TextStyleKey.Subheadline, cap = ax3(15f, TextStyleKey.Subheadline)),
+        // #327: a bold role grows as far as its plain twin (`subhead` as `subheadRegular`, `footnoteStrong` as `footnote`), whatever the weight:
+        // a bold name is never smaller than the plain text beside or under it (TypeGrowthTest, every role at every size). `caption` is the
+        // smallest text and stops at its AX3 size, 30: nothing overtakes it; `button` below and `chart` stand in shapes of their own.
+        subhead = role(15f, 21f, 560, TextStyleKey.Subheadline),
         subheadRegular = role(15f, 21f, 400, TextStyleKey.Subheadline),
         footnote = role(13f, 18f, 400, TextStyleKey.Footnote),
-        footnoteStrong = role(13f, 18f, 560, TextStyleKey.Footnote, cap = ax3(13f, TextStyleKey.Footnote)),
+        footnoteStrong = role(13f, 18f, 560, TextStyleKey.Footnote),
         caption = role(12f, 14f, 560, TextStyleKey.Caption1, cap = ax3(12f, TextStyleKey.Caption1)),
         // Under "Grote letters" the tab labels are 16 (ADR 0034 D1); otherwise 11 and fixed (§2).
         tab = if (a11y.accessibilitySize) TextStyle(fontFamily = text, fontWeight = FontWeight.W600, fontSize = 16.sp, lineHeight = 19.sp)
         else TextStyle(fontFamily = text, fontWeight = FontWeight.W600, fontSize = 11.sp, lineHeight = 14.sp),
         // V5-2 §15.6: axis and caption figures ("4 weken", "748") are tabular.
         chart = role(12f, 14f, 560, TextStyleKey.Caption2, cap = 17f, tnum = true),
-        verdict = if (iPad) role(48f, 50f, 760, TextStyleKey.LargeTitle, family = w86, track = -0.018f, cap = ax3(48f, TextStyleKey.LargeTitle)) else role(33f, 35f, 760, TextStyleKey.LargeTitle, family = w86, track = -0.012f, cap = ax3(33f, TextStyleKey.LargeTitle)),
-        verdictAct = if (iPad) role(48f, 50f, 440, TextStyleKey.LargeTitle, track = -0.018f, cap = ax3(48f, TextStyleKey.LargeTitle)) else role(33f, 35f, 440, TextStyleKey.LargeTitle, track = -0.012f, cap = ax3(33f, TextStyleKey.LargeTitle)),
-        lede = if (iPad) role(36f, 40f, 760, TextStyleKey.Title1, family = w86, track = -0.012f, cap = ax3(36f, TextStyleKey.Title1)) else role(28f, 32f, 760, TextStyleKey.Title1, family = w86, track = -0.01f, cap = ax3(28f, TextStyleKey.Title1)),
-        ledeTail = if (iPad) role(36f, 40f, 440, TextStyleKey.Title1, cap = ax3(36f, TextStyleKey.Title1)) else role(28f, 32f, 440, TextStyleKey.Title1, cap = ax3(28f, TextStyleKey.Title1)),
-        ledeNarrow = role(28f, 32f, 760, TextStyleKey.Title1, family = w86, track = -0.01f, cap = ax3(28f, TextStyleKey.Title1)),
-        ledeNarrowTail = role(28f, 32f, 440, TextStyleKey.Title1, cap = ax3(28f, TextStyleKey.Title1)),
-        answerWord = if (iPad) role(30f, 34f, 720, TextStyleKey.Title2, family = w90, cap = ax3(30f, TextStyleKey.Title2)) else role(25f, 29f, 720, TextStyleKey.Title2, family = w90, cap = ax3(25f, TextStyleKey.Title2)),
+        // Owner, 2026-12-25: the words that say what a mark or line means (legend, key) grow on to 24 at an accessibility size; below it they are `chart`.
+        chartKey = role(12f, 14f, 560, TextStyleKey.Caption2, cap = if (a11y.accessibilitySize) 24f else 17f, tnum = true),
+        chartEnd = role(13f, 18f, 560, TextStyleKey.Footnote, cap = ax3(13f, TextStyleKey.Footnote)),
+        verdict = if (iPad) role(48f, 50f, 760, TextStyleKey.LargeTitle, family = w86, track = -0.018f, head = true, cap = headCap(48f, TextStyleKey.LargeTitle)) else role(33f, 35f, 760, TextStyleKey.LargeTitle, family = w86, track = -0.012f, head = true, cap = headCap(33f, TextStyleKey.LargeTitle)),
+        verdictAct = if (iPad) role(48f, 50f, 440, TextStyleKey.LargeTitle, track = -0.018f, head = true, cap = headCap(48f, TextStyleKey.LargeTitle)) else role(33f, 35f, 440, TextStyleKey.LargeTitle, track = -0.012f, head = true, cap = headCap(33f, TextStyleKey.LargeTitle)),
+        lede = if (iPad) role(36f, 40f, 760, TextStyleKey.Title1, family = w86, track = -0.012f, head = true, cap = headCap(36f, TextStyleKey.Title1)) else role(28f, 32f, 760, TextStyleKey.Title1, family = w86, track = -0.01f, head = true, cap = headCap(28f, TextStyleKey.Title1)),
+        ledeTail = if (iPad) role(36f, 40f, 440, TextStyleKey.Title1, head = true, cap = headCap(36f, TextStyleKey.Title1)) else role(28f, 32f, 440, TextStyleKey.Title1, head = true, cap = headCap(28f, TextStyleKey.Title1)),
+        ledeNarrow = role(28f, 32f, 760, TextStyleKey.Title1, family = w86, track = -0.01f, head = true, cap = headCap(28f, TextStyleKey.Title1)),
+        ledeNarrowTail = role(28f, 32f, 440, TextStyleKey.Title1, head = true, cap = headCap(28f, TextStyleKey.Title1)),
+        answerWord = if (iPad) role(30f, 34f, 720, TextStyleKey.Title2, family = w90, head = true, cap = headCap(30f, TextStyleKey.Title2)) else role(25f, 29f, 720, TextStyleKey.Title2, family = w90, head = true, cap = headCap(25f, TextStyleKey.Title2)),
         dayWord = role(20f, 24f, 760, TextStyleKey.Title2, family = w86, track = -0.005f, cap = ax3(20f, TextStyleKey.Title2)),
         num = role(15f, 21f, 640, TextStyleKey.Subheadline, num = true),
         button = role(17f, 22f, 640, TextStyleKey.Body, cap = ax3(17f, TextStyleKey.Body)),
         // ADR 0035 B11: the app's normal sizes while "Grote letters" is off; the AX1 floors (large text) are unchanged.
         energyText = if (iPad) energy(18f, 28f, 26f, 400, step = 8f) else energy(17f, 28f, 24f, 400, step = 8f),
         energySmall = energy(15f, 23f, 21f, 400, step = 6f),
-        energyHead = energy(20f, 25f, 25f, 680, step = 3f),
+        // #82: the head is the size of `energyText` (told apart by its weight), never smaller than the text under it.
+        energyHead = energy(20f, 28f, 25f, 680, step = 8f),
     )
 }

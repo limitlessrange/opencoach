@@ -1,14 +1,14 @@
 package dev.opencoach.app.coach
 
 import dev.opencoach.app.coach.model.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.planner.ChatPrompts
-import dev.opencoach.core.planner.DailyNotePrompts
-import dev.opencoach.core.planner.DailyNoteService
-import dev.opencoach.core.planner.PartOfDay
+import dev.opencoach.core.chat.ChatPrompts
+import dev.opencoach.core.chat.DailyNotePrompts
+import dev.opencoach.core.chat.DailyNoteService
+import dev.opencoach.core.chat.PartOfDay
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStop
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -16,8 +16,9 @@ import org.junit.jupiter.api.Test
 class FakeDailyNoteTest {
     private val model = FakeLanguageModel()
 
-    private fun ask(part: PartOfDay, language: String): String {
-        val system = "Answer in ${if (language == "en") "English" else "Dutch"}.\n${DailyNotePrompts.PART_MARK}${part.name}. Their local time is 09:00.\nThe context follows as JSON.\n{}"
+    private fun ask(part: PartOfDay, language: String, context: String = "{}"): String {
+        val system = "Answer in ${if (language == "en") "English" else "Dutch"}.\n${DailyNotePrompts.PART_MARK}${part.name}. Their local time is 09:00.\n" +
+            "${DailyNotePrompts.FEEL_ASK_RULE}\nThe context follows as JSON.\n$context"
         val reply = model.complete(ModelRequest(ModelPurpose.DAILY_NOTE, system, listOf(ModelMessage.User(DailyNotePrompts.ASK))))
         assertThat(reply.stop).isEqualTo(ModelStop.END)
         assertThat(reply.toolCalls).isEmpty()
@@ -36,5 +37,17 @@ class FakeDailyNoteTest {
         assertThat(ask(PartOfDay.MORNING, "nl")).isEqualTo(ask(PartOfDay.MORNING, "nl"))
         assertThat(ask(PartOfDay.EVENING, "en")).contains("Tomorrow")
         assertThat(ask(PartOfDay.EVENING, "nl")).contains("Morgen")
+    }
+
+    @Test
+    fun `the note ends with the question only when the context has askFeel`() {
+        val asks = "{\"askFeel\":{\"type\":\"running\",\"relative\":\"today\",\"minutes\":42}}"
+
+        for (part in listOf(PartOfDay.MORNING, PartOfDay.AFTERNOON, PartOfDay.EVENING)) {
+            for ((language, question) in listOf("nl" to "Hoe ging je laatste training?", "en" to "How did your last workout go?")) {
+                assertThat(ask(part, language, asks)).endsWith(question).hasSizeLessThanOrEqualTo(DailyNoteService.MAX_CHARS)
+                assertThat(ask(part, language)).doesNotContain("?")
+            }
+        }
     }
 }

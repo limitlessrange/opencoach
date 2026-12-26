@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,7 +76,9 @@ import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.Secret
 import dev.opencoach.mobile.ui.components.Spinner
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.stepper
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.flow.StateFlow
 
@@ -195,14 +198,14 @@ internal fun BaseForm.errorText(slot: Slot, words: ErrorWords = ErrorWords()): S
 internal fun GroupNote(text: String, polite: Boolean = false, modifier: Modifier = Modifier) {
     dev.opencoach.mobile.ui.components.BreakText(
         text, style = Gc.type.footnote, color = Gc.colors.ink2,
-        modifier = modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (polite) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
+        modifier = modifier.padding(horizontal = dev.opencoach.mobile.ui.components.underGroupInset()).padding(top = 8.dp).then(if (polite) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
     )
 }
 
 // ---- Native confirmation (D52): title = the consequence sentence, destructive button = the verb, Annuleren ----
 
 /** A pending question of [Confirmer]. */
-class Ask(val title: String, val verb: String, val message: String?, val run: () -> Unit)
+class Ask(val title: String, val verb: String, val message: String?, val run: () -> Unit, val cancel: String? = null)
 
 /**
  * Asks before a destructive action. Under the SwiftUI shell this is a native `confirmationDialog`; under the Compose
@@ -212,9 +215,10 @@ class Confirmer(private val native: NativeNav?) {
     var pending by mutableStateOf<Ask?>(null)
 
     /** [message] names the consequence when the [title] names the item ("Werk verwijderen?"). */
-    fun ask(title: String, verb: String, message: String? = null, run: () -> Unit) {
+    fun ask(title: String, verb: String, message: String? = null, cancel: String? = null, run: () -> Unit) {
         val nativeConfirm = native?.confirm
-        if (nativeConfirm != null) nativeConfirm(title, verb, message, run) else pending = Ask(title, verb, message, run)
+        // [cancel] names the stay-here button of the Compose card (the native dialog has its own word for it); null = Annuleren.
+        if (nativeConfirm != null) nativeConfirm(title, verb, message, run) else pending = Ask(title, verb, message, run, cancel)
     }
 }
 
@@ -224,6 +228,9 @@ internal fun rememberConfirmer(): Confirmer {
     return remember(native) { Confirmer(native) }
 }
 
+internal const val CONFIRM_CANCEL_TAG = "confirm-cancel"
+internal const val CONFIRM_VERB_TAG = "confirm-verb"
+
 /** The Compose chrome's stand-in for the native dialog: the sentence, Annuleren first, the verb as an outline control. */
 @Composable
 internal fun ConfirmCard(confirmer: Confirmer) {
@@ -232,16 +239,40 @@ internal fun ConfirmCard(confirmer: Confirmer) {
     Column(Modifier.fillMaxWidth().clip(Gc.shapes.panel).background(c.surface).padding(Gc.spacing.panel), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(ask.title, style = Gc.type.subhead, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         ask.message?.let { Text(it, style = Gc.type.footnote, color = c.ink2) }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.heightIn(min = 44.dp).gcClickable { confirmer.pending = null }, contentAlignment = Alignment.CenterStart) {
-                Text(LocalLang.current.v4.cancel, style = Gc.type.body, color = c.ink)
-            }
-            Box(
-                Modifier.heightIn(min = 44.dp).clip(Gc.shapes.control).border(1.dp, c.edge, Gc.shapes.control)
-                    .gcClickable { confirmer.pending = null; ask.run() }.padding(horizontal = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(ask.verb, style = Gc.type.body.copy(fontWeight = FontWeight(600)), color = c.ink) }
+        ConfirmActions(ask.verb, onCancel = { confirmer.pending = null }, onVerb = { confirmer.pending = null; ask.run() }, cancelLabel = ask.cancel)
+    }
+}
+
+/** A card's controls look off while [enabled] is false: labels `ink3`, the verb's border `hair`; [on] otherwise. */
+internal fun <T> confirmLabelColor(enabled: Boolean, on: T, off: T): T = if (enabled) on else off
+
+/**
+ * Annuleren first, then the verb as an outline control. At accessibility sizes the two stand under each other at full width (a Row squeezed the
+ * verb to one letter). [enabled] = false (a save runs) makes both do nothing and look off.
+ */
+@Composable
+internal fun ConfirmActions(verb: String, onCancel: () -> Unit, onVerb: () -> Unit, enabled: Boolean = true, cancelLabel: String? = null) {
+    val c = Gc.colors
+    val stacked = Gc.a11y.accessibilitySize
+    val cancel: @Composable (Modifier) -> Unit = { m ->
+        Box(m.heightIn(min = 44.dp).gcClickable(role = Role.Button, enabled = enabled, onClick = onCancel).testTag(CONFIRM_CANCEL_TAG), contentAlignment = Alignment.CenterStart) {
+            // The plain word of the pair is no larger than the verb in its shape beside or under it ("Annuleren" at 53 above "Verwijderen" at 40).
+            Text(cancelLabel ?: LocalLang.current.v4.cancel, style = Gc.type.body.inShape(), color = confirmLabelColor(enabled, c.ink, c.ink3))
         }
+    }
+    val verbBox: @Composable (Modifier) -> Unit = { m ->
+        Box(
+            m.heightIn(min = 44.dp).clip(Gc.shapes.control).border(1.dp, confirmLabelColor(enabled, c.edge, c.hair), Gc.shapes.control)
+                .gcClickable(role = Role.Button, enabled = enabled, shape = Gc.shapes.control, onClick = onVerb).testTag(CONFIRM_VERB_TAG).padding(horizontal = 14.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(verb, style = Gc.type.body.inShape().copy(fontWeight = FontWeight(600), textAlign = TextAlign.Center), color = confirmLabelColor(enabled, c.ink, c.ink3)) }
+    }
+    if (stacked) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        cancel(Modifier.fillMaxWidth())
+        verbBox(Modifier.fillMaxWidth())
+    } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        cancel(Modifier)
+        verbBox(Modifier)
     }
 }
 
@@ -269,14 +300,17 @@ internal fun StepperDate(value: String, onChange: (String) -> Unit, label: Strin
     val date = CalendarDate.parse(value)
     val back = date?.plusDays(-1)?.toString()?.takeIf { bounds == null || it >= bounds.min }
     val on = date?.plusDays(1)?.toString()?.takeIf { bounds == null || it <= bounds.max }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    // #89: one adjustable control for VoiceOver (a day back or on; the bounds are the ends of the range); ‹ and › stay tap targets.
+    val current = if (back == null) 0f else if (on == null) 2f else 1f
+    val oneControl = Modifier.stepper(label, dateWords(value, lang), current, 0f..2f, 1f, { direction -> if (direction < 0) back?.let(onChange) else on?.let(onChange) })
+    Row(oneControl, verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size44().gcClickable(enabled = back != null) { back?.let(onChange) }.semantics { contentDescription = "$label −" }.testTag(DATE_BACK_TAG),
+            Modifier.size44().gcClickable(role = Role.Button, enabled = back != null, shape = Gc.shapes.control) { back?.let(onChange) }.semantics { contentDescription = "$label −" }.testTag(DATE_BACK_TAG),
             contentAlignment = Alignment.Center,
         ) { Text("‹", style = Gc.type.title3, color = if (back != null) c.ink else c.ink3) }
         Text(dateWords(value, lang), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(horizontal = 4.dp))
         Box(
-            Modifier.size44().gcClickable(enabled = on != null) { on?.let(onChange) }.semantics { contentDescription = "$label +" }.testTag(DATE_ON_TAG),
+            Modifier.size44().gcClickable(role = Role.Button, enabled = on != null, shape = Gc.shapes.control) { on?.let(onChange) }.semantics { contentDescription = "$label +" }.testTag(DATE_ON_TAG),
             contentAlignment = Alignment.Center,
         ) { Text("›", style = Gc.type.title3, color = if (on != null) c.ink else c.ink3) }
     }

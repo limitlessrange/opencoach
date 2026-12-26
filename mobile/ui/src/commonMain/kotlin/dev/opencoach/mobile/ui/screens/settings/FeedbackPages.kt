@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +54,7 @@ import dev.opencoach.mobile.ui.components.GcListItem
 import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.components.GcTextField
 import dev.opencoach.mobile.ui.components.Spinner
+import dev.opencoach.mobile.ui.components.SpinnerLine
 import dev.opencoach.mobile.ui.theme.Gc
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlin.io.encoding.Base64
@@ -162,11 +163,9 @@ private fun ColumnScope.FormBody(store: FeedbackStore, screenshots: Boolean) {
     if (screenshots) ScreenshotSlot(store)
     BreakText(w["feedback.sends"], style = Gc.type.footnote, color = Gc.colors.ink3, modifier = Modifier.padding(horizontal = 16.dp).testTag(FeedbackTags.SENDS))
     if (sending) {
-        Row(
-            Modifier.padding(horizontal = 16.dp).testTag(FeedbackTags.SENDING).semantics { liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        SpinnerLine(
+            Gc.type.subheadRegular, Modifier.padding(horizontal = 16.dp).testTag(FeedbackTags.SENDING).semantics { liveRegion = LiveRegionMode.Polite }, gap = 12.dp,
         ) {
-            Spinner()
             Text(w["feedback.sending"], style = Gc.type.subheadRegular, color = Gc.colors.ink2)
         }
     } else error?.let { ErrorLine(it, store.dailyLimit()) }

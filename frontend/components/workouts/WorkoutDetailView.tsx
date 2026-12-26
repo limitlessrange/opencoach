@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { ApiError, getWorkout, WORKOUT_NOT_FOUND, type WorkoutDetail } from "@/lib/api";
 import { loadError } from "@/lib/errors";
+import { nb } from "@/lib/food";
 import { DASH, formatCode, formatDuration, formatNumber } from "@/lib/format";
 import { formatPace, formatTypeKey, formatWhen, workoutTitle } from "@/lib/workouts";
 import { useT } from "@/components/i18n/LangProvider";
@@ -115,7 +116,8 @@ export function WorkoutDetailView({ id }: { id: string }) {
             />
             <section className="ui-sec wd-summary" aria-label={t.detail.summary}>
               <p className="ui-takeaway wd-recap">
-                <MetricMark metric="load" /> {formatTypeKey(w.typeKey)} · {formatWhen(w.startTimeLocal)} · {formatDuration(w.durationSeconds)}
+                <MetricMark metric="load" />
+                <span>{nb(`${formatTypeKey(w.typeKey)} · ${formatWhen(w.startTimeLocal)} · ${formatDuration(w.durationSeconds)}`)}</span>
               </p>
               <div className="ui-panel ui-flush">
                 <dl className="wd-stats">
@@ -129,6 +131,7 @@ export function WorkoutDetailView({ id }: { id: string }) {
                 {detail.route !== null ? (
                   <div className="wd-route">
                     <RouteLine route={detail.route} distanceMeters={w.distanceMeters} className="ui-route workoutRoute" direction />
+                    {detail.route.points.length >= 2 && <p className="ui-sub wd-routecut">{t.route.cut}</p>} {/* only when a route is drawn (RouteLine draws none under two points) */}
                   </div>
                 ) : (
                   <p className="ui-sub wd-noroute">{v2.noRouteLine}</p>

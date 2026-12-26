@@ -44,7 +44,7 @@ enum class DefaultsFrom { EXISTING, EVIDENCE, PLAIN }
 
 /**
  * One `user_functions` row (ADR 0033 sections 3.1, 8). `*Chosen` = the person touched that switch. Switches change only
- * through [dev.opencoach.core.port.FunctionsRepository.set] (invariant I3).
+ * through [dev.opencoach.core.onboarding.port.FunctionsRepository.set] (invariant I3).
  */
 data class StoredFunctions(
     val active: ActiveFunctions,

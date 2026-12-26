@@ -2,8 +2,8 @@ package dev.opencoach.app.web
 
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.insights.CardStatus
-import dev.opencoach.core.insights.Strength
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Strength
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.HeartRateContext
 import dev.opencoach.core.journal.Journal

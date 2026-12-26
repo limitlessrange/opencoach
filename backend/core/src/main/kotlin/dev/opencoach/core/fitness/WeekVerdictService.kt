@@ -4,8 +4,8 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.StatusQueries
-import dev.opencoach.core.status.RecoveryRules
+import dev.opencoach.core.fitness.port.FitnessQueries
+import dev.opencoach.core.recovery.RecoveryRules
 import java.time.LocalDate
 
 /**
@@ -15,7 +15,7 @@ import java.time.LocalDate
 class WeekVerdictService(
     private val dashboards: DashboardService,
     private val inputs: DashboardInputs,
-    private val queries: StatusQueries,
+    private val queries: FitnessQueries,
 ) {
     /** Dashboards of `[oldest E - 55, today]`, the VO2 series and fitness-age rows of the last year, the first stored day. */
     fun read(userId: UserId, today: LocalDate, historyWeeks: Int = 1): WeekInputs {

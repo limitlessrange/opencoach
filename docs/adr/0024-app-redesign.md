@@ -169,6 +169,7 @@ owner objected to on 2026-11-30 was the size; the open card is 25 px taller than
 | checkin.allFailedOne | Bij 1 plek niet opgeslagen | 1 spot was not saved |
 | checkin.allFailed | Bij {n} plekken niet opgeslagen | {n} spots were not saved |
 | checkin.failed | ‘{answer}’ is niet opgeslagen | ‘{answer}’ was not saved |
+| checkin.failedOffline | ‘{answer}’ is niet opgeslagen: geen verbinding | ‘{answer}’ was not saved: no connection |
 | checkin.refused | Deze plek staat niet meer open, je antwoord is niet opgeslagen. | This spot is no longer open, your answer was not saved. |
 | checkin.alsoToday | Je antwoord geldt ook op Vandaag. | Your answer counts on Today too. |
 | checkin.tapOther | Tik een ander om het te wijzigen. | Tap another to change it. |

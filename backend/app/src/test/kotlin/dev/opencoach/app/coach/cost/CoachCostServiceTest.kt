@@ -1,6 +1,6 @@
 package dev.opencoach.app.coach.cost
 
-import dev.opencoach.core.coach.port.ModelPurpose
+import dev.opencoach.core.shared.ModelPurpose
 import dev.opencoach.core.model.UserId
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

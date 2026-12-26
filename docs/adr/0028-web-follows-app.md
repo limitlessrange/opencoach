@@ -67,6 +67,8 @@ is already on the web. The settings parity audit (2026-11-30) found one web gap:
     or shadows where they differ today; the tokens stay the v4 tokens (designer owns `app/ui.css` and the anti-pattern
     tests). Segmented controls follow v4 D23 everywhere: surface2 track, the selected option surface + weight 640,
     never ink — including the check-in's `.ui-seg` and Voor | Achter on /body. Touch targets stay ≥ 44 px.
+    *(2026-12-24, #210: Voor | Achter is gone. The map shows front and back beside each other, as the app does, and
+    under each other at a much bigger text; `/body?from=today` is the page "Er doet iets pijn" with its way back.)*
 13. **No ⌘1–5 on the web (decision):** browsers reserve ⌘1–9 (and Ctrl+1–9) for their own tabs, so a page cannot own
     them reliably; Option/Alt+digits type characters on macOS. The web keeps the nav as its one way between tabs; no
     other tab shortcut is added. (The app keeps its ⌘1–5, ⌘N, ⌘J.)

@@ -10,11 +10,16 @@ import { useAdmin } from "@/components/week/useAdmin";
 import { useQuiet } from "@/components/week/useQuiet";
 import { useW } from "@/components/week/useW";
 import { getFeedback, getIntegrations, getNotificationDevices, getNotificationSettings, getSetup } from "@/lib/api";
+import { getSecurity, securityVerdict } from "@/lib/admin";
 import { useDisplay } from "@/lib/display";
+import { getRetention, rowValue } from "@/lib/retention";
+import { useKeyedRead } from "@/components/useKeyedRead";
 import { useFunctions } from "@/lib/functions";
 import { isPaused, whenText } from "@/lib/notify";
 import { fill } from "@/lib/planWords";
 import { refreshRead } from "@/lib/refresh";
+import { useHttpsState } from "./useHttpsState";
+import { useLoginOn } from "./useLoginOn";
 import "./coach-settings.css";
 
 /** Coach and Koppelingen mount together and share one read of /api/integrations (review: no second request). */
@@ -147,7 +152,37 @@ export function LinksGroup() {
  * titled "Gegevens", so the group draws no second heading with the same word (review: one heading per name).
  */
 export function DataGroup({ children }: { children: ReactNode }) {
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <KeepRow />
+      <ExportRow />
+    </>
+  );
+}
+
+/** "Hoe lang bewaren" (ADR 0049 section 2.6): above "Je gegevens downloaden", with login off too. The value stays empty while the read loads or after a failed one. */
+function KeepRow() {
+  const { keep } = useT();
+  const { outcome } = useKeyedRead("settings-keep", getRetention);
+  const value = outcome === null || "ok" in outcome ? null : rowValue(outcome, keep);
+  return (
+    <Section title={keep.title} flush>
+      <Row first href="/settings/bewaren" label={keep.title} value={value} />
+    </Section>
+  );
+}
+
+/** "Je gegevens downloaden" (ADR 0049 section 1.4): one navigating row under Gegevens, only with login on (nothing to ask a password with otherwise). */
+function ExportRow() {
+  const { account } = useT();
+  const on = useLoginOn();
+  if (on !== true) return null;
+  return (
+    <Section title={account.export.title} flush>
+      <Row first href="/settings/downloaden" label={account.export.title} value={null} />
+    </Section>
+  );
 }
 
 /** Beheer: admin only (the cards inside hide themselves too); nothing is drawn for anyone else. */
@@ -158,12 +193,21 @@ export function AdminGroup({ children }: { children: ReactNode }) {
   return <SettingsGroup title={settings.groups.admin}>{children}</SettingsGroup>;
 }
 
-/** Veiligheid (ADR 0046 section 1.5): one navigating row in Beheer, directly below the users card (it sits inside AdminGroup, so admin only). */
+/**
+ * Veiligheid (ADR 0046 section 1.5 and 5): one navigating row in Beheer, directly below the users card (it sits inside
+ * AdminGroup, so admin only). Its value is the page's own verdict (one more read when Beheer is drawn); while that loads,
+ * or when it fails, the row has no value and still opens the page. Nothing announces it.
+ */
 export function SecurityRow() {
   const { admin } = useT();
+  const s = admin.security;
+  const q = useQuiet("settings-security", getSecurity);
+  const https = useHttpsState();
+  const verdict = q.state === "ready" && https !== null ? securityVerdict(q.data, https) : null;
+  const value = verdict === null ? null : verdict.kind === "act" ? <strong className="st-act">{s.state.act}</strong> : verdict.kind === "unknown" ? s.state.unknown : s.state.ok;
   return (
-    <Section title={admin.security.title} flush>
-      <Row first href="/settings/veiligheid" label={admin.security.title} value={null} />
+    <Section title={s.title} flush>
+      <Row first href="/settings/veiligheid" label={s.title} value={value} />
     </Section>
   );
 }

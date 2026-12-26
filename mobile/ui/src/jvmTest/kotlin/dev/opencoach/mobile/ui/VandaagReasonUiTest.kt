@@ -180,6 +180,62 @@ class VandaagReasonUiTest {
         assertEquals(tops(without, PlatformA11y.Ax5, 3200), tops(careful, PlatformA11y.Ax5, 3200), "AX5")
     }
 
+    // ---- #309: the hero's first line ----
+
+    /** The day word and "Gereedheid 83 ›" of every call, at [width] and [scale] times the normal text: true when they stand beside each other. */
+    private fun heroLine(width: Int, scale: Float): List<Boolean> = CallLevel.entries.filter { it != CallLevel.UNKNOWN }.map { level ->
+        var beside = false
+        run(BehindNormal.json(level), width = width, a11y = PlatformA11y(scale = { scale }), height = 2600) { find ->
+            val where = "$level at $width, $scale"
+            val word = find(TodayTags.STAIR).single()
+            val ready = onAllNodesWithContentDescription("Gereedheid 83", useUnmergedTree = true).fetchSemanticsNodes().single()
+            beside = ready.top() < word.bottom()
+            if (beside) {
+                val gap = ready.positionInRoot.x - (word.positionInRoot.x + word.size.width)
+                assertTrue(gap >= 12 * density.density - 1f, "$where: at least 12 between the two (was $gap)")
+            } else assertEquals(word.positionInRoot.x, ready.positionInRoot.x, 1f, "$where: on its own line it starts at the left")
+            assertTrue(ready.positionInRoot.x + ready.size.width <= find(TodayTags.HERO).single().let { it.positionInRoot.x + it.size.width }, "$where: inside the hero")
+        }
+        beside
+    }
+
+    @Test
+    fun `the day word and the readiness keep 12 between them or stand under each other`() {
+        assertTrue(heroLine(393, 1f).all { it }, "beside each other on a phone of 393")
+        heroLine(320, 1f)
+        assertTrue(heroLine(320, 1.35f).any { !it }, "the largest normal text on 320 does not fit on one line")
+    }
+
+    /** The size, in sp, the first text node that starts with [start] is drawn at. */
+    private fun androidx.compose.ui.test.ComposeUiTest.sizeOf(start: String): Float {
+        val node = onAllNodes(androidx.compose.ui.test.hasText(start, substring = true), useUnmergedTree = true).fetchSemanticsNodes().first()
+        val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        node.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(out)
+        return (out.firstOrNull() ?: error("no layout for $start")).layoutInput.style.fontSize.value
+    }
+
+    @Test
+    fun `at the largest text size Gereedheid is never larger than the day word and is the subhead size at the usual one`() {
+        val day = 36.4f + 0.01f // dayWord at AX5, as TypeGrowthTest names it
+        run(BehindNormal.json(CallLevel.NORMAL), a11y = PlatformA11y.Ax5, height = 3200) { _ ->
+            assertTrue(sizeOf("Gereedheid") <= day, "the readiness (${sizeOf("Gereedheid")}) is at most the day word ($day)")
+        }
+        run(BehindNormal.json(CallLevel.NORMAL), height = 2000) { _ ->
+            assertEquals(15f, sizeOf("Gereedheid"), 0.01f, "the usual size is the subhead, untouched")
+        }
+    }
+
+    // ---- S31.6: the sentence of a state ----
+
+    @Test
+    fun `the sentence of a state is read by VoiceOver and is no link`() {
+        val evening = File(fixtures, "status-evening.json").readText()
+        run(evening) { find ->
+            assertTrue(find(TodayTags.BECAUSE).isEmpty(), "no link")
+            assertEquals("Body Battery 31 (je energievoorraad, 0–100): je lijf is toe aan slaap.", find(TodayTags.BECAUSE_PLAIN).single().label())
+        }
+    }
+
     // ---- S30: the headline beside a heavier session ----
 
     private fun normalDay(): String {
@@ -278,7 +334,8 @@ class VandaagReasonUiTest {
 
     @Test
     fun `each of two sessions has its own sign under its own row`() {
-        val a = session(81, PlanIntensity.HARD, start = "08:00")
+        // The page's clock stands at 12:00: a session at 08:00 would already say "tijd voorbij" (ADR 0048 R32) and change the label.
+        val a = session(81, PlanIntensity.HARD, start = "13:00")
         val b = session(85, PlanIntensity.NORMAL, start = "19:30")
         run(careful, week(a, b)) { find ->
             val signs = find(PLAN_SIGN_TAG).sortedBy { it.top() }

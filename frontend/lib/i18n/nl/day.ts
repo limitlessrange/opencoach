@@ -1,7 +1,8 @@
 // Day details, the call's wording, check-in words, shared UI primitives. Informal Dutch ("je"), see docs/design/glossary-nl.md.
 import type { FactorKey } from "@/lib/api";
 
-const unreachableLong = "De backend is nu niet bereikbaar.";
+// ADR 0048 §3 (R31): a server that does not answer is told in words for anyone, never "backend", never "draait hij"
+const unreachableLong = "Kan de server niet bereiken.";
 
 export const day = {
   pageTitle: "Dagdetails",
@@ -244,7 +245,7 @@ export const day = {
     noGarminCall: (you: string) => `${you}. Garmin heeft vandaag geen gereedheidsadvies om mee te vergelijken.`,
     withScore: (you: string, score: number) => `${you}, gereedheid ${score}.`,
     withAgreement: (you: string, score: number, agreement: string) => `${you}, gereedheid ${score}: ${agreement}.`,
-    saveUnreachable: "De backend is niet bereikbaar. Je antwoorden staan er nog; probeer opnieuw als hij draait.",
+    saveUnreachable: "Kan de server niet bereiken. Je antwoorden staan er nog; probeer het zo nog eens.",
     saveRejected: "Opslaan mislukt: de waarden zijn niet geaccepteerd. Laad de pagina opnieuw en probeer het nog eens.",
     saveFailed: "Je check-in opslaan is niet gelukt. Je antwoorden staan er nog; probeer opnieuw.",
     saving: "Opslaan…",
@@ -329,14 +330,14 @@ export const day = {
   },
 
   // Errors (lib/errors.ts) and API messages (lib/api.ts)
-  errors: { unreachable: unreachableLong, hint: "Controleer of hij draait en laad de pagina opnieuw." },
+  errors: { unreachable: unreachableLong, hint: "Probeer het zo nog eens." },
   api: {
     networkError: "Netwerkfout",
     requestFailed: (status: number) => `Verzoek mislukt (${status})`,
     unexpected: (status: number) => `Onverwacht antwoord (${status})`,
     invalidResponse: "Ongeldig antwoord",
     syncDisabled: "Synchroniseren staat uit.",
-    unreachableRunning: "De backend is niet bereikbaar. Draait hij wel?",
+    unreachableRunning: "Kan de server niet bereiken. Probeer het zo nog eens.",
     blocked: "Het verzoek is geblokkeerd. Laad de pagina opnieuw en probeer het nog eens.",
     invalidFormat: "Deze sleutel heeft een ongeldig formaat: gebruik 1 tot 512 tekens zonder spaties of stuurtekens.",
     managedByEnvironment: "De sleutel wordt beheerd via de omgevingsvariabele GARMIN_PERSONAL_API_KEY en kan hier niet worden aangepast.",

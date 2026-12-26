@@ -11,7 +11,7 @@ session, and does not offer to go on in this one (retros 055, 056, 058 each ran 
    "Not verified" item, this deliverable's and the previous retro's open ones, with the event that will close it; every
    agent's `Self-assessment`; user corrections; a usage table from
    `python3 -I tools/usage-report.py ~/.claude/projects/<slug>/<session-id> --since <deliverable start>` (main session id; in T3 Code the last
-   segment of the scratchpad path) ($eq per role/model, idle cache re-writes, summaries per teammate).
+   segment of the scratchpad path) ($eq per role/model, idle cache re-writes, summaries per teammate); a `delegate_task` child has a session file of its own: run it per child.
 2. **Analysis**: run `agentic-specialist` with the pack. It returns: went well; went wrong (evidence + root cause:
    brief / context / model / tooling / missing standard / technology); exact proposed edits; ≤ 3 measurable experiments.
 3. **Decide and apply** (lead): accept or reject each proposal with a reason; apply; consistency check (every file in

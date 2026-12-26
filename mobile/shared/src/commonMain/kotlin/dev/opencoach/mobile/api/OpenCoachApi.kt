@@ -5,15 +5,19 @@ import dev.opencoach.mobile.auth.truncateLabel
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
+import io.ktor.utils.io.readAvailable
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -92,6 +96,9 @@ const val FUNCTIONS_TIMEOUT_MS = 10_000L
  */
 const val SAVE_TIMEOUT_MS = 10_000L
 
+/** The export download has no request timeout (ADR 0049 section 1.4); a stream that sends nothing for this long has stopped. */
+const val EXPORT_SOCKET_TIMEOUT_MS = 60_000L
+
 /** The first session check: 4 s to connect, 8 s in all; then the app says the server cannot be reached (the engine's own limit is about 60 s). */
 const val SESSION_CONNECT_TIMEOUT_MS = 4_000L
 const val SESSION_TIMEOUT_MS = 8_000L
@@ -145,11 +152,13 @@ class OpenCoachApi(
     }
 
     /** ADR 0018: the token of a new session. A mutation: carries the app Origin. [label] is cut to 60 characters. */
-    suspend fun login(username: String, password: String, label: String): String =
+    suspend fun login(username: String, password: String, label: String, code: String? = null): String =
         call<LoginResponse>(HttpMethod.Post, "/api/auth/login") {
             header(HttpHeaders.Origin, APP_ORIGIN)
             contentType(ContentType.Application.Json)
-            setBody(LoginInput(username, password, "APP", truncateLabel(label)))
+            // ADR 0049 section 3.3: `code` goes only once the server asked for it (SECOND_FACTOR_REQUIRED).
+            if (code == null) setBody(LoginInput(username, password, "APP", truncateLabel(label)))
+            else setBody(LoginInputWithCode(username, password, "APP", truncateLabel(label), code))
         }.token
 
     /** ADR 0018: ends the current session on the server. The caller drops the token whatever happens. */
@@ -176,7 +185,7 @@ class OpenCoachApi(
     }
     suspend fun workout(id: Long): WorkoutDetail = get("/api/workouts/$id")
 
-    // ---- ADR 0031 section 6: notification settings, devices and the feel (the app edits them; it never subscribes) ----
+    // ---- ADR 0031 section 6: notification settings, devices and the feel (the app edits them and, since ADR 0050, registers this phone) ----
 
     suspend fun notificationSettings(): NotificationSettings = get("/api/notifications/settings")
     /** The whole settings object; the answer is the effective settings. 400 invalid values. */
@@ -189,6 +198,10 @@ class OpenCoachApi(
     /** `morning` | `7d` | null (resume); answers the settings. */
     suspend fun pauseNotifications(until: String?): NotificationSettings = post("/api/notifications/pause", PauseInput(until))
     suspend fun notificationDevices(): List<NotificationDevice> = get("/api/notifications/devices")
+    /** ADR 0050 P6: where this server sends app notifications (`relay` null = it does not); a 404 is an older server. */
+    suspend fun appPush(): AppPushInfo = get("/api/notifications/app-push")
+    /** ADR 0050 P6: registers this phone (an app session only); the same endpoint again moves the row to the caller's session. */
+    suspend fun subscribeDevice(input: SubscribeInput): NotificationDevice = post("/api/notifications/devices", input)
     /** Only the given fields go. The answer is not read (the caller reads the list again). */
     suspend fun patchNotificationDevice(id: String, enabled: Boolean? = null, label: String? = null) {
         send(HttpMethod.Patch, "/api/notifications/devices/${id.encodeURLPathPart()}") {
@@ -211,6 +224,9 @@ class OpenCoachApi(
             // ADR 0031 A3.4: the forms always send `note`; null clears it (a missing key would keep the stored note).
             put("note", if (note.isNullOrBlank()) JsonNull else JsonPrimitive(note))
         })
+    /** The one-tap answer under the coach's note (ADR 0027 N8): the label only, so a stored note stays (ADR 0031 A3.4). */
+    suspend fun putFeelLabel(activityId: Long, feel: Feel): WorkoutFeel =
+        put("/api/workouts/$activityId/feel", buildJsonObject { put("feel", JsonPrimitive(feel.name)) })
     /** 204 | 409 outside the window. */
     suspend fun deleteFeel(activityId: Long) { send(HttpMethod.Delete, "/api/workouts/$activityId/feel") { header(HttpHeaders.Origin, APP_ORIGIN) } }
 
@@ -331,6 +347,10 @@ class OpenCoachApi(
     suspend fun energyCategories(): EnergyCategories = get("/api/energy/categories")
     /** 201 the category | 400 CATEGORY_INVALID (`field` name | icon) | 409 CATEGORY_LIMIT | 409 CATEGORY_EXISTS | 409 ENERGY_CONSENT_REQUIRED. */
     suspend fun postEnergyCategory(name: String, icon: EnergyIcon): EnergyOwnCategory = post("/api/energy/categories", EnergyCategoryInput(name, icon))
+    /** `PUT /api/energy/categories/{id}` (#94, ADR 0034): 200 the category | 400 CATEGORY_INVALID (`field`) | 404 CATEGORY_NOT_FOUND | 409 CATEGORY_EXISTS | 409 ENERGY_CONSENT_REQUIRED. */
+    suspend fun putEnergyCategory(id: Int, name: String, icon: EnergyIcon): EnergyOwnCategory = put("/api/energy/categories/$id", EnergyCategoryInput(name, icon))
+    /** `DELETE /api/energy/categories/{id}` (#94): 204 | 404 CATEGORY_NOT_FOUND | 409 ENERGY_CONSENT_REQUIRED. What was logged keeps its name on the day. */
+    suspend fun deleteEnergyCategory(id: Int) { send(HttpMethod.Delete, "/api/energy/categories/$id") { header(HttpHeaders.Origin, APP_ORIGIN) } }
     /** Create-or-update by the client's uuid, so a retry or a double tap is one row. 400 MOMENT_INVALID (`field`) | 409 ENERGY_CONSENT_REQUIRED. */
     suspend fun putEnergyMoment(id: String, body: EnergyMomentInput): EnergyMomentSaved = put("/api/energy/moments/${id.encodeURLPathPart()}", body)
     /** 204, also when there is no such moment; allowed at any time. */
@@ -455,9 +475,177 @@ class OpenCoachApi(
     suspend fun putAdminMealie(defaultUrl: String?): AdminSetup = put("/api/admin/mealie", AdminMealieInput(defaultUrl))
 
     /** ADR 0018: 204 | 400 PASSWORD_TOO_SHORT, PASSWORD_TOO_LONG, PASSWORD_UNCHANGED | 401 INVALID_CREDENTIALS | 429 TOO_MANY_ATTEMPTS. Ends your OTHER sessions. */
-    suspend fun changePassword(current: String, new: String) { sendJson(HttpMethod.Put, "/api/auth/password", PasswordInput(current, new)) }
+    suspend fun changePassword(current: String, new: String, code: String? = null) {
+        // ADR 0049 section 3.3: `code` goes only once the server asked for it; null leaves the field out of the JSON.
+        if (code == null) sendJson(HttpMethod.Put, "/api/auth/password", PasswordInput(current, new))
+        else sendJson(HttpMethod.Put, "/api/auth/password", PasswordInputWithCode(current, new, code))
+    }
     /** ADR 0018: ends all your sessions, this one included (204). The caller drops the token. */
     suspend fun logoutAll() { send(HttpMethod.Post, "/api/auth/logout-all") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+
+    // ---- ADR 0049 section 3.2 (#47): your devices ----
+
+    /** `GET /api/auth/sessions`: the sessions of this person. 404 AUTH_DISABLED without logins; 404 without a code = an older server. */
+    suspend fun sessions(): DeviceSessions = get("/api/auth/sessions")
+
+    /** `DELETE /api/auth/sessions/{id}`: 204. 404 SESSION_NOT_FOUND (also another person's) and 409 SESSION_IS_CURRENT reach the caller as [ApiException]. */
+    suspend fun endSession(id: Long) { send(HttpMethod.Delete, "/api/auth/sessions/$id") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+
+    /** `POST /api/auth/sessions/end-others`: 204, every session but this one is gone. */
+    suspend fun endOtherSessions() { send(HttpMethod.Post, "/api/auth/sessions/end-others") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+
+    // ---- ADR 0049 section 3.2 (#47): the second step ----
+
+    /** `GET /api/auth/second-factor`. 404 AUTH_DISABLED without logins; 404 without a code = an older server. */
+    suspend fun secondFactor(): SecondFactorState = get("/api/auth/second-factor") { secondTimeout() }
+
+    // The page leaves nobody behind a dead connection: confirm, new codes and the state read give up after SAVE_TIMEOUT_MS (both timeouts: the Darwin
+    // engine maps only the socket one, R24.7). A timeout is a lost answer, which the page says (`second.codesUnseen`).
+    private fun HttpRequestBuilder.secondTimeout() { timeout { requestTimeoutMillis = SAVE_TIMEOUT_MS; socketTimeoutMillis = SAVE_TIMEOUT_MS } }
+
+    /** `POST .../setup`: the key and the link. 409 SECOND_FACTOR_ON | 401 INVALID_CREDENTIALS | 429 | 503 SECRETS_KEY_MISSING | 403 DEMO_READ_ONLY. */
+    suspend fun startSecondFactor(password: String): SecondFactorSetup = post("/api/auth/second-factor/setup", SecondFactorSetupRequest(password))
+
+    /** `POST .../confirm`: the ten recovery codes, once. 401 SECOND_FACTOR_INVALID | 409 SECOND_FACTOR_ON or SECOND_FACTOR_NOT_STARTED. */
+    suspend fun confirmSecondFactor(code: String): RecoveryCodes = post("/api/auth/second-factor/confirm", SecondFactorConfirmRequest(code)) { secondTimeout() }
+
+    /** `POST .../recovery-codes`: ten new codes, the old ones are gone. 409 SECOND_FACTOR_OFF | 401 INVALID_CREDENTIALS or SECOND_FACTOR_INVALID. */
+    suspend fun newRecoveryCodes(password: String, code: String): RecoveryCodes =
+        post("/api/auth/second-factor/recovery-codes", SecondFactorProofRequest(password, code)) { secondTimeout() }
+
+    /** `POST .../off`: 204. 409 SECOND_FACTOR_OFF | 401 INVALID_CREDENTIALS or SECOND_FACTOR_INVALID. */
+    suspend fun turnOffSecondFactor(password: String, code: String) { sendJson(HttpMethod.Post, "/api/auth/second-factor/off", SecondFactorProofRequest(password, code)) }
+
+    // ---- ADR 0049 section 2.5 (#46): how long your data stays ----
+
+    private fun checked(r: Retention): Retention = if (r.valid) r else throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200)
+
+    /** `GET /api/account/retention`. A number the ADR does not list is [ApiException.Kind.INVALID_RESPONSE]. */
+    suspend fun retention(): Retention = checked(get("/api/account/retention"))
+
+    /**
+     * `GET /api/account/retention/preview?history=12` (or `chats=3`): only the group asked for. An answer without that group's numbers is no preview
+     * (INVALID_RESPONSE), so no confirmation card can open without numbers.
+     */
+    suspend fun retentionPreview(group: String, months: Int): RetentionPreview {
+        val p: RetentionPreview = get("/api/account/retention/preview?$group=$months")
+        val whole = if (group == "history") p.history != null else p.chats != null
+        if (!whole) throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200)
+        return p
+    }
+
+    /**
+     * `PUT /api/account/retention`: ONLY the tapped [group] (`history` or `chats`) and `confirmed`; the other key is absent, so the server leaves that
+     * choice alone. [months] null is an explicit null = keep everything. 409 RETENTION_CONFIRM_REQUIRED for a shorter period without [confirmed].
+     */
+    suspend fun putRetention(group: String, months: Int?, confirmed: Boolean): Retention {
+        val body = buildJsonObject {
+            put(group, months?.let { JsonPrimitive(it) } ?: JsonNull)
+            put("confirmed", confirmed)
+        }
+        return checked(put<JsonObject, Retention>("/api/account/retention", body))
+    }
+
+    // ---- ADR 0046 section 2.3 (#41): keep routes ----
+
+    private fun routesOn(r: RoutesState): Boolean = r.on ?: throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200)
+
+    /** `GET /api/account/routes` -> `{"on":bool}`. An answer without a boolean is INVALID_RESPONSE; 404 (an older server) reaches the caller as [ApiException]. */
+    suspend fun routes(): Boolean = routesOn(get("/api/account/routes"))
+
+    /**
+     * `PUT /api/account/routes`: turning on sends `{"on":true}`; turning off sends `{"on":false,"confirmed":true}` (the person was asked first). Answers the stored
+     * value. 409 ROUTES_CONFIRM_REQUIRED and 403 DEMO_READ_ONLY reach the caller as [ApiException].
+     */
+    suspend fun putRoutes(on: Boolean): Boolean {
+        val body = buildJsonObject {
+            put("on", on)
+            if (!on) put("confirmed", true)
+        }
+        return routesOn(put<JsonObject, RoutesState>("/api/account/routes", body))
+    }
+
+    // ---- ADR 0049 section 1.3 (#45): download your data, delete your account ----
+
+    /** `GET /api/account`: what deleting would say. 404 AUTH_DISABLED without logins; 404 without a code = an older server. */
+    suspend fun account(): AccountState = get("/api/account")
+
+    /** `POST /api/account/export`: the one-time ticket. 401 INVALID_CREDENTIALS | 429 TOO_MANY_ATTEMPTS or EXPORT_LIMIT | 409 EXPORT_BUSY | 403 DEMO_READ_ONLY. */
+    suspend fun requestExport(password: String, lang: String, code: String? = null): ExportTicket =
+        if (code == null) post("/api/account/export", ExportRequest(password, lang)) else post("/api/account/export", ExportRequestWithCode(password, lang, code))
+
+    /** `POST /api/account/delete`: 204 | 409 OWNER_PROTECTED or LAST_ADMIN | 401 INVALID_CREDENTIALS | 429 TOO_MANY_ATTEMPTS | 403 DEMO_READ_ONLY. */
+    suspend fun deleteAccount(password: String, code: String? = null) {
+        if (code == null) sendJson(HttpMethod.Post, "/api/account/delete", DeleteRequest(password))
+        else sendJson(HttpMethod.Post, "/api/account/delete", DeleteRequestWithCode(password, code))
+    }
+
+    /**
+     * `GET /api/account/export/{ticket}`: the zip, streamed in chunks of [dev.opencoach.mobile.export.EXPORT_CHUNK_BYTES] into the file [openFile] makes and
+     * never held whole. No request timeout (a 300 MB body takes minutes) and a socket timeout of [EXPORT_SOCKET_TIMEOUT_MS]. A refusal (404
+     * EXPORT_TICKET_GONE, 409 EXPORT_BUSY, 401) throws like any call, before a file exists. The file is made only after a 200, from the server's file
+     * name. A body that ends early (a dropped connection, a server that stopped without closing the zip) throws [ApiException.Kind.INVALID_RESPONSE]
+     * with status 200, and so does any failure while it is written; then, and when the call is cancelled, the half file is deleted here. A file that
+     * is returned is closed and whole.
+     */
+    suspend fun downloadExport(ticket: String, openFile: (name: String) -> dev.opencoach.mobile.export.ExportFile): dev.opencoach.mobile.export.ExportFile {
+        val sent = tokens?.get()
+        try {
+            return http.prepareGet(base + "/api/account/export/" + ticket.encodeURLPathPart()) {
+                header(HttpHeaders.Accept, "application/zip, application/json;q=0.5")
+                bearer(sent)
+                timeout { requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS; socketTimeoutMillis = EXPORT_SOCKET_TIMEOUT_MS }
+            }.execute { response ->
+                if (!response.status.isSuccess()) {
+                    val problem = problem(response)
+                    dropSession(response.status.value, problem?.code, sent)
+                    val retry = response.headers[HttpHeaders.RetryAfter]?.trim()?.toLongOrNull()
+                    throw ApiException(ApiException.Kind.HTTP, response.status.value, problem?.code, retryAfterSeconds = retry)
+                }
+                val file = try {
+                    openFile(dev.opencoach.mobile.export.ExportName.from(response.headers[HttpHeaders.ContentDisposition]))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200, cause = e)
+                }
+                try {
+                    val end = dev.opencoach.mobile.export.ZipEnd()
+                    try {
+                        // Off the caller's thread (on iOS the page's scope is the main thread): 300 MB of chunk writes and the zip tail check must not freeze the screen.
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                            val channel = response.bodyAsChannel()
+                            val buffer = ByteArray(dev.opencoach.mobile.export.EXPORT_CHUNK_BYTES)
+                            while (true) {
+                                val n = channel.readAvailable(buffer, 0, buffer.size)
+                                if (n < 0) break
+                                file.write(buffer, n)
+                                end.push(buffer, n)
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200, cause = e)
+                    }
+                    val promised = response.headers[HttpHeaders.ContentLength]?.trim()?.toLongOrNull()
+                    if ((promised != null && promised != end.bytesSeen) || !end.isComplete()) throw ApiException(ApiException.Kind.INVALID_RESPONSE, 200)
+                    file.close()
+                    file
+                } catch (e: Throwable) {
+                    // A half file never reaches the share sheet: whatever ended this (an early end, an error, the page left), it goes.
+                    file.delete()
+                    throw e
+                }
+            }
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw ApiException(ApiException.Kind.NETWORK, cause = e)
+        }
+    }
 
     /** ADR 0019 section 6 (ADMIN): users, ordered by id. */
     suspend fun adminUsers(): List<AdminUser> = get("/api/admin/users")
@@ -467,6 +655,8 @@ class OpenCoachApi(
     suspend fun setUserDisabled(id: Long, disabled: Boolean) { sendJson(HttpMethod.Put, "/api/admin/users/$id/disabled", DisabledInput(disabled)) }
     suspend fun resetUserPassword(id: Long, initialPassword: String) { sendJson(HttpMethod.Put, "/api/admin/users/$id/password", InitialPasswordInput(initialPassword)) }
     suspend fun deleteUser(id: Long) { send(HttpMethod.Delete, "/api/admin/users/$id") { header(HttpHeaders.Origin, APP_ORIGIN) } }
+    /** ADR 0049 section 3.2 (ADMIN): turns another person's second step off; they are logged out everywhere. 404 USER_NOT_FOUND. */
+    suspend fun resetUserSecondFactor(id: Long) { send(HttpMethod.Delete, "/api/admin/users/$id/second-factor") { header(HttpHeaders.Origin, APP_ORIGIN) } }
     suspend fun dismissSetup() { send(HttpMethod.Post, "/api/setup/dismiss") { header(HttpHeaders.Origin, APP_ORIGIN) } }
 
     /** `week` = "2026-W49"; null = the current ISO week in the server's zone. */
@@ -752,11 +942,12 @@ class OpenCoachApi(
             more()
         }
 
-    private suspend inline fun <reified B : Any, reified T> post(path: String, body: B): T =
+    private suspend inline fun <reified B : Any, reified T> post(path: String, body: B, crossinline more: HttpRequestBuilder.() -> Unit = {}): T =
         call(HttpMethod.Post, path) {
             header(HttpHeaders.Origin, APP_ORIGIN)
             contentType(ContentType.Application.Json)
             setBody(body)
+            more()
         }
 
     /** A write whose answer has no body (204). */

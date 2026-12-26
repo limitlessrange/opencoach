@@ -2,16 +2,16 @@ package dev.opencoach.app.coach.model
 
 import dev.opencoach.app.integrations.OutboundException
 import dev.opencoach.app.integrations.OutboundHttp
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ModelUsage
-import dev.opencoach.core.coach.port.ToolCall
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ModelUsage
+import dev.opencoach.core.shared.ToolCall
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper

@@ -12,6 +12,7 @@ export function LanguageCard() {
   return (
     <Section title={common.language.title}>
       <Segmented
+        className="st-lang"
         legend={common.language.title}
         hideLegend
         name="gc-lang"

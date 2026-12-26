@@ -11,7 +11,11 @@ import java.time.LocalDate
 interface JournalRepository : JournalEntryQueries {
     fun find(userId: UserId, date: LocalDate, item: JournalItem): JournalEntry?
 
-    /** As [find], and locks the row until the surrounding transaction ends (read-modify-write of `parts`, ADR 0016 section 4). */
+    /**
+     * As [find], and locks the row until the surrounding transaction ends (read-modify-write of `parts`, ADR 0016 section 4). Also
+     * when there is no row yet: a second caller waits until the first one's transaction ends and then finds the row it made (ADR 0048
+     * R15). No signature change: the adapter keeps the lock.
+     */
     fun findForUpdate(userId: UserId, date: LocalDate, item: JournalItem): JournalEntry?
 
     /**

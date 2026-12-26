@@ -50,17 +50,18 @@
   <article class="wrap prose">
     <!-- Source: PRIVACY.md, the "Nederlands" half, verbatim. Change PRIVACY.md and both privacy pages in one commit. -->
     <h1>Privacy</h1>
-    <p class="updated">Laatst bijgewerkt: 16 december 2026</p>
+    <p class="updated">Laatst bijgewerkt: 23 december 2026</p>
 
     <p class="intro">OpenCoach is een app voor iPhone en iPad en een webapp. Beide praten alleen met <strong>een OpenCoach-server die je
     kiest</strong>: je eigen server, die van iemand die je vertrouwt, of de openbare demoserver met verzonnen gegevens. De maker
     van OpenCoach host geen server met jouw gegevens.</p>
 
     <h2>Wat de maker van OpenCoach ontvangt</h2>
-    <p>Geen gegevens uit de app. De app bevat geen analytics, geen advertenties, geen tracking en geen eigen
-    crashrapportage. Alleen via Apple kan de maker iets zien: anonieme crashrapporten als je in iOS "Deel met
-    app-ontwikkelaars" hebt aangezet, en in de bèta de feedback en schermafbeeldingen die je zelf via TestFlight
-    instuurt. Daarvoor geldt ook het privacybeleid van Apple.</p>
+    <p>Geen gezondheidsgegevens. De app bevat geen analytics, geen advertenties, geen tracking en geen eigen
+    crashrapportage. Zet je meldingen aan in de app, dan lopen die via een doorgeefserver van de maker; zie "Meldingen".
+    Verder kan de maker alleen via Apple iets zien: anonieme crashrapporten als je in iOS "Deel met app-ontwikkelaars"
+    hebt aangezet, en in de bèta de feedback en schermafbeeldingen die je zelf via TestFlight instuurt. Daarvoor geldt
+    ook het privacybeleid van Apple.</p>
 
     <h2>Wat er naar jouw server gaat</h2>
     <p>Alles wat je in de app invult of laat ophalen, staat op de server die je hebt gekozen: je account, check-ins,
@@ -68,7 +69,9 @@
     gegevens. Draai je hem zelf, dan ben jij dat.</p>
     <ul>
       <li><strong>Garmin.</strong> Als je een Garmin-sleutel invult, haalt je server daarmee je eigen gegevens op bij Garmin Connect.
-      De sleutel staat alleen op je server.</li>
+      De sleutel staat alleen op je server. De ruwe gegevens zoals Garmin ze stuurt, wist je server na 90 dagen en het bestand
+      van een training na een dag, tenzij de beheerder iets anders instelt. Wat je in de app ziet, blijft. Je kiest zelf of je
+      server routes bewaart; dat gebeurt zonder het stuk rond het begin en het einde.</li>
       <li><strong>Camera en foto's.</strong> De camera scant barcodes en maakt een foto van je eten. Een foto van eten gaat via je server
       naar het taalmodel dat op die server is ingesteld, alleen om te schatten wat erop staat, en wordt niet bewaard: niet
       op de telefoon en niet op de server. Een barcode, of het merk en de naam van een product, zoekt je server op bij Open
@@ -80,8 +83,13 @@
       ook de voorwaarden van die dienst.</li>
       <li><strong>Feedback.</strong> Als je server feedback aan heeft staan, wordt je bericht (met je gebruikersnaam en, als je dat kiest,
       een schermafbeelding) een melding in de GitHub-repository die de beheerder heeft ingesteld.</li>
-      <li><strong>Meldingen.</strong> Pushmeldingen in de webapp lopen via de pushdienst van je browser. Ze bevatten geen gewicht, eten,
-      slaap of andere gezondheidsgegevens; hooguit trainingscijfers (afstand, duur) als je dat zelf aanzet.</li>
+      <li><strong>Meldingen.</strong> Meldingen in de webapp lopen via de pushdienst van je browser. Meldingen in de iPhone- en iPad-app lopen
+      via een doorgeefserver van de maker (push.opencoach.nl, achter Cloudflare) en via Apple. Je eigen server versleutelt
+      de tekst, en alleen je telefoon kan die lezen. De doorgeefserver, Cloudflare en Apple zien wel dat er een melding
+      komt, wanneer, en het adres van je telefoon bij Apple. De doorgeefserver en Cloudflare zien ook het adres van je
+      server. De doorgeefserver slaat niets op schijf op.
+      In een melding staat nooit je gewicht, wat je at of hoe je sliep. Er kan wel in staan dat je energie laag was.
+      Trainingscijfers en het getal van je energie staan er alleen in als je dat zelf aanzet.</li>
     </ul>
 
     <h2>Op je telefoon</h2>
@@ -98,12 +106,15 @@
     geen arts of andere zorgverlener.</p>
 
     <h2>Jouw rechten</h2>
-    <p>Je gegevens staan op de server die je kiest; inzien, verbeteren en verwijderen regel je met de beheerder van die
-    server. Vragen over deze verklaring of over de app: <strong><a href="mailto:opencoach@orlandosmits.nl">opencoach@orlandosmits.nl</a></strong>.</p>
+    <p>Je gegevens staan op de server die je kiest. Log je daar in en heeft de server een versie die nieuw genoeg is, dan kun je
+    in Instellingen je gegevens downloaden. Niet in dat bestand: wachtwoorden, sleutels, de geheime links van je agenda's, de
+    apparaten waarop je bent ingelogd en de adressen voor je meldingen. Je kunt er ook je account met al je gegevens
+    verwijderen, behalve als je de eigenaar of de enige beheerder van de server bent. In oudere back-ups van de server staan
+    je gegevens dan nog, en feedback die je stuurde, kan op GitHub blijven staan. Voor de rest ga je naar de beheerder van
+    die server. Vragen over deze verklaring of over de app: <strong><a href="mailto:opencoach@orlandosmits.nl">opencoach@orlandosmits.nl</a></strong>.</p>
 
     <h2>Wijzigingen</h2>
-    <p>Als er iets verandert (bijvoorbeeld pushmeldingen via Apple), passen we deze pagina aan en zetten we de datum bovenaan
-    bij.</p>
+    <p>Als er iets verandert, passen we deze pagina aan en zetten we de datum bovenaan bij.</p>
 
     <p class="back"><a href="/">Naar de startpagina</a></p>
   </article>

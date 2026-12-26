@@ -3,12 +3,14 @@ package dev.opencoach.mobile
 import dev.opencoach.mobile.api.ApiJson
 import dev.opencoach.mobile.api.CoachConnection
 import dev.opencoach.mobile.api.CoachModelsInput
+import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.state.CoachStore
 import dev.opencoach.mobile.state.ModelForm
 import dev.opencoach.mobile.state.ModelList
 import dev.opencoach.mobile.state.ModelPreset
 import dev.opencoach.mobile.state.Msg
 import dev.opencoach.mobile.state.Slot
+import dev.opencoach.mobile.text.FormText
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -281,7 +283,9 @@ class ModelPickerTest {
         r.form.choosePreset(ModelPreset.OLLAMA)
         r.form.setUrl("")
         r.tap()
-        assertEquals(Msg.INVALID_URL_MODEL, r.form.errorAt(Slot.ADDRESS)?.msg)
+        val error = r.form.errorAt(Slot.ADDRESS)
+        assertEquals(Msg.MODEL_URL_REQUIRED, error?.msg)
+        assertEquals("Vul het adres van de server in.", error?.let { FormText.message(it, Lang.NL) })
         advanceUntilIdle()
         assertEquals(0, r.server.seen.size)
     }

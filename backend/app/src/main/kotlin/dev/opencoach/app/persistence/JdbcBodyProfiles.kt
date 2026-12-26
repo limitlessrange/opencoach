@@ -3,8 +3,8 @@ package dev.opencoach.app.persistence
 import dev.opencoach.core.food.BodyActivity
 import dev.opencoach.core.food.BodyProfile
 import dev.opencoach.core.food.BodySex
+import dev.opencoach.core.food.port.BodyProfiles
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BodyProfiles
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 

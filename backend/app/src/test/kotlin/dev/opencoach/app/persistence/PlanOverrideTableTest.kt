@@ -1,14 +1,15 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WorkoutStatus
-import dev.opencoach.core.port.OverrideKind
-import dev.opencoach.core.port.OverrideSession
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.OverrideKind
+import dev.opencoach.core.planner.port.OverrideSession
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

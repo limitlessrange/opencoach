@@ -13,14 +13,14 @@
 .ob-caption { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .ob-h1 { margin: 0; font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; text-wrap: balance; outline: none; }
 .ob-h1:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-@media (min-width: 700px) { .ob-h1 { font-size: 2.25rem; line-height: 1.1111; } }
+@media (min-width: 43.75rem) { .ob-h1 { font-size: 2.25rem; line-height: 1.1111; } }
 .ob-h2 { margin: 0; font-size: var(--fs-title); line-height: 1.35; font-weight: 680; }
 .ob-lede { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--ink2); }
 .ob-lede.ob-ink { color: var(--ink); }
 .ob-sub { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
 .ob-foot { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
 .ob-today { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); display: none; }
-@media (min-width: 700px) { @container ob (max-width: 899.98px) { .ob-today { display: block; } } }
+@media (min-width: 43.75rem) { @container ob (max-width: 56.249rem) { .ob-today { display: block; } } }
 
 /* Welkom: the three steps as a plain ruled list: no numerals, no icons, no checkmarks */
 .ob-steps { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
@@ -30,7 +30,7 @@
 .ob-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-2); }
 .ob-primary { min-height: max(52px, var(--tap-min)); }
 .ob-plain { min-height: var(--tap-min); font-weight: 600; color: var(--ink); }
-.ob-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); }
+.ob-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); overflow-wrap: anywhere; }
 .ob-err { margin-top: calc(-1 * var(--sp-2)); }
 .ob-result { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink); }
 .ob-retry { padding-inline: var(--sp-1); }
@@ -65,7 +65,7 @@
 
 /* the preview chrome: below 700 px only step 2 draws the tab bar (opaque, inert), with its caption and line above it */
 .ob-nav { pointer-events: none; }
-@media (max-width: 699.98px) {
+@media (max-width: 43.749rem) {
   .ob-nav:not(.ob-nav-phone) { display: none; }
   .ob-nav .ui-tabs li { transition: flex-grow 220ms var(--ease), opacity 160ms ease-out; }
   .ob-nav .ui-tabs li[data-on="false"] { flex-grow: 0; opacity: 0; overflow: hidden; }
@@ -75,22 +75,23 @@
 }
 .ob-tabcap-cap { margin: 0; font-size: var(--fs-caption); line-height: 1.2; font-weight: 560; color: var(--ink3); }
 .ob-tabcap-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
-@media (min-width: 700px) {
+@media (min-width: 43.75rem) {
   .ob-tabcap { display: none; }
   .ob-nav .ui-tabs li { transition: max-height 220ms var(--ease), opacity 160ms ease-out; max-height: 44px; }
   .ob-nav .ui-tabs li[data-on="false"] { max-height: 0; opacity: 0; overflow: hidden; }
   .ob-nav .ui-tabs { gap: 0; }
 }
 
-/* wide (the content box, not the viewport, is 900 px or more): step 2 gets its third area, the live Vandaag */
+/* wide (the content box, not the viewport, is 56.25rem or more: 900 px at the usual text, further on with a bigger one, since the first column
+   is in rem too): step 2 gets its third area, the live Vandaag */
 .ob-preview { display: none; }
-@container ob (min-width: 900px) {
+@container ob (min-width: 56.25rem) {
   .ob-flow[data-step="FUNCTIONS"] .ob-cols { grid-template-columns: minmax(0, 38rem) minmax(0, 1fr); }
   .ob-preview { display: block; position: sticky; top: var(--sp-2); }
   .ob-today { display: none !important; }
 }
 /* E63 / D6: the preview is a picture, so Vandaag's own ink capsule (the prompt slot) is not drawn in it */
-/* R3 MUST 1: the preview page sits in the app shell's grid (228px sidebar + content from 700px) without a content slot, so it spans both
+/* R3 MUST 1: the preview page sits in the app shell's grid (sidebar + content from 700px) without a content slot, so it spans both
    columns (as auth.css does for /login); the frame beside the column keeps Vandaag's own 1240px cap */
 [data-ob-preview] { grid-column: 1 / -1; min-width: 0; }
 .ob-preview { max-width: 1240px; }

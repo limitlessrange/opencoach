@@ -5,6 +5,7 @@ import { getGarminMode, getHome, getStatus, type GarminMode, type Home, type Sta
 import { lastFunctionsView } from "@/lib/functions";
 import { readStarted } from "@/lib/checkinSaver";
 import { onRefresh } from "@/lib/refresh";
+import { useDayChange } from "@/components/useDayChange";
 
 export type TodayState =
   | { kind: "loading" }
@@ -107,17 +108,19 @@ export function useStatusOnly() {
     setState({ kind: "loading" });
     setAttempt((n) => n + 1);
   }, []);
-  /** A quiet re-read (the freshness control); resolves to whether it landed. */
-  const reread = useCallback(
-    (): Promise<boolean> =>
-      getStatus().then(
-        (status) => {
-          setState({ kind: "ready", status });
-          return true;
-        },
-        () => false,
-      ),
-    [],
-  );
+  /** A quiet re-read (the freshness control, a new day); resolves to whether it landed. Only the newest quiet read lands. */
+  const quiet = useRef(0);
+  const reread = useCallback((): Promise<boolean> => {
+    const read = ++quiet.current;
+    return getStatus().then(
+      (status) => {
+        if (read === quiet.current) setState({ kind: "ready", status });
+        return true;
+      },
+      () => false,
+    );
+  }, []);
+  // ADR 0048 R27: left open over midnight, the page reads again (quietly: what is open stays open)
+  useDayChange(() => void reread());
   return { state, retry, reread };
 }

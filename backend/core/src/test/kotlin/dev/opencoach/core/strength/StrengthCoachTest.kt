@@ -427,6 +427,30 @@ class StrengthCoachTest {
     }
 
     @Test
+    fun `CARDIO sets are in no overview, no exercise list, no advice and no coach key while the rest of the session is (ADR 0048 R10)`() {
+        // Three heavy, "target reached" CARDIO sets would be ADD_WEIGHT advice if CARDIO were an exercise to progress in.
+        val cardio = reps(30.0, 12, 12, 12).map { it.copy(category = "CARDIO", exerciseName = null) }
+        val benchSets = reps(20.0, 12, 12, 12)
+        activity(1, 0, null, emptyList(), *(cardio + benchSets).toTypedArray())
+
+        val overview = service.overview(TEST_USER)
+
+        assertThat(overview.exercises.map { it.exerciseKey }).containsExactly(bench)
+        assertThat(overview.advice.map { it.exerciseKey }).containsExactly(bench)
+        assertThatThrownBy { service.exercise(TEST_USER, "CARDIO", 182) }.isInstanceOf(UnknownExerciseException::class.java)
+        assertThat(service.coachInput(TEST_USER, today, emptyList()).keysToday).containsExactly(bench)
+    }
+
+    @Test
+    fun `a session that held only CARDIO work shows nothing on the strength screens`() {
+        activity(1, 0, null, emptyList(), *reps(30.0, 12, 12, 12).map { it.copy(category = "CARDIO", exerciseName = "JUMPING_JACKS") }.toTypedArray())
+
+        assertThat(service.overview(TEST_USER).exercises).isEmpty()
+        assertThat(advice()).isEmpty()
+        assertThat(service.coachInput(TEST_USER, today, emptyList()).keysToday).isEmpty()
+    }
+
+    @Test
     fun `lifting heavier than planned with every working set at repLow advises LIFTED_HEAVIER`() {
         workoutBench(1, 2, 17.5, 20.0, 10, 8, targetReps = 10)
 

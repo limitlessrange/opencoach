@@ -1,7 +1,8 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.garmin.GarminModes
-import dev.opencoach.core.port.CoachProfileRepository
+import dev.opencoach.core.profile.port.CoachProfileRepository
 import dev.opencoach.core.weight.ManualWeightService
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.ManualWeights

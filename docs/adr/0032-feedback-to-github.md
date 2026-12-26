@@ -121,7 +121,7 @@ to the picker). GitHub's issue API takes no files, so where the screenshot goes 
 - `POST /api/feedback {text: string, page: string|null, appVersion: string|null, screenshot?: {mimeType:
   "image/jpeg"|"image/png", data: base64}}` → `204` (no body). `page` matches `^[a-z0-9/_-]{1,40}$`, `appVersion`
   `^[A-Za-z0-9._+() -]{1,40}$`; unknown fields are ignored. Body limit 2.5 MB: `/api/feedback` joins
-  `PhotoBodyLimitFilter.PHOTO_ROUTES` (its answer stays 400 `PHOTO_INVALID`).
+  `RequestBodyLimitFilter.PHOTO_ROUTES` (its answer stays 400 `PHOTO_INVALID`).
 
 | Status | Code | When |
 |---|---|---|
@@ -294,7 +294,9 @@ the health-data warning as in §9, and the person can still remove it.
    counts only while all of these hold:
    - someone is logged in and past onboarding;
    - the feedback store says `available && screenshots`;
-   - the feedback form is not the screen on top.
+   - the feedback form is not the screen on top;
+   - the screen shows no secret: *Tweede stap* with its key and recovery codes (`settings-second-step`, #47; ADR 0049 §3.6) never offers its
+     screenshot. A page that shows a secret joins that list (`ScreenshotRules.counts`).
 
    Otherwise it is ignored: no capture, no bar.
 2. **Capture.** On the notification the shell draws the key window

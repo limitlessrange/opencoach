@@ -1,7 +1,7 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.support.WebMvcCurrentUser
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.dashboard.DashboardInputs
@@ -13,7 +13,7 @@ import dev.opencoach.core.model.HeartRateSample
 import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.notify.ActivityFeel
 import dev.opencoach.core.notify.Feel
-import dev.opencoach.core.port.ActivityFeelRepository
+import dev.opencoach.core.notify.port.ActivityFeelRepository
 import dev.opencoach.core.workout.WorkoutResponseService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

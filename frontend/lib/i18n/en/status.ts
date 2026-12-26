@@ -1,5 +1,6 @@
 import type { Dict } from "../nl";
 import { nogarmin } from "./nogarmin";
+import { onboarding } from "./onboarding";
 
 // English mirror of lib/i18n/nl/status.ts (design v3 system.md §9 EN column).
 
@@ -27,6 +28,7 @@ export const status: Dict["status"] = {
   recovery: { RECOVERED: "Recovered", IN_PROGRESS: "Still recovering", BEHIND: "Behind" },
   sleep: { GOOD: "Slept well", NEARLY_ENOUGH: "Nearly enough", SHORT: "Short sleep", RESTLESS: "Restless", BUSY: "Busy day" },
   notInYet: "Comes with your sleep",
+  firstNight: onboarding.words["night.first.word"],
   noNight: "No sleep received",
   healing: {
     NEW: "New",
@@ -82,6 +84,7 @@ export const status: Dict["status"] = {
       nogarmin.words[`nog.lead.body.${kind === "PAIN" || kind === "SORE" ? kind : "STIFF"}`].replace("{part}", part),
     feel: (word: string) => `You feel ${word.toLowerCase()}.`,
     nightPending: "Your sleep isn't in yet.",
+    firstFetch: onboarding.words["today.first"],
     learning: "We don't know your normal yet.",
     none: "Your numbers are within your normal.",
     heldLight: "You kept it light, as your body asked.",
@@ -97,6 +100,7 @@ export const status: Dict["status"] = {
     REST: "Rest is your training today.",
     startEasy: (day: string) => `Start easy: ${day} was hard.`,
     feelGood: "Do what feels good today.",
+    firstFetch: onboarding.words["today.waitDeck"],
     movedLight: "You moved lightly, as asked. Rest now.",
     enough: "Enough for today.",
     bedtime: (time: string) => `Go to bed around ${time}.`,
@@ -213,6 +217,7 @@ export const status: Dict["status"] = {
     allThree: ": all three worse today.",
     sevenDays: { lower: ", but lower than the last 7 days", higher: ", but higher than the last 7 days" },
     pending: "The HRV and resting heart rate of your last sleep are still on your watch.",
+    firstFetch: onboarding.words["night.first.recovery"],
     learning: (n: number) => [``, `${n} more ${plural(n, "day", "days")}`, ` until we know your normal.`],
     caption: "7 days",
     captionPending: "today follows",
@@ -224,6 +229,7 @@ export const status: Dict["status"] = {
     stress: (word: string) => ` Stress so far ${word}.`,
     score: (n: string) => ` Sleep score ${n}.`,
     pending: "Your last sleep is still on your watch.",
+    firstFetch: onboarding.words["night.first.sleep"],
     missing: "Your watch sent no sleep.",
     evening: (stress: string | null, from: string | null, to: string | null, bed: string | null) =>
       [
@@ -270,6 +276,7 @@ export const status: Dict["status"] = {
     allFailedOne: "1 spot was not saved",
     allFailed: "{n} spots were not saved",
     failed: "‘{answer}’ was not saved",
+    failedOffline: "‘{answer}’ was not saved: no connection",
     refused: "This spot is no longer open, your answer was not saved.",
     alsoToday: "Your answer counts on Today too.",
     tapOther: "Tap another to change it.",

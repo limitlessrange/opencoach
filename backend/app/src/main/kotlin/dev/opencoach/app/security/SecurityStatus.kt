@@ -16,6 +16,8 @@ data class SecurityStatus(
     val backup: BackupStatus,
     /** Active (not disabled) admins. */
     val admins: Int,
+    /** Active admins without the second step (ADR 0049 section 3.5). */
+    val adminsWithoutSecondFactor: Int,
     val version: String,
 )
 
@@ -38,6 +40,11 @@ fun interface ActiveAdminCount {
     fun count(): Int
 }
 
+fun interface AdminsWithoutSecondFactor {
+    /** Active admins that have no second step on. */
+    fun count(): Int
+}
+
 /**
  * What the server can see about its own safety (ADR 0046 section 1.5). Read only; holds no secret and returns none.
  * A check that fails is UNKNOWN with one WARN; only the admin count has no such state in the contract and fails the page.
@@ -46,6 +53,7 @@ class SecurityStatusService(
     private val loginRole: LoginRoleCheck,
     private val backupNote: BackupNote,
     private val admins: ActiveAdminCount,
+    private val adminsWithoutSecondFactor: AdminsWithoutSecondFactor,
     private val clock: Clock,
     private val version: () -> String,
 ) {
@@ -54,6 +62,7 @@ class SecurityStatusService(
         loginRole = loginRole.state(),
         backup = backup(),
         admins = admins.count(),
+        adminsWithoutSecondFactor = adminsWithoutSecondFactor.count(),
         version = version(),
     )
 

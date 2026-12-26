@@ -1,6 +1,6 @@
 package dev.opencoach.app.scheduling
 
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.feedback.FeedbackService
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled

@@ -19,7 +19,7 @@ with one row (the Coach group's grammar), on the iPhone sheet's first screen. Ro
 ```
 Meldingen                                             (web on a new laptop)
 Aan op 1 apparaat.                                    status line (§2.0)
-┌ Op dit apparaat ────────────────────────────┐       web only (§2.1); app: one hint line
+┌ Op dit apparaat ────────────────────────────┐       web only (§2.1); app: the block "In deze app"
 │ Hooguit 2 per dag en nooit in je stille uren.│
 │ [        Meldingen aanzetten        ]        │       the one Primary
 └──────────────────────────────────────────────┘
@@ -68,7 +68,7 @@ else `notify.device.unknown`) · where (`notify.device.homeScreen` standalone on
 standalone on a computer, else the browser's name). No rename in v1. The web keeps the id `POST /devices` returns
 (localStorage): "this device" = that id while the browser still holds a subscription.
 
-App: no header, button or banner; one ink2 paragraph `notify.app.hint`, no link to the browser (settings parity).
+App: the block "In deze app" with its own words, states and one button (ADR 0050 A2; `docs/design/ux/2026-12-23-app-notifications.md`); no link to the browser (settings parity).
 
 **2.2 Apparaten.** Row per device: headline the label; supporting `notify.device.thisOne` (web), else
 `notify.device.added`, or `notify.device.failing` when the last attempt failed after the last success; value
@@ -221,7 +221,6 @@ Probeer opnieuw.
 | notify.resume | Hervatten | Resume |
 | notify.allOff | Alles uit | Turn everything off |
 | notify.allOn | Alles weer aan | Turn everything back on |
-| notify.app.hint | Deze app kan nog geen meldingen ontvangen. Zet ze aan in de web-app op je beginscherm. | This app can't receive notifications yet. Turn them on in the web app on your Home Screen. |
 | notify.here.title | Op dit apparaat | On this device |
 | notify.enable.intro | Hooguit {n} per dag en nooit in je stille uren. | At most {n} a day, and never during your quiet hours. |
 | notify.enable | Meldingen aanzetten | Turn on notifications |

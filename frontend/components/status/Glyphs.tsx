@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import type { BodySeverity, SpotDay } from "@/lib/api";
+import { keepRanges } from "@/lib/rangeText";
 import type { Rich } from "@/lib/status";
 import { weekdayShort } from "@/lib/status";
 import { MetricMark, SeverityMark } from "@/components/v2/Marks";
@@ -11,7 +12,7 @@ export function RichText({ rich }: { rich: Rich }) {
   const out: ReactNode[] = [];
   for (let i = 0; i < rich.length; i++) {
     const p = rich[i];
-    if (typeof p === "string") out.push(<Fragment key={i}>{p}</Fragment>);
+    if (typeof p === "string") out.push(<Fragment key={i}>{keepRanges(p)}</Fragment>);
     else if ("b" in p) out.push(<b key={i}>{p.b}</b>);
     else if ("ib" in p) out.push(<span key={i} className="v3-ib">{p.ib}</span>);
     else {
@@ -59,8 +60,7 @@ export function StairGlyph({ step, label, size = 1, decorative = false }: { step
     <svg
       className="v3-stair"
       viewBox="0 0 34 18.5"
-      width={Math.round(34 * size)}
-      height={Math.round(18 * size)}
+      style={{ width: `calc(${Math.round(34 * size)} * var(--gl))`, height: `calc(${Math.round(18 * size)} * var(--gl))` }}
       {...(decorative ? { "aria-hidden": true, focusable: false } : { role: "img", "aria-label": label })}
       data-step={step}
     >
@@ -251,8 +251,9 @@ export function HealMini({ days, usual, label }: { days: SpotDay[]; usual: { low
 /**
  * v4 §6 day rail (wide row 3, Even checken; only with `usual` and ≥ 2 days, shown from 1000 px by CSS): 16 pt cells
  * day 1 … max(day, usual.high + 1), each day's SeverityMark; today dashed hollow until answered, then filled in the
- * same frame (the last known mark; Weg = the gone mark); "meestal weg" as `band` with a dashed start, its label
- * right-aligned to the band, "dag N" under today. Labels are HTML (never viewBox-scaled SVG text).
+ * same frame (the last known mark; Weg = the gone mark); "meestal weg" as a bracket above the usual days (no fill: in a rail
+ * this low a grey field looked like a day that was not loaded; p1-app-rulings #91, #282), its label right-aligned to the
+ * bracket, "dag N" under today. Labels are HTML (never viewBox-scaled SVG text).
  */
 export function DayRail({
   days,
@@ -272,24 +273,28 @@ export function DayRail({
   const cw = 16;
   const n = Math.max(days.length, usual.high + 1);
   const w = cw * n;
-  const h = 20;
+  // the bracket stands 2 inside the outer usual cells and is 5 high; 2 under it the cells of 16 (the app's DayRailBracket)
+  const from = cw * (usual.low - 1) + 2;
+  const to = cw * usual.high - 2;
+  const cells = 7;
+  const h = cells + cw;
+  const mid = cells + cw / 2;
   const known = [...days].reverse().find((d) => d.severity !== null)?.severity ?? null;
   const today = days.length - 1;
   return (
-    <span className="v4-rail" role="img" aria-label={label} style={{ width: w }}>
-      <span className="v4-rail-usual" aria-hidden="true" style={{ right: w - cw * usual.high }}>
+    <span className="v4-rail" role="img" aria-label={label}>
+      <span className="v4-rail-usual" aria-hidden="true" style={{ width: to }}>
         {usualWord}
       </span>
       <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true">
-        <rect x={cw * (usual.low - 1)} y="0" width={cw * (usual.high - usual.low + 1)} height={h} className="v3-band" />
-        <line x1={cw * (usual.low - 1)} x2={cw * (usual.low - 1)} y1="-2" y2={h + 1} className="v3-edge" />
-        <line x1="0" x2={w} y1={h / 2} y2={h / 2} className="v3-hair" />
+        <path d={`M${from + 0.5} 5V0.5H${to - 0.5}V5`} className="v4-rail-bracket" />
+        <line x1="0" x2={w} y1={mid} y2={mid} className="v3-hair" />
         {days.map((d, i) => {
           const isToday = i === today;
-          if (isToday && answered === null && d.answer === null) return <SevDot key={d.date} severity={null} x={cw * i + cw / 2} y={h / 2} r={5.5} pending />;
+          if (isToday && answered === null && d.answer === null) return <SevDot key={d.date} severity={null} x={cw * i + cw / 2} y={mid} r={5.5} pending />;
           const sev = (isToday && answered === "GONE") || d.answer === "GONE" ? "GONE" : (d.severity ?? (isToday ? known : null));
           if (sev === null) return null; // a day without a row: only the rail line
-          return <SevDot key={d.date} severity={sev} x={cw * i + cw / 2} y={h / 2} r={5.5} />;
+          return <SevDot key={d.date} severity={sev} x={cw * i + cw / 2} y={mid} r={5.5} />;
         })}
       </svg>
       <span className="v4-rail-day" aria-hidden="true" style={{ left: cw * today + cw / 2 }}>

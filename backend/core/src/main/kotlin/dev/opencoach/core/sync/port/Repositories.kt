@@ -1,0 +1,151 @@
+package dev.opencoach.core.sync.port
+
+import dev.opencoach.core.food.GarminFoodDay
+import dev.opencoach.core.food.ValidatedGarminFood
+import dev.opencoach.core.model.UserId
+import dev.opencoach.core.model.ActivityDetail
+import dev.opencoach.core.model.ActivityFile
+import dev.opencoach.core.model.ActivitySummary
+import dev.opencoach.core.model.DateRange
+import dev.opencoach.core.model.BodyBatteryRecord
+import dev.opencoach.core.model.DailyHeartRate
+import dev.opencoach.core.model.DailySummary
+import dev.opencoach.core.model.FitnessAgeRecord
+import dev.opencoach.core.model.HeartRateZones
+import dev.opencoach.core.model.HrvRecord
+import dev.opencoach.core.model.ProgressSnapshot
+import dev.opencoach.core.model.SleepRecord
+import dev.opencoach.core.model.StressRecord
+import dev.opencoach.core.model.Vo2MaxRecord
+import dev.opencoach.core.model.WeightEntry
+import dev.opencoach.core.model.WeightGoal
+import dev.opencoach.core.sync.SyncRun
+import dev.opencoach.core.sync.SyncRunStatus
+import dev.opencoach.core.sync.SyncState
+import dev.opencoach.core.sync.SyncStream
+import dev.opencoach.core.sync.SyncTrigger
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+
+/**
+ * Outbound persistence ports. Every write is an UPSERT on the natural key, so re-syncing the
+ * same data is a no-op apart from refreshed values and `synced_at`. This is what makes sync idempotent.
+ * Every call names the [UserId] whose rows it reads or writes (ADR 0019): keys are per user.
+ */
+interface WellnessRepository {
+    fun upsertDailySummaries(userId: UserId, records: List<DailySummary>)
+    fun upsertSleep(userId: UserId, records: List<SleepRecord>)
+    fun upsertHrv(userId: UserId, records: List<HrvRecord>)
+    fun upsertBodyBattery(userId: UserId, records: List<BodyBatteryRecord>)
+    fun upsertStress(userId: UserId, records: List<StressRecord>)
+    fun upsertVo2Max(userId: UserId, records: List<Vo2MaxRecord>)
+    fun upsertDailyHeartRate(userId: UserId, records: List<DailyHeartRate>)
+    fun upsertFitnessAge(userId: UserId, records: List<FitnessAgeRecord>)
+    fun upsertHeartRateZones(userId: UserId, records: List<HeartRateZones>)
+    fun upsertWeight(userId: UserId, records: List<WeightEntry>)
+
+    /**
+     * Stores one fetched WEIGHT chunk (ADR 0021 R11): the user's weigh-ins with a calendar date in [range] that are not in
+     * [records] are deleted (the user removed them in Garmin), the others upserted, in one transaction.
+     */
+    fun replaceWeight(userId: UserId, range: DateRange, records: List<WeightEntry>)
+
+    /** Stores the user's weight goal, replacing the previous one; null (Garmin has no goal) deletes it. */
+    fun replaceWeightGoal(userId: UserId, goal: WeightGoal?)
+
+    /**
+     * Stores one fetched FOOD_LOG day (ADR 0022 section 4), in one transaction: the user's GARMIN entries of [date] whose
+     * logId is not in [entries] are deleted (removed at Garmin, like ADR 0021 R11), the others upserted on
+     * `(user, GARMIN, logId)`; `hidden` is the user's alone and never touched here; an [ValidatedGarminFood.invalid] one is stored with `invalid = true`.
+     * [day] holds Garmin's totals; null (Garmin reported none) deletes the day's totals row.
+     */
+    fun replaceFoodLog(userId: UserId, date: LocalDate, day: GarminFoodDay?, entries: List<ValidatedGarminFood>)
+
+    /**
+     * ADR 0001 A2.4: the greatest date among the user's `garmin_food_day` rows and `GARMIN` `food_entry` rows; null when there are none.
+     * One indexed read; the sync asks it once per run, only for the food log.
+     */
+    fun latestGarminFoodDate(userId: UserId): LocalDate?
+}
+
+/** An activity to fetch the detail and/or the FIT file of: still PENDING, or FAILED and due for another try. */
+data class PendingActivity(val activityId: Long, val needsDetail: Boolean, val needsFile: Boolean)
+
+/**
+ * ADR 0048 R38: when a FAILED detail or file is tried again: [after] its last attempt, or [slowAfter] once it has had [slowFromAttempts]
+ * attempts. It never stops, so a server that learns to read a file repairs it by itself.
+ */
+data class FailedRetryRule(
+    val after: Duration = Duration.ofDays(1),
+    val slowAfter: Duration = Duration.ofDays(7),
+    val slowFromAttempts: Int = 10,
+    /** At most this many FAILED activities per full run. */
+    val maxPerRun: Int = 5,
+)
+
+interface ActivityRepository {
+    /**
+     * Inserts new activities with detail + file PENDING; updates summary columns of known ones without resetting their status.
+     * Returns the ids that were INSERTED (not stored before), for the activity poll (ADR 0001 A1.7); callers that do not care ignore it.
+     */
+    fun upsertSummaries(userId: UserId, records: List<ActivitySummary>): List<Long>
+
+    /** Newest first (by start time), at most [limit]. */
+    fun findPending(userId: UserId, limit: Int): List<PendingActivity>
+
+    /**
+     * The activities whose detail or file is FAILED and due for another try by [rule] (ADR 0048 R38), the longest waiting first (one
+     * without a known last attempt before all others), at most [limit]. Only the parts that are due are flagged.
+     */
+    fun findFailedDue(userId: UserId, rule: FailedRetryRule, limit: Int): List<PendingActivity>
+
+    /** Stores the detail and marks it DONE. */
+    fun saveDetail(userId: UserId, detail: ActivityDetail)
+
+    /** Garmin has no (accessible) detail for this activity: UNAVAILABLE, never retried. */
+    fun markDetailUnavailable(userId: UserId, activityId: Long, reason: String)
+
+    /** Increments the attempt counter; sets FAILED once [maxAttempts] is reached. */
+    fun recordDetailFailure(userId: UserId, activityId: Long, reason: String, maxAttempts: Int)
+
+    /**
+     * Stores the FIT bytes and REPLACES the HR samples and the route points of that activity; marks file DONE and
+     * the route DONE (at least two points) or NONE. Atomic.
+     */
+    fun saveFile(userId: UserId, file: ActivityFile)
+    fun markFileUnavailable(userId: UserId, activityId: Long, reason: String)
+
+    /** Increments the attempt counter; sets FAILED once [maxAttempts] is reached. */
+    fun recordFileFailure(userId: UserId, activityId: Long, reason: String, maxAttempts: Int)
+}
+
+interface SyncStateRepository {
+    fun find(userId: UserId, stream: SyncStream): SyncState?
+    fun findAll(userId: UserId): List<SyncState>
+    fun save(userId: UserId, state: SyncState)
+}
+
+interface SyncRunRepository {
+    fun start(userId: UserId, trigger: SyncTrigger, at: Instant): SyncRun
+    fun finish(userId: UserId, runId: Long, status: SyncRunStatus, at: Instant, error: String?)
+    fun latest(userId: UserId): SyncRun?
+
+    /** ADR 0001 A2.9: the newest run with status SUCCEEDED or PARTIAL and a `finished_at`; RUNNING and FAILED never count. */
+    fun latestCompleted(userId: UserId): SyncRun?
+
+    /** Marks every run still RUNNING as FAILED with [error] (a previous process died mid-run). Returns how many. */
+    fun failStaleRuns(userId: UserId, at: Instant, error: String): Int
+}
+
+/** Intraday snapshots of today's running totals (ADR 0005). Append-only. */
+interface ProgressSnapshotRepository {
+    /** The snapshot of [date] with the greatest `observedAt`, if any. */
+    fun latest(userId: UserId, date: LocalDate): ProgressSnapshot?
+
+    /**
+     * Idempotent per (user, date, observedAt): an existing row is left untouched. Returns true when a row was written,
+     * false when the key already existed.
+     */
+    fun insert(userId: UserId, snapshot: ProgressSnapshot): Boolean
+}

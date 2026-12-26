@@ -4,9 +4,9 @@ import dev.opencoach.app.support.WebMvcCurrentUser
 import dev.opencoach.core.model.ActivityFileStatus
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.model.HeartRateSample
-import dev.opencoach.core.port.ActivityOverview
-import dev.opencoach.core.port.DailyOverview
-import dev.opencoach.core.port.OverviewQueries
+import dev.opencoach.core.history.port.ActivityOverview
+import dev.opencoach.core.history.port.DailyOverview
+import dev.opencoach.core.history.port.OverviewQueries
 import io.mockk.clearMocks
 import io.mockk.every
 import io.mockk.mockk

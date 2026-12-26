@@ -22,6 +22,10 @@ stand_in "$BIN/uptime" <<<'echo "load averages: ${LOAD:-0}.50 1.00 1.00"'
 stand_in "$BIN/pmset" <<<'echo "Now drawing from '"'"'${POWER:-AC Power}'"'"'"'
 stand_in "$BIN/caffeinate" <<<'true'
 stand_in "$BIN/docker" <<<'true'
+stand_in "$BIN/shellcheck" <<<'true'
+stand_in "$BIN/actionlint" <<<'true'
+stand_in "$BIN/xcodegen" <<<'true'
+stand_in "$BIN/xcodebuild" <<<'echo "Executed ${TESTS:-5} tests, with 0 failures (0 unexpected)"; exit ${XCODE:-0}'
 stand_in "$BIN/sleep" <<<'/bin/sleep 0.1; eval "${WAITING:-}"; rm -rf .git/verify.lock'
 
 commit() { git -C "$1" add -A && git -C "$1" commit -qm "$2"; }   # <clone> <message>
@@ -32,9 +36,11 @@ fresh() { # a new origin, the clone under test in $TMP/work with one change in b
   git clone -q "$TMP/origin" "$TMP/work" 2>/dev/null
   cd "$TMP/work" || exit 1
   git checkout -qb main 2>/dev/null
-  mkdir -p tools backend/app docs/adr
+  mkdir -p tools backend/app docs/adr mobile
+  stand_in mobile/gradlew <<<'true'
   cp "$SCRIPT" tools/verify.sh
   stand_in tools/public-check.sh <<<'true'
+  stand_in tools/repo-check.sh <<<'echo "repo-check against $1"; exit ${REPO:-0}'
   stand_in backend/gradlew <<<'echo run >> "$RAN"; echo "> Task :app:test ${TASK:-}"; cd ..; eval "${DURING:-}"'
   echo 1 > backend/app/A.kt; echo 1 > docs/note.md; echo 1 > docs/adr/cases.json
   commit . start
@@ -67,8 +73,39 @@ expect "the same code is not tested twice" 0 "nothing to run" yes no
 expect "--check finds the receipts" 0 "" yes no --check HEAD origin/main
 fresh; expect "--check without a receipt refuses" 3 "no receipt for: public backend" no no --check HEAD origin/main
 fresh; expect "--plan runs nothing" 0 "backend: to run" no no --plan
+expect "a commit no review names is listed" 0 "no review names" no no --plan
+mkdir -p .claude/handbacks; git rev-parse --short=9 HEAD > .claude/handbacks/reviewer-x.md
+if grep -q "no review names" <<<"$(PATH="$BIN:$PATH" tools/verify.sh --plan)"; then echo "WRONG a reviewed commit is listed"; failed=1; fi
+first=$(git rev-parse --short=9 HEAD~1); echo y >> tools/verify.sh; commit . y; mid=$(git log -1 --format=%h); echo z >> tools/verify.sh; commit . z
+echo "Reviewed: $first..$(git rev-parse --short=9 HEAD)" > .claude/handbacks/reviewer-x.md
+if grep -q "no review names" <<<"$(PATH="$BIN:$PATH" tools/verify.sh --plan)"; then echo "WRONG a commit inside a reviewed range is listed: $mid"; failed=1; fi
+unread=$(git log -1 --format='%h %s'); echo w >> tools/verify.sh; commit . w
+printf 'Reviewed: %s..%s\nNot read: %s..%s\n' "$first" "$mid" "$mid" "$(git rev-parse --short=9 HEAD)" > .claude/handbacks/reviewer-x.md
+expect "a commit after the reviewed range is listed, also when a range the reviewer did not read holds it" 0 "no review names $unread" no no --plan
+fresh; mkdir -p mobile/iosApp/OpenCoach; echo x > mobile/iosApp/OpenCoach/A.swift; commit . x
+expect "a Swift change needs its own tests" 0 "swift: to run" no no --plan
+fresh; mkdir -p mobile/iosApp/scripts; echo x > mobile/iosApp/scripts/a.txt; commit . x
+expect "a script next to it does not" 0 "swift: not needed" no no --plan
+fresh; mkdir -p backend/core/src/main/kotlin/dev/opencoach/core/notify; echo x > backend/core/src/main/kotlin/dev/opencoach/core/notify/PushWords.kt; commit . x
+expect "the server's words a Swift test reads do" 0 "swift: to run" no no --plan
+swift() { fresh; git reset -q --hard origin/main; mkdir -p mobile/iosApp/OpenCoach; echo x > mobile/iosApp/OpenCoach/A.swift; commit . x; }   # `words` runs too
+swift; expect "the Swift tests ran: green" 0 "swift: ok" no yes
+swift; TESTS=0 expect "not one Swift test ran: no pass" 1 "no test ran" no yes
+swift; XCODE=65 expect "a red Swift test is no pass" 1 "swift: FAILED (exit 65)" no yes
 fresh; DURING='exit 1' expect "a failed check gives no receipt" 1 "backend: FAILED" no yes
 fresh; TASK=UP-TO-DATE expect "a test task that did not run is no pass" 1 "did not run" no yes
+
+# --- the light checks of the repository itself (#289) ---
+fresh; expect "a change in the backend does not need them" 0 "repo: not needed" no no --plan
+fresh; echo '# x' >> tools/verify.sh; commit . x; expect "a change in verify.sh needs its own cases" 3 "no receipt for: public repo backend" no no --check HEAD origin/main
+fresh; mkdir -p backend/app/src/main/resources/db/migration; echo x > backend/app/src/main/resources/db/migration/V1__x.sql; commit . x
+expect "a migration needs them" 0 "repo: to run" no no --plan
+fresh; echo x > new.sh; commit . x; REPO=1 expect "one of them fails: the push stays refused, no build is started" 1 "repo: FAILED" no no
+light() { fresh; git reset -q --hard origin/main; echo x > new.sh; commit . x; }   # nothing that needs a build
+light; LOAD=999 expect "alone they need no free machine" 0 "repo: ok" no no
+light; rm "$BIN/actionlint"; PATH=/usr/bin:/bin expect "a missing linter: it cannot run here, that is no failure" 2 "actionlint is not installed" no no; stand_in "$BIN/actionlint" <<<'true'
+light; tools_out=$(PATH="$BIN:$PATH" tools/verify.sh 2>&1); expect "and leave a receipt" 0 "" no no --check HEAD origin/main
+grep -qF "repo-check against $(git rev-parse origin/main)" .git/verify-logs/repo-*.log || { echo "WRONG the check gets the commit of main: $tools_out"; failed=1; }
 
 # --- files that change during the run (retro 049) ---
 fresh; DURING='echo 2 > docs/note.md' expect "a change in what the check does not read passes" 0 "all green" yes yes
@@ -89,6 +126,8 @@ fresh; held; WAITING="rm -rf '$TMP/origin'" expect "no network after the wait: s
 # --- it cannot run here ---
 fresh; (cd "$TMP/other" && echo 9 > docs/note.md && commit . other && git push -q origin main)
 expect "behind main" 2 "HEAD is behind origin/main" no no
+fresh; PATH="$BIN:$PATH" RAN=/dev/null tools/verify.sh > /dev/null 2>&1; (cd "$TMP/other" && echo 9 > docs/note.md && commit . other && git push -q origin main)
+expect "behind main with every receipt: not reported as done" 2 "HEAD is behind origin/main" yes no
 fresh; echo x > docs/new.md; expect "an uncommitted file" 2 "uncommitted or untracked" no no
 fresh; LOAD=999 expect "the load is too high" 75 "load 999" no no
 fresh; FREE_GIB=14 expect "too little disk space" 75 "only 14 GiB free" no no
@@ -99,6 +138,18 @@ fresh; mkdir .git/verify.lock; echo 999999 > .git/verify.lock/pid; expect "a kil
 fresh; expect "--machine on a free machine runs nothing" 0 "the machine is free" no no --machine
 fresh; FREE_GIB=14 expect "--machine with too little disk space" 75 "only 14 GiB free" no no --machine
 fresh; held; LOCK_STAYS=1 expect "--machine during another run" 75 "another verify.sh is running" no no --machine
+# --- the check and the job in one command ---
+fresh; expect "--run starts the job on a free machine" 0 "Task :app:test" no yes --run backend/gradlew test
+DURING='exit 7' expect "--run gives the job's own exit code" 7 "" no yes --run backend/gradlew test
+LOAD=999 expect "--run on a busy machine starts nothing" 75 "load 999" no no --run backend/gradlew test
+PS='   01:10 /usr/bin/xcodebuild -scheme App build' expect "--run next to another job starts nothing" 75 "another heavy job" no no --run backend/gradlew test
+held; LOCK_STAYS=1 expect "--run during another run starts nothing" 75 "another verify.sh is running" no no --run backend/gradlew test; rm -rf .git/verify.lock
+expect "--run takes only build tools" 2 "only for gradlew" no no --run git push
+expect "--run without a command" 2 "only for gradlew" no no --run
+expect "--run does not stop the daemons" 2 "does not take --stop" no no --run backend/gradlew --stop
+expect "--run does not upload" 2 "does not take --stop or -exportArchive" no no --run xcodebuild -exportArchive -archivePath x
+[ "$(cd backend/app && PATH="$BIN:$PATH" RAN=/dev/null ../../tools/verify.sh --run ../gradlew test | tail -1)" = "> Task :app:test " ] || { echo "WRONG --run runs in the caller's folder"; failed=1; }
+
 # A shell that waits names the job it waits for; the job itself is a line of its own (retro 054).
 fresh
 PS='   12:41 /bin/zsh -c until ! pgrep -f gradle-wrapper.jar; do sleep 30; done' expect "a shell that waits for a build is no heavy job" 0 "the machine is free" no no --machine

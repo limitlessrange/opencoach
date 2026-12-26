@@ -4,7 +4,7 @@ import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.GarminAnswer
-import dev.opencoach.core.port.OnboardingRepository
+import dev.opencoach.core.onboarding.port.OnboardingRepository
 
 /**
  * ADR 0033 section 1, derived on every call, never stored: CONNECTED when a key is stored ([hasKey] only says whether one exists, it never

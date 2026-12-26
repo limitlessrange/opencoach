@@ -1,18 +1,19 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.coach.SetupDismissals
 import dev.opencoach.core.food.EstimatedItem
 import dev.opencoach.core.food.FoodUnit
 import dev.opencoach.core.food.Nova
 import dev.opencoach.core.food.NovaSource
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.FixedMeal
-import dev.opencoach.core.planner.FixedSession
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.food.FixedMeal
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.plan.MealSlot
 import dev.opencoach.core.weight.WeightDirection
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -24,7 +25,7 @@ import java.time.LocalTime
 
 /** `coach_profile` of V16 (ADR 0021 section 5). Every statement names `user_id` itself (ADR 0019). */
 @Repository
-class JdbcCoachProfileRepository(private val jdbc: NamedParameterJdbcTemplate) : CoachProfileRepository {
+class JdbcCoachProfileRepository(private val jdbc: NamedParameterJdbcTemplate) : CoachProfileRepository, SetupDismissals {
 
     override fun find(userId: UserId): CoachProfile? = jdbc.query(
         """
@@ -133,7 +134,7 @@ class JdbcCoachProfileRepository(private val jdbc: NamedParameterJdbcTemplate) :
     }
 
     /** `setup_dismissed_at` (ADR 0021 R15.4): the user does not want the first-time setup offered again. Creates the row with defaults when there is none. */
-    fun dismissSetup(userId: UserId, now: Instant) {
+    override fun dismissSetup(userId: UserId, now: Instant) {
         jdbc.update(
             """
             INSERT INTO coach_profile (user_id, setup_dismissed_at, updated_at) VALUES (:userId, :now, :now)

@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -148,7 +148,7 @@ private fun FunctionsBody(app: AppStores, view: FunctionsView, open: (String, St
         FunctionKey.entries.forEachIndexed { i, fn ->
             val sw = FunctionsText.switch(view, fn)
             val checked = pending[fn] ?: sw.on
-            if (i > 0) Hairline(Modifier.padding(start = LocalListInset.current))
+            if (i > 0) Hairline(Modifier.padding(horizontal = LocalListInset.current))
             val requester = remember { FocusRequester() }
             if (focusRow == fn) LaunchedEffect(focusRow) { requester.requestFocus(); focused() }
             Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(FunctionsTags.ROW_PREFIX + fn.path)) {
@@ -172,7 +172,7 @@ private fun FunctionsBody(app: AppStores, view: FunctionsView, open: (String, St
             }
             // The start row: a second switch under Energie's own while it is on (`PUT /api/display {startScreen}`).
             if (fn == FunctionKey.ENERGY && sw.on) {
-                Hairline(Modifier.padding(start = LocalListInset.current))
+                Hairline(Modifier.padding(horizontal = LocalListInset.current))
                 Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(FunctionsTags.ENERGY_START)) {
                     GcToggleRow(
                         lang.energy["fn.energy.start"], display.startsOnEnergy,

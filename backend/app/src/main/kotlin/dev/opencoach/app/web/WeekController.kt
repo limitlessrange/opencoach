@@ -1,16 +1,16 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.coach.CoachWork
-import dev.opencoach.core.planner.IsoWeeks
+import dev.opencoach.core.plan.IsoWeeks
 import dev.opencoach.core.planner.MoveService
 import dev.opencoach.core.planner.OccurrenceService
 import dev.opencoach.core.planner.PlanSessions
-import dev.opencoach.core.planner.PlannerError
-import dev.opencoach.core.planner.PlannerException
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
 import dev.opencoach.core.planner.ProposalService
 import dev.opencoach.core.planner.WeekPlannerService
 import dev.opencoach.core.planner.WeekViewService
-import dev.opencoach.core.planner.WorkoutStatus
+import dev.opencoach.core.plan.WorkoutStatus
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity

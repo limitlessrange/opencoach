@@ -94,7 +94,7 @@ New rows in ADR 0036 §8 (`composition.chart.rangeKg` and `rangePct` are removed
 | composition.chart.same | even hoog als op {date} | same as on {date} |
 | composition.chart.legendLine | lopend gemiddelde | running average |
 | composition.chart.legendDot | weegmoment | weigh-in |
-| composition.chart.legendGap | niet gewogen | not weighed |
+| composition.chart.legendGap | niet gemeten (was "niet gewogen", ADR 0048 R42) | not measured |
 
 - The visible short `{date}` is one unbroken run: day and month joined by a no-break space (web `shortDay` already
   does; app joins with `NBSP`), so "14 sep" never wraps inside the header (W3 review, lead ruling 2026-12-08). The
@@ -189,7 +189,7 @@ follow-ups are the lead's, named in F2 and F3.
   - **Start level solid, not dashed.** On this page a grey dashed horizontal line already means "doel" (the
     `WeightMini` goal rule just above, dashed 4 3 with "doel 90"); a dashed start level would read as a fat or muscle
     goal. Three dash meanings on one screen (goal, start, no weigh-in) is too many. With a solid start level the
-    grammar is: solid grey = where you started, dashed grey with a label = goal, dashed `weight` = not weighed. 1 pt
+    grammar is: solid grey = where you started, dashed grey with a label = goal, dashed `weight` = not measured. 1 pt
     `edge` is 5.22 dark and 3.60 light on `bg`, which is quieter than the `ink3` dots in both modes.
   - **Dashed segments need butt caps.** With round caps, a 2 pt `4 3` dash draws 6 on and 1 off, so it reads as
     solid. Butt caps keep 4 on and 3 off.

@@ -94,6 +94,33 @@ describe("Body page (/body)", () => {
     }
   });
 
+  // #210: one task with its own title and a way back, as the app's page; also while it loads and when it fails
+  it("from Vandaag it is the page 'Something hurts' with a way back and no other tabs, a plain visit keeps Dagboek's bar", async () => {
+    nav.search = "from=today";
+    stub(() => json(homeEmpty));
+    const { unmount } = render(<BodyView />);
+    const check = () => {
+      expect(screen.getByRole("heading", { level: 1, name: "Something hurts" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /Today/ })).toHaveAttribute("href", "/");
+      expect(document.querySelector(".ui-switch, .ui-switch4, .ui-seg")).toBeNull();
+    };
+    check();
+    await screen.findByText("Nothing marked. Feeling fine is worth knowing too.");
+    check();
+    unmount();
+    stub(() => new Error("down"));
+    const failed = render(<BodyView />);
+    await screen.findByRole("alert");
+    check();
+    failed.unmount();
+    nav.search = "";
+    stub(() => json(homeEmpty));
+    render(<BodyView />);
+    await screen.findByText("Nothing marked. Feeling fine is worth knowing too.");
+    expect(screen.queryByRole("heading", { level: 1, name: "Something hurts" })).toBeNull();
+    expect(document.querySelector(".ui-switch, .ui-switch4, .ui-seg")).not.toBeNull();
+  });
+
   it("Escape closes the picker without saving and gives focus back to the control that opened it", async () => {
     const fn = stub(() => json(homeEmpty));
     const { container } = render(<BodyView />);
@@ -131,7 +158,7 @@ describe("Body page (/body)", () => {
     let fail = true;
     stub(() => (fail ? new TypeError("down") : json(home)));
     render(<BodyView />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Cannot reach the backend/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Can't reach the server/);
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("heading", { level: 2, name: "Mark a spot" })).toBeInTheDocument();

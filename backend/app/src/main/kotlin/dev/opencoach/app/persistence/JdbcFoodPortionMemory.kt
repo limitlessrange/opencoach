@@ -2,8 +2,8 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.core.food.FoodUnit
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FoodPortionMemory
-import dev.opencoach.core.port.RememberedPortion
+import dev.opencoach.core.food.port.FoodPortionMemory
+import dev.opencoach.core.food.port.RememberedPortion
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.math.BigDecimal

@@ -1,8 +1,15 @@
 package dev.opencoach.core.planner
 
-import dev.opencoach.core.call.TodayCall
+import dev.opencoach.core.dashboard.ReadinessModel
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
+import dev.opencoach.core.plan.DayWords
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.PlannedMinutes
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.profile.CoachProfile
 
 /** The provider-neutral prompt text of the planner (ADR 0021 sections 1 to 3). Adapters only translate the request. */
 object PlannerPrompts {
@@ -92,12 +99,12 @@ object PlannerPrompts {
         "G3: with an open spot in mode REST every workout except MOBILITY is at most EASY; with mode GENTLE no HARD.",
         "G4: never prescribe weights or weight increases; strength details live on the Strength page.",
         "G5: no two HARD days in a row; at most ${Guardrails.MAX_HARD_DAYS} HARD days a week, or ${Guardrails.MAX_HARD_DAYS_HIGH_LOAD} when the load ratio is " +
-            "${TodayCall.SAFE_MAX_LOAD_RATIO} or more.",
+            "${ReadinessModel.SAFE_LOAD_MAX} or more.",
         "G6: at least one day without a workout (a MOBILITY session of at most ${Guardrails.MOBILITY_FREE_MINUTES} minutes is allowed).",
         "G7: every workout fits a free slot: no overlap with a busy interval or another workout, at least ${g.profile.bufferMinutes} minutes from busy intervals, " +
             "starting ${g.profile.earliest} or later and ending ${g.profile.latestEnd} or earlier.",
         "G8: plan the profile's fixed sessions exactly as given (date from the weekday, time, kind, minutes).",
-        "G9: dates inside the week, ${Guardrails.MIN_MINUTES} to ${Guardrails.MAX_MINUTES} minutes (a fixed session of run, ride, swim or walk up to ${CoachProfile.MAX_ENDURANCE_MINUTES}), at most ${Guardrails.MAX_PER_DAY} workouts a day, nothing in the past.",
+        "G9: dates inside the week, ${PlannedMinutes.MIN} to ${PlannedMinutes.MAX} minutes (a fixed session of run, ride, swim or walk up to ${CoachProfile.MAX_ENDURANCE_MINUTES}), at most ${Guardrails.MAX_PER_DAY} workouts a day, nothing in the past.",
         "M1: a meal's recipeId is one of the recipes given; its slot is one of the profile's mealSlots; servings ${Guardrails.MIN_SERVINGS} to ${Guardrails.MAX_SERVINGS}; " +
             "never plan a meal in a slot the profile's fixedMeals already fill on that weekday (the person eats that every time).",
         "M2: the same recipe at most ${Guardrails.MAX_SAME_RECIPE} times a week.",

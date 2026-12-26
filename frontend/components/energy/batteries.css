@@ -57,14 +57,14 @@
 .bt-bar .en-textbtn { margin: 0; padding: 0 var(--sp-2); }
 .bt-bar .bt-back { margin-left: calc(-1 * var(--sp-2)); gap: 2px; }
 .bt-bar .bt-close { margin-left: auto; margin-right: calc(-1 * var(--sp-2)); }
-.bt-bar svg, .bt-foot svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.bt-bar svg, .bt-foot svg { width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); flex: none; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
 /* "Vraag 4 van 10" and, right after a save, "Opgeslagen." with a check (DOM first, so a screen reader hears it first) */
 .bt-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-4); margin: var(--sp-1) 0 0; font-size: var(--en-small); line-height: 1.4; }
 .bt-progress:focus { outline: none; }
 .bt-progress:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 .bt-progress .bt-of { order: 1; font-weight: 640; font-variant-numeric: tabular-nums; }
 .bt-progress .bt-saved { order: 2; margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--ink2); font-weight: 560; }
-.bt-progress .bt-saved svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.bt-progress .bt-saved svg { width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); flex: none; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .bt-in > .bt-tally { margin-top: var(--sp-2); }
 .bt-q { margin-top: var(--sp-5); display: grid; }
 .bt-part { margin: 0 0 6px; font-size: var(--en-text); line-height: 1.2; font-weight: 720; font-stretch: 92%; }
@@ -89,7 +89,7 @@
 /* the tenth screen: the question is the heading; Ja / Nee side by side (the app's two-answer pattern) */
 .bt-q.bt-ten { margin-top: var(--sp-5); }
 .bt-q.bt-ten .bt-statement { min-height: 0; font-weight: 600; }
-@media (min-width: 700px) {
+@media (min-width: 43.75rem) {
   .bt-in { padding-bottom: var(--sp-7); }
   /* the 38rem panel holds the longest statement (62 characters) in two lines at 20 and at 26 px */
   .bt-statement { min-height: calc(2 * 1.3em); }

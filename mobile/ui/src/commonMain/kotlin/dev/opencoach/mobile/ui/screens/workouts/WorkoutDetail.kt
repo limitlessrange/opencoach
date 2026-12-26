@@ -12,10 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,8 +48,10 @@ import dev.opencoach.mobile.format.formatTypeKey
 import dev.opencoach.mobile.format.formatWeekdayShort
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.WorkoutsScreenDict
+import dev.opencoach.mobile.i18n.routes
 import dev.opencoach.mobile.i18n.workoutsScreen
 import dev.opencoach.mobile.text.MorningMetric
+import dev.opencoach.mobile.text.RoutesText
 import dev.opencoach.mobile.text.SlopeRow
 import dev.opencoach.mobile.text.WorkoutText
 import dev.opencoach.mobile.ui.LocalLang
@@ -55,20 +59,28 @@ import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.Metric
 import dev.opencoach.mobile.ui.components.MetricMark
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.markAlignment
 import dev.opencoach.mobile.ui.components.Numeral
 import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.SectionHeader
 import dev.opencoach.mobile.ui.components.WatZieJe
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
-import kotlin.math.roundToInt
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
 
 /**
  * One workout (system.md §3 "Training"): recap sentence → stats (2 × 2; 4 across on iPad; 1 column at AX) + route or
  * "geen route" → HR + zones → De ochtenden erna (slope plot + "Toon als tabel") → comparison with the same type.
  * iPad: HR left; mornings and comparison right.
  */
+object RouteTags {
+    const val CUT = "workout.route.cut"
+}
+
 @Composable
 fun WorkoutDetailContent(detail: WorkoutDetail, typeCount: Int?, onAllOfType: (() -> Unit)?, store: dev.opencoach.mobile.state.WorkoutsStore? = null) {
     val lang = LocalLang.current
@@ -82,11 +94,12 @@ fun WorkoutDetailContent(detail: WorkoutDetail, typeCount: Int?, onAllOfType: ((
             androidx.compose.foundation.layout.Box(Modifier.width(7.dp).height(24.dp).background(Gc.colors.load, RoundedCornerShape(1.dp)))
             Text(type, style = Gc.type.largeTitle, color = Gc.colors.ink, modifier = Modifier.padding(start = 10.dp).semantics { heading() })
         }
+        val whenLine = dev.opencoach.mobile.ui.components.rememberDotParts(listOfNotNull(formatDayHeading(date, lang), WorkoutText.timeSpan(w)).joinToString(" · "))
         Text(
-            listOfNotNull(formatDayHeading(date, lang), WorkoutText.timeSpan(w)).joinToString(" · "),
+            whenLine.shown,
             style = Gc.type.subheadRegular,
             color = Gc.colors.ink2,
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier.padding(top = 2.dp).then(whenLine.spoken),
         )
     }
     // ADR 0031 (design D79 section 3): "Hoe ging het?" under the title and date, above the recap.
@@ -100,7 +113,7 @@ fun WorkoutDetailContent(detail: WorkoutDetail, typeCount: Int?, onAllOfType: ((
         val wide = regular && maxWidth >= 640.dp
         if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s20)) {
-                Column(Modifier.weight(1f)) { HeartRateSection(detail, type) }
+                Column(Modifier.weight(1f)) { HeartRateSection(detail) }
                 Column(Modifier.weight(1f)) {
                     MorningsSection(detail)
                     CompareSection(detail, type, typeCount, onAllOfType)
@@ -108,7 +121,7 @@ fun WorkoutDetailContent(detail: WorkoutDetail, typeCount: Int?, onAllOfType: ((
             }
         } else {
             Column {
-                HeartRateSection(detail, type)
+                HeartRateSection(detail)
                 MorningsSection(detail)
                 CompareSection(detail, type, typeCount, onAllOfType)
             }
@@ -162,7 +175,7 @@ private fun Stats(detail: WorkoutDetail, lang: Lang, regular: Boolean) {
             }
             Column(Modifier.fillMaxWidth().background(c.surface).padding(Gc.spacing.s16)) {
                 val route = detail.route
-                if (route != null && route.points.size >= 2) {
+                if (route != null && RoutesText.routeDrawn(route.points.size)) {
                     Text(t.routeTitle, style = Gc.type.footnoteStrong, color = c.ink2, modifier = Modifier.padding(bottom = Gc.spacing.s8))
                     RouteLine(
                         route,
@@ -171,6 +184,8 @@ private fun Stats(detail: WorkoutDetail, lang: Lang, regular: Boolean) {
                     )
                     val distance = w.distanceMeters?.takeIf { it > 0 }?.let { "${formatNumber(it / 1000.0, lang, 1)} km" }
                     Text(t.routeCaption(distance), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = Gc.spacing.s8))
+                    // ADR 0046 section 2.4: the first and last 200 m are cut off every stored route; said once, under the map, only when a map is drawn.
+                    Text(lang.routes["route.cut"], style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = if (Gc.a11y.accessibilitySize) Gc.spacing.s24 else Gc.spacing.s12).testTag(RouteTags.CUT))
                 } else {
                     Text(t.noRoute, style = Gc.type.footnote, color = c.ink2)
                 }
@@ -183,7 +198,7 @@ private fun Stats(detail: WorkoutDetail, lang: Lang, regular: Boolean) {
 // ------------------------------------------------------------------------------------------------ heart rate
 
 @Composable
-private fun ColumnScope.HeartRateSection(detail: WorkoutDetail, type: String) {
+private fun ColumnScope.HeartRateSection(detail: WorkoutDetail) {
     val lang = LocalLang.current
     val t = lang.workoutsScreen
     val c = Gc.colors
@@ -197,14 +212,11 @@ private fun ColumnScope.HeartRateSection(detail: WorkoutDetail, type: String) {
             } else {
                 Text(takeaway, style = Gc.type.takeaway, color = c.ink)
                 val scale = WorkoutText.hrScale(hr, detail.workout.durationSeconds)
-                val peak = WorkoutText.peak(hr.points)
-                val peakText = formatNumber(peak?.bpm, lang)
                 HeartRateChart(
                     hr = hr,
                     scale = scale,
-                    peakPill = t.maxPill(peakText),
+                    peakPill = t.maxPill(formatNumber(WorkoutText.peak(hr.points)?.bpm, lang)),
                     tickLabel = { t.minutes(it) },
-                    a11y = t.hrA11y(type.lowercase(), (scale.totalSeconds / 60).roundToInt(), peakText, ((peak?.t ?: 0.0) / 60).roundToInt()),
                     modifier = Modifier.padding(top = Gc.spacing.s12),
                 )
                 WatZieJe(t.whatYouSee, WorkoutText.hrExplain(detail, lang), Modifier.padding(top = Gc.spacing.s16))
@@ -298,13 +310,12 @@ private fun MorningsTable(rows: List<SlopeRow>, lang: Lang) {
     val ax = Gc.a11y.accessibilitySize
     var open by rememberSaveable(ax) { mutableStateOf(ax) }
     Hairline(Modifier.padding(top = Gc.spacing.s16))
-    Row(
+    dev.opencoach.mobile.ui.components.DisclosureRow(
         Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).gcClickable(role = Role.Button) { open = !open }
             .semantics(mergeDescendants = true) { stateDescription = if (open) t.hideTable else t.showTable },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(t.showTable, style = Gc.type.subhead, color = c.ink, modifier = Modifier.weight(1f))
-        Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.rotate(if (open) 270f else 90f).clearAndSetSemantics { })
+        DisclosureArrowAtFirstLine(open, Gc.type.subhead, size = 24.dp, tint = c.ink2)
     }
     if (!open) return
     fun m2(r: SlopeRow) = if (r.morning2Pending) t.pendingCell else WorkoutText.value(r.morning2, lang)
@@ -359,6 +370,14 @@ private fun compareCells(s: ComparisonSession, lang: Lang, t: WorkoutsScreenDict
 
 // ------------------------------------------------------------------------------------------------ table
 
+/** A part of a table row at an accessibility size (the row's cells under its name); the mark's tag is the name's row. */
+const val TABLE_PART_TAG = "workout.table.part"
+const val TABLE_NAME_TAG = "workout.table.name"
+
+/** The name and the value of a zone at an accessibility size, where the value stands under the name. */
+const val ZONE_NAME_TAG = "workout.zone.name"
+const val ZONE_VALUE_TAG = "workout.zone.value"
+
 data class TableRow(val cells: List<String>, val mark: Metric? = null, val strong: Boolean = false)
 
 /**
@@ -388,26 +407,27 @@ fun DataTable(headers: List<String>, weights: List<Float>, rows: List<TableRow>,
                     Modifier.fillMaxWidth().background(if (r.strong) c.surface2 else c.surface).padding(vertical = Gc.spacing.s8)
                         .semantics(mergeDescendants = true) { },
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        r.mark?.let { MetricMark(it, Modifier.padding(end = 6.dp)) }
-                        Text(r.cells.first(), style = Gc.type.subhead, color = c.ink)
+                    Row(verticalAlignment = markAlignment()) {
+                        r.mark?.let { MetricMark(it, Modifier.padding(end = 6.dp).atFirstLine(Gc.type.subhead, 12.dp)) }
+                        Text(r.cells.first(), style = Gc.type.subhead, color = c.ink, modifier = Modifier.testTag(TABLE_NAME_TAG))
                     }
-                    Text(
-                        buildAnnotatedString {
-                            r.cells.drop(1).forEachIndexed { i, v ->
-                                if (i > 0) append(" · ")
+                    // One part under the other, no dot between them: a "·" at a line's end or start stood alone (C14, "Voor 58 ·").
+                    r.cells.drop(1).forEachIndexed { i, v ->
+                        Text(
+                            buildAnnotatedString {
                                 append("${headers[i + 1]} ")
                                 withStyle(SpanStyle(fontWeight = FontWeight(650), color = c.ink)) { append(v) }
-                            }
-                        },
-                        style = style,
-                        color = c.ink2,
-                    )
+                            },
+                            style = style,
+                            color = c.ink2,
+                            modifier = Modifier.testTag(TABLE_PART_TAG),
+                        )
+                    }
                 }
             } else {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 40.dp).background(if (r.strong) c.surface2 else c.surface).padding(vertical = 6.dp)
-                        .semantics(mergeDescendants = true) { contentDescription = r.cells.mapIndexed { i, v -> if (i == 0) v else "${headers[i]} $v" }.joinToString(", ") },
+                        .spokenOnce(r.cells.mapIndexed { i, v -> if (i == 0) v else "${headers[i]} $v" }.joinToString(", ")),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     r.cells.forEachIndexed { i, v ->
@@ -432,7 +452,7 @@ fun DataTable(headers: List<String>, weights: List<Float>, rows: List<TableRow>,
 // ------------------------------------------------------------------------------------------------ zone bars
 
 @Composable
-private fun ZoneBars(rows: List<dev.opencoach.mobile.text.ZoneRow>, t: WorkoutsScreenDict) {
+internal fun ZoneBars(rows: List<dev.opencoach.mobile.text.ZoneRow>, t: WorkoutsScreenDict) {
     val c = Gc.colors
     val lang = LocalLang.current
     val max = rows.mapNotNull { it.seconds }.maxOrNull()?.takeIf { it > 0 } ?: 1.0
@@ -455,7 +475,9 @@ private fun ZoneBars(rows: List<dev.opencoach.mobile.text.ZoneRow>, t: WorkoutsS
             }
             if (ax) {
                 Column(Modifier.semantics(mergeDescendants = true) { }) {
-                    Row { Text(label, style = Gc.type.footnote, modifier = Modifier.weight(1f)); Text(value, style = Gc.type.footnoteStrong, color = c.ink) }
+                    // The value under the zone's name (#327): beside it the bold value was as large as the name and squeezed it.
+                    Text(label, style = Gc.type.footnote, modifier = Modifier.testTag(ZONE_NAME_TAG))
+                    Text(value, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.testTag(ZONE_VALUE_TAG))
                     bar(Modifier.fillMaxWidth().padding(top = 4.dp))
                 }
             } else {

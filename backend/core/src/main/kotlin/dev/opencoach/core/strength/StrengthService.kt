@@ -2,13 +2,13 @@ package dev.opencoach.core.strength
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.fitness.WeekVerdict
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.StrengthAdviceStateRepository
-import dev.opencoach.core.port.StrengthPinRepository
-import dev.opencoach.core.port.StrengthQueries
-import dev.opencoach.core.port.StrengthSettingsRepository
-import dev.opencoach.core.status.HealingRules
-import dev.opencoach.core.status.Spot
+import dev.opencoach.core.body.port.BodyLogQueries
+import dev.opencoach.core.strength.port.StrengthAdviceStateRepository
+import dev.opencoach.core.strength.port.StrengthPinRepository
+import dev.opencoach.core.strength.port.StrengthQueries
+import dev.opencoach.core.strength.port.StrengthSettingsRepository
+import dev.opencoach.core.body.HealingRules
+import dev.opencoach.core.body.Spot
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -18,7 +18,7 @@ class StrengthService(
     private val queries: StrengthQueries,
     private val settings: StrengthSettingsRepository,
     private val states: StrengthAdviceStateRepository,
-    private val bodyLog: BodyLogRepository,
+    private val bodyLog: BodyLogQueries,
     private val holds: HoldRule,
     private val clock: Clock,
     private val zone: ZoneId,
@@ -38,7 +38,7 @@ class StrengthService(
         val analysis = analyse(userId, today, states.all(userId), spots, activities, weekWatch = false) // only PART_* holds are used here
         val keys = activities.filter { it.date(zone) == today }
             .flatMap { it.session.sets }
-            .mapNotNull { set -> set.category?.let { StrengthCoach.key(it, set.exerciseName) } }
+            .mapNotNull { set -> set.category?.takeIf(StrengthRules::progresses)?.let { StrengthCoach.key(it, set.exerciseName) } }
             .toSet()
         return CoachInput(analysis.candidates.filter { it.kind == AdviceKind.HOLD && it.part != null && analysis.isOpen(it.id) }, keys)
     }

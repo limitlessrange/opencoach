@@ -33,6 +33,7 @@ import dev.opencoach.mobile.ui.screens.settings.FixedMealTags
 import dev.opencoach.mobile.ui.screens.today.TodayScreen
 import dev.opencoach.mobile.ui.snapshot.Snapshots
 import dev.opencoach.mobile.ui.theme.GcTheme
+import dev.opencoach.mobile.ui.theme.PlatformA11y
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -62,14 +63,14 @@ class FixedMealsUiTest {
     }
 
     @Composable
-    private fun Host(native: Shell?, routes: Map<String, String>, writes: MutableList<String>, content: @Composable (AppHost) -> Unit) {
+    private fun Host(native: Shell?, routes: Map<String, String>, writes: MutableList<String>, a11y: PlatformA11y? = null, content: @Composable (AppHost) -> Unit) {
         val scope = rememberCoroutineScope()
         val host = remember {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
             val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", routes = routes, writes = writes))
             AppHost(settings, { api }, scope, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 })
         }
-        GcTheme(regular = false, darkOverride = false) {
+        GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
             CompositionLocalProvider(LocalLang provides Lang.NL, LocalNativeNav provides native?.nav) { content(host) }
         }
     }
@@ -276,6 +277,53 @@ class FixedMealsUiTest {
         val items = putBody(writes).getValue("fixedMeals").jsonArray.single().jsonObject.getValue("items").jsonArray.map { it.jsonObject }
         assertEquals("1.2", items[2].getValue("proteinG").jsonPrimitive.content)
         assertEquals("24.3", items[2].getValue("carbsG").jsonPrimitive.content)
+    }
+
+    /** #190: under its field the line stood 12 left of the other lines of the item; beside the field it keeps the same gap. */
+    @Test
+    fun `the calories line of an item stands 16 in under its field and 16 beside it`() = runDesktopComposeUiTest(393, 2200) {
+        setContent { Host(null, mapOf("/api/coach/profile" to gapProfile), mutableListOf()) { h ->
+            androidx.compose.runtime.LaunchedEffect(h) { h.stores.coach.profile.reload() }
+            FixedMealPage(h.stores.coach, gapId, onBack = {})
+        } }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(bananaLink).fetchSemanticsNodes().isNotEmpty() }
+        fun box(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val places = (0..2).map { i ->
+            val field = box(FixedMealTags.ITEM_AMOUNT_PREFIX + i)
+            val line = box(FixedMealTags.ITEM_PARTS_PREFIX + i)
+            if (line.top >= field.bottom) "under" to line.left - field.left else "beside" to line.left - field.right
+        }
+        assertTrue(places.any { it.first == "under" }, "a line under its field is on the page: $places")
+        places.forEach { (where, gap) -> assertEquals(16f, gap, 0.5f, "$where: $places") }
+    }
+
+    /** #190: at large text a part has its own line and may break between its words; only a number stays with its unit. */
+    @Test
+    fun `at large text the lines of an item and of the total break between words and never before a unit`() = runDesktopComposeUiTest(393, 6000) {
+        // a meal whose items all know their protein, so the total has that part too
+        setContent { Host(null, mapOf("/api/coach/profile" to profile), mutableListOf(), a11y = PlatformA11y.Ax5) { h ->
+            androidx.compose.runtime.LaunchedEffect(h) { h.stores.coach.profile.reload() }
+            FixedMealPage(h.stores.coach, breakfastId, onBack = {})
+        } }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(FixedMealTags.ITEM_PARTS_PREFIX + 0, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        fun texts(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().children
+            .mapNotNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { t -> t.text } }
+        val nbsp = Char(0xA0)
+        listOf(FixedMealTags.ITEM_PARTS_PREFIX + 0, FixedMealTags.ITEMS_TOTAL).forEach { tag ->
+            val words = texts(tag).filter { it.contains("eiwit") }
+            assertTrue(words.isNotEmpty(), "$tag has a protein line: ${texts(tag)}")
+            words.forEach { line ->
+                assertTrue(line.contains(' '), "$tag may break between its words: $line")
+                assertTrue(Regex("\\d$nbsp" + "g$").containsMatchIn(line), "$tag keeps the number with its unit: $line")
+            }
+        }
+        // a part that wraps holds together: "koolhydraten" is closer to its own number than that number is to the next part
+        val parts = onNodeWithTag(FixedMealTags.ITEM_PARTS_PREFIX + 0, useUnmergedTree = true).fetchSemanticsNode().children
+        assertTrue(parts.size > 1, "the parts stand under each other")
+        parts.zipWithNext { a, b -> assertEquals(8f, b.positionInRoot.y - a.positionInRoot.y - a.size.height, 1f, "the room between two parts") }
+        val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        parts.last().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult)?.action?.invoke(layout)
+        assertEquals(1.15f, layout.first().layoutInput.style.lineHeight.value, "the lines inside a part")
     }
 
     @Test

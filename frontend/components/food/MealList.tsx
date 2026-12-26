@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Chevron } from "@/components/ui/Chevron";
 import type { FoodEntry, FoodSlot, SavedMeal } from "@/lib/api";
 import { nb } from "@/lib/food";
+import { spokenRange } from "@/lib/rangeText";
 import { filterMeals, followOrder, MEAL_FILTER_OVER, rowLine } from "@/lib/savedMeals";
 import { StepBar } from "./AmountStep";
 import { SlotPicker, Spinner } from "./FoodBits";
@@ -158,14 +159,14 @@ export function MealList({
               {shown.map((m) => (
                 <li key={m.id}>
                   <div className="fa-recentrow">
-                    <button type="button" className="fa-row" id={`fa-mealrow-${m.id}`} aria-label={`${m.name}, ${nb(rowLine(f, m)).replace(/\s· /g, ", ")}`} onClick={() => plusBusy === null && onOpen(m, list)}>
+                    <button type="button" className="fa-row" id={`fa-mealrow-${m.id}`} aria-label={spokenRange(`${m.name}, ${nb(rowLine(f, m)).replace(/\s· /g, ", ")}`)} onClick={() => plusBusy === null && onOpen(m, list)}>
                       <span className="fa-rowtext">
                         <span className="fa-rowname">{m.name}</span>
                         <span className="fa-rowline">{nb(rowLine(f, m))}</span>
                       </span>
                       <Chevron />
                     </button>
-                    <button type="button" className="fa-plus" id={`fa-mealplus-${m.id}`} aria-disabled={plusBusy !== null || undefined} aria-label={nb(f("food.recent.add", { name: m.name, amount: w("meal.servings.one") }))} onClick={() => void plus(m)}>
+                    <button type="button" className="fa-plus" id={`fa-mealplus-${m.id}`} aria-disabled={plusBusy !== null || undefined} aria-label={spokenRange(nb(f("food.recent.add", { name: m.name, amount: w("meal.servings.one") })))} onClick={() => void plus(m)}>
                       {plusBusy === m.id ? <Spinner /> : <span aria-hidden="true">+</span>}
                     </button>
                   </div>

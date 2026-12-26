@@ -6,9 +6,9 @@ import dev.opencoach.core.energy.FatigueCheck
 import dev.opencoach.core.energy.FixedCategory
 import dev.opencoach.core.energy.OwnCategory
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.EnergyCategoryRepository
-import dev.opencoach.core.port.EnergyMomentRepository
-import dev.opencoach.core.port.FatigueCheckRepository
+import dev.opencoach.core.energy.port.EnergyCategoryRepository
+import dev.opencoach.core.energy.port.EnergyMomentRepository
+import dev.opencoach.core.energy.port.FatigueCheckRepository
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository

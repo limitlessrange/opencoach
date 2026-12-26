@@ -502,10 +502,10 @@ no longer repeat each other (D47). Week reads both this and next week; on "Deze 
 volgende week staat klaar ›" appears while next week has a DRAFT. Ink budget per Week state: NONE "Maak een
 weekplan"; DRAFT "Neem dit plan"; FAILED "Probeer opnieuw"; ACCEPTED none (re-plan is an ink text verb).
 
-**D39. Proposal card: the one box that appears for a decision; outline "Doe maar"; never above the check-in.** Form:
+**D39. Proposal card: the one box that appears for a decision; outline "Pas het plan aan"; never above the check-in.** Form:
 `surface` panel, radius 20: title ("De coach stelt voor", or "Voorstel voor je plan" for FALLBACK, ADR §3.3: a
 fallback is never the coach's words), the new item, "in plaats van" + only the old values that changed, the why,
-then "Doe maar" (**outline** capsule) and "Hou het plan" (ink text), and "Bespreek het met de coach ›" when the coach
+then "Pas het plan aan" (**outline** capsule) and "Hou het plan" (ink text), and "Bespreek het met de coach ›" when the coach
 is on. Why outline: a proposal shares a viewport with the screen's primary (Neem dit plan, Stuur, Nu ophalen) or with a
 second proposal, and D6 allows one ink-filled button; counting per screen state would make the same card change form.
 After a decision the card becomes one result line in place for the rest of the visit (no jump above it; D5 logic).
@@ -604,7 +604,7 @@ the foot line names it.
   inline words, day words, profile fields, feed and Mealie statuses, weight no-trend / at-goal).
 
 **D48. Accessibility and parity.** Every text pair is from system §2.3 (ink ≥ 15.5, ink2 ≥ 7.2, ink3 ≥ 5.07 on
-`surface`/`bg`); the strip's boundaries use `edge-bg` (≥ 3.81 on its neighbours); the outline "Doe maar" is ink on
+`surface`/`bg`); the strip's boundaries use `edge-bg` (≥ 3.81 on its neighbours); the outline "Pas het plan aan" is ink on
 `surface` (≥ 15.5); no new colour, so `tokens.py` needs no rerun. Nothing on these screens depends on hue (grayscale
 safe). Targets ≥ 44 pt, ≥ 8 pt apart; tracks 44 pt (status) / 48 (D1 spot tracks unchanged). Live regions: result
 lines polite, errors `alert` on web; the chat log polite. Motion: none of its own except D16's spinner (static under
@@ -1319,6 +1319,10 @@ the whole 280 px track; not robust).
   rule (the outcome is the "…", not the selector). The full sentence stays the field's accessible name (web `aria-label`,
   `SearchPane.tsx:306`; app `contentDescription`, `GcFields.kt:307`). A shorter hint would change the ADR 0022 §10 row
   `food.search.placeholder` (`0022:295`) and both parity tests: an open question for the owner, not done here.
+  **Settled (owner, 2026-12-24, #121):** at the accessibility text sizes the app draws "Naam of barcode" / "Name or barcode"
+  (`food.search.placeholder.short`); the full sentence, drawn whole, made the field 373 pt high at AX5 and 73 pt at the
+  first letter. With the short hint it is 148 pt (Dutch) and 216 pt (English) at 393 wide, 178 pt (Dutch) at 320, so a
+  smaller jump stays; hiding the "Zoek" button while the field is empty would take it further, not done. The full sentence stays the spoken name, and the hint at every other size; the web keeps the "…".
 - *Trainingen:* below a 17.5rem list (the list at a 320 px viewport keeps three columns), the name line spans the row
   and the distance and bpm sit on a second line in `4rem 2.5rem` columns with `--sp-2` gaps (120 of 128 px at 200 px);
   the head row follows the same template, so its labels stay above their numbers. "Gem. bpm" / "Avg bpm" (13 px, 600)

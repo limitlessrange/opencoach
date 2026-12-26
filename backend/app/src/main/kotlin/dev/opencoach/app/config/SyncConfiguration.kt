@@ -8,24 +8,28 @@ import dev.opencoach.app.connection.UserKeyStore
 import dev.opencoach.app.garmin.GarminClientDataSource
 import dev.opencoach.app.scheduling.EnergyPullGate
 import dev.opencoach.app.scheduling.StoredEnergyPullGate
+import dev.opencoach.app.scheduling.SyncAvailabilityCheck
 import dev.opencoach.app.scheduling.SyncUsers
 import dev.opencoach.app.scheduling.UserSyncAvailability
-import dev.opencoach.core.model.UserId
+import dev.opencoach.app.settings.GarminProperties
+import dev.opencoach.app.settings.RetentionProperties
+import dev.opencoach.app.settings.SchedulingProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.port.ActivityRepository
-import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.GarminDataSources
-import dev.opencoach.core.port.ProgressSnapshotRepository
-import dev.opencoach.core.port.StrengthBackfillRepository
-import dev.opencoach.core.port.StrengthDecoder
-import dev.opencoach.core.port.SyncRunRepository
-import dev.opencoach.core.port.SyncStateRepository
-import dev.opencoach.core.port.WellnessRepository
+import dev.opencoach.core.sync.port.ActivityRepository
+import dev.opencoach.core.energy.port.EnergySettingsRepository
+import dev.opencoach.core.sync.port.GarminDataSources
+import dev.opencoach.core.sync.port.ProgressSnapshotRepository
+import dev.opencoach.core.sync.port.StrengthBackfillRepository
+import dev.opencoach.core.sync.port.StrengthDecoder
+import dev.opencoach.core.sync.port.SyncRunRepository
+import dev.opencoach.core.sync.port.SyncStateRepository
+import dev.opencoach.core.sync.port.WellnessRepository
 import dev.opencoach.core.sync.FirstSyncProgress
-import dev.opencoach.core.sync.SyncAvailability
 import dev.opencoach.core.sync.StartupSkipCheck
 import dev.opencoach.core.sync.StartupSkipRule
 import dev.opencoach.core.sync.SyncService
+import dev.opencoach.core.sync.port.HistoryKeepFrom
 import dev.opencoach.core.sync.port.RouteBackfillRepository
 import dev.opencoach.core.sync.port.RouteDecoder
 import dev.opencoach.garmin.ApiKeyStore
@@ -39,13 +43,8 @@ import java.time.Clock
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 
-/** Whether one user's sync can run; re-evaluated on every call (a key file that appears later enables sync without a restart). */
-fun interface SyncAvailabilityCheck {
-    fun check(userId: UserId): SyncAvailability
-}
-
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(GarminProperties::class, SyncProperties::class, SchedulingProperties::class)
+@EnableConfigurationProperties(GarminProperties::class, SyncProperties::class, SchedulingProperties::class, RetentionProperties::class)
 class SyncConfiguration {
 
     @Bean
@@ -136,6 +135,7 @@ class SyncConfiguration {
         strengthDecoder: StrengthDecoder,
         garmin: GarminProperties,
         firstSync: FirstSyncProgress,
+        historyKeepFrom: HistoryKeepFrom,
     ) = SyncService(
         sources = sources,
         wellness = wellness,
@@ -152,5 +152,6 @@ class SyncConfiguration {
         strengthRepository = strengthRepository,
         strengthDecoder = strengthDecoder,
         firstSync = firstSync,
+        historyKeepFrom = historyKeepFrom,
     )
 }

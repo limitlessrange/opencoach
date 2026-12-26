@@ -1,9 +1,9 @@
 package dev.opencoach.core.energy
 
 import dev.opencoach.core.dashboard.Rounding
+import dev.opencoach.core.energy.port.BatteryRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BatteryRepository
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant

@@ -1,0 +1,14 @@
+{
+  "about": "ADR 0046 section 2.4: where the line of a drawn route is broken. `t` in seconds per point; `breaks`: index i means no line between point i and i+1.",
+  "cases": [
+    { "name": "two points never break", "t": [0, 500], "breaks": [] },
+    { "name": "no points", "t": [], "breaks": [] },
+    { "name": "steps of 1 to 10 s, no gap", "t": [0, 1, 4, 14, 20, 25, 26], "breaks": [] },
+    { "name": "a gap of 130 s where the route passed its start", "t": [0, 5, 10, 15, 20, 150, 155, 160], "breaks": [4] },
+    { "name": "a step of exactly 20 s is not a gap", "t": [0, 5, 10, 30, 35, 40], "breaks": [] },
+    { "name": "a thinned route with steps of 36 s", "t": [0, 36, 72, 108, 144, 180], "breaks": [] },
+    { "name": "a gap in a thinned route", "t": [0, 36, 72, 472, 508, 544], "breaks": [2] },
+    { "name": "the median of an even number of steps is the lower of the two", "t": [0, 10, 200], "breaks": [1] },
+    { "name": "two gaps", "t": [0, 5, 10, 100, 105, 110, 200, 205, 210], "breaks": [2, 5] }
+  ]
+}

@@ -24,6 +24,8 @@ import {
   workoutName,
 } from "@/lib/planWeek";
 import { callWord } from "@/lib/status";
+import { nb } from "@/lib/food";
+import { wholeRange } from "@/lib/rangeText";
 import { STRENGTH_HREF } from "@/lib/strength";
 import { MoveDialog } from "./MoveDialog";
 import { ProposalCard, type Decision, type ProposalEntry } from "./ProposalCard";
@@ -143,7 +145,7 @@ function StatusTrack({ item, date, noDone, onChanged }: { item: PlannedWorkout; 
       )}
       {failed && (
         <p className="wk-fail" role="alert">
-          {w("action.notSaved")} ·{" "}
+          {nb(`${w("action.notSaved")} · `)}
           <button type="button" className="wk-textbtn" onClick={() => void save(failed)}>
             {w("chat.retry")}
           </button>
@@ -260,7 +262,7 @@ export function WorkoutRow({
   // after a move: the new "Verplaatsen?" card (the row may stop being expandable, so its button can be gone), else the row's button
   const afterMove = () => rowRef.current?.querySelector<HTMLElement>("[data-proposal]") ?? headRef.current;
   const [open, setOpen] = useState(startOpen);
-  const line = workoutLine(w, item);
+  const line = nb(workoutLine(w, item));
   const word = intensityWord(w, item.intensity);
   const adjusted = adjustedLine(w, item.adjustedBy);
   const { f } = useF();
@@ -354,8 +356,8 @@ export function MealLine({ meal }: { meal: PlannedMeal | FixedWeekMeal }) {
     return (
       <p className="wk-meal">
         <span className="wk-meal-l">{cut < 0 ? line : line.slice(0, cut)}</span>
-        {cut >= 0 && line.slice(cut)}
-        <span className="wk-meal-fixed"> · {f("food.entry.note.FIXED")}</span>
+        {cut >= 0 && nb(line.slice(cut))}
+        <span className="wk-meal-fixed">{nb(` · ${f("food.entry.note.FIXED")}`)}</span>
       </p>
     );
   }
@@ -370,8 +372,8 @@ export function MealLine({ meal }: { meal: PlannedMeal | FixedWeekMeal }) {
   return (
     <p className="wk-meal">
       <span className="wk-meal-l">{cut < 0 ? line : line.slice(0, cut)}</span>
-      {cut >= 0 && line.slice(cut)}
-      {meal.mealieStatus === "FAILED" && <span className="wk-meal-bad"> · {w("mealie.FAILED")}</span>}
+      {cut >= 0 && nb(line.slice(cut))}
+      {meal.mealieStatus === "FAILED" && <span className="wk-meal-bad">{nb(` · ${w("mealie.FAILED")}`)}</span>}
     </p>
   );
 }
@@ -389,7 +391,7 @@ export function WeighLine({ state }: { state: "PLANNED" | "DONE" }) {
       {state === "DONE" && <span className="ui-sr">{v("week.weigh.spokenDone")}</span>}
       <span aria-hidden={state === "DONE" ? true : undefined}>
         <span className="wk-meal-l">{cut < 0 ? line : line.slice(0, cut)}</span>
-        {cut >= 0 && line.slice(cut)}
+        {cut >= 0 && nb(line.slice(cut))}
       </span>
     </p>
   );
@@ -487,7 +489,7 @@ export function DayBlock({ day, ctx }: { day: WeekDay; ctx: DayContext }) {
           <p className="wk-sportline" aria-hidden="true">
             {sportSpans.map(({ b, word }, i) => (
               <span key={i} data-sport={b.sport}>
-                <b>{word}</b> {b.start}–{b.end}
+                <b>{word}</b> {wholeRange(`${b.start}–${b.end}`)}
               </span>
             ))}
           </p>

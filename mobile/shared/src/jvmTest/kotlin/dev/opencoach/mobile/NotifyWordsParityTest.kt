@@ -18,25 +18,37 @@ import kotlin.test.fail
 class NotifyWordsParityTest {
     private val sections = listOf("### 6.1 " to "section 6.1", "### 6.2 " to "section 6.2")
 
-    private fun rows(): Map<String, Pair<String, String>> {
-        val path = System.getProperty("gc.notify") ?: fail("system property gc.notify is not set")
+    private fun table(property: String, heading: String, name: String, rows: MutableMap<String, Pair<String, String>>) {
+        val path = System.getProperty(property) ?: fail("system property $property is not set")
         val file = File(path)
-        if (!file.exists()) fail("docs/design/v4/notifications.md not found at $path")
+        if (!file.exists()) fail("$name: file not found at $path")
         val lines = file.readLines()
-        val rows = linkedMapOf<String, Pair<String, String>>()
-        for ((heading, name) in sections) {
-            val from = lines.indexOfFirst { it.startsWith(heading) }
-            assertTrue(from >= 0, "$name not found in $path")
-            val table = lines.drop(from + 1).dropWhile { !it.startsWith("|") }.takeWhile { it.startsWith("|") }
-            assertTrue(table.size > 2, "the table of $name is missing or empty")
-            for (line in table.filter { !it.startsWith("|---") }) {
-                val cells = line.removePrefix("| ").removeSuffix(" |").split(" | ")
-                if (cells.size != 3) fail("table row with ${cells.size} cells: $line")
-                if (cells[0] == "key" && cells[1] == "NL" && cells[2] == "EN") continue
-                rows[cells[0]] = cells[1] to cells[2]
-            }
+        val from = lines.indexOfFirst { it.startsWith(heading) }
+        assertTrue(from >= 0, "$name not found in $path")
+        val table = lines.drop(from + 1).dropWhile { !it.startsWith("|") }.takeWhile { it.startsWith("|") }
+        assertTrue(table.size > 2, "the table of $name is missing or empty")
+        for (line in table.filter { !it.startsWith("|---") }) {
+            val cells = line.removePrefix("| ").removeSuffix(" |").split(" | ")
+            if (cells.size != 3) fail("table row with ${cells.size} cells: $line")
+            if (cells[0] == "key" && cells[1] == "NL" && cells[2] == "EN") continue
+            rows[cells[0]] = cells[1] to cells[2]
         }
+    }
+
+    /** Sections 6.1 and 6.2 of the web's table, then the app's own words (ADR 0050 A2): section 8 of the app-notifications design. */
+    private fun rows(): Map<String, Pair<String, String>> {
+        val rows = linkedMapOf<String, Pair<String, String>>()
+        for ((heading, name) in sections) table("gc.notify", heading, name, rows)
+        table("gc.notifyApp", "## 8. Words", "section 8 of the app-notifications design", rows)
         return rows
+    }
+
+    @Test
+    fun `the app words of section 8 are in the table with the second privacy paragraph`() {
+        val rows = rows()
+        assertEquals(true, rows.containsKey("notify.app.title") && rows.containsKey("notify.privacy.app"), "first and last row of the app table")
+        assertEquals(false, rows.containsKey("notify.app.hint"), "the hint line is gone from the table")
+        assertEquals(false, "notify.app.hint" in Lang.NL.notify.keys || "notify.app.hint" in Lang.EN.notify.keys, "and from the dictionaries")
     }
 
     @Test

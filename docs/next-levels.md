@@ -12,8 +12,8 @@ server; releases instead of "main is production"; a demo server and a push relay
 - [x] B0: first archive and upload from the owner's Mac, 2026-12-14: 0.1.0 (1) uploaded through Xcode Organizer
   (the Release archive first ran out of Java heap: fixed in `build-kotlin.sh`, f75fd891). Since 2026-12-21 (#32) the
   build number is the commit count of the archiving checkout, set by the "Set build number" phase; archive from a full
-  clone at the tip of main (`mobile/README.md` "Archive and upload"). Not yet seen on a Release archive: check the
-  number in the Organizer at the next upload.
+  clone at the tip of main (`mobile/README.md` "Archive and upload"). Seen on a Release archive on 2026-12-21: 0.1.0
+  (2141) from 54931d5c, the number in the archive and in the built app.
 - [x] B0: Beta App Review approved 0.1.0 (1) (owner, 2026-12-15). 0.1.0 (2) (demo
   button, OpenCoach project name) uploaded and live the same day, public link on (BL-011). Build 3 is next.
 - [ ] B0: the owner invites testers.
@@ -21,17 +21,26 @@ server; releases instead of "main is production"; a demo server and a push relay
   and login once more), then delete the old app.
 - [x] CI publishes `:edge` from main next to `:latest` (2026-12-21, BL-003 #30; `tools/image-latest.sh <image> <sha>
   latest edge`): the same scanned and attested digest gets both, so nothing changes for a server until it moves.
-- [ ] Before the first release tag: the owner's server follows `:edge` (ADR 0044 §3). It does not read `BACKEND_TAG`: the
-  homelab repo pins `opencoach-*:latest@sha256:…` and its updater follows `:latest`, so the move is there (owner, homelab
-  repo; `docs/private/own-server.md` "Updates"), once the first green night after the merge has made `:edge` for backend,
-  stub and frontend (check: `docker buildx imagetools inspect ghcr.io/<owner>/opencoach-backend:edge`).
+- [x] The owner's server has the closed doors of ADR 0046 §1.1 and §1.3 (2026-12-21, #27, homelab a13145b, deployed with
+  a dump first): the backend port only on the host, the database on an internal network, read-only containers without
+  capabilities; Gatus checks the backend through the frontend; the updater keeps its newest 3 dumps per stack.
+- [x] The owner's server and the demo follow `:edge` (2026-12-21, at the owner's request; homelab 3b55f30): the pins in
+  `stacks/garmincoach-server` and `stacks/opencoach-demo` say `:edge@sha256:…`, synced with the homelab Ansible role
+  (`stacks_allow=config,recreate`, files only, nothing restarted); the updater follows `:edge` from the next night.
 - [x] B1: HTTPS self-host docs (2026-12-21, #35): `deploy/README.md` "Three ways to reach your server" (a proxy with a
   certificate, Tailscale, the app on your own network); what was tested is in ADR 0044 §7.
 - [x] B1: releases, the tooling (2026-12-21, #31): `tools/release.sh` (checks, prepare, `--push` after the owner's yes),
   `tools/image-tags.sh` (main `:edge`, a release `:X.Y.Z`/`:X.Y`/`:latest`), `tools/upgrade-check.sh`, `CHANGELOG.md`
   with 0.1.0; ADR 0044 §3 "Built".
-- [ ] B1: the first release, 0.1.0: once the owner's server follows `:edge` (above) and the owner says yes
-  (`delegation.md` "A release").
+- [x] B1: a speed check before every release (2026-12-23, #302): `tools/performance-check.sh`, five years of made-up data, the
+  release before against the new version with Gatling; ADR 0044 §3.
+- [x] B1: the first release, 0.1.0 (2026-12-21, owner's yes): https://github.com/limitlessrange/opencoach/releases/tag/v0.1.0,
+  from 3dfba5c6; images `:0.1.0`, `:0.1` and `:latest` of backend, stub and frontend, attested. The upgrade check ran from
+  the public image of 2026-12-18 (green, no migration in between).
+- [x] B1: the app with version 0.1.0 to TestFlight (2026-12-21, at the owner's request, from the command line:
+  `xcodebuild archive` in Release with the owner's team, then `-exportArchive` with `destination upload` and
+  `-allowProvisioningUpdates`, Xcode's automatic signing): 0.1.0 (2141), "Upload succeeded"; the archive is in the
+  Organizer. Again on 2026-12-22, the same way, from 5b0b13e6: 0.1.0 (2469), with the P1 list and #289 to #294.
 - [x] B1 version check (BL-005, ADR 0044 §4), built 2026-12-19: `GET /api/auth/session` always says
   `server: {version, api}` (api 1, no build sha). The app carries a minimum pair (api 0, so nobody is turned away yet);
   below it, the "cannot reach" frame shows "Werk je server bij" with the versions, a link to the update docs, a line for
@@ -44,22 +53,159 @@ server; releases instead of "main is production"; a demo server and a push relay
   pages `/privacy/` and `/en/privacy/` verbatim from `PRIVACY.md`, support = GitHub issues. Product images from the
   stub fixtures (`SiteShotsSnapshotTest`, WebP). Image `opencoach-site` (nginx-unprivileged, strict CSP) published
   by `.github/workflows/site.yml`; deploy note in `site/README.md`.
-- [ ] Site live (BL-194; the demo it links to is live since 2026-12-15): the container on the home server, the
-  Cloudflare tunnel and DNS records (`site/README.md` "Deploy"); then App Store Connect support URL `https://opencoach.nl/` and privacy URL `https://opencoach.nl/privacy/`.
+- [x] Site live (BL-194, #33; closed 2026-12-24 after the owner looked at it on an iPhone): the container on the home server, the
+  Cloudflare tunnel and DNS records (`site/README.md` "Deploy"); App Store Connect has the support URL `https://opencoach.nl/` and privacy URL `https://opencoach.nl/privacy/`.
 - [x] B1 demo server, code (ADR 0044 §5.1 D1-D17, branch `t3/demo-server`, BL-007 and BL-008 landed): demo mode in
   the backend (start guard, `DEMO_READ_ONLY` refusals, wipe at start, nightly exit 04:30, session `demo` block),
   `deploy/demo/`, CI image `opencoach-stub`, the app's empty server field + "Probeer de demo", the web login demo
   notice and button; both clients map refusals to "Niet beschikbaar in de demo". Three review rounds on the login
   flow (D17: one synchronous guard for every server call, a failed demo restores server and username).
-- [ ] Owner steps to put it live: BL-188. Later demo extras (D13): BL-189.
-- [ ] B2: push relay on `push.opencoach.nl`, `ApnsPushSender`, Notification Service Extension (+ App Groups
-  capability on the App ID).
+- [x] Live since 2026-12-15; the App Store Connect review notes point to it (BL-188, #34; closed 2026-12-24). Later demo extras (D13): BL-189.
+- [x] The household phones run the TestFlight app, the old app is gone (BL-002, #29; owner, 2026-12-24).
+- [x] B2, the building (ADR 0050, 2026-12-23): push relay, server and app, see "Notifications in the app" below. No
+  `ApnsPushSender` and no App Groups: the relay speaks Web Push, so the server's existing sender does it.
 - [x] Xcode project, targets, schemes, app folder and the Kotlin framework renamed from `GarminCoach`/`GarminCoachKit`
   to `OpenCoach`/`OpenCoachKit` (owner, 2026-12-15; BL-015, ADR 0039 §2 second amendment). After pulling: delete
   `mobile/iosApp/GarminCoach.xcodeproj`, run `xcodegen`, open `OpenCoach.xcodeproj` and choose the team again.
 - [x] The code followed (owner, 2026-12-15; BL-195, ADR 0039 §2 third amendment): packages `dev.garmincoach.*` are
   `dev.opencoach.*`, `OpenCoachApi`, `OpenCoachApplication`, comments, agent files and current docs. Only names moved;
   names tied to data or a running install stay (the list is in CLAUDE.md). Older entries below keep the old paths.
+
+## Notifications in the app (#36, #37; ADR 0050, `design/ux/2026-12-23-app-notifications.md`): built 2026-12-23, relay live, in TestFlight and seen on a phone 2026-12-24 (retro 069)
+- [x] The relay (`backend/push-relay`, a module of its own on the JDK alone): takes the server's encrypted Web Push body and hands it to Apple. No database,
+  nothing on disk, limits per sender and per phone, only Apple's own "this token is gone" ends a phone.
+- [x] The server sends to a phone as to a browser (V66: a phone's row hangs on its login, so logging out or an ended session ends its notifications).
+  `OPENCOACH_PUSH_RELAY` is on by default, `off` turns it off.
+- [x] The app: a button on Instellingen › Meldingen that says "on" only after a test was accepted, an extension that decrypts on the phone, taps that open the
+  page and ask first when a form holds unsaved work. The keys go before anything else when somebody logs out.
+- [x] `deploy/relay/` with its guide.
+- Tried in the simulator on 2026-12-23, against the synthetic server, the real relay and a stand-in for Apple: turning on, the general line of a message, seven
+  taps, a tap over a half-filled form, logging out, a session ended elsewhere, a relay that is down, iOS refusing. The simulator could not show Apple taking a
+  message or the extension decrypting (`simctl push` never starts an extension); a phone did, see below.
+- [x] The privacy text (2026-12-23) and the relay on `https://push.opencoach.nl` (2026-12-24), each after the owner's yes. Healthy from outside, its port closed on the
+  home network, and it can reach only the internet. Apple takes the key: a push for a made-up phone came back as `BadDeviceToken`, not as a refusal of the key.
+- [x] TestFlight build 0.1.0 (2566), after the owner's yes (2026-12-24): the export is signed for distribution with `aps-environment` = `production`.
+- [x] The test notification on the owner's iPhone (2026-12-24, build 2566): Apple accepted it and the phone showed the decrypted text.
+- Closed on the owner's word (#36, #37) without the rest of the phone checklist: a normal notification (such as "Training binnengekomen", #108), a locked phone,
+  the general line after a restart, two of one type, taps, VoiceOver and airplane mode were not checked on a phone. What turns out wrong gets an issue of its own.
+
+## The app at the largest text sizes, bold text and every page: built 2026-12-25 (retro 075)
+- [x] Bold text grows as far as the plain text beside it (#327, `design/v5/system.md` §15.2): the cap per role is gone, so a name is never smaller than its note.
+  Only words inside a shape (a button, a chip, a tab) stop at the button's size. A test holds every role at every text size; the local fixes of retro 074 are out.
+- [x] What the design review left (#323): a number stays with its unit, no line starts with a dot, a tick, mark or spinner stands at the first line, the labels
+  of a group share one column, headings and rows stack where they do not fit, "Opnieuw" is a button under "Niet opgeslagen". Two decisions of the owner
+  (2026-12-25): "Soort" and the switch on Verloop go left under each other when they do not fit in a row; the words of a chart's legend grow to 24 points.
+- [x] The pages nobody had looked at with large text: the day with its score, Alle cijfers and the form of a workout had numbers and words in pieces.
+- [x] The sixth tab on an iPad (#325): looked at in the simulator, not visible, closed. It did show that the tab bar jumps
+  shortly after every start: Energie comes in only once the server has said which functions are on (#328, P1).
+- Left for later: "Opnieuw" on Instellingen, Coach does nothing after a failed save (#329, P1, older); small points of size and place (#330); the snapshot tests (#331).
+
+## Large text on Vandaag and in the app, a list that is read again: built 2026-12-25 (retro 074)
+- [x] Web, a phone with its text at 200 % (#321, P1): no word leaves its card on Vandaag, a long word gets a hyphen instead of a cut. Week puts the time above
+  the title, a source and a note stand under what they squeezed into a column of one word, "gelijk" is a key above the VO2 chart.
+- [x] App, large text (#283, #322, #171; `design/v5/system.md` "Large text in the app"): arrows, ticks, steppers and marks grow with the words; a value is never
+  smaller than its name or than the plain value beside it; a range keeps its dash; an address no longer makes its line smaller. "Hoe zwaar was het?": three in
+  one row or all under each other (owner, 2026-12-24).
+- [x] A list whose refresh failed, or was replaced by a change of your own, is read again at the next opening (#285); a history read that hangs no longer
+  blocks the next one, and the retention rows stay off while a refused choice is read again (#218). Web and app: coming back to that page during a save can no
+  longer put the old choice back.
+- Left for later: the cause of the small bold names in the app, fixed so far only where it was found (#327); what the design review left (#323 app, #324 web); an iPad
+  of 1000 points or wider shows a sixth tab for one moment (#325); a React warning in development only (#326).
+
+## Seven looks the owner decided, the coach chat and the water sentence: built 2026-12-24 (retro 073)
+- [x] The owner's seven looks (#320, `design/v5/system.md` "Signs, the training form and the pain map"). Web: icons, arrows and switches grow with a larger browser text
+  (1.5 times at 200 %), a page just under the sidebar's step stands in the middle, the pain map opened from Vandaag keeps Vandaag lit, a muscle picked in the
+  diary has a look of its own. App: an arrow in a button is as big as those around it. Both: in the training form a lone "Anders" is as wide as the others, and the
+  two lists stand left once their options go one a row.
+- [x] App, the coach chat (#209): a proposal card that arrives after its message is shown whole, "Eerdere berichten" keeps your place, the keyboard no longer moves what
+  you read further up, and a reply higher than the screen starts at its first line.
+- [x] Without a water measurement a steady week says nothing about water, web and app (#183, ADR 0036 D10).
+- Left for later: two words outside their card on Vandaag in the evening at very large text (#321, older), a dozen arrows in the app that do not grow (#322).
+
+## Large text on the web, the pain map, login and the wide pages (three groups): built 2026-12-24 (retro 072)
+- [x] Web, text at 200 %: a range ("7-9") stays on one line, buttons, languages and dates stay inside their box (#319). The sidebar follows the text size:
+  with twice as large text a window under 1400 px has the tab bar, as it has when you zoom in (#314).
+- [x] "Er doet iets pijn" from Vandaag is one task: its own title, a way back, front and back of the body side by side and the list of all parts right under it. A mark says
+  how bad a spot is and nothing else, and a tap just beside a muscle counts for the nearest one (#210, ADR 0028 item 12).
+- [x] A refused login puts the cursor in the emptied password field; "Overal uitloggen" asks first; a changed password closes its form (#200).
+- [x] Presteren, Herstel and Slaap on a wide window: two columns that run on, without holes (#180). The lines of the weight charts keep their width on a phone (#181).
+- [x] `next dev` no longer writes into `frontend/AGENTS.md` (#219).
+- Closed without building, after a look at the code of today: #197.
+
+## Large text on the web and the app, and small faults (three groups): built 2026-12-24 (retro 071)
+- [x] Web, a phone with its text at 200 %: "Gepland / Gedaan / Overgeslagen" stand under each other instead of over each other (#311, P1). The same check on
+  27 pages found more: no page is wider than its window, choices stack, and names, tables and charts keep their words (#318).
+- [x] No line starts with the dot between two parts, web and app; at the accessibility sizes the app puts the parts under each other without dots (#312). The
+  app's Week at the largest size had a past day's name at one letter a line; that is gone too.
+- [x] Vandaag in the app: no loose ›, "Bijgewerkt 21:38" stays together, the triangle is back (#317).
+- [x] "Foto" is an outlined button with a camera (#313); an empty model address asks for the address (#297, ADR 0021 §10); the weigh-in text says it once and
+  "Actie nodig" stands out (#281, ADR 0022).
+- `tools/screenshot.mjs --text <percent>` sets the browser's own text size: a font size on the page's root is not the same (media queries don't follow it).
+
+## P5, "good, but not pretty": Vandaag, Gewicht, Eten and the shell (three groups): built 2026-12-24 (retro 070)
+- [x] Vandaag and Gewicht: day word and readiness no longer touch on a narrow phone (#309), the goal and "geen trend" are two sentences (#298), a ›
+  never stands alone on a line at large text (#215), the why card says the same in app and web in the evening, after a session and
+  without a night (#213), and "Training, herstel en slaap" opens in view (#212).
+- [x] Eten: what you save, skip, hide, copy or delete after midnight in a page left open stays in view (#280, ADR 0048 R27); lines and units of fixed meals and the
+  weight readout at large text (#189, #190, #191); the head of the page on a narrow phone and adding on a wide window (#192); the web's day rail and own Energie activities (#282).
+- [x] The check-in says "geen verbinding" when the server gave no answer (#211); the web's sidebar grows with the text (#216); the empty chat names only
+  parts that are on, and the web points at the place where the Garmin key is (#188). Found on the way: "Koppel Garmin" on the web's Energie page led to a page without the key.
+- Closed without building, after a look at the code of today: #177, #179, #186, #203, #207.
+- [x] Owner, 2026-12-24: the web's date line on a phone has a short month, so "Bijgewerkt" stays beside it (#175), and the button on a coach proposal says
+  what it does: "Pas het plan aan" / "Change the plan", was "Doe maar" / "Go ahead" (#223).
+
+## P3, as far as it goes without the owner (#109 to #126): 2026-12-24 (retro 067)
+- [x] At the accessibility text sizes the food search hint is "Naam of barcode", and a word that is broken gets one hyphen, not two (#121, D91).
+- [x] Owner: the logo stays (#120) and so do the greens of a good day in the dark theme (#119). Eight more were solved before or merged.
+- [x] Counts on the owner's server, with their yes (#124): the finer Body Battery curve works, and its history is not fetched again (#117: the 28-day
+  windows are full by themselves around 3 January).
+- [x] Owner, after those counts (about 1 in 18 workouts got an answer): when the coach's note asks how a workout went, "Ging goed" and "Zwaar" stand under
+  it, one tap in the app and on the web (#118, ADR 0027 N8).
+- Not built: the last-workout card passing over a short walk (#122). No screen shows that card since design v3; the question was out of date.
+- [x] Owner, 2026-12-24: Perplexity works with a real key (#112), and the app was checked on the phone (#126).
+- Left: the coach's cost in mid January 2027 (#113).
+
+## Five faults a user meets (#276, #277, #278, #295, #303, with #296 and part of #215; ADR 0048 R36 to R40): built 2026-12-24 (retro 066)
+Owner: a fault that users meet is P1, also when a review found it.
+- [x] Before the first fetch Vandaag, Herstel and Slaap no longer say that the watch has not sent the sleep: it comes with the first fetch (#276, R36).
+- [x] A session whose time has passed gets no advice for beforehand, and a proposal that can no longer be accepted is not shown (#277, R37).
+- [x] An activity whose details or file could not be fetched comes back by itself: a day later, and from the tenth attempt once a week (#278, R38, V67).
+- [x] The app shows the keyboard focus on all its shared controls, and at the largest text the ring on a tab crosses no letter (#295, R39).
+- [x] Gewicht: the big dot of the small chart is the weigh-in of the number above it, no longer the average (#296); at the largest normal text size no
+  word breaks in two (#303, #215, R40).
+- Left: the cause of the feedback in #303 is not proven, because its screenshot stands behind the owner's login; the loose "›" at the largest
+  accessibility text (#215). Still to do on a real iPad: the ring with a keyboard.
+
+## What the guardrail retro found (#289 to #294, #217; ADR 0048 R34, R35): built 2026-12-22 (retro 064)
+Owner: fix the findings of that look back right away. The question behind each was: which check would have caught this by itself?
+- [x] The light checks of the repository run on the laptop before a push (#289): shell scripts and workflows, the numbering and the header of a new
+  migration, copies of fixtures that must stay equal (`tools/repo-check.sh`, area `repo` in `tools/verify.sh`). Three copies had drifted.
+- [x] The tests of the backend's structure run in seconds, without Docker (#290: `:core:guardTest`, `:app:guardTest`).
+- [x] A language model gets plain `http` only on your own machine or home network (#291, R34). An address saved before keeps working.
+- [x] The distance to the goal weight comes from the server (#292, R35: `toGoalKg`, `goalReached`). Web and app counted it each in their own way: someone
+  already under the goal read "nog 2,0 kg" on one page and "bereikt" on another.
+- [x] Every part you can tap in the app names what it is, or the app does not build (#293); a drawn check mark is no longer read aloud. With a keyboard on an
+  iPad you see where you are (#217).
+- [x] The numbers of the database locks stand in one list, and two the same is an error (#294, `AdvisoryLock`).
+- Left as issues: #295 (keyboard focus on the main buttons), #296 (the big dot in the small weight chart), #297 (an empty model address),
+  #298 (two lines in the weight tile), #299 (rows VoiceOver may read twice). Still to do on a real iPad: the ring with a keyboard.
+
+## The P1 list in one night (#39 to #99; ADR 0048, ADR 0049, v5 `p1-app-rulings.md`): built 2026-12-22 (retro 063)
+Owner: finish the whole P1 list in one night, by a session with its own agents. 61 issues; what each fix decided is in ADR 0048.
+- [x] Bugs and small risks, backend, web and app (#39, #42 to #44, #48 to #76, #85, #86, #95 to #99; #59 was already right): a database error in the
+  log no longer shows a stored value; every request has a size limit; the daily limits hold with two requests at once; an address lookup counts in the
+  15 seconds; one Garmin file that cannot be saved no longer stops the rest; a page left open past midnight moves on; "Veiligheid" starts with one line.
+- [x] The app at large text, and its small visual ends (#77 to #82, #84, #87 to #94): one text layer decides where a word may break (`ui.components.Text`,
+  a lint test holds it); steppers work with one VoiceOver swipe; own Energie activities in the app; an iPad has five tabs under 1000 points and six from there.
+- [x] Your own data (#45, ADR 0049 §1): one zip with everything but keys, and deleting your own account, both after the password.
+- [x] A period per person for history and for coach chats (#46, ADR 0049 §2). Default: keep everything. Nothing goes before the person chose a period and
+  confirmed the numbers.
+- [x] A second step at login (#47, ADR 0049 §3, V63): a code from an authenticator app, ten recovery codes, optional for everyone; "Apparaten" shows where you
+  are logged in and ends a session; an admin can take the step off for someone else. An older app types the code behind the password.
+- [x] Less stored (ADR 0046 §2; owner's yes on 2026-12-22, after a separate backup of the own server): raw Garmin JSON after 90 days and FIT files a day
+  after decoding (#40, V64); routes per person, off for new people, the first and last 200 m never stored (#41, V65). Both delete stored data for good.
+- [ ] Only by ear: VoiceOver on a real phone (#83). On a real phone too: saving the data file (#284).
+- Left as issues: #276 to #288.
 
 ## Less data to leak, first part: closed ports and tighter containers (ADR 0046 §1; BL-243, BL-246, BL-247): built 2026-12-17
 Owner: we handle very personal data, and people who self-host may not handle it well. The server's `compose.yml` now gives a
@@ -178,7 +324,13 @@ Owner: built very fast, missing guardrails and good choices in the backend, abov
 - [x] BL-216, the sixth: `route` (the map of a workout) is in no cycle any more (17 packages left, 83 dependencies). The
   heart-rate zone row went to `core/model`, next to the zone settings it stores; the two ports of the route backfill went
   to `sync`, which is their only user. Only moves.
-- [ ] BL-216 (the next features, then `planner`), BL-217, BL-218, BL-220, BL-221.
+- [x] BL-216, BL-317 and BL-217, the end (2026-12-23): no two packages of `core` need each other any more, and none of `app`. Every
+  feature has its own ports, `planner` is split into the plan, the chat, the profile and the planner, and the old `core/port` is
+  empty. The lists of known breaks are gone: the tests now allow none. Moves and small interfaces only: no answer, query or
+  setting changed. BL-220 is decided: features go on sharing their models (ADR 0045 R4).
+- [x] BL-218 and BL-221 (2026-12-23): the statement budget is measured with consent for Energie, a chat, own products and own
+  workouts, and in the state of a connected person. That showed one read of the profile per workout template; it is one read now.
+  Only the configuration makes a clock.
 
 ## A named brand is looked up in Open Food Facts, and you choose the product (ADR 0029 P5, P6): built 2026-12-16 (retro 048)
 GitHub issue 9: the estimate did not use Open Food Facts. A description never did, and with a photo popular brands were
@@ -437,8 +589,7 @@ tests; the redundant `data &&` guard at `WeightView.tsx:228` (TypeScript cannot 
 `maxLines = 1`/`softWrap = false` (D12) and regular weight (D14) are snapshot-only; the web and app x-domain fallback
 without weight points is untested on web. **Deferred from the design review:** chart captions do not follow Dynamic
 Type (as "doel 90"); the minis and charts are 320 dp wide on iPad (widen them together later); one brand accent for the
-series once the v5 colour round lands; drop "en vocht" from the no-water STEADY sentence ("Vet, spieren en vocht blijven
-gelijk") when `waterPct` is null; the Garmin-only Streefgewicht row: ruled in ADR 0040 R5 (the app shows it too).
+series once the v5 colour round lands; "en vocht" is out of the no-water STEADY sentence since 2026-12-24 (#183, ADR 0036 D10); the Garmin-only Streefgewicht row: ruled in ADR 0040 R5 (the app shows it too).
 
 ## Body composition on Gewicht (ADR 0036): built 2026-12-07 (backend, web, app; retro 029)
 Owner wish 2026-12-07: weight should take all measurements into account, since a gain always looks bad but may
@@ -503,7 +654,7 @@ D1-D18.
   screen and insights in the app (E11b) follow.
 
 **After the first deploy (owner):** the server log line `Body Battery report: chunks=96, … points per day …` answers
-whether Garmin gives a finer curve. If it shows more than 6 points a day, run plan E1b (re-fetch the history). Energie
+whether Garmin gives a finer curve. It does (2026-12-24); plan E1b, the re-fetch of the history, is not run (#117). Energie
 users install the web app on their iPhone home screen AFTER this deploy (the start address changed to `/?launch=1`).
 
 **Owner decides later:** week report (PDF/print), family view, share link. **Deferred:** the backend sends the own

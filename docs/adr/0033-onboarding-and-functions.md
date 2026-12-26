@@ -238,9 +238,10 @@ only in the session that saw `active` turn false with `complete` true (in memory
 read (no new poll). (E18 replaces "while `complete` is false".)
 
 **Vandaag during the first sync** (mode CONNECTED, `active`, `daysWithData < normalNeeds`, call `INSUFFICIENT_DATA`):
-headline `today.first` / `today.firstDeck` instead of the pending words; the check-in works and counts. **The daily note
+headline `today.first` / `today.firstDeck` instead of the pending words (`today.waitDeck` while nothing was ever fetched: ADR 0048
+R36); the check-in works and counts. **The daily note
 waits** (ADR 0027 amendment N5): while `active` is true `GET /api/coach/note` answers `NONE` without a model call, and the
-note slot shows `today.coachReading` when the coach is on.
+note slot shows `today.coachReading` when the coach is on and the last run did not fail (R36: nothing is being read then).
 
 ### 5. Without a Garmin: the v1 features
 #### 5.1 What changes for modes NONE and PENDING
@@ -643,6 +644,8 @@ existing date + " · " + `nog.top` (§13).
 | nogarmin.not.label | Dit niet | This doesn't |
 | nogarmin.not | Je herstel en je slaap, en trainingen die vanzelf binnenkomen. Die komen uit Garmin. | Your recovery and your sleep, and training that comes in by itself. Those come from Garmin. |
 | nogarmin.later | Krijg je later een Garmin? Koppel hem in Instellingen › Koppelingen. Je geschiedenis komt dan mee. | Getting a Garmin later? Connect it in Settings › Connections. Your history comes along. |
+| garmin.fact.revoke.web | Verwijder hem in Instellingen › Garmin-koppeling of in Garmin Connect. | Remove it in Settings › Garmin connection or in Garmin Connect. |
+| nogarmin.later.web | Krijg je later een Garmin? Koppel hem in Instellingen › Garmin-koppeling. Je geschiedenis komt dan mee. | Getting a Garmin later? Connect it in Settings › Garmin connection. Your history comes along. |
 | nogarmin.next | Verder zonder Garmin | Continue without a Garmin |
 
 The key field, its label, the expiry date, the three-line key hint behind `garmin.how` and the key errors are the
@@ -734,11 +737,16 @@ control's write and default pace (ADR 0022 F23 §2). Announcements after a toggl
 | strip.sub.short | Garmin heeft nog niet meer van je. Je normaal kennen we over {k} dagen. | Garmin doesn't have more of you yet. We'll know your normal in {k} days. |
 | strip.sub.shortOne | Garmin heeft nog niet meer van je. Je normaal kennen we morgen. | Garmin doesn't have more of you yet. We'll know your normal tomorrow. |
 | strip.failed | Ophalen lukte niet. | Fetching didn't work. |
+| strip.waiting | Er is nog niets opgehaald bij Garmin. | Nothing has been fetched from Garmin yet. |
 | strip.retry | Nu ophalen | Fetch now |
 | strip.noKey | Nog geen Garmin gekoppeld | No Garmin connected yet |
 | strip.connect | Koppelen | Connect |
 | today.first | Je eerste advies komt eraan. | Your first advice is on its way. |
 | today.firstDeck | Zodra je slaap binnen is. | As soon as your sleep is in. |
+| today.waitDeck | Zodra je gegevens zijn opgehaald. | As soon as your data has been fetched. |
+| night.first.word | Nog niet binnen | Not in yet |
+| night.first.recovery | HRV en rusthartslag komen met de eerste keer ophalen. | HRV and resting heart rate come with the first fetch. |
+| night.first.sleep | Je slaap komt met de eerste keer ophalen. | Your sleep comes with the first fetch. |
 | today.coachReading | De coach leest zich nog in. Over een paar minuten kent hij je laatste week. | The coach is still catching up. In a few minutes it will know your last week. |
 
 The ticks have no words (hidden from assistive tech); the strip's spoken label is its line, announced politely only at
@@ -786,9 +794,19 @@ last part (E54).
 | chat.offBodyNoPlan | Met de coach aan kun je hier vragen stellen. | With the coach on you can ask questions here. |
 | optin.leadNoPlan | De coach gebruikt {provider}. Om je vragen te beantwoorden, krijgt hij een samenvatting van je gegevens. | The coach uses {provider}. To answer your questions, it gets a summary of your data. |
 | setup.ledeNoPlan | Een paar stappen, dan kan de coach je helpen. Je kunt alles overslaan en later doen in Instellingen. | A few steps, then the coach can help you. You can skip anything and do it later in Settings. |
+| chat.empty.noWeek | Vraag iets over je training of je gewicht. | Ask about your training or your weight. |
+| chat.empty.noWeight | Vraag iets over je week of je training. | Ask about your week or your training. |
+| chat.empty.training | Vraag iets over je training. | Ask about your training. |
+| chat.intro.body.noWeek | Hij vraagt naar je doelen en wat je eet. Je antwoorden staan daarna in Instellingen › Coach. | It asks about your goals and what you eat. Your answers end up in Settings › Coach. |
+| chat.intro.body.noFood | Hij vraagt naar je doelen, je vaste trainingen en wanneer je kunt. Je antwoorden staan daarna in Instellingen › Coach. | It asks about your goals, your fixed sessions and when you can train. Your answers end up in Settings › Coach. |
+| chat.intro.body.goals | Hij vraagt naar je doelen. Je antwoorden staan daarna in Instellingen › Coach. | It asks about your goals. Your answers end up in Settings › Coach. |
 
-Each row replaces the ADR 0021 §10 row of the same key without `NoPlan` (`settings.coachNote.off`, `model.removeNote`,
+Each `NoPlan` row replaces the ADR 0021 §10 row of the same key without `NoPlan` (`settings.coachNote.off`, `model.removeNote`,
 `chat.offBody`, `optin.lead`, `setup.lede`) while Weekplan is off; the originals stay unchanged in ADR 0021.
+
+*Added 2026-12-24 (#188):* the empty chat names only parts that are on. `chat.empty` (ADR 0021 §10) looks at Weekplan and
+Gewicht: `.noWeek`, `.noWeight`, or `.training` with both off. `chat.intro.body` looks at Weekplan (the fixed sessions and
+times, E51) and Eten (what you eat): `.noWeek`, `.noFood`, or `.goals` with both off. All on: the ADR 0021 rows.
 
 ### 13. Words: without a Garmin
 Web `dictionaries[lang].nogarmin`, app `Lang.noGarmin` (`NoGarminDict`), exactly these rows.
@@ -907,7 +925,8 @@ The weight field of the body form uses `nog.weight.kg` and `nog.weight.error.kg`
 - A phone-camera heart-rate measurement, recurring-session detection, a replay of the flow (Functies is the replay).
 - **The web's Garmin key card on `/settings/koppelingen`** (as the app's Koppelingen › Garmin): later, outside O4 (E55).
   Until then the web's door is `/settings#garmin`, and the rows that name "Instellingen › Koppelingen" for the key
-  (`garmin.fact.revoke`, `nogarmin.later`) are only exact on the app.
+  (`garmin.fact.revoke`, `nogarmin.later`) are the app's; the web shows their `.web` rows, "Instellingen ›
+  Garmin-koppeling", the heading of the card there (`settings.connection.title`; 2026-12-24, #188).
 
 ## Consequences
 - New users get a short, honest start; existing users see only a new Instellingen › Functies.
@@ -1183,7 +1202,8 @@ Rulings E43-E49 (architect, 2026-12-05) rule the O3 fix-round re-review and desi
   only by `target.grip.SPARSE` ("Weeg je een keer per week."). No-break spaces are written in the ADR cell as the
   six-character escape backslash-u00A0 (never a typed U+00A0) in `target.floorNote`, `target.floorNote.BODY`,
   `target.floorNote.NONE` (between "1.200"/"1,200" and "kcal") and `nog.weight.manual` (between its words); the client
-  joins the weight readout and `nog.weight.manual` with " ·" + U+00A0 (a code escape). **Tooling (lead, `tools/`):**
+  joins the weight readout and `nog.weight.manual` with U+00A0 (a code escape) + "· ": the dot stays with the text before it, so no
+  line starts with a dot (2026-12-24, #189; it was " ·" + U+00A0, which let a line start with one). **Tooling (lead, `tools/`):**
   `words.mjs` must pass a backslash-uXXXX escape in a cell through as the same escape in the generated TS and Kotlin
   source (today `esc` doubles every backslash, `tools/words.mjs:48`), and the parity tests decode it in ADR cells before
   comparing. Until that tool change lands, these four rows are not re-copied.
@@ -1293,7 +1313,7 @@ otherwise. New rows are in §12.2, §12.4 and §12.5.
   (§14).
 - **E56 Chat history with Weekplan off: confirmed, history is not rewritten.** The chat's proposal cards are the OPEN
   proposals of the week read plus this visit's replies (`CoachChat.tsx:387`, drawn at `:427-450`); with Weekplan off no
-  new adjust proposal is made (§3.3) and the REST API keeps answering, so "Doe maar" / "Hou het plan" on an older card
+  new adjust proposal is made (§3.3) and the REST API keeps answering, so "Pas het plan aan" / "Hou het plan" on an older card
   still work. **Ruling:** the lead's direction stands: the cards stay as they are, actionable; a decision changes only the
   stored plan (kept data, shown again when Weekplan comes back), with the existing result line. Reason: the chat is a
   record of what was said, and a card that silently went dead or disappeared would rewrite it; nothing reaches the person

@@ -14,11 +14,11 @@ import dev.opencoach.core.dashboard.RangeSource
 import dev.opencoach.core.dashboard.RangeStatus
 import dev.opencoach.core.dashboard.SleepNeed
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.FitnessAgePoint
-import dev.opencoach.core.port.ProgressPoint
-import dev.opencoach.core.port.StatusQueries
-import dev.opencoach.core.port.StatusSession
-import dev.opencoach.core.port.Vo2Point
+import dev.opencoach.core.fitness.port.FitnessAgePoint
+import dev.opencoach.core.status.port.ProgressPoint
+import dev.opencoach.core.status.port.StatusQueries
+import dev.opencoach.core.status.port.StatusSession
+import dev.opencoach.core.fitness.port.Vo2Point
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime

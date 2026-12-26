@@ -5,8 +5,9 @@
 .ob-ticks i { flex: 1 1 0; min-width: 0; border-radius: 1px; background: var(--surface2); }
 .ob-ticks i[data-on] { background: var(--ink2); }
 .ob-strip-line { margin: 0; font-size: var(--fs-sub); line-height: 1.4; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.ob-strip-sub { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }
-.ob-strip .ob-plain { justify-content: flex-start; padding-left: 0; min-height: var(--tap-min); font-weight: 600; }
+.ob-strip-sub { margin: 0; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); overflow-wrap: anywhere; }
+/* three classes: week.css `.ui-shell .wk-textbtn` (side padding) would win on load order and set the verb 8 px off its sentence */
+.ob-strip .wk-textbtn.ob-plain { justify-content: flex-start; padding-left: 0; min-height: var(--tap-min); font-weight: 600; }
 .ob-strip[data-where="today"] { margin: 0 0 var(--sp-4); } /* V6: .v3-today already pads, so no second gutter */
 /* Vandaag during the first sync: the coach's wait as one plain line in the note's place (the app speaking, not a CoachNoteCard, D41) */
 .v3-reading { margin: 0 0 var(--sp-4); font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); }

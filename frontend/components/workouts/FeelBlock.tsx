@@ -10,10 +10,9 @@ import { ApiError, deleteFeel, FEEL_CLOSED, FEEL_NOTE_MAX, getStatus, putFeel, t
 import { addDays, localToday } from "@/lib/dates";
 import { dueSpots } from "@/lib/dueSpots";
 import { feelWindowOpen } from "@/lib/notify";
+import { FEEL_CHOICES, FeelChoices } from "./FeelChoices";
 import "@/components/status/status.css";
 import "./feel.css";
-
-const CHOICES: FeelValue[] = ["GOOD", "HARD"];
 
 /**
  * N6 (D82): the spots due for a follow-up, read from GET /api/status on mount and on window focus, only for a workout of
@@ -161,13 +160,7 @@ export function FeelBlock({ activityId, localDate, initial, focus, onSaved }: { 
           <h2 id="fl-h" ref={heading} tabIndex={-1} className="fl-h">
             {n("feel.title")}
           </h2>
-          <div className="fl-asks">
-            {CHOICES.map((c) => (
-              <button key={c} type="button" className="ui-btn2" disabled={busy !== null} aria-busy={busy === c} onClick={() => void store(c, undefined, c)}>
-                {n(`feel.${c}`)}
-              </button>
-            ))}
-          </div>
+          <FeelChoices busy={busy === "GOOD" || busy === "HARD" ? busy : busy !== null} onChoose={(c) => void store(c, undefined, c)} />
           {error}
         </div>
         {live}
@@ -188,7 +181,7 @@ export function FeelBlock({ activityId, localDate, initial, focus, onSaved }: { 
           <h2 id="fl-h" ref={heading} tabIndex={-1} className="fl-h">
             {n("feel.title")}
           </h2>
-          <Segmented legend={n("feel.title")} hideLegend name="fl-choice" value={choice} onChange={(v) => setChoice(v as FeelValue)} options={CHOICES.map((c) => ({ value: c, label: n(`feel.${c}`) }))} />
+          <Segmented legend={n("feel.title")} hideLegend name="fl-choice" value={choice} onChange={(v) => setChoice(v as FeelValue)} options={FEEL_CHOICES.map((c) => ({ value: c, label: n(`feel.${c}`) }))} />
           <div className="cs-field">
             <label htmlFor="fl-note">{n("feel.note")}</label>
             <textarea id="fl-note" ref={noteField} rows={3} maxLength={FEEL_NOTE_MAX} value={note} aria-describedby="fl-count" onChange={(e) => setNote(e.target.value)} />

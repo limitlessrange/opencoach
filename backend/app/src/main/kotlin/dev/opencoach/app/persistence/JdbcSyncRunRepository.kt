@@ -1,7 +1,7 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.SyncRunRepository
+import dev.opencoach.core.sync.port.SyncRunRepository
 import dev.opencoach.core.sync.SyncRun
 import dev.opencoach.core.sync.SyncRunStatus
 import dev.opencoach.core.sync.SyncTrigger

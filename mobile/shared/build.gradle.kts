@@ -82,6 +82,8 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.adr43", rootProject.file("../docs/adr/0043-coach-cost-estimate.md").absolutePath)
     // The ADR 0046 section 5 words (the Veiligheid page) are read by SecurityWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr46", rootProject.file("../docs/adr/0046-less-data-to-leak.md").absolutePath)
+    // The ADR 0049 section 1.5 words (download and delete your data) are read by OwnDataWordsParityTest; it fails when the file is missing.
+    systemProperty("gc.adr49", rootProject.file("../docs/adr/0049-own-data-and-second-step.md").absolutePath)
     // The ADR 0032 section 8.1 words (feedback as a GitHub issue) are read by FeedbackWordsParityTest; it fails when the file is missing.
     systemProperty("gc.adr32", rootProject.file("../docs/adr/0032-feedback-to-github.md").absolutePath)
     // The ADR 0033 section 13 words (without a Garmin) are read by NoGarminWordsParityTest; it fails when the file is missing.
@@ -103,10 +105,14 @@ tasks.named<Test>("jvmTest") {
     systemProperty("gc.adr26", (findProperty("gc.adr26") as String?) ?: rootProject.file("../docs/adr/0026-coach-consults-and-workout-builder.md").absolutePath)
     // The D79 word tables 6.1 and 6.2 (Meldingen, the feel block; ADR 0031 section 10) are read by NotifyWordsParityTest; it fails when the file is missing.
     systemProperty("gc.notify", rootProject.file("../docs/design/v4/notifications.md").absolutePath)
+    // The words of "In deze app" (ADR 0050 A2, section 8 of the app-notifications design) are read by the same test; it fails when the file is missing.
+    systemProperty("gc.notifyApp", rootProject.file("../docs/design/ux/2026-12-23-app-notifications.md").absolutePath)
+    // Every url a push can carry (ADR 0050 A6) is read from the backend's PushWords.kt by PushUrlsDriftTest, so a new url is noticed here; it fails when the file is missing.
+    systemProperty("gc.pushwords", rootProject.file("../backend/core/src/main/kotlin/dev/opencoach/core/notify/PushWords.kt").absolutePath)
     // The D80 word table 6 (weigh days; ADR 0022 F25) is read by WeighWordsParityTest; it fails when the file is missing.
     systemProperty("gc.weigh", rootProject.file("../docs/design/v4/weigh-days.md").absolutePath)
     // The client rules of ADR 0014 S29-S32 (the sign on a planned session, the headline, the reason line, the 7-day clause) are read from their
-    // case file by TodayLineCasesTest, all 72 cases in NL and EN; it fails when the file is missing.
+    // case file by TodayLineCasesTest, every case in NL and EN; it fails when the file is missing.
     systemProperty("gc.todayline", rootProject.file("../docs/adr/0014-today-line-cases.json").absolutePath)
     // The fixture server's food answers (tools/fixtures/_base) are decoded by WebFoodFixturesTest; it fails when the folder is missing.
     systemProperty("gc.toolfixtures", rootProject.file("../tools/fixtures").absolutePath)

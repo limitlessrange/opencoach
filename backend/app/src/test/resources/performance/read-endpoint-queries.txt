@@ -1,7 +1,10 @@
 # SQL statements per GET of the API on 130 days of stub data (ReadEndpointQueriesTest). Lower a line when it gets better.
 # The first statement of every request reads the user. Every statement outside a transaction takes a connection of its
 # own, and each connection costs one more round trip (role and user, ScopedDataSource) that is not counted here.
-# energy/* runs without consent in the stub data, so those lines say little about a person who uses Energie.
+# The person has a Garmin key, as most have: without one the app skips Garmin reads (Energie, first sync).
+/api/account/retention 2
+/api/account/retention/preview 13  # one per History table (a fixed number); only when someone taps a shorter period
+/api/account/routes 2
 /api/activities 2
 /api/activities/{id}/heart-rate 2
 /api/admin/setup 2
@@ -11,7 +14,7 @@
 /api/checkin/today 2
 /api/coach/connection 2
 /api/coach/focus 2
-/api/coach/messages 3
+/api/coach/messages 4  # one more for the cards and links of the page; 3 turns became 6 with the same count
 /api/coach/note 2
 /api/coach/profile 2
 /api/dashboard 20
@@ -19,40 +22,42 @@
 /api/display 3
 /api/energy/categories 2
 /api/energy/consent 2
-/api/energy/day 2
-/api/energy/patterns 2
+/api/energy/day 18  # a fixed number of reads (settings, moments, batteries, Garmin history, the day's dashboard); 5 moments became 8 with the same count
+/api/energy/patterns 15  # a fixed number of reads over the last 56 days; 5 moments became 8 with the same count
 /api/energy/settings 2
 /api/exercises/{id} 1
 /api/exercises/{id}/photos/{n} 1
 /api/feedback 1
-/api/food 33
+/api/food 32
 /api/food/body 2
 /api/food/meals 2
-/api/food/own-products 2
+/api/food/own-products 3  # one more for the usual portions; 3 products became 6 with the same count
 /api/food/portions 1
-/api/food/recent 2
+/api/food/recent 3  # one more for the own products; 1 entry became 3 with the same count
 /api/food/recipes 2
-/api/food/target/history 30
-/api/functions 7
+/api/food/target/history 28
+/api/functions 8
 /api/garmin/connection 3
 /api/healing/{part} 9
 /api/history 6
-/api/home 43
+/api/home 42
 /api/insights 8
 /api/integrations 7
 /api/journal 6
+/api/notifications/app-push 1
 /api/notifications/devices 2
-/api/notifications/settings 8
+/api/notifications/settings 7
 /api/notifications/vapid-key 1
 /api/onboarding 2
-/api/setup 12
-/api/status 33
+/api/setup 11
+/api/status 32
 /api/strength 15
 /api/strength/exercises/{key} 15
-/api/sync/status 7
-/api/week 40
-/api/weight 8
+/api/sync/status 9
+/api/week 39
+/api/weight 7
 /api/workouts 3
 /api/workouts/manual 2
-/api/workouts/templates 4
+/api/workouts/templates 32  # a fixed number: the body signals, read once when there is at least one template
+/api/workouts/templates/{id} 31  # a fixed number: the body signals and the profile
 /api/workouts/{id} 15

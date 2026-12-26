@@ -144,7 +144,7 @@ class ModelPricesTest {
             "http://localhost:11434/v1/", "http://LOCALHOST/v1/", "http://127.0.0.1:1234/v1/", "http://127.5.5.5/", "http://[::1]:8080/v1/",
             "http://192.168.1.20:8000/v1/", "http://10.0.0.5/v1/", "http://172.16.4.4/v1/", "http://169.254.1.1/v1/", "http://[fe80::1]/v1/", "http://[fd12:3456::1]/v1/",
             "http://[fc00::1]/v1/", "http://host.docker.internal:11434/v1/", "http://ollama:11434/v1/", "http://nas.local/v1/", "http://box.lan/v1/",
-            "http://gpu.internal/v1/", "http://router.home.arpa/v1/",
+            "http://gpu.internal/v1/", "http://router.home.arpa/v1/", "http://100.64.0.1/v1/", "http://100.100.100.100/v1/", "http://100.127.255.255/v1/",
         ],
     )
     fun `a local address is local`(url: String) {
@@ -156,6 +156,8 @@ class ModelPricesTest {
         strings = [
             "https://generativelanguage.googleapis.com/v1beta/openai/", "https://api.openai.com/v1/", "http://8.8.8.8/v1/", "http://172.32.0.1/", "http://[2001:db8::1]/",
             "http://localhost.evil.com/v1/", "https://local.example.com/", "https://api.perplexity.ai/", "http://999.1.1.1/", "http://[fe00::1]/",
+            "http://100.63.255.255/v1/", "http://100.128.0.1/v1/", "http://101.64.0.1/v1/",
+            "http://134744072/v1/", "http://0x08080808/v1/", "http://2130706433/v1/",
             "not a url", "", "http:///x",
         ],
     )

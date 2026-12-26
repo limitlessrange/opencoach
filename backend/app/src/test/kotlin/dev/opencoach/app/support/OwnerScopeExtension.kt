@@ -1,7 +1,7 @@
 package dev.opencoach.app.support
 
 import dev.opencoach.app.auth.AuthBootstrap
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import org.junit.jupiter.api.extension.ExtensionContext
 import org.junit.jupiter.api.extension.InvocationInterceptor
 import org.junit.jupiter.api.extension.ReflectiveInvocationContext
@@ -63,6 +63,12 @@ class OwnerScopeExtension : InvocationInterceptor {
                     "SELECT 'owner', '!', 'ADMIN', now() WHERE NOT EXISTS (SELECT 1 FROM app_user)",
             )
         }
+        // V65 gave the owner of a migrated database `routes = true`; the owner of a test database is made after the migration, so it gets the same
+        // (a test of the "no row is off" rule deletes the row itself).
+        database.owner.update(
+            "INSERT INTO route_settings (user_id, routes, updated_at) SELECT id, true, now() FROM app_user WHERE id = (SELECT min(id) FROM app_user) " +
+                "ON CONFLICT (user_id) DO NOTHING",
+        )
         UserScope.run(database.ownerId()) { invocation.proceed() }
     }
 

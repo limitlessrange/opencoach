@@ -72,6 +72,12 @@ The `OPENCOACH_COACH_*` lines in `backend.env` set the first user's model from t
 the native app yourself from `mobile/` with your own Apple team (`mobile/README.md`). In the app, the server address is
 `https://<PUBLIC_HOST>`; log in with the same username and password.
 
+**Notifications in the app** (not the web app's) go from your server to the project's relay, `push.opencoach.nl`, and from
+there to Apple: Apple takes them only from whoever holds the app's key. Your server encrypts the text and only the phone can
+read it. There is nothing to set up, and your server contacts the relay only once somebody turned notifications on in the app.
+`OPENCOACH_PUSH_RELAY=off` in `backend.env` turns it off. An app you build yourself needs a relay of your own
+([`deploy/relay/`](relay/README.md)): the project's key works only for the project's app.
+
 ## Three ways to reach your server
 
 The web app needs HTTPS: its login cookie is `Secure` (a browser keeps it only over HTTPS), and the server takes a
@@ -129,9 +135,11 @@ internet without encryption. There, use A or B.
 | Update | read the release in `CHANGELOG.md`, then `docker compose --env-file backend.env pull && docker compose --env-file backend.env up -d` (or let a watcher such as Dockwatch or Watchtower follow `:latest`) |
 | Status | `docker compose --env-file backend.env ps` |
 | Logs | `docker logs -f garmincoach-server-backend-1` (or `-frontend-1`) |
-| Forgotten admin password | set `OPENCOACH_AUTH_RESET=true` in `backend.env`, run `up -d`, log in with the password in that file, then remove the line and run `up -d` again |
+| Forgotten admin password | set `OPENCOACH_AUTH_RESET=true` in `backend.env`, run `up -d`, log in with the password in that file, then remove the line and run `up -d` again (this also turns off that account's second step) |
 | Another user's forgotten password | an admin: *Instellingen › Gebruikers* › new initial password (they choose their own at next login) |
-| Lost phone | log in on the web, then *Instellingen* › *Overal uitloggen* |
+| Lost phone | log in on the web, then *Instellingen* › *Account* › *Apparaten* and log the phone out. With a second step on: log in with a recovery code, or let an admin turn it off at *Gebruikers*. No codes and no other admin: the row "Forgotten admin password"; your password is then the one in `backend.env` |
+| An older app or browser page that does not ask for the code of the second step | type the 6 digits directly after the password, or update it |
+| Keep less history | everyone chooses for themselves: *Instellingen* › *Gegevens* › *Hoe lang bewaren*. Without a choice everything stays. The older part is deleted every night at 03:50 (server time zone); backups still hold it |
 
 Never run `docker compose ... down -v`: that deletes your data volumes.
 
@@ -139,6 +147,54 @@ Never run `docker compose ... down -v`: that deletes your data volumes.
 working; the backend logs one line at start naming them (`Old environment names in use: …`). Rename them to
 `OPENCOACH_*` whenever you like; when both are set, the `OPENCOACH_*` value wins.
 One exception: a log level set as `LOGGING_LEVEL_DEV_GARMINCOACH` is ignored now; call it `LOGGING_LEVEL_DEV_OPENCOACH`.
+
+## What the server keeps of Garmin's data
+
+Every night at 03:45 (server time zone) the server clears what it no longer needs. **This is final**: a cleared value is not
+fetched again, and only a backup made before still holds it. The numbers in the app stay: they are stored as their own values,
+and only Garmin's untouched copy (`raw`) and the FIT files go; what does change is the route (see "Routes and locations" below).
+Three settings in `backend.env`; `0` means keep for ever, and all three at `0` turn these three off (the route rules below are
+no setting and run every night):
+
+| Setting | Default | What goes |
+|---|---|---|
+| `OPENCOACH_RETENTION_RAW_DAYS` | `90` | Garmin's raw JSON of a day (or workout) older than this; the row and its numbers stay. 1 to 29 counts as 30 (one WARN at start) |
+| `OPENCOACH_RETENTION_FIT_FILE_DAYS` | `1` | a workout's FIT file this many days after it was saved, once its route and strength set are decoded (it is not fetched again) |
+| `OPENCOACH_RETENTION_FAILED_FIT_FILE_DAYS` | `30` | the same for a file that a decoder failed on |
+
+**Routes and locations (also final).** Garmin's start and end coordinates are taken out of every stored workout JSON, for
+everyone, and out of the rows that still have them (the app never read them). **Garmin's own workout name is not changed**: it
+can still hold a place name ("Utrecht Hardlopen"), and it stays in the database, in the app and in the export. A stored route
+keeps only the points that are at least 200 m from where the workout began and from where it ended, both along the route and in a
+straight line, once: a workout that stays within 200 m of that spot in a straight line, or is shorter than about 400 m, keeps no route,
+and a loop that passes the start halfway has a gap there. It hides the area around where a workout began and ended, not every place a
+route passes: a route that starts and ends elsewhere but passes or stops at home still shows it, and a position that drifts slowly
+from an indoor start can leave points closer than 200 m. A stored route that was stored whole is cut from its FIT file while the
+server still has it (the full track, so a wrong first GPS fix is found), before any file is deleted; at most 200 files per person per
+night are decoded for this, so with a long history the first clean-up takes several nights, and until a route is cut its file stays
+(also when `OPENCOACH_RETENTION_FIT_FILE_DAYS` is `1`). Without a file the stored points are cut, the first two and the last two
+counting as the start and end. **The clearing of FIT files and this cut belong together: update straight to a release that has both**,
+because a server that only clears the files has deleted what the cut needs. A person chooses in the app whether the server keeps their routes at all (default off; everyone who exists when
+you update keeps theirs on): turning them off deletes every stored point of that person, and their FIT files go the next night
+whatever the route status is, also when `OPENCOACH_RETENTION_FIT_FILE_DAYS` is `0`. With routes on, a FIT file that the server
+still has (one day by default, for ever at `0`) and the person's export hold the whole track, including the start.
+
+A stack that is only a demo or a trial can start with routes on for the first user: `OPENCOACH_ROUTES_BOOTSTRAPUSERON=true` (the
+synthetic stub stack sets it, and demo mode implies it). Leave it off on a real install.
+
+`OPENCOACH_RETENTION_GARMIN_CRON` (default `0 45 3 * * *`) sets the time. Your own export (*Instellingen* › *Gegevens*) holds a
+FIT file only while the server still has it.
+
+**Before you update, and the backup.** Make a backup, and **copy that one backup somewhere else**: `backup.sh now --keep 14`
+deletes it after 14 nights, and with it the only copy of the old raw data. If you ever restore a backup from before the update,
+set the three settings to `0` first, or the next night clears the restored raw data and FIT files again. **That does not protect
+the routes**: the route rules are no setting, so a restored backup loses the locations and the first and last 200 m of its routes
+again the next night. Nothing switches that off, and the old routes are only in the backup, so an export taken before you restore cannot
+hold them: restore, then take the export of the routes you want to keep **before 03:45 that night**.
+
+**First nights and disk space.** The first clean-up of a server with a long history can take several nights (at most 20 000 rows per
+person per night). PostgreSQL does not give the space back to the disk by itself: the files do not shrink, the freed space is
+reused, and the next backup is smaller.
 
 ## Moving to the closed ports (installs from before 2026-12-17)
 
@@ -198,7 +254,9 @@ itself cannot read them. Deleting a user does not remove them from older backups
 It asks for the recovery key, reads the whole backup before it changes anything, makes a backup of what is there now
 (if you did the setup here), and then replaces all data on this server:
 the database, the Garmin keys and `secrets.key`. Everyone logs in again with the accounts and passwords of the backup;
-whoever was deleted after it is back. OpenCoach must run a version at least as new as the one that made the backup. Try a
+whoever was deleted after it is back. The second step at login is as it was then too: turned on after the backup, it is off
+again. A recovery code used after the backup works again: make new ones (*Instellingen* ›
+*Account* › *Tweede stap*). OpenCoach must run a version at least as new as the one that made the backup. Try a
 restore once before you need it.
 
 What is not in it: the other lines of `backend.env` and your own changes to `compose.yml`. Backups made the old way

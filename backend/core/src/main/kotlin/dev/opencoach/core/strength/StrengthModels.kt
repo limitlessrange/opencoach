@@ -1,7 +1,7 @@
 package dev.opencoach.core.strength
 
+import dev.opencoach.core.body.Spot
 import dev.opencoach.core.model.BodyPart
-import dev.opencoach.core.status.Spot
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -34,7 +34,13 @@ data class StrengthSet(
 )
 
 /** What the FIT file of one activity says: the Garmin workout (name + steps) and the sets that were done. */
-data class StrengthSession(val workoutName: String?, val steps: List<StrengthStep>, val sets: List<StrengthSet>)
+data class StrengthSession(val workoutName: String?, val steps: List<StrengthStep>, val sets: List<StrengthSet>) {
+    /**
+     * ADR 0048 R9: a session is strength when it has a set or a step with an exercise category. A run with intervals has steps
+     * without any category and no sets: it is no strength session.
+     */
+    val isStrength: Boolean get() = sets.isNotEmpty() || steps.any { it.category != null }
+}
 
 /** A stored session with the moment it started; [date] is the calendar date in the sync zone. */
 data class StrengthActivity(

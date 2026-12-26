@@ -1,20 +1,20 @@
 package dev.opencoach.app.coach.model
 
 import dev.opencoach.app.outbound.OutsideCalls
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ModelUsage
-import dev.opencoach.core.coach.port.ToolCall
+import dev.opencoach.core.chat.ChatPrompts
+import dev.opencoach.core.chat.DailyNotePrompts
 import dev.opencoach.core.food.EstimatePrompts
 import dev.opencoach.core.food.FoodFacts
 import dev.opencoach.core.json.MiniJson
-import dev.opencoach.core.planner.ChatPrompts
-import dev.opencoach.core.planner.DailyNotePrompts
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ModelUsage
+import dev.opencoach.core.shared.ToolCall
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -62,6 +62,12 @@ class FakeLanguageModel : LanguageModel {
     private fun dailyNote(request: ModelRequest): String {
         val en = ENGLISH in request.system
         val part = request.system.substringAfter(DailyNotePrompts.PART_MARK, "").substringBefore('.')
+        // ADR 0027 N8: the question the context asks for, as the real model puts it last, so the stub stack shows the answer buttons.
+        val question = if (ASK_FEEL !in request.system) "" else if (en) " How did your last workout go?" else " Hoe ging je laatste training?"
+        return dayNote(part, en) + question
+    }
+
+    private fun dayNote(part: String, en: Boolean): String {
         return when (part) {
             "EVENING" ->
                 if (en) "A calm evening: today's session is behind you and your food was in order. Tomorrow a short, easy start is enough."
@@ -350,6 +356,8 @@ class FakeLanguageModel : LanguageModel {
 
     private companion object {
         const val CHARS_PER_TOKEN = 4
+        /** The key in the note's context (ADR 0027 N6.2), not the word in the rule about it. */
+        const val ASK_FEEL = "\"askFeel\":{"
         const val CONTEXT_MARK = "The context follows as JSON.\n"
         const val ENGLISH = "Answer in English"
         const val MAX_GOAL = 400

@@ -1,6 +1,10 @@
 package dev.opencoach.core.status
 
 import dev.opencoach.core.body.BodyKind
+import dev.opencoach.core.body.HealingState
+import dev.opencoach.core.body.Spot
+import dev.opencoach.core.model.Availability
+import dev.opencoach.core.model.AvailabilityUnit
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.PainPatterns
@@ -14,6 +18,8 @@ import dev.opencoach.core.call.ReasonEffect
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.dashboard.EffectMetric
+import dev.opencoach.core.recovery.RecoveryState
+import dev.opencoach.core.workout.Intensity
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate

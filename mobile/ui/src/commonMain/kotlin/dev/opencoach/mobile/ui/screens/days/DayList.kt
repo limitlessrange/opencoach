@@ -14,14 +14,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -74,11 +76,11 @@ fun DayList(browser: DaysBrowser, modifier: Modifier, onOpen: (String) -> Unit) 
                     Box(inset) { EmptyState(d.listEmpty, d.listEmptySentence) }
                 } else if (regular) {
                     Hairline()
-                    Rows(rows, selected, onOpen)
+                    Rows(rows, selected, twoPane = true, onOpen)
                     if (range == HistoryRange.FOUR_WEEKS) Box(Modifier.padding(horizontal = 16.dp)) { dev.opencoach.mobile.ui.components.GcListItem(d.showMoreDays(HistoryRange.THREE_MONTHS.days), onClick = browser::showMore) }
                 } else {
                     Panel(inset, padding = false) {
-                        Rows(rows, null, onOpen)
+                        Rows(rows, null, twoPane = false, onOpen)
                         if (range == HistoryRange.FOUR_WEEKS) {
                             Hairline()
                             Box(Modifier.padding(horizontal = Gc.spacing.panel)) { dev.opencoach.mobile.ui.components.GcListItem(d.showMoreDays(HistoryRange.THREE_MONTHS.days), onClick = browser::showMore) }
@@ -91,21 +93,25 @@ fun DayList(browser: DaysBrowser, modifier: Modifier, onOpen: (String) -> Unit) 
 }
 
 @Composable
-private fun ColumnScope.Rows(rows: List<DayRow>, selected: String?, onOpen: (String) -> Unit) {
+private fun ColumnScope.Rows(rows: List<DayRow>, selected: String?, twoPane: Boolean, onOpen: (String) -> Unit) {
     rows.forEachIndexed { i, row ->
         if (i > 0) Hairline()
-        DayListRow(row, row.date == selected) { onOpen(row.date) }
+        // One pane: a row opens a page and says nothing of being selected; two panes: it also marks the open page.
+        DayListRow(row, if (twoPane) row.date == selected else null) { onOpen(row.date) }
     }
 }
 
+/** A button that opens the day; [marked] (two panes only) says whether it is the open page, null = no such mark. */
 @Composable
-private fun DayListRow(row: DayRow, on: Boolean, onClick: () -> Unit) {
+internal fun DayListRow(row: DayRow, marked: Boolean?, onClick: () -> Unit) {
+    val on = marked == true
     val c = Gc.colors
     val d = LocalLang.current.days
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 62.dp).background(if (on) c.surface2 else c.surface)
             .gcClickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { selected = on; contentDescription = row.a11y },
+            // One label for the row: its children (date, figures) are not read again (A11).
+            .clearAndSetSemantics { marked?.let { selected = it }; contentDescription = row.a11y; role = Role.Button },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(if (on) c.ink else c.surface))

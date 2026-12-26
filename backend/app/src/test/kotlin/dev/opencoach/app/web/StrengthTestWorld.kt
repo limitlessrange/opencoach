@@ -1,12 +1,12 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.support.WebMvcCurrentUser
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.owner.*
 import dev.opencoach.app.persistence.ClasspathExerciseLibrary
 import dev.opencoach.app.support.MutableClock
 import dev.opencoach.core.bodycoach.BodyCoach
-import dev.opencoach.core.port.ExerciseLibrarySource
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
 import tools.jackson.databind.json.JsonMapper
 import dev.opencoach.core.strength.FakeAdviceStates
 import dev.opencoach.core.strength.FakeStrengthQueries

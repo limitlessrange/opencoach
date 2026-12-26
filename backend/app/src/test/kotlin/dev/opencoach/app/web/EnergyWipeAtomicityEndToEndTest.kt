@@ -7,7 +7,7 @@ import dev.opencoach.core.energy.StoredDisplay
 import dev.opencoach.core.energy.AccentTheme
 import dev.opencoach.core.energy.ColourMode
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.DisplayRepository
+import dev.opencoach.core.energy.port.DisplayRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test

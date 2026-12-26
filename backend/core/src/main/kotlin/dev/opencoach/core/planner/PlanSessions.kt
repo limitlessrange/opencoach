@@ -1,11 +1,17 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.OverrideKind
-import dev.opencoach.core.port.PlanOverride
-import dev.opencoach.core.port.PlanOverrideRepository
-import dev.opencoach.core.port.WeekPlanRepository
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.Words
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.OverrideKind
+import dev.opencoach.core.planner.port.PlanOverride
+import dev.opencoach.core.planner.port.PlanOverrideRepository
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.workout.port.WorkoutQueries
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId

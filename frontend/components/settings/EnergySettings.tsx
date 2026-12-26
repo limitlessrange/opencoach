@@ -14,6 +14,7 @@ import { EnergyIcon } from "@/components/energy/EnergyIcons";
 import { OwnCategorySheet } from "@/components/energy/EnergyLogSheets";
 import {
   ApiError,
+  CATEGORY_LIMIT,
   CATEGORY_NOT_FOUND,
   deleteEnergy,
   deleteEnergyCategory,
@@ -21,6 +22,7 @@ import {
   getEnergyConsent,
   getEnergySettings,
   getNotificationSettings,
+  postEnergyCategory,
   putEnergyCategory,
   putEnergySettings,
   putNotificationSettings,
@@ -305,7 +307,8 @@ function MedicationRow({ initial }: { initial: boolean | null }) {
 
 /**
  * Eigen activiteiten · n van 5 (design 6.3): the active own activities, each a row (icon ring + name) that opens the own-activity
- * form prefilled. The heading is the target of the grid's "limit" link (`#eigen`) and takes the focus there. A write's answer is
+ * form prefilled, then the add row (also with none: "0 van 5" and the row say it), which opens the same form empty. Making one here
+ * does not log it. At five the add row makes place for the line that says so. The heading is the target of the grid's "limit" link (`#eigen`) and takes the focus there. A write's answer is
  * the new list state (no follow-up read); a failed write sends one read; a 404 means gone elsewhere: read again and close.
  * One counter for the list: a read sent before a write never applies after it.
  */
@@ -315,10 +318,18 @@ function OwnActivities() {
   const e = energy.words as Words;
   const [list, setList] = useState<EnergyOwnCategory[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [seen, setSeen] = useState(false);
   const [editing, setEditing] = useState<EnergyOwnCategory | null>(null);
+  const [adding, setAdding] = useState(false);
   const seq = useRef(0);
+  const form = useRef(0); // which opening of a form this is: a late answer closes only the form that sent it
   const heading = useRef<HTMLHeadingElement>(null);
+  const toHeading = () => void setTimeout(() => heading.current?.focus(), 0);
+  /** One form at a time: an own activity, "new", or none. */
+  function show(what: EnergyOwnCategory | "new" | null) {
+    form.current++;
+    setEditing(what === "new" ? null : what);
+    setAdding(what === "new");
+  }
 
   function load() {
     const mine = ++seq.current;
@@ -328,7 +339,6 @@ function OwnActivities() {
         setList(c.own);
         // gone elsewhere: an open form for an activity that is no longer in the list closes
         setEditing((cur) => (cur && c.own.some((x) => x.id === cur.id) ? cur : null));
-        if (c.own.length > 0) setSeen(true);
         setFailed(false);
       },
       () => {
@@ -343,7 +353,7 @@ function OwnActivities() {
       counter.current++; // a late answer after leaving the page applies to nothing
     };
   }, []);
-  const shown = list !== null && (list.length > 0 || seen);
+  const shown = list !== null;
   // The deep link `#eigen` (from the full grid): the heading is there once the list is, so it takes the focus then.
   useEffect(() => {
     if (shown && window.location.hash === "#eigen") {
@@ -352,25 +362,37 @@ function OwnActivities() {
     }
   }, [shown]);
 
-  // A write: the sheet closes on success; 404 CATEGORY_NOT_FOUND re-reads and closes; any other failure re-reads once and rethrows.
+  // A write: the sheet closes on success; 404 CATEGORY_NOT_FOUND re-reads and closes; any other failure re-reads once and rethrows. A form
+  // that was cancelled meanwhile has nothing to close, and one opened since keeps what is typed in it.
   async function write(run: () => Promise<void>) {
     seq.current++;
+    const mine = form.current;
+    const close = () => {
+      if (form.current !== mine) return;
+      show(null);
+      toHeading();
+    };
     try {
       await run();
-      setEditing(null);
-      setTimeout(() => heading.current?.focus(), 0);
+      close();
     } catch (err) {
       if (err instanceof ApiError && err.code === CATEGORY_NOT_FOUND) {
         load();
-        setEditing(null);
-        setTimeout(() => heading.current?.focus(), 0);
+        close();
         return;
       }
-      // A refusal (400 invalid, 409 exists) changed nothing: the form says why, no read. Any other failure re-reads once.
-      const refused = err instanceof ApiError && err.status !== null && err.status >= 400 && err.status < 500;
+      // A refusal (400 invalid, 409 exists) changed nothing: the form says why, no read. Any other failure re-reads once; so does "you have
+      // five": this list does not show them all, or the add row would not have been there.
+      const refused = err instanceof ApiError && err.status !== null && err.status >= 400 && err.status < 500 && err.code !== CATEGORY_LIMIT;
       if (!refused) load();
       throw err;
     }
+  }
+  function add(name: string, icon: IconName) {
+    return write(async () => {
+      const made = await postEnergyCategory(name, icon);
+      setList((l) => [...(l ?? []).filter((x) => x.id !== made.id), made]);
+    });
   }
   function save(c: EnergyOwnCategory, name: string, icon: IconName) {
     return write(async () => {
@@ -387,16 +409,15 @@ function OwnActivities() {
 
   if (failed && list === null) return <SettingsLoadError message={w("settings.loadError")} onRetry={load} />;
   if (list === null) return <div className="ui-skel es-skel" aria-busy="true" />;
-  if (!shown) return null;
   const full = list.length >= 5;
   return (
     <section className="es-group" aria-labelledby="eigen">
       <h2 id="eigen" ref={heading} tabIndex={-1} className="es-title">
-        {e["energy.own.listTitle"]} · {fill(e["energy.own.count"], { n: String(list.length) })}
+        {e["energy.own.listTitle"]} · <span className="es-count">{fill(e["energy.own.count"], { n: String(list.length) })}</span>
       </h2>
       <div className="es-rows">
         {list.map((c) => (
-          <button key={c.id} type="button" className="st-row st-link es-consent es-own" lang="nl" onClick={() => setEditing(c)}>
+          <button key={c.id} type="button" className="st-row st-link es-consent es-own" lang="nl" onClick={() => show(c)}>
             <span className="es-own-ring">
               <EnergyIcon name={c.icon} />
             </span>
@@ -404,6 +425,14 @@ function OwnActivities() {
             <Chevron />
           </button>
         ))}
+        {!full && (
+          <button type="button" className="st-row st-link es-consent es-own" onClick={() => show("new")}>
+            <span className="es-own-ring es-own-new">
+              <EnergyIcon name="plus" />
+            </span>
+            <span className="es-own-name">{e["energy.cat.add"]}</span>
+          </button>
+        )}
       </div>
       {full && <p className="en-p2">{e["energy.own.limitHere"]}</p>}
       {failed && (
@@ -411,7 +440,17 @@ function OwnActivities() {
           {w("settings.loadError")}
         </p>
       )}
-      {editing && <OwnCategorySheet key={editing.id} initial={editing} onSave={(name, icon) => save(editing, name, icon)} onDelete={() => remove(editing)} onCancel={() => setEditing(null)} />}
+      {editing && <OwnCategorySheet key={editing.id} initial={editing} onSave={(name, icon) => save(editing, name, icon)} onDelete={() => remove(editing)} onCancel={() => show(null)} />}
+      {adding && (
+        <OwnCategorySheet
+          inSettings
+          onSave={add}
+          onCancel={() => {
+            show(null);
+            if (full) toHeading(); // five now: the add row it would go back to is gone
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -41,7 +41,7 @@ class EstimateOptionsUiTest {
     private val fixtures = File(System.getProperty("gc.fixtures") ?: "../shared/src/commonTest/fixtures")
 
     @Composable
-    private fun Host(content: @Composable (AppHost) -> Unit) {
+    private fun Host(a11y: dev.opencoach.mobile.ui.theme.PlatformA11y? = null, content: @Composable (AppHost) -> Unit) {
         val scope = rememberCoroutineScope()
         val host = remember {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
@@ -49,7 +49,7 @@ class EstimateOptionsUiTest {
             val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", routes = routes))
             AppHost(settings, { api }, scope, todayDate = { "2026-12-16" }, minuteOfDay = { 12 * 60 })
         }
-        GcTheme(regular = false, darkOverride = false) {
+        GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
             CompositionLocalProvider(LocalLang provides Lang.NL, LocalNativeNav provides NativeNav({ _, _ -> }, {}, null)) { content(host) }
         }
     }
@@ -59,9 +59,20 @@ class EstimateOptionsUiTest {
     private fun ComposeUiTest.spoken(tag: String) = node(tag).config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("")
     private fun ComposeUiTest.tap(tag: String) { onNodeWithTag(tag, useUnmergedTree = true).performClick(); waitForIdle() }
 
-    private fun ComposeUiTest.confirm(): EstimateConfirmForm {
+    private fun ComposeUiTest.confirm(
+        a11y: dev.opencoach.mobile.ui.theme.PlatformA11y? = null,
+        probe: ((String, androidx.compose.ui.text.TextLayoutResult) -> Unit)? = null,
+    ): EstimateConfirmForm {
         var host: AppHost? = null
-        setContent { Host { h -> host = h; LaunchedEffect(h) { h.stores.food.open(null) }; FoodAddRoute(h.stores.foodAdd, h.stores.food, AddHooks({}, {}), "2026-12-16", step = true) } }
+        setContent {
+            Host(a11y) { h ->
+                host = h
+                LaunchedEffect(h) { h.stores.food.open(null) }
+                CompositionLocalProvider(dev.opencoach.mobile.ui.components.LocalTextLayoutProbe provides probe) {
+                    FoodAddRoute(h.stores.foodAdd, h.stores.food, AddHooks({}, {}), "2026-12-16", step = true)
+                }
+            }
+        }
         waitUntil(timeoutMillis = 10_000) { host != null }
         val add = checkNotNull(host).stores.foodAdd
         add.setEstimateText("kipfilet van de jumbo en van de ah en een appel")
@@ -89,6 +100,53 @@ class EstimateOptionsUiTest {
         assertEquals("Ander product: Gerookte Kipfilet Jumbo", spoken(EstimateTags.choose(0)))
         assertEquals("2379216703493", form.drafts.value[0].current().product?.code)
         assertEquals(listOf(0, 1, 2), form.drafts.value.map { it.key }, "the item stays in its place")
+    }
+
+    @Test
+    fun `at AX5 the check of the chosen product stands beside it at the end of its row, level with the first line of its name, not on a line above`() {
+        for (w in listOf(320, 393)) runDesktopComposeUiTest(w, 6000) {
+            val names = mutableMapOf<String, androidx.compose.ui.text.TextLayoutResult>()
+            confirm(dev.opencoach.mobile.ui.theme.PlatformA11y.Ax5) { n, l -> names[n] = l }
+            tap(EstimateTags.choose(0))
+            val row = node(EstimateTags.option(0, 0))
+            val check = node(dev.opencoach.mobile.ui.screens.food.ESTIMATE_CHECK_TAG)
+            val rowLeft = row.positionInRoot.x
+            val rowRight = rowLeft + row.size.width
+            assertTrue(check.positionInRoot.x + check.size.width <= rowRight + 1f && check.positionInRoot.x > rowLeft + row.size.width / 2f, "$w: the check is at the end of the row")
+            // Level with the name's first line: inside the top part of the row, never a line of its own above the name (the row holds three or more lines of text).
+            // Retro 028 / review nit 12: not "somewhere in the top third" but the middle of the check on the middle of the FIRST line of the name (the row holds
+            // 6 dp of padding above the name), within 2.5 dp (a mark taller than its line cannot go above the top of its row).
+            val name = names.getValue("estimate.option.name.0")
+            val firstMid = row.positionInRoot.y + 6f * density.density + (name.getLineTop(0) + name.getLineBottom(0)) / 2f
+            val checkMid = check.positionInRoot.y + check.size.height / 2f
+            assertTrue(kotlin.math.abs(checkMid - firstMid) <= 2.5f * density.density, "$w: the check's middle ($checkMid) is on the first line's middle ($firstMid)")
+            assertTrue(name.lineCount > 1, "$w: the name wraps at AX5 (${name.lineCount} lines), so 'first line' means something")
+            assertTrue(check.size.height < row.size.height / 3f, "$w: the check is an icon of one line, not a line of its own")
+        }
+    }
+
+    /**
+     * Review 8: an option that is not chosen keeps the room of the check, so its name has the same room (and wraps the same) before and after a tap. The name's
+     * own constraints are read through the layout probe, for the same option in both states, at the default size and at AX5.
+     */
+    @Test
+    fun `an option keeps the room of the check whether it is chosen or not, its name has the same width in both states`() {
+        for (w in listOf(320, 393)) for (a in listOf(null, dev.opencoach.mobile.ui.theme.PlatformA11y.Ax5)) runDesktopComposeUiTest(w, 6000) {
+            val seen = mutableMapOf<String, androidx.compose.ui.text.TextLayoutResult>()
+            confirm(a) { name, l -> seen[name] = l }
+            tap(EstimateTags.choose(0))
+            val openFirst = (0..3).associateWith { seen.getValue("estimate.option.name.$it").layoutInput.constraints.maxWidth }
+            tap(EstimateTags.option(0, 1))
+            tap(EstimateTags.choose(0))
+            val openAfter = (0..3).associateWith { seen.getValue("estimate.option.name.$it").layoutInput.constraints.maxWidth }
+            // Option 0 was chosen and is not now; option 1 was not and is now: their names have the room they had.
+            if (a != null) assertEquals(openFirst, openAfter, "$w $a: the name's room is the same chosen or not")
+            else {
+                // F8: at the default size the unchosen options have no spacer: they are as they were before round E, wider than the chosen one by its check.
+                assertEquals(openFirst.getValue(1), openAfter.getValue(0), "$w: unchosen names are the same width")
+                assertTrue(openFirst.getValue(1) > openFirst.getValue(0), "$w: the chosen name is narrower than an unchosen one (the check takes room)")
+            }
+        }
     }
 
     @Test

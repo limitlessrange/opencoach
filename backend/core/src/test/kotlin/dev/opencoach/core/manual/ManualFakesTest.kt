@@ -4,8 +4,8 @@ import dev.opencoach.core.food.BodyActivity
 import dev.opencoach.core.food.BodyProfile
 import dev.opencoach.core.food.BodySex
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.core.weight.ManualWeighIn
 import dev.opencoach.core.workout.ManualWorkoutDraft
 import org.assertj.core.api.Assertions.assertThat

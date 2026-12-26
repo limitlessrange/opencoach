@@ -1,7 +1,7 @@
 package dev.opencoach.app.persistence
 
-import dev.opencoach.core.insights.port.EffectDay
-import dev.opencoach.core.insights.port.EffectDayQueries
+import dev.opencoach.core.effect.port.EffectDay
+import dev.opencoach.core.effect.port.EffectDayQueries
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate

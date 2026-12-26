@@ -3,13 +3,13 @@ package dev.opencoach.core.food
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.FakeLanguageModels
-import dev.opencoach.core.coach.port.ModelImage
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
+import dev.opencoach.core.shared.ModelImage
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.RawJson
-import dev.opencoach.core.port.FoodProductSource
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.food.port.FoodProductSource
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.ZONE
 import dev.opencoach.core.planner.clockAt
@@ -813,7 +813,7 @@ class FoodEstimatePhotoTest {
 
     @Test
     fun `a model that cannot read images is PHOTO_UNSUPPORTED, gives the daily slot back and a text estimate still works`() {
-        val model = FakeLanguageModel { _, _ -> dev.opencoach.core.coach.port.ModelReply(reply(null, entry("Brood", "70", "g", "170", "7", "30", "2")), emptyList(), dev.opencoach.core.coach.port.ModelStop.END) }
+        val model = FakeLanguageModel { _, _ -> dev.opencoach.core.shared.ModelReply(reply(null, entry("Brood", "70", "g", "170", "7", "30", "2")), emptyList(), dev.opencoach.core.shared.ModelStop.END) }
         model.acceptsImages = false
         val clock = clockAt()
         val profiles = FakeProfiles().also { it.rows[TEST_USER] = CoachProfile(enabled = true) }

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +30,7 @@ import dev.opencoach.mobile.state.DisplayStore
 import dev.opencoach.mobile.text.AppearanceText
 import dev.opencoach.mobile.ui.components.BreakText
 import dev.opencoach.mobile.ui.components.GcSegmented
+import dev.opencoach.mobile.ui.components.gcFocusRing
 import dev.opencoach.mobile.ui.platform.Haptics
 import dev.opencoach.mobile.ui.theme.ET
 import dev.opencoach.mobile.ui.theme.Gc
@@ -70,6 +71,8 @@ internal fun AppearanceRows(lang: Lang, store: DisplayStore, view: DisplayView) 
                 Row(
                     m.heightIn(min = Gc.spacing.target).clip(Gc.shapes.control)
                         .border(if (on) 1.5.dp else 1.dp, if (on) Gc.colors.accentText else Gc.colors.hair, Gc.shapes.control)
+                        // The chosen one has an accent edge: the ring is in the label's colour, clear of it.
+                        .gcFocusRing(shape = Gc.shapes.control, ring = Gc.colors.ink)
                         .selectable(selected = on, role = Role.RadioButton, onClick = { Haptics.selection(); store.setAccent(accent) })
                         .testTag(AppearanceTags.accent(accent.name.lowercase()))
                         .padding(horizontal = 10.dp, vertical = 6.dp),

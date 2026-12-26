@@ -1,7 +1,7 @@
 package dev.opencoach.core.strength
 
 import dev.opencoach.core.body.BodyKind
-import dev.opencoach.core.status.Spot
+import dev.opencoach.core.body.Spot
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -19,6 +19,14 @@ object StrengthRules {
 
     /** ADR 0015 K15/K16: pins per user, and the sessions of `recent`. */
     const val MAX_PINS = 5
+
+    /**
+     * ADR 0048 R10: the one place that says which sets are an exercise to progress in. A set without a category is not, and
+     * `CARDIO` is not (no weight to add). Strength overview, exercise list, advice and the pain coach's keys all use it.
+     */
+    fun progresses(category: String?): Boolean = category != null && category != CARDIO
+
+    private const val CARDIO = "CARDIO"
 }
 
 private const val RECENT_SESSIONS = 5
@@ -136,7 +144,7 @@ class StrengthCoach(private val zone: ZoneId) {
         val date = activity.date(zone) ?: return emptyList()
         val session = activity.session
         val steps = session.steps.associateBy { it.index }
-        return session.sets.filter { it.category != null }
+        return session.sets.filter { StrengthRules.progresses(it.category) }
             .groupBy { key(checkNotNull(it.category), it.exerciseName) }
             .map { (key, sets) ->
                 val first = sets.first()

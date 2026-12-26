@@ -13,7 +13,7 @@ class EstimateOptionsSnapshotTest {
     private val fixtures = File(System.getProperty("gc.fixtures") ?: "../shared/src/commonTest/fixtures")
     private val routes = mapOf("POST /api/food/estimate" to File(fixtures, "adr29-estimate-options.json").readText())
     private val phone = listOf(Variant("iphone-long-light", 393, 1500), Variant("iphone-long-dark", 393, 1500, dark = true))
-    private val ax5 = listOf(Variant("iphone-ax5", 393, 7000, ax5 = true))
+    private val ax5 = listOf(Variant("iphone-ax5", 393, 7000, ax5 = true), Variant("320-ax5", 320, 8000, ax5 = true))
 
     private fun shoot(name: String, state: String, vs: List<Variant>, lang: String = "nl") {
         val files = Snapshots.render("estimate-options/$name", "today", vs, detail = "food-add::DESCRIBE:$state", routes = routes, lang = lang, onScreenTag = EstimateTags.choose(0))

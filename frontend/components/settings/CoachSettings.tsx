@@ -527,7 +527,7 @@ function ProfileSummary({ profile, goalGarmin, garminDiffers, avg7 }: { profile:
               </>
             ),
           ],
-          [w("profile.times"), w("profile.timesLine", { earliest: profile.earliest, latestEnd: profile.latestEnd, buffer: profile.bufferMinutes })],
+          [w("profile.times"), nb(w("profile.timesLine", { earliest: profile.earliest, latestEnd: profile.latestEnd, buffer: profile.bufferMinutes }))],
         ] as Row[])
       : []),
     ...(food

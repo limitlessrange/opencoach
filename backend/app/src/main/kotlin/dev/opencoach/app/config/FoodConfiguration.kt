@@ -4,9 +4,11 @@ import dev.opencoach.app.food.AppVersion
 import dev.opencoach.app.food.OpenFoodFactsClient
 import dev.opencoach.app.food.TokenBucket
 import dev.opencoach.app.integrations.OutboundHttp
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.scheduling.TargetSnapshotHook
-import dev.opencoach.core.coach.port.LanguageModels
+import dev.opencoach.app.settings.FoodProperties
+import dev.opencoach.app.settings.SyncProperties
+import dev.opencoach.core.shared.LanguageModels
 import dev.opencoach.core.food.BodyProfileService
 import dev.opencoach.core.food.EstimateLimits
 import dev.opencoach.core.food.FoodEstimateService
@@ -19,17 +21,19 @@ import dev.opencoach.core.food.SavedMealService
 import dev.opencoach.core.food.TargetService
 import dev.opencoach.core.food.port.SavedMealRepository
 import dev.opencoach.core.garmin.GarminModes
+import dev.opencoach.core.profile.ProfileReads
+import dev.opencoach.core.planner.TargetProfiles
 import dev.opencoach.core.planner.WeekSessions
-import dev.opencoach.core.port.BodyProfiles
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.FoodPortionMemory
-import dev.opencoach.core.port.FoodProductSource
-import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.OwnProductRepository
-import dev.opencoach.core.port.PlannedMealQueries
-import dev.opencoach.core.port.TargetQueries
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.food.port.BodyProfiles
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.food.port.FoodPortionMemory
+import dev.opencoach.core.food.port.FoodProductSource
+import dev.opencoach.core.food.port.FoodRepository
+import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.food.port.OwnProductRepository
+import dev.opencoach.core.food.port.PlannedMealQueries
+import dev.opencoach.core.food.port.TargetQueries
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -81,7 +85,7 @@ class FoodConfiguration {
         profiles: CoachProfileRepository,
         portions: FoodPortions,
         ownProducts: OwnProductRepository,
-    ) = FoodService(repository, planned, recipes, products, clock, sync.zone, profiles, portions, ownProducts)
+    ) = FoodService(repository, planned, recipes, products, clock, sync.zone, ProfileReads(profiles), portions, ownProducts)
 
     /** ADR 0022 F36: "Mijn maaltijden"; nothing of it goes to the model, the planner or Mealie. */
     @Bean
@@ -97,7 +101,7 @@ class FoodConfiguration {
         properties: FoodProperties,
         products: FoodProductService,
         portions: FoodPortions,
-    ) = FoodEstimateService(profiles, models, EstimateLimits(), clock, sync.zone, properties.dailyEstimateLimit, products = products, portions = portions)
+    ) = FoodEstimateService(ProfileReads(profiles), models, EstimateLimits(), clock, sync.zone, properties.dailyEstimateLimit, products = products, portions = portions)
 
     /** ADR 0022 F32: the coach fills the empty macros of a logged item; stores nothing. */
     @Bean
@@ -117,7 +121,7 @@ class FoodConfiguration {
         functions: dev.opencoach.core.onboarding.ActiveFunctionsReader,
         bodyProfiles: BodyProfiles,
         modes: GarminModes,
-    ) = TargetService(queries, weightQueries, weights, profiles, sessions, workouts, clock, sync.zone, functions, bodyProfiles, modes)
+    ) = TargetService(queries, weightQueries, weights, TargetProfiles(profiles, sessions), workouts, clock, sync.zone, functions, bodyProfiles, modes)
 
     /** ADR 0033 section 5.4: the body data behind the calorie start (`/api/food/body`). */
     @Bean

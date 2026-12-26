@@ -1,13 +1,13 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.StrengthBackfillRepository
-import dev.opencoach.core.port.StrengthQueries
 import dev.opencoach.core.strength.StrengthActivity
 import dev.opencoach.core.strength.StrengthSession
 import dev.opencoach.core.strength.StrengthSet
 import dev.opencoach.core.strength.StrengthStatus
 import dev.opencoach.core.strength.StrengthStep
+import dev.opencoach.core.strength.port.StrengthQueries
+import dev.opencoach.core.sync.port.StrengthBackfillRepository
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -27,6 +27,7 @@ class JdbcStrengthRepository(private val jdbc: NamedParameterJdbcTemplate) : Str
         """
         SELECT activity_id FROM activity
         WHERE user_id = :userId AND strength_status = 'PENDING' AND file_status = 'DONE'
+          AND EXISTS (SELECT 1 FROM activity_file f WHERE f.user_id = :userId AND f.activity_id = activity.activity_id)
         ORDER BY start_time DESC NULLS LAST, activity_id DESC
         LIMIT :limit
         """.trimIndent(),
@@ -140,7 +141,15 @@ class JdbcStrengthRepository(private val jdbc: NamedParameterJdbcTemplate) : Str
             )
         }.groupBy({ it.first }, { it.second })
         return jdbc.query(
-            "SELECT activity_id, start_time_local, start_time FROM activity WHERE user_id = :userId AND strength_status = 'DONE' ORDER BY activity_id",
+            // ADR 0048 R9: rows stored before the rule stay; a session with no set and no categorised step is left out here.
+            """
+            SELECT a.activity_id, a.start_time_local, a.start_time FROM activity a
+            WHERE a.user_id = :userId AND a.strength_status = 'DONE'
+              AND (EXISTS (SELECT 1 FROM strength_set s WHERE s.user_id = a.user_id AND s.activity_id = a.activity_id)
+                   OR EXISTS (SELECT 1 FROM strength_workout_step w
+                              WHERE w.user_id = a.user_id AND w.activity_id = a.activity_id AND w.category IS NOT NULL))
+            ORDER BY a.activity_id
+            """.trimIndent(),
             user,
         ) { rs, _ ->
             val id = rs.getLong("activity_id")

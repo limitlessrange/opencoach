@@ -1,7 +1,9 @@
 package dev.opencoach.core.status
 
 import dev.opencoach.core.body.BodyEpisodes
-import dev.opencoach.core.port.StatusSession
+import dev.opencoach.core.recovery.RecoveryRules
+import dev.opencoach.core.recovery.RecoveryState
+import dev.opencoach.core.status.port.StatusSession
 import dev.opencoach.core.body.BodyLogRow
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.Metric
@@ -9,7 +11,7 @@ import dev.opencoach.core.dashboard.Rounding
 import dev.opencoach.core.dashboard.TrendDirection
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.dashboard.EffectMetric
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.EffectStats
 import dev.opencoach.core.workout.ManualKinds
 import dev.opencoach.core.workout.ManualWorkout
 import java.time.LocalDate
@@ -54,10 +56,9 @@ object ThenVsNow {
         val now = side(6, 0)
         val thenMean = then.takeIf { it.size >= MIN_VALUES }?.let { Rounding.round(it.average() / divisor, 1) }
         val nowMean = now.takeIf { it.size >= MIN_VALUES }?.let { Rounding.round(it.average() / divisor, 1) }
-        val sd = todayMetric.baseline28d.sd
-        val margin = margin(sd, metric.fallbackMargin) / divisor
+        val margin = metric.margin(todayMetric.baseline28d.sd) / divisor
         val direction = direction(thenMean, nowMean, BAR * margin)
-        return ThenVsNowRow(row, thenMean, nowMean, then.size, now.size, direction, valence(direction, metric.betterWhenUp))
+        return ThenVsNowRow(row, thenMean, nowMean, then.size, now.size, direction, EffectStats.valence(metric.betterWhenUp, direction))
     }
 
     /** Latest value on/before D vs on/before D-28, each within 28 days; n = 1 per present side. */
@@ -66,7 +67,7 @@ object ThenVsNow {
         val now = latest(today)?.let { Rounding.round(it, 1) }
         val then = latest(today.minusDays(VO2_WITHIN_DAYS))?.let { Rounding.round(it, 1) }
         val direction = direction(then, now, VO2_THRESHOLD)
-        return ThenVsNowRow(ThenVsNowMetric.VO2_MAX, then, now, if (then != null) 1 else 0, if (now != null) 1 else 0, direction, valence(direction, true))
+        return ThenVsNowRow(ThenVsNowMetric.VO2_MAX, then, now, if (then != null) 1 else 0, if (now != null) 1 else 0, direction, EffectStats.valence(true, direction))
     }
 
     /** Days with >= 1 open episode, `[D-27, D]` vs `[D-55, D-28]`; a side is null when it starts before the first body-log row. */
@@ -86,7 +87,7 @@ object ThenVsNow {
         val then = side(today.minusDays(PAIN_WINDOW_DAYS))
         val direction = direction(then, now, PAIN_THRESHOLD)
         val n = PAIN_WINDOW_DAYS.toInt()
-        return ThenVsNowRow(ThenVsNowMetric.PAIN_DAYS, then, now, if (then != null) n else 0, if (now != null) n else 0, direction, valence(direction, false))
+        return ThenVsNowRow(ThenVsNowMetric.PAIN_DAYS, then, now, if (then != null) n else 0, if (now != null) n else 0, direction, EffectStats.valence(false, direction))
     }
 
     private fun direction(then: Double?, now: Double?, threshold: Double): TrendDirection? {
@@ -97,15 +98,6 @@ object ThenVsNow {
             delta > 0 -> TrendDirection.UP
             else -> TrendDirection.DOWN
         }
-    }
-
-    /** The S16 margin: the 28-day SD when valid and > 0, else the ADR 0004 fixed margin (shared with ADR 0020). */
-    internal fun margin(sd: Double?, fallback: Double): Double = if (sd != null && sd > 0.0) sd else fallback
-
-    internal fun valence(direction: TrendDirection?, betterWhenUp: Boolean): Valence? = when (direction) {
-        TrendDirection.UP -> if (betterWhenUp) Valence.BETTER else Valence.WORSE
-        TrendDirection.DOWN -> if (betterWhenUp) Valence.WORSE else Valence.BETTER
-        else -> null
     }
 
     private const val SECONDS_PER_MINUTE = 60.0

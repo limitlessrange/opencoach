@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { BodyMap } from "@/components/body/BodyMap";
-import { ZOOM_REGIONS } from "@/components/body/body-parts";
+import { BodyMap, nearestShape } from "@/components/body/BodyMap";
+import { SHAPES, ZOOM_REGIONS } from "@/components/body/body-parts";
 import { painFooter } from "@/lib/painCopy";
 import { partName } from "@/components/body/body-parts";
 import { body, openEdge, openLowerBack, openTrendSame } from "../fixtures/home";
@@ -53,6 +53,77 @@ describe("BodyMap (controlled)", () => {
     expect(calf?.getAttribute("data-kind")).toBe("stiff"); // today's STIFF MILD over the older PAIN BAD
     expect(calf?.getAttribute("data-severity")).toBe("mild");
     expect(screen.getByText(/sore, moderate · since Thu 19 Nov/)).toBeInTheDocument();
+  });
+
+  // #210: the page Vandaag opens for a new spot
+  it("shows front and back together, with no switch that hides one", () => {
+    const { container } = render(<BodyMap entries={[]} onRate={noop} onClear={noop} />);
+    expect(container.querySelectorAll(".bm-figures > figure")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Front" })).toBeNull();
+    const css = readFileSync(join(__dirname, "../../components/body/body-map.css"), "utf8");
+    expect(css).toMatch(/\.bm-figures \{\s*display: grid;\s*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+    expect(css.match(/\.bm-figure \{[^}]*\}/)?.[0]).not.toContain("display: none");
+  });
+
+  it("draws the severity only: a pain and a sore spot of the same severity look the same, on the map and in its sample", () => {
+    const look = (kind: "PAIN" | "SORE") => {
+      const { container, unmount } = render(<BodyMap entries={[]} open={[{ ...openLowerBack, kind, severity: "BAD" }]} onRate={noop} onClear={noop} />);
+      const html = [container.querySelector('.bm-fig-back [data-part="lower-back"]')!, container.querySelector(".bm-marked .bm-swatch")!].map((e) => e.innerHTML);
+      unmount();
+      return html;
+    };
+    expect(look("PAIN")).toEqual(look("SORE"));
+  });
+
+  it("puts the list of every part right under the figures, above the marked spots", () => {
+    const { container } = render(<BodyMap entries={[]} open={[openLowerBack]} onRate={noop} onClear={noop} />);
+    const list = container.querySelector(".bm-list")!;
+    expect(list.nextElementSibling).toBe(container.querySelector(".bm-marked"));
+    expect(container.querySelector(".bm-side")!.childElementCount).toBe(0);
+  });
+
+  it("a tap just beside a muscle counts for the nearest one, a tap beside the body for none", () => {
+    const { container } = render(<BodyMap entries={[]} onRate={noop} onClear={noop} />);
+    const svg = container.querySelector<SVGSVGElement>(".bm-fig-back svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 180, height: 434 }) as DOMRect; // 1 px = 1 drawing unit
+    fireEvent.click(svg, { clientX: 1, clientY: 1 });
+    expect(container.querySelector(".bm-zoomed, .bm-picker")).toBeNull();
+    const calf = SHAPES.find((s) => s.view === "back" && s.id === "gastrocnemius-left")!;
+    expect(nearestShape("back", calf.box.x - 4, calf.box.y + calf.box.h / 2)?.id).toBe("gastrocnemius-left");
+    fireEvent.click(svg, { clientX: calf.box.x - 4 - 10, clientY: calf.box.y + calf.box.h / 2 - 4 });
+    expect(container.querySelector('.bm-zoomed [data-chip="gastrocnemius-left"]')).not.toBeNull();
+  });
+
+  it("a region's button answers a click (a screen reader's, a switch's) with that region, as Enter does", () => {
+    const { container } = render(<BodyMap entries={[]} onRate={noop} onClear={noop} />);
+    fireEvent.click(container.querySelector('[data-region-stop$="-back-shoulder-right"]')!);
+    expect(screen.getByRole("list", { name: /muscles in right shoulder/i })).toBeInTheDocument();
+  });
+
+  it("draws a marked muscle after its neighbours and the open one last, so its outline is whole", () => {
+    const { container } = render(<BodyMap entries={[]} open={[openLowerBack]} onRate={noop} onClear={noop} />);
+    const drawn = (scope: string) => [...container.querySelectorAll(`${scope} .bm-muscle`)].map((g) => g.getAttribute("data-part"));
+    expect(drawn(".bm-fig-back").at(-1)).toBe("lower-back");
+    fireEvent.click(container.querySelector('[data-list-part="lats-left"]')!);
+    expect(container.querySelector(".bm-zoom .bm-muscle:last-child")).toHaveAttribute("data-open");
+  });
+
+  it("in a zoomed region a marked muscle of the neighbouring region stays behind the ones that can be tapped", () => {
+    const { container } = render(<BodyMap entries={[]} open={[{ ...openLowerBack, part: "soleus-left" }]} onRate={noop} onClear={noop} />);
+    const foot = ZOOM_REGIONS.find((r) => r.view === "back" && r.parts.includes("achilles-left"))!;
+    expect(foot.parts).not.toContain("soleus-left");
+    fireEvent.click(container.querySelector(`[data-region-stop$="-${foot.id}"]`)!);
+    const drawn = [...container.querySelectorAll(".bm-zoom .bm-muscle")].map((g) => g.getAttribute("data-part"));
+    expect(drawn).toContain("soleus-left");
+    expect(drawn.indexOf("soleus-left")).toBeLessThan(drawn.indexOf("achilles-left"));
+  });
+
+  it("the sample beside a marked spot has the line of the map for each severity (the key says a thick outline is mild)", () => {
+    const css = readFileSync(join(__dirname, "../../components/body/body-map.css"), "utf8");
+    for (const s of ["mild", "moderate", "bad"]) {
+      const width = (sel: string) => css.match(new RegExp(`${sel} \\{ stroke-width: ([\\d.]+)`))?.[1];
+      expect(width(`\\.bm-swatch-line\\[data-severity="${s}"\\]`), s).toBe(width(`\\.bm-muscle\\[data-severity="${s}"\\] \\.bm-line`));
+    }
   });
 
   it("marks parts with a follow-up due", () => {

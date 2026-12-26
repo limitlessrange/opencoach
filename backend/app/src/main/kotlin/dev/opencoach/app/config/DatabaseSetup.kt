@@ -1,6 +1,10 @@
 package dev.opencoach.app.config
 
 import dev.opencoach.app.auth.AuthProperties
+import dev.opencoach.app.settings.CoachProperties
+import dev.opencoach.app.settings.DemoProperties
+import dev.opencoach.app.settings.FeedbackProperties
+import dev.opencoach.app.settings.GarminProperties
 import org.slf4j.LoggerFactory
 import org.springframework.boot.Banner
 import org.springframework.boot.WebApplicationType

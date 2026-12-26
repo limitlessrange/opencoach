@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.gcIconSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -67,10 +67,12 @@ import dev.opencoach.mobile.ui.components.TwoColumns
 import dev.opencoach.mobile.ui.components.WatZieJe
 import dev.opencoach.mobile.ui.components.drawPendingCircle
 import dev.opencoach.mobile.ui.components.drawSeverity
+import dev.opencoach.mobile.ui.components.drawnOnly
 import dev.opencoach.mobile.ui.components.toSeverity
 import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.screens.coach.WhatHelpsSection
 import dev.opencoach.mobile.ui.screens.today.CheckinStatusRow
+import dev.opencoach.mobile.ui.screens.today.NormalKey
 import dev.opencoach.mobile.ui.screens.today.checkinLineText
 import dev.opencoach.mobile.ui.screens.today.rememberRetryFocus
 import dev.opencoach.mobile.ui.screens.today.tickTop
@@ -133,8 +135,9 @@ private fun SpotContent(
                 BackLink(t.back(backLabel ?: lang.dict.common.nav.today), onBack)
                 // The mark stands beside the FIRST line of the eyebrow, however many lines it takes (it floated between lines 2 and 3 at AX5).
                 Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(top = 4.dp)) {
-                    val markTop = tickTop(Gc.type.subhead, 13.dp)
-                    if (open) MarkGlyph(m.mark, Modifier.padding(top = markTop).size(13.dp).testTag(SpotTags.EYEBROW_MARK))
+                    val markSize = gcIconSize(13.dp)
+                    val markTop = tickTop(Gc.type.subhead, markSize)
+                    if (open) MarkGlyph(m.mark, Modifier.padding(top = markTop).size(markSize).testTag(SpotTags.EYEBROW_MARK))
                     Text(
                         buildAnnotatedString {
                             append(m.eyebrow)
@@ -182,10 +185,11 @@ private fun SpotContent(
                                     // of its own above the mark and the text then (one row of mark + text below it).
                                     val stacked = Gc.a11y.accessibilitySize
                                     val mark: @Composable () -> Unit = {
-                                        Box(Modifier.width(24.dp).padding(top = 2.dp).testTag(SpotTags.LOG_MARK + i)) {
+                                        val markSize = gcIconSize(13.dp)
+                                        Box(Modifier.width(markSize + 11.dp).padding(top = if (markSize == 13.dp) 2.dp else tickTop(Gc.type.subhead, markSize)).testTag(SpotTags.LOG_MARK + i)) {
                                             val mk = r.mark
-                                            if (mk != null) MarkGlyph(mk, Modifier.size(13.dp))
-                                            else Canvas(Modifier.size(13.dp)) { drawPendingCircle(Offset(size.width / 2, size.height / 2), size.width / 2 - 1.dp.toPx(), c.ink2) }
+                                            if (mk != null) MarkGlyph(mk, Modifier.size(markSize))
+                                            else Canvas(Modifier.size(markSize)) { drawPendingCircle(Offset(size.width / 2, size.height / 2), size.width / 2 - 1.dp.toPx(), c.ink2) }
                                         }
                                     }
                                     val text: @Composable (Modifier) -> Unit = { mod ->
@@ -290,6 +294,10 @@ object SpotTags {
     const val EYEBROW = "spot-eyebrow"
     const val AXIS = "spot-axis-"
     const val CHART = "spot-chart"
+    /** The healing curve's plot (its canvas): the numbers under it stand in its cells. */
+    const val PLOT = "spot-plot"
+    const val CURVE_KEY = "spot-curve-key"
+    const val CURVE_AXIS = "spot-curve-axis"
     const val DAY = "spot-day-"
     const val LOG_DATE = "spot-log-date-"
     const val LOG_MARK = "spot-log-mark-"
@@ -300,7 +308,8 @@ object SpotTags {
 /**
  * The healing curve (§7 Spot page): severity (weg · licht · matig · ernstig) × days since onset; this episode 3 pt ink
  * with SeverityMarks, "meestal weg" as a band, today dashed hollow + "vandaag?". Earlier episodes are not drawn: the
- * API serves their dates and length, not their daily severity (ADR 0014 §3).
+ * API serves their dates and length, not their daily severity (ADR 0014 §3). Drawn only (#304): "Wat zie je?" under it says what the curve
+ * is, and the reports below say each day.
  */
 @Composable
 private fun HealCurve(h: Healing, today: String, modifier: Modifier = Modifier) {
@@ -330,20 +339,19 @@ private fun HealCurve(h: Healing, today: String, modifier: Modifier = Modifier) 
     val axisW = remember(t.severityAxis, density, chartStyle) {
         SpotLayout.axisWidth(t.severityAxis.maxOf { with(density) { measurer.measure(it, chartStyle, softWrap = false).size.width.toDp().value } }).dp
     }
-    Column(modifier.fillMaxWidth().testTag(SpotTags.CHART).semantics { contentDescription = t.curveWhat }) {
+    Column(modifier.fillMaxWidth().testTag(SpotTags.CHART)) {
         Row {
             Column(Modifier.width(axisW).height(150.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                t.severityAxis.reversed().forEachIndexed { i, w -> Text(w, style = Gc.type.chart, color = c.ink2, modifier = Modifier.testTag(SpotTags.AXIS + i)) }
+                t.severityAxis.reversed().forEachIndexed { i, w -> Text(w, style = Gc.type.chart, color = c.ink2, modifier = Modifier.testTag(SpotTags.AXIS + i).drawnOnly()) }
             }
-            Canvas(Modifier.weight(1f).height(150.dp)) {
+            Canvas(Modifier.weight(1f).height(150.dp).testTag(SpotTags.PLOT)) {
                 val top = 8.dp.toPx()
                 val bottom = size.height - 8.dp.toPx()
-                fun x(day: Int) = (day - 1) * size.width / (last - 1)
+                fun x(day: Int) = SpotLayout.dayX(day, last, size.width)
                 fun y(lv: Int) = bottom - lv * (bottom - top) / 3
                 (0..3).forEach { lv -> drawLine(c.hair, Offset(0f, y(lv)), Offset(size.width, y(lv)), 1.dp.toPx()) }
                 usual?.let { u ->
-                    val l = x(u.low) - size.width / (last - 1) / 2
-                    val r = x(u.high) + size.width / (last - 1) / 2
+                    val (l, r) = SpotLayout.usualBand(u.low, u.high, last, size.width)
                     drawRect(c.surface2, Offset(l, top - 4.dp.toPx()), Size(r - l, bottom - top + 8.dp.toPx()))
                     drawLine(c.edge, Offset(l, top - 4.dp.toPx()), Offset(l, bottom + 4.dp.toPx()), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx())))
                 }
@@ -367,12 +375,20 @@ private fun HealCurve(h: Healing, today: String, modifier: Modifier = Modifier) 
         Row(Modifier.fillMaxWidth().padding(start = axisW, top = 4.dp)) {
             (1..last).forEach { d ->
                 // Today's number is the chart's own size in bold: the caption style grew past its neighbours at AX5.
-                Text("$d", style = if (d == todayIndex) chartStyle.copy(fontWeight = FontWeight(700)) else chartStyle, color = if (d == todayIndex) c.ink else c.ink3, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).testTag(SpotTags.DAY + d))
+                Text("$d", style = if (d == todayIndex) chartStyle.copy(fontWeight = FontWeight(700)) else chartStyle, color = if (d == todayIndex) c.ink else c.ink3, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).testTag(SpotTags.DAY + d).drawnOnly())
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            usual?.let { Text("▭ ${t.usuallyGoneLabel}", style = Gc.type.chart, color = c.ink2, modifier = Modifier.weight(1f).padding(start = axisW)) } ?: Box(Modifier.weight(1f))
-            Text(t.curveAxis, style = Gc.type.chart, color = c.ink2)
+        // The key (the band's own swatch, `surface2` like the band) and the axis line: side by side, on two lines at accessibility sizes.
+        if (Gc.a11y.accessibilitySize) {
+            Column(Modifier.fillMaxWidth().padding(start = axisW)) {
+                usual?.let { Box(Modifier.testTag(SpotTags.CURVE_KEY)) { NormalKey(null, t.usuallyGoneLabel) } }
+                Text(t.curveAxis, style = Gc.type.chart, color = c.ink2, modifier = Modifier.testTag(SpotTags.CURVE_AXIS).drawnOnly())
+            }
+        } else {
+            Row(Modifier.fillMaxWidth()) {
+                if (usual != null) Box(Modifier.weight(1f).padding(start = axisW).testTag(SpotTags.CURVE_KEY)) { NormalKey(null, t.usuallyGoneLabel) } else Box(Modifier.weight(1f))
+                Text(t.curveAxis, style = Gc.type.chart, color = c.ink2, modifier = Modifier.testTag(SpotTags.CURVE_AXIS).drawnOnly())
+            }
         }
     }
 }

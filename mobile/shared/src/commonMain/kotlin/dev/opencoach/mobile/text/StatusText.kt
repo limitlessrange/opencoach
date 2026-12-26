@@ -37,6 +37,7 @@ import dev.opencoach.mobile.format.formatWeekdayShort
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.hm
 import dev.opencoach.mobile.i18n.noGarmin
+import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.i18n.syncFailed
 import dev.opencoach.mobile.i18n.v3
 import dev.opencoach.mobile.i18n.v4
@@ -63,7 +64,8 @@ data class FitRow(val label: String, val text: Rich)
 
 data class LearningRow(val mark: Mark, val name: String, val progress: Float, val text: String)
 
-data class PendingModel(val lead: String, val time: String?, val fetch: String, val fetching: String, val hint: String)
+/** [words] false = the button alone: before the first fetch no sentence about when the watch sends the night (ADR 0048 R36). */
+data class PendingModel(val lead: String, val time: String?, val fetch: String, val fetching: String, val hint: String, val words: Boolean = true)
 
 /**
  * One reason line (ADR 0014 S31): the pieces (without the trailing " ›"), the `TodaySub` key the whole line opens (null = plain text) and its
@@ -279,6 +281,15 @@ object StatusText {
      */
     fun dotWithPrevious(label: String): String = label.replace(" · ", "${Char(0xA0)}· ")
 
+    /** The parts of a line with dots, for a size at which each stands on its own line; every space in them is an ordinary one ("90 min" too), so a part that does not fit breaks between its words and never inside one. */
+    fun parts(line: String): List<String> = line.replace(Char(0xA0), ' ').split(" · ")
+
+    /** A time and the word before it ("Bijgewerkt 21:38"), the pairs of [label] that are drawn on one line where they fit (#317). */
+    fun timePairs(label: String): List<String> = Regex("""[^\s${Char(0xA0)}]+ \d{1,2}:\d{2}""").findAll(label).map { keepTimes(it.value) }.toList()
+
+    /** [label] with a no-break space before every time. */
+    fun keepTimes(label: String): String = label.replace(Regex(""" (?=\d{1,2}:\d{2})"""), "${Char(0xA0)}")
+
     /** The age of the data, with a failed fetch in front of it when [failed] and [FetchFailure.shows] (the readout's one text, D16). */
     fun readout(status: Status, lang: Lang, failure: dev.opencoach.mobile.state.FetchFailure?): String =
         topLine(status, lang, failed = failure?.shows(status.lastSyncedAt) == true).second.removePrefix(" · ")
@@ -313,13 +324,32 @@ object StatusText {
         return if (allOff) t.recoveryBehindAll else t.recoveryBehind
     }
 
+    /**
+     * ADR 0048 R36 (#276): nothing was ever fetched and no night is in. Then no sentence may say that the sleep is still on the
+     * watch, comes from it or was not sent: it comes with the first fetch.
+     */
+    fun nothingFetched(status: Status): Boolean = status.lastSyncedAt == null && status.night.status != NightStatus.IN
+
+    /**
+     * R36: the hero says that the first advice is coming. Not when the server has a call already (a complaint, a low energy or one sign is
+     * enough for it once the night is no longer awaited): then the advice stands there (ADR 0033 E61). Never under a check-in call.
+     */
+    private fun awaitsFirstFetch(status: Status): Boolean =
+        !isCheckin(status) && nothingFetched(status) && (status.night.status == NightStatus.PENDING || level(status) == null)
+
+    /** The two empty states of a night (not in yet, or not in at all) while nothing was ever fetched: "Nog niet binnen" (R36). */
+    private fun firstNight(status: Status, a: AvailabilityStatus): Boolean =
+        nothingFetched(status) && (a == AvailabilityStatus.NOT_IN_YET || a == AvailabilityStatus.NO_DATA)
+
     /** Sentence 1 (§9.2): the lead domain's own word, as a template; null = "sentence 2 alone" (REST, nothing leads). */
     fun sentence1(status: Status, lang: Lang): String? {
         val t = lang.v3
         val level = level(status)
         val checkin = isCheckin(status)
         checkinHeadline(status, lang)?.let { return it.first }
-        if (status.phase == Phase.EVENING && (level == CallLevel.EASY || level == CallLevel.REST) &&
+        if (awaitsFirstFetch(status)) return lang.onboarding["today.first"]
+        // R36: a Garmin person of whom nothing was fetched has no known training: "you kept it light" would be a guess.
+        if ((checkin || !nothingFetched(status)) && status.phase == Phase.EVENING && (level == CallLevel.EASY || level == CallLevel.REST) &&
             status.performing.todaySessions.all { it.intensity == Intensity.LIGHT }
         ) return t.eveningLight
         val lead = status.verdict.lead
@@ -369,6 +399,7 @@ object StatusText {
         val t = lang.v3
         val level = level(status)
         checkinHeadline(status, lang, heavier)?.let { return it.second }
+        if (awaitsFirstFetch(status)) return lang.onboarding["today.waitDeck"]
         if ((!isCheckin(status) && status.night.status == NightStatus.PENDING) || level == null) {
             return hardYesterdayWeekday(status, lang)?.let(t.startEasy) ?: t.doWhatFeelsGood
         }
@@ -420,10 +451,9 @@ object StatusText {
         }
     }
 
-    /** "Vooral door ● HRV onder je normaal en ▮ zwaar basketbal zaterdag." */
+    /** The movers line alone: "Vooral door ● lagere HRV en ▮ zwaar basketbal zaterdag." The sentences of a state are [stateSentence]. */
     fun because(status: Status, lang: Lang): Rich? {
         val t = lang.v3
-        if (disagreement(status) == Disagreement.FEEL_LOWER) return listOf(Piece(t.feelLowerBecause))
         val movers = status.verdict.because.mapNotNull { mover(it, status, lang) }.take(2)
         if (movers.isEmpty()) return null
         val out = mutableListOf(Piece(t.becausePrefix))
@@ -441,11 +471,10 @@ object StatusText {
 
     /**
      * ADR 0014 S9a: the `TodaySub` key the because line opens (the first mover's page), or null = plain text
-     * (ENERGY_LOW, no mover, FEEL_LOWER's sentence). The state sentences (night pending, evening, learning) are
-     * decided by [verdict], which only offers the target on the movers line.
+     * (ENERGY_LOW, no mover). The state sentences (S31.6) are decided by [verdict], which only offers the target on the
+     * movers line.
      */
     fun becauseTarget(status: Status): String? {
-        if (disagreement(status) == Disagreement.FEEL_LOWER) return null
         val r = firstMover(status) ?: return null
         return moverTarget(r)
     }
@@ -484,17 +513,37 @@ object StatusText {
         }
     }
 
-    private fun eveningBecause(status: Status, lang: Lang): Rich? {
+    /**
+     * ADR 0014 S31.6: the sentence a state puts in the because slot instead of the movers, in this order (the web's `becauseLine`): no night
+     * today, learning, the feeling lowered the advice, the evening's Body Battery, the session of today. Null = the movers. Plain text, never
+     * a link (S9a). Only for a GARMIN call whose night is not awaited: the app's hero says the awaited night itself.
+     */
+    private fun stateSentence(status: Status, lang: Lang): Rich? {
         val t = lang.v3
-        val bb = status.sleepStress.bodyBattery?.latest ?: return null
-        return listOfNotNull(
-            Piece(t.bbNowBold(formatNumber(bb, lang)), bold = true, mark = Mark.BB),
-            Piece(t.bbJargon),
-            if (bb < 40) Piece(t.bbReadyForSleep) else null,
-            Piece("."),
-        )
+        if (status.night.status == NightStatus.MISSING && !nothingFetched(status)) return listOf(Piece(t.noNightLine))
+        if (status.verdict.lead.domain == LeadDomain.LEARNING) return listOf(Piece(t.learningIntro))
+        if (disagreement(status) == Disagreement.FEEL_LOWER) return listOf(Piece(t.feelLowerBecause))
+        val bb = status.sleepStress.bodyBattery?.latest
+        if (status.phase == Phase.EVENING && bb != null) {
+            return listOfNotNull(
+                Piece(t.bbNowBold(formatNumber(bb, lang)), bold = true, mark = Mark.BB),
+                Piece(t.bbJargon),
+                if (bb < 40) Piece(t.bbReadyForSleep) else null,
+                Piece("."),
+            )
+        }
+        val sessions = status.performing.todaySessions
+        // ADR 0048 R33: a careful week outranks the session, so that day names its movers.
+        val careful = status.verdict.because.any { it.code == CallReasonCode.WEEK_CAREFUL }
+        if (status.phase != Phase.AFTER_SESSION || sessions.isEmpty() || careful) return null
+        return listOf(Piece(t.becauseToday)) + sessions.flatMapIndexed { i, s ->
+            val what = listOfNotNull(typeName(s.typeKey.orEmpty(), lang), durationText(s.durationMinutes, lang)).joinToString(" ")
+            val intensity = t.intensity[s.intensity]
+            listOfNotNull(if (i > 0) Piece(", ") else null, Piece(what, bold = true, mark = Mark.LOAD), intensity?.let { Piece(", $it") })
+        } + Piece(".")
     }
 
+    /** The rest note belongs to a day that is still ahead with a night in: not in the evening and not without a night (S31.6, both clients). */
     fun note(status: Status, lang: Lang): Rich? {
         val t = lang.v3
         return when {
@@ -502,7 +551,8 @@ object StatusText {
                 val word = status.verdict.checkin.energy?.let { lang.dict.v2.energyWords.getOrNull(it - 1) }?.lowercase() ?: ""
                 listOf(Piece(t.feelHigherBold(word), bold = true), Piece(t.feelHigherRest))
             }
-            level(status) == CallLevel.REST && (isCheckin(status) || status.night.status != NightStatus.PENDING) -> listOf(Piece(t.restNote))
+            level(status) == CallLevel.REST && (isCheckin(status) || (status.night.status == NightStatus.IN && status.phase != Phase.EVENING)) ->
+                listOf(Piece(t.restNote))
             else -> null
         }
     }
@@ -538,7 +588,8 @@ object StatusText {
             rows += FitRow(t.fitsOk, listOf(Piece(cap(names.joinToString(", ")))))
         }
         val avoid = mutableListOf<String>()
-        f.avoid.filter { it.because == AvoidBecause.PATTERN }.forEach { a ->
+        // ADR 0048 R20 (ADR 0033 E36): a REST call of the Garmin kind has the one restAvoid line, no PATTERN rows; under CHECKIN they stay.
+        f.avoid.filter { it.because == AvoidBecause.PATTERN && !(level == CallLevel.REST && !checkin) }.forEach { a ->
             val part = a.part
             avoid += if (part != null && a.kind != null) "${typeName(a.typeKey, lang)}, ${t.whileBody(BodyParts.phrase(part, lang), a.kind)}" else typeName(a.typeKey, lang)
         }
@@ -563,6 +614,8 @@ object StatusText {
             val need = a.need
             if (a.status == AvailabilityStatus.LEARNING && have != null && need != null && need > 0) {
                 LearningRow(mark, name, (have.toFloat() / need).coerceIn(0f, 1f), t.haveOf(have, need, a.unit ?: dev.opencoach.mobile.api.AvailabilityUnit.NIGHTS))
+            } else if (firstNight(status, a.status)) {
+                LearningRow(mark, name, 0f, lang.onboarding["night.first.word"]) // R36: nothing was ever fetched
             } else if (a.status == AvailabilityStatus.NOT_IN_YET) {
                 // V3 (web round 2): a night that is not in yet is an empty bar and "Komt met je slaap", never "werkt al".
                 LearningRow(mark, name, 0f, t.notInYet)
@@ -583,22 +636,19 @@ object StatusText {
         val s1 = sentence1(status, lang)
         val s2 = sentence2(status, lang, planned, heavier)
         val learningRows = if (checkin) emptyList() else learningRows(status, lang)
-        val because = when {
-            pendingNight -> null
-            checkin -> because(status, lang)
-            status.phase == Phase.EVENING -> eveningBecause(status, lang)
-            learningRows.isNotEmpty() && level(status) == null -> listOf(Piece(t.learningIntro))
-            else -> because(status, lang)
-        }
+        // The headline has said it (R36), or the hero says when the awaited night comes in.
+        val silent = pendingNight || awaitsFirstFetch(status)
+        val sentence = if (silent || checkin) null else stateSentence(status, lang)
+        val because = if (silent) null else sentence ?: because(status, lang)
         // A5: the honest line belongs to a call; under the asking headline (no level yet, `nog.ask`) it is not drawn.
         val honest = if (checkin && level(status) != null) lang.noGarmin["nog.honest"] else null
-        // S9a: only the movers line is a link; the night-pending, evening and learning sentences never are.
-        val moversLine = !pendingNight && (checkin || status.phase != Phase.EVENING) && !(learningRows.isNotEmpty() && level(status) == null)
+        // S9a: only the movers line is a link; the sentence of a state never is.
+        val moversLine = !silent && sentence == null
         val known = if (pendingNight) {
             val movers = status.verdict.because.mapNotNull { mover(it, status, lang, compact = true) }
             if (movers.isEmpty()) null else movers.flatMapIndexed { i, m -> if (i == 0) m else listOf(Piece(" · ")) + m }
         } else null
-        val pending = if (pendingNight) PendingModel(t.nightUsuallyAround, status.night.expectedAround, t.fetchNow, t.fetching, t.garminConnectHint) else null
+        val pending = if (pendingNight) PendingModel(t.nightUsuallyAround, status.night.expectedAround, t.fetchNow, t.fetching, t.garminConnectHint, words = !nothingFetched(status)) else null
         val words = answers.associate { it.domain to it.word }
         val spoken = if (noGarmin || checkin) {
             listOfNotNull(stair.a11y, s1, s2, honest).joinToString(" ")
@@ -715,14 +765,17 @@ object StatusText {
         val a = r.availability.status
         val key = r.metrics.firstOrNull { it.metric == r.keyMetric && it.value != null } ?: r.metrics.firstOrNull { it.value != null }
         val learning = state == null && a == AvailabilityStatus.LEARNING
+        val first = state == null && firstNight(status, a) // R36
         val (word, muted) = when {
             state != null -> (t.recovery[state] ?: "") to false
+            first -> lang.onboarding["night.first.word"] to true
             a == AvailabilityStatus.NOT_IN_YET -> t.notInYet to true
             a == AvailabilityStatus.NO_DATA -> t.noNight to true
             key != null -> metricValue(key, lang) to false
             else -> t.notInYet to true
         }
         val line: Rich = when {
+            first -> listOf(Piece(lang.onboarding["night.first.recovery"]))
             state == null && a == AvailabilityStatus.NOT_IN_YET -> listOf(Piece(t.nightPendingRecovery))
             state == null && a == AvailabilityStatus.NO_DATA -> listOf(Piece(t.noNightLine))
             learning -> listOf(Piece(t.learningRecovery(((r.availability.need ?: 14) - (r.availability.have ?: 0)).coerceAtLeast(0))))
@@ -777,8 +830,10 @@ object StatusText {
         val state = s.state?.takeIf { it != SleepStressState.UNKNOWN }
         val a = s.availability.status
         val evening = status.phase == Phase.EVENING
+        val first = state == null && firstNight(status, a) // R36
         val (word, muted) = when {
             state != null -> (t.sleep[state] ?: "") to false
+            first -> lang.onboarding["night.first.word"] to true
             a == AvailabilityStatus.NOT_IN_YET -> t.notInYet to true
             a == AvailabilityStatus.NO_DATA -> t.noNight to true
             s.night?.sleepMinutes != null -> lang.hm(s.night.sleepMinutes) to false
@@ -787,6 +842,7 @@ object StatusText {
         val stressWord = s.stress?.level?.let { t.stressLevel[it] }
         val bbToday = s.bodyBattery?.today.orEmpty()
         val line: Rich = when {
+            first -> listOf(Piece(lang.onboarding["night.first.sleep"]))
             state == null && a == AvailabilityStatus.NOT_IN_YET -> listOf(Piece(t.nightPendingSleep))
             state == null && a == AvailabilityStatus.NO_DATA -> emptyList()
             evening && bbToday.isNotEmpty() -> listOfNotNull(
@@ -933,7 +989,8 @@ object StatusText {
             spots = spots.take(2),
             extraSpots = spots.drop(2),
             more = if (spots.size > 2) t.morePlaces(spots.size - 2) else null,
-            moment = if (status.phase == Phase.EVENING) listOf(Piece(t.momentRow, bold = true), Piece(t.momentExamples)) else null,
+            // the "…" never stands alone on a line (the row's arrow grows with the text, #320)
+            moment = if (status.phase == Phase.EVENING) listOf(Piece(t.momentRow, bold = true), Piece(t.momentExamples.replace(" …", "${Char(0xA0)}…"))) else null,
         )
     }
 

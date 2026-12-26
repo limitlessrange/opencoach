@@ -101,6 +101,8 @@ fun VerloopRoot(
             { holder.segment = VerloopSegment.entries[it] },
             Modifier.widthIn(max = if (regular) 560.dp else 1100.dp).fillMaxWidth().padding(horizontal = Gc.spacing.gutter, vertical = Gc.spacing.s8),
             a11yLabel = lang.dict.common.nav.days,
+            // Owner, 2026-12-25: the choices that do not fit beside each other stand under each other, left (as "Hoe zwaar was het?").
+            startWhenStacked = true,
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (holder.segment) {

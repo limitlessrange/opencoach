@@ -1,8 +1,8 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.FoodPortionMemory
+import dev.opencoach.core.food.port.RememberedPortion
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FoodPortionMemory
-import dev.opencoach.core.port.RememberedPortion
 import java.time.Instant
 import kotlin.math.roundToLong
 

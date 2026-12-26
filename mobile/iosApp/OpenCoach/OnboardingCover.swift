@@ -15,6 +15,8 @@ struct OnboardingCover: View {
     let step: String
     /// The shell's tint (ADR 0034 section 17: Volt, Flare or Pulse).
     let tint: Color
+    /// #92: the bar's canvas follows Increase Contrast and the app's large-text switch.
+    @EnvironmentObject private var bus: ShellBus
     @State private var path: [String] = []
     @State private var safari: SafariItem?
     @State private var saving = false
@@ -81,7 +83,7 @@ struct OnboardingCover: View {
             ComposeScreen(route: OnboardingFlow.route(key), onNavigate: navigate, onBack: {}, onSettings: {})
                 .ignoresSafeArea()
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(Color(uiColor: stoneBg), for: .navigationBar)
+                .toolbarBackground(Color(uiColor: shellBg(largeText: bus.largeText)), for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
         }
     }

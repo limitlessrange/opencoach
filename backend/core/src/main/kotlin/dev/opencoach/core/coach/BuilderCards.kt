@@ -2,6 +2,7 @@ package dev.opencoach.core.coach
 
 import dev.opencoach.core.builder.WorkoutDose
 import dev.opencoach.core.builder.WorkoutStep
+import dev.opencoach.core.model.numberText
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -43,7 +44,7 @@ internal object BuilderCards {
         lines += p.diff.added.map { stepLine("action.step.added", it, lang) }
         lines += p.diff.removed.map { CoachActionWords.text("action.step.removed", lang, mapOf("name" to it)) }
         lines += p.diff.changed.map { stepLine("action.step.line", it, lang) }
-        lines += p.diff.restChanged.map { CoachActionWords.text("action.step.rest", lang, mapOf("name" to it.name, "seconds" to ActionCards.number(it.restSeconds.toDouble(), lang, 0))) }
+        lines += p.diff.restChanged.map { CoachActionWords.text("action.step.rest", lang, mapOf("name" to it.name, "seconds" to numberText(it.restSeconds.toDouble(), lang, 0))) }
         if (p.diff.reordered) lines += CoachActionWords.text("action.WORKOUT_CHANGE.order", lang)
         return ActionCards.Rendered(
             CoachActionWords.text("action.WORKOUT_CHANGE.title", lang, mapOf("name" to p.name)),

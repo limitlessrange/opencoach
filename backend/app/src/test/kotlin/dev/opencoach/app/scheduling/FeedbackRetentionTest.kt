@@ -8,7 +8,7 @@ import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.feedback.FeedbackService
 import dev.opencoach.core.feedback.FeedbackSettings
 import dev.opencoach.core.feedback.port.IssueResult
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach

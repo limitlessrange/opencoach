@@ -2,13 +2,13 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WorkoutStatus
-import dev.opencoach.core.port.OverrideKind
-import dev.opencoach.core.port.OverrideSession
-import dev.opencoach.core.port.PlanOverride
-import dev.opencoach.core.port.PlanOverrideRepository
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.OverrideKind
+import dev.opencoach.core.planner.port.OverrideSession
+import dev.opencoach.core.planner.port.PlanOverride
+import dev.opencoach.core.planner.port.PlanOverrideRepository
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional

@@ -1,9 +1,10 @@
 package dev.opencoach.app.config
 
 import dev.opencoach.app.scheduling.CoachTriggerHook
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.dashboard.DashboardService
-import dev.opencoach.core.port.CheckinRepository
+import dev.opencoach.core.checkin.port.CheckinRepository
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

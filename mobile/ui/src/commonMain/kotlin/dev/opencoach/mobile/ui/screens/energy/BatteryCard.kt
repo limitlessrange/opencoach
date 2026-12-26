@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
@@ -74,6 +76,7 @@ import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.theme.ET
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -219,17 +222,17 @@ private fun ScoreRows(rows: List<ScoreRow>) {
 
 /** "Wat is dit?": the three explaining lines of the card, folded in place (ruling B2: not a sheet). */
 @Composable
-private fun BatteryExplain() {
+internal fun BatteryExplain() {
     val lang = LocalLang.current
     val c = Gc.colors
     var open by remember { mutableStateOf(false) }
     Column {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button) { open = !open }.semantics { selected = open }.testTag(BatteryTags.EXPLAIN),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button) { open = !open }.semantics { stateDescription = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"] }.testTag(BatteryTags.EXPLAIN),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(lang.energy["energy.explain"], style = ET.smallStrong, color = c.ink2, modifier = Modifier.weight(1f))
-            EnergyPathIcon(if (open) "M6 14.5l6-6 6 6" else "M6 9.5l6 6 6-6", c.ink2, 20.dp)
+            EnergyPathIcon(if (open) "M6 14.5l6-6 6 6" else "M6 9.5l6 6 6-6", c.ink2, gcIconSize(20.dp))
         }
         if (open) Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             (1..3).forEach { Text(lang.batteries["battery.explain.$it"], style = ET.small, color = c.ink2) }
@@ -289,7 +292,7 @@ internal fun BatteryFlow(store: EnergyDayStore, flow: CheckFlow, batteries: Batt
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (flow.step > 0) {
                     Row(Modifier.heightIn(min = 56.dp).gcClickable(role = Role.Button) { store.back() }.semantics { if (busy) disabled() }.testTag(BatteryTags.BACK), verticalAlignment = Alignment.CenterVertically) {
-                        EnergyPathIcon(EnergyPaths.CHEVRON_LEFT, c.ink, 20.dp)
+                        EnergyPathIcon(EnergyPaths.CHEVRON_LEFT, c.ink, gcIconSize(20.dp))
                         Text(w["battery.step.back"], style = ET.textStrong, color = c.ink)
                     }
                 }
@@ -357,7 +360,7 @@ internal fun BatteryFlow(store: EnergyDayStore, flow: CheckFlow, batteries: Batt
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 Row(Modifier.heightIn(min = 56.dp).gcClickable(role = Role.Button) { store.next() }.semantics { if (busy) disabled() }.testTag(BatteryTags.NEXT), verticalAlignment = Alignment.CenterVertically) {
                     Text(w[if (screen.next) "battery.step.next" else "battery.step.skip"], style = ET.textStrong, color = c.ink)
-                    EnergyPathIcon("M9.5 6l6 6-6 6", c.ink, 20.dp)
+                    EnergyPathIcon("M9.5 6l6 6-6 6", c.ink, gcIconSize(20.dp))
                 }
             }
         }
@@ -381,7 +384,7 @@ private fun AnswerRow(label: String, on: Boolean, pending: Boolean, busy: Boolea
     val style = if (chosen && !bold) base.copy(fontWeight = FontWeight(400)) else base
     Row(
         modifier.heightIn(min = 56.dp).answerLook(chosen, Gc.shapes.panel)
-            .gcClickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = Gc.spacing.s16, vertical = Gc.spacing.s8)
+            .gcClickable(role = Role.RadioButton, shape = Gc.shapes.panel, onClick = onClick).padding(horizontal = Gc.spacing.s16, vertical = Gc.spacing.s8)
             .semantics { role = Role.RadioButton; selected = on; if (busy) disabled() },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8),

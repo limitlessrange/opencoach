@@ -264,6 +264,7 @@ class FunctionsEndToEndTest : OnboardingWebTestBase() {
             // seedB writes the owner's onboarding row and a functions row itself; start from none (not fixed yet).
             db.update("DELETE FROM user_onboarding WHERE user_id = ?", owner)
             db.update("DELETE FROM user_functions WHERE user_id = ?", owner)
+            db.update("DELETE FROM route_settings WHERE user_id = ?", owner) // the test support gives the owner one (#41)
             CrossUserData.seedB(db, owner)
             db.update("DELETE FROM user_functions WHERE user_id = ?", owner)
             storeKey()

@@ -169,6 +169,11 @@ class PlanSnapshotTest {
         "chat-empty-intake", "coach", mapOf("/api/coach/messages" to noMessages, "/api/coach/profile" to profile { copy(intakeDone = false) }),
     )
     @Test fun `chat empty after the intake`() = run("chat-empty", "coach", mapOf("/api/coach/messages" to noMessages), v = phone)
+    /** Weekplan and Eten off (ADR 0033 section 12.5, #188). */
+    @Test fun `chat empty before the intake with parts off`() = run(
+        "chat-empty-intake-off", "coach",
+        mapOf("/api/functions" to read("adr33-functions-off"), "/api/coach/messages" to noMessages, "/api/coach/profile" to profile { copy(intakeDone = false) }), v = phone,
+    )
     @Test fun `chat with the coach off`() = run("chat-off", "coach", mapOf("/api/integrations" to integrations { copy(coach = coach.copy(enabled = false)) }))
     @Test fun `chat when no model is set up`() = run("chat-not-configured", "coach", mapOf("/api/integrations" to integrations { copy(coach = coach.copy(available = false, enabled = false)) }))
 }

@@ -363,7 +363,7 @@ describe("row 10: the entry editor's NOVA control and its PATCH", () => {
     expect(checked).toContain("border-color: var(--accent-text)");
     expect(checked).toContain("background-clip: content-box"); // the inner dot (no gradient: design-anti-patterns)
     const mark = css.match(/\.fd-novaopt label::before \{([^}]*)\}/)?.[1] ?? "";
-    expect(mark).toMatch(/width: 20px/);
+    expect(mark).toMatch(/width: calc\(20 \* var\(--gl\)\)/); // grows with the text (#320)
     expect(mark).toContain("1.5px solid var(--ink3)");
     // real radio marks, not a segmented slab
     const group = css.match(/\.fd-novaopts \{([^}]*)\}/)?.[1] ?? "";

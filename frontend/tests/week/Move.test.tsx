@@ -240,8 +240,8 @@ describe("Week: Verplaats naar…", () => {
     await waitFor(() => expect(document.activeElement).toBe(card)); // focus moves in an effect after the 200
     // no second move on a row that has a card
     expect(within(row(83)).queryByRole("button", { name: /Verplaats Kracht/ })).toBeNull();
-    // Doe maar accepts as for every card
-    await u.click(within(card).getByRole("button", { name: /Doe maar/ }));
+    // Pas het plan aan accepts as for every card
+    await u.click(within(card).getByRole("button", { name: /Pas het plan aan/ }));
     await waitFor(() => expect(fetch.calls()).toContain("POST /api/coach/proposals/9/accept"));
     expect(await screen.findByText("Je plan is aangepast.")).toBeInTheDocument();
   });

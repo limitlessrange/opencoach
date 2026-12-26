@@ -91,9 +91,10 @@ export function HealCurve({ h: healing, todayAnswered }: { h: Healing; todayAnsw
   const known = rows.filter((x): x is { i: number; sev: BodySeverity | "GONE" } => x.sev !== null);
   const todayI = open.days.length;
   const lastKnown = known[known.length - 1];
+  const asksToday = !todayAnswered && lastKnown !== undefined;
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
-  return (
-    <div className="v3-chart-wrap">
+  const plot = (
+    <div className="v3-curve">
       <svg viewBox={`0 0 ${w} ${hh}`} className="v3-chart" role="img" aria-label={t.spotPage.curveA11y(partPhrase(healing.part), open.day)}>
         {usual && <rect x={X(usual.low) - cw / 2} y={tp - 6} width={cw * (usual.high - usual.low + 1)} height={hh - tp - b + 12} rx="2" className="v3-band" />}
         {usual &&
@@ -120,19 +121,47 @@ export function HealCurve({ h: healing, todayAnswered }: { h: Healing; todayAnsw
           {t.spot.usualGone}
         </span>
       )}
-      {!todayAnswered && lastKnown && (
+      {asksToday && (
         <span className="v3-curve-tag" style={{ left: pct(X(todayI), w), top: pct(Y(lastKnown.sev) - 10, hh) }}>
           {t.spotPage.todayQ}
         </span>
       )}
       {Array.from({ length: n }, (_, i) => i + 1).map((d) => (
-        <span key={d} className="v3-curve-x num" data-today={d === todayI || undefined} style={{ left: pct(X(d), w), top: pct(hh - b + 8, hh) }}>
+        <span
+          key={d}
+          className="v3-curve-x num"
+          data-today={d === todayI || undefined}
+          data-between={(d - todayI) % 2 !== 0 || undefined}
+          style={{ left: pct(X(d), w), top: pct(hh - b + 8, hh) }}
+        >
           {d}
         </span>
       ))}
+    </div>
+  );
+  return (
+    <div className="v3-chart-wrap v3-curve-box">
+      {plot}
       <div className="v3-axislabs" style={{ justifyContent: "flex-end", marginTop: 8 }}>
         <span>{t.spotPage.axis}</span>
       </div>
+      {/* #318: a narrow drawing has no room for its two tags; there they stand here, with their marks (status.css shows one of the two, so a screen reader reads them once) */}
+      {(usual || asksToday) && (
+        <p className="v3-curve-key">
+          {usual && (
+            <span>
+              <i className="v3-curve-band" />
+              {t.spot.usualGone}
+            </span>
+          )}
+          {asksToday && (
+            <span>
+              <i className="v3-curve-ask" />
+              {t.spotPage.todayQ}
+            </span>
+          )}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,7 +1,9 @@
 package dev.opencoach.core.status
 
-import dev.opencoach.core.call.RecoverySigns
-import dev.opencoach.core.call.SignVerdict
+import dev.opencoach.core.body.Usual
+import dev.opencoach.core.recovery.RecoveryRules
+import dev.opencoach.core.recovery.RecoverySigns
+import dev.opencoach.core.recovery.SignVerdict
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.FactorKey
 import dev.opencoach.core.dashboard.RangeStatus

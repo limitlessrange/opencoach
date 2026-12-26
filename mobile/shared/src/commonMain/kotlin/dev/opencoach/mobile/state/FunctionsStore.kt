@@ -190,7 +190,27 @@ class FunctionsStore(
     private val _result = MutableStateFlow<FunctionsResult?>(null)
     val result: StateFlow<FunctionsResult?> = _result.asStateFlow()
 
+    // ADR 0048 R26 (amends E58): the line under the switches belongs to the newest TAP, whatever order the answers come in. A tap (a switch or
+    // the Garmin answer) takes the next number; [resultTap] is the number of the tap whose result is on show (0 = none).
+    private var tapSeq = 0L
+    private var resultTap = 0L
+
+    /** A failure of tap [t] shows, unless a newer tap already has a result on show (an older failure never covers a newer result). */
+    private fun showFailure(t: Long, r: FunctionsResult) {
+        if (t < resultTap) return
+        resultTap = t
+        _result.value = r
+    }
+
+    /** A success of tap [t] shows only when it is the newest tap: the done line is the newest tapped switch's, with that body's own value. */
+    private fun showDone(t: Long, r: FunctionsResult) {
+        if (t != tapSeq) return
+        resultTap = t
+        _result.value = r
+    }
+
     fun clearResult() {
+        resultTap = 0
         _result.value = null
     }
 
@@ -201,15 +221,21 @@ class FunctionsStore(
             return
         }
         _pending.value = _pending.value + (fn to on)
-        _result.value = null
+        clearResult()
+        val tap = ++tapSeq
         scope.launch {
             // Numbered when it leaves, like a read (a read started by the same tick leaves first and is numbered first).
             val n = ++seq
             lastPutSent = n
+            // This tap's OWN outcome: what [settled] hears, whatever a newer tap has put on the shared result line (R26).
+            var outcome: FunctionsResult? = null
             try {
                 val v = api.putFunction(fn.path, on)
-                // The done line follows the body's own value of the switch (E58).
-                if (applyWrite(n, v)) _result.value = FunctionsResult.Done(fn, ActiveFunctions.of(v).on(fn))
+                // The view stays the newest answer's (an older answer is not applied); the done line follows the body's own value of the switch
+                // (E58) and shows for the newest tap (R26), so an older tap's late answer still ends its own row but leaves the line alone.
+                applyWrite(n, v)
+                outcome = FunctionsResult.Done(fn, ActiveFunctions.of(v).on(fn))
+                showDone(tap, outcome)
                 onChanged()
             } catch (e: CancellationException) {
                 throw e
@@ -217,17 +243,20 @@ class FunctionsStore(
                 // A failed write changes nothing, gives the switch back, and reads once (the server may have stored it before the connection broke).
                 if (fn == FunctionKey.ENERGY && on && e.kind == ApiException.Kind.HTTP && e.code == "ENERGY_CONSENT_REQUIRED") {
                     // The stored consent is missing or old (another device, a new version): not a failure, the consent opens again.
-                    _result.value = FunctionsResult.ConsentRequired
+                    outcome = FunctionsResult.ConsentRequired
+                    showFailure(tap, outcome)
                     view.reload()
                     onConsentRequired()
                 } else {
-                    _result.value = FunctionsResult.Failed(fn, on, refused = e.isDemoReadOnly)
+                    outcome = FunctionsResult.Failed(fn, on, refused = e.isDemoReadOnly)
+                    showFailure(tap, outcome)
                     view.reload()
                 }
             } finally {
                 _pending.value = _pending.value - fn
-                // After the 409 branch has run (it opened the consent), so a caller that closes its sheet sees `ConsentRequired` and keeps it.
-                settled(_result.value)
+                // After the 409 branch has run (it opened the consent), so a caller that closes its sheet sees `ConsentRequired` and keeps it:
+                // the tap's own outcome, not the shared line a newer tap may have taken.
+                settled(outcome)
             }
         }
     }
@@ -254,7 +283,8 @@ class FunctionsStore(
     fun answerGarmin(answer: String) {
         if (_answering.value) return
         _answering.value = true
-        _result.value = null
+        clearResult()
+        val tap = ++tapSeq
         lastAnswer = answer
         scope.launch {
             val n = ++seq
@@ -266,11 +296,14 @@ class FunctionsStore(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
-                _result.value = when {
-                    NoGarminText.isConnected(e) -> FunctionsResult.GarminConnected
-                    e.isDemoReadOnly -> FunctionsResult.AnswerRefused
-                    else -> FunctionsResult.AnswerFailed
-                }
+                showFailure(
+                    tap,
+                    when {
+                        NoGarminText.isConnected(e) -> FunctionsResult.GarminConnected
+                        e.isDemoReadOnly -> FunctionsResult.AnswerRefused
+                        else -> FunctionsResult.AnswerFailed
+                    },
+                )
                 // A failed write changes nothing and reads once; after a 409 the read says CONNECTED (a key is stored after all).
                 view.reload()
             } finally {

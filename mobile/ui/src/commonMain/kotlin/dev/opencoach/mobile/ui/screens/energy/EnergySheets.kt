@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
@@ -27,7 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,9 +66,17 @@ import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcTextField
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.theme.ET
 import dev.opencoach.mobile.ui.theme.Gc
 import kotlinx.coroutines.launch
+
+internal const val SHEET_SCRIM_TAG = "energy-sheet-scrim"
+internal const val MOMENT_TIME_TAG = "energy.moment.time"
+internal const val MOMENT_TIME_LABEL_TAG = "energy.moment.time.label"
+internal const val OWN_NAME_LABEL_TAG = "energy.own.name.label"
+internal const val SHEET_TITLE_TAG = "energy.sheet.title"
+internal const val SHEET_VERB_TAG = "energy.sheet.verb"
 
 /**
  * A sheet inside the Energie screen (design section 4): a scrim and a panel from the bottom with a title and one text button ("Sluiten",
@@ -87,7 +96,9 @@ internal fun EnergySheet(title: String, closeLabel: String, onClose: () -> Unit,
         onDispose { sheets?.let { it.value -= 1 } }
     }
     BoxWithConstraints(Modifier.fillMaxSize().testTag(tag), contentAlignment = Alignment.BottomCenter) {
-        Box(Modifier.fillMaxSize().background(c.ink.copy(alpha = 0.45f)).gcClickable(role = Role.Button, onClick = onClose).clearAndSetSemantics { })
+        // The dimmed backdrop closes by touch or mouse; for the keyboard it is no stop (it has no name and its ring would run round the screen):
+        // Annuleren / Sluiten closes (#217).
+        Box(Modifier.fillMaxSize().background(c.ink.copy(alpha = 0.45f)).testTag(SHEET_SCRIM_TAG).focusProperties { canFocus = false }.gcClickable(role = Role.Button, onClick = onClose).clearAndSetSemantics { })
         Column(
             Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(max = maxHeight * 0.92f).clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(c.bg)
                 .semantics { isTraversalGroup = true; traversalIndex = -1f; paneTitle = title }
@@ -96,8 +107,12 @@ internal fun EnergySheet(title: String, closeLabel: String, onClose: () -> Unit,
                 .padding(start = Gc.spacing.gutter, end = Gc.spacing.gutter, top = Gc.spacing.s16, bottom = Gc.spacing.s16 + (if (sheets != null) 0.dp else dev.opencoach.mobile.ui.LocalBottomClearance.current)),
             verticalArrangement = Arrangement.spacedBy(Gc.spacing.s12),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = ET.head, color = c.ink, modifier = Modifier.weight(1f).focusRequester(heading).focusable().semantics { heading() })
+            // At an accessibility size the verb stands on its own line above the title, at the left, and the title has the whole line (C13, S3).
+            if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.testTag(SHEET_VERB_TAG)) { GcButton(closeLabel, onClose, Modifier.heightIn(min = 56.dp).testTag(DayTags.SHEET_CLOSE)) }
+                Text(title, style = ET.head, color = c.ink, modifier = Modifier.fillMaxWidth().testTag(SHEET_TITLE_TAG).focusRequester(heading).focusable().semantics { heading() })
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = ET.head, color = c.ink, modifier = Modifier.weight(1f).testTag(SHEET_TITLE_TAG).focusRequester(heading).focusable().semantics { heading() })
                 GcButton(closeLabel, onClose, Modifier.heightIn(min = 56.dp).testTag(DayTags.SHEET_CLOSE))
             }
             content()
@@ -107,7 +122,7 @@ internal fun EnergySheet(title: String, closeLabel: String, onClose: () -> Unit,
 
 /** "Wat deed je?" (design 4.1): six fixed tiles, the own ones (oldest first), then the add tile; one tap logs. */
 @Composable
-internal fun LogGridSheet(cats: EnergyCategories?, yesterday: Boolean, onPick: (LogTarget) -> Unit, onAdd: () -> Unit, onClose: () -> Unit) {
+internal fun LogGridSheet(cats: EnergyCategories?, yesterday: Boolean, onPick: (LogTarget) -> Unit, onAdd: () -> Unit, onClose: () -> Unit, onSettings: () -> Unit = {}) {
     val words = LocalLang.current.energy
     val c = Gc.colors
     val own = cats?.own ?: emptyList()
@@ -127,7 +142,11 @@ internal fun LogGridSheet(cats: EnergyCategories?, yesterday: Boolean, onPick: (
                 if (pair.size == 1 && !Gc.a11y.accessibilitySize) Box(Modifier.weight(1f))
             }
         }
-        if (full) Text(words["energy.log.limit"], style = ET.small, color = c.ink2)
+        if (full) {
+            Text(words["energy.log.limit"], style = ET.small, color = c.ink2)
+            // #94: the sentence names a page; here is the way to it (Instellingen › Energie, where one can be removed).
+            GcButton(words["energy.settingsDoor"], onSettings, Modifier.heightIn(min = 56.dp).testTag(DayTags.GRID_DOOR), kind = ActionKind.Plain)
+        }
         Text(words["energy.log.hint"], style = ET.small, color = c.ink2)
     }
 }
@@ -136,7 +155,7 @@ internal fun LogGridSheet(cats: EnergyCategories?, yesterday: Boolean, onPick: (
 private fun Tile(label: String, modifier: Modifier, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val c = Gc.colors
     Column(
-        modifier.heightIn(min = 76.dp).clip(Gc.shapes.panel).background(c.surface).border(1.dp, c.edge, Gc.shapes.panel).gcClickable(role = Role.Button, onClick = onClick).padding(Gc.spacing.s12)
+        modifier.heightIn(min = 76.dp).clip(Gc.shapes.panel).background(c.surface).border(1.dp, c.edge, Gc.shapes.panel).gcClickable(role = Role.Button, shape = Gc.shapes.panel, onClick = onClick).padding(Gc.spacing.s12)
             .semantics(mergeDescendants = true) { contentDescription = label },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4, Alignment.CenterVertically),
@@ -145,6 +164,46 @@ private fun Tile(label: String, modifier: Modifier, onClick: () -> Unit, icon: @
         Text(label, style = ET.textStrong, color = c.ink, textAlign = TextAlign.Center, modifier = Modifier.clearAndSetSemantics { })
     }
 }
+
+/**
+ * The name field and the twelve pictures of an own activity, with the line of a refusal under each: the sheet "Eigen activiteit" (design 4.3) and the
+ * form page in Instellingen (#94) draw the same thing. Emits into the caller's column (its spacing is the gap between the three).
+ */
+@Composable
+internal fun ColumnScope.OwnActivityFields(
+    name: String,
+    onName: (String) -> Unit,
+    icon: EnergyIcon?,
+    onIcon: (EnergyIcon) -> Unit,
+    nameError: String?,
+    iconError: String?,
+    enabled: Boolean = true,
+    nameModifier: Modifier = Modifier,
+) {
+    val words = LocalLang.current.energy
+    val c = Gc.colors
+    GcTextField(words["energy.own.name"], name, { onName(it.take(24)) }, nameModifier, error = nameError, help = ownNameHelp(nameError, words["energy.own.nameHint"]), maxLength = 24, enabled = enabled, focusOnStart = false, labelTag = OWN_NAME_LABEL_TAG,
+        // The label role of "Hoe laat?" (#323 D2): Energie's text strong, the value in its text, the label at the field's edge.
+        labelStyle = if (Gc.a11y.accessibilitySize) ET.textStrong else null, valueStyle = if (Gc.a11y.accessibilitySize) ET.text else null,
+        supportStyle = if (Gc.a11y.accessibilitySize) ET.small else null, labelIndent = if (Gc.a11y.accessibilitySize) 0.dp else null)
+    // The label of a field (GcTextField: subhead, ink2, 16 in), not a section head; in the Energie role at an accessibility size (#327: `subhead` grew to 49 over a 37 text).
+    Text(words["energy.own.icon"], style = if (Gc.a11y.accessibilitySize) ET.textStrong else Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(start = if (Gc.a11y.accessibilitySize) 0.dp else Gc.spacing.s16).semantics { heading() })
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+        ICONS.forEach { k ->
+            val on = icon == k
+            Box(
+                Modifier.size(56.dp).testTag(DayTags.ICON_PREFIX + k.name).answerLook(on, CircleShape)
+                    .gcClickable(role = Role.RadioButton, enabled = enabled, shape = CircleShape) { onIcon(k) }.semantics { contentDescription = words["energy.own.icon.${k.name}"]; role = Role.RadioButton; selected = on },
+                contentAlignment = Alignment.Center,
+            ) { EnergyPictureIcon(k, c.ink, 24.dp) }
+        }
+    }
+    // The line of a field's refusal (GcTextField's supporting text: footnote, ink, 16 in; the Energie small role at an accessibility size, as the field's).
+    if (iconError != null) Text(iconError, style = if (Gc.a11y.accessibilitySize) ET.small else Gc.type.footnote, color = c.ink, modifier = Modifier.padding(start = Gc.spacing.s16).testTag(DayTags.ICON_ERROR))
+}
+
+/** The name field's hint stays away while its error shows: two lines of help under one field say too much (design review, #94). */
+internal fun ownNameHelp(nameError: String?, hint: String): String? = if (nameError == null) hint else null
 
 private val ICONS = listOf(EnergyIcon.WALK, EnergyIcon.HOUSE, EnergyIcon.CAR, EnergyIcon.PEOPLE, EnergyIcon.PHONE, EnergyIcon.BOOK, EnergyIcon.MUSIC, EnergyIcon.PLANT, EnergyIcon.FOOD, EnergyIcon.SPORT, EnergyIcon.CALENDAR, EnergyIcon.STAR)
 
@@ -185,20 +244,11 @@ internal fun OwnCategorySheet(onSave: suspend (String, EnergyIcon) -> Unit, onCa
         }
     }
     EnergySheet(words["energy.own.title"], words["energy.cancel"], onCancel, DayTags.OWN) {
-        val nameWord = when (problem) { "name" -> words["energy.own.error.name"]; "exists" -> words["energy.own.error.exists"]; else -> null }
-        GcTextField(words["energy.own.name"], name, { name = it.take(24) }, error = nameWord, help = words["energy.own.nameHint"], maxLength = 24, focusOnStart = false)
-        Text(words["energy.own.icon"], style = ET.textStrong, color = c.ink, modifier = Modifier.semantics { heading() })
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
-            ICONS.forEach { k ->
-                val on = icon == k
-                Box(
-                    Modifier.size(56.dp).answerLook(on, CircleShape)
-                        .gcClickable(role = Role.RadioButton) { icon = k }.semantics { contentDescription = words["energy.own.icon.${k.name}"]; role = Role.RadioButton; selected = on },
-                    contentAlignment = Alignment.Center,
-                ) { EnergyPictureIcon(k, c.ink, 24.dp) }
-            }
-        }
-        if (problem == "icon") Text(words["energy.own.error.icon"], style = ET.small, color = c.ink)
+        OwnActivityFields(
+            name, { name = it }, icon, { icon = it },
+            nameError = when (problem) { "name" -> words["energy.own.error.name"]; "exists" -> words["energy.own.error.exists"]; else -> null },
+            iconError = if (problem == "icon") words["energy.own.error.icon"] else null,
+        )
         GcButton(words["energy.own.saveLog"], { save() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(DayTags.OWN_SAVE), kind = ActionKind.Primary, busy = busy, fill = true)
         Text(words.fill("energy.own.after", "name" to trimmed.ifEmpty { "…" }), style = ET.small, color = c.ink2)
         if (problem == "limit") Text(words["energy.log.limit"], style = ET.small, color = c.ink)
@@ -245,7 +295,14 @@ internal fun MomentSheet(
     }
     EnergySheet(title, words["energy.cancel"], onCancel, DayTags.MOMENT) {
         if (moment != null) EffectSection(moment.effect)
-        GcTextField(words["energy.moment.time"], time, { time = it }, error = if (problem == "time") words["energy.moment.error.time"] else null, placeholder = "14:45", keyboard = KeyboardType.Number, maxLength = 5)
+        GcTextField(words["energy.moment.time"], time, { time = it }, error = if (problem == "time") words["energy.moment.error.time"] else null, placeholder = "14:45", keyboard = KeyboardType.Number, maxLength = 5,
+            labelTag = MOMENT_TIME_LABEL_TAG, modifier = Modifier.testTag(MOMENT_TIME_TAG),
+            // At an accessibility size the field speaks in Energie's own roles and its label stands at the field's edge (C12).
+            labelStyle = if (Gc.a11y.accessibilitySize) ET.textStrong else null,
+            valueStyle = if (Gc.a11y.accessibilitySize) ET.text else null,
+            supportStyle = if (Gc.a11y.accessibilitySize) ET.small else null,
+            labelIndent = if (Gc.a11y.accessibilitySize) 0.dp else null,
+        )
         Text(words["energy.moment.duration"], style = ET.textStrong, color = c.ink, modifier = Modifier.semantics { heading() })
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             options.forEach { m ->
@@ -269,7 +326,7 @@ internal fun Chip(label: String, on: Boolean, onClick: () -> Unit) {
     val c = Gc.colors
     Row(
         Modifier.heightIn(min = 56.dp).answerLook(on, CHIP_SHAPE)
-            .gcClickable(role = Role.RadioButton, onClick = onClick).padding(horizontal = Gc.spacing.s16).semantics { role = Role.RadioButton; selected = on },
+            .gcClickable(role = Role.RadioButton, shape = CHIP_SHAPE, onClick = onClick).padding(horizontal = Gc.spacing.s16).semantics { role = Role.RadioButton; selected = on },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s4),
     ) {
@@ -327,7 +384,7 @@ internal fun OutlookSheet(outlook: EnergyOutlook, onClose: () -> Unit) {
                 val value = words[if (s.excluded) "energy.outlook.cmp.excluded" else cmpKey]
                 // an unknown signal key (a newer server) has no word: its row is left out, never a made-up label
                 val label = "energy.outlook.sig.${s.key}".takeIf { words.has(it) }?.let { words[it] } ?: return@forEach
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) { contentDescription = "$label, $value" }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).spokenOnce("$label, $value"), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, style = ET.text, color = if (s.excluded) c.ink2 else c.ink, modifier = Modifier.weight(1f))
                     Text(value, style = ET.textStrong, color = if (s.excluded) c.ink2 else c.ink)
                 }

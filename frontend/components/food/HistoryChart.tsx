@@ -9,6 +9,8 @@ import "./food.css";
 
 const LANE = 14;
 const WIDE_AT = 480;
+/** The narrowest plot that still keeps its labels beside it at a bigger browser text (eight weeks at 3 px a day). */
+const MIN_PLOT = 168;
 /** ADR 0022 section 10 `target.rounded`: the daily target is rounded to 10 kcal. */
 const TARGET_ROUNDING = 10;
 
@@ -39,10 +41,10 @@ function scale(values: number[], top: number, height: number): (v: number) => nu
   return (v) => top + (1 - (v - (lo - pad)) / (hi - lo + 2 * pad)) * height;
 }
 
-/** Labels at the end of a series, stacked when they would touch (< 14 px apart). */
-function stack(labels: { y: number; text: string; key: string }[]): { y: number; text: string; key: string }[] {
+/** Labels at the end of a series, stacked when they would touch (< one line of `line` px apart). */
+function stack(labels: { y: number; text: string; key: string }[], line: number): { y: number; text: string; key: string }[] {
   const sorted = [...labels].sort((a, b) => a.y - b.y);
-  for (let i = 1; i < sorted.length; i++) if (sorted[i].y - sorted[i - 1].y < 14) sorted[i] = { ...sorted[i], y: sorted[i - 1].y + 14 };
+  for (let i = 1; i < sorted.length; i++) if (sorted[i].y - sorted[i - 1].y < line) sorted[i] = { ...sorted[i], y: sorted[i - 1].y + line };
   return sorted;
 }
 
@@ -69,7 +71,16 @@ export function HistoryChart({ days, noGarmin = false }: { days: TargetHistoryDa
   const [ref, measured] = useWidth();
   const W = measured || 320;
   const wide = W >= WIDE_AT;
-  const gutter = wide ? 120 : 96;
+  // #318: the end labels grow with the browser's text size, so their gutter does too. When that leaves the plot too little, the plot takes the full
+  // width and the labels' words stand in the key under it (6 px stay free for the last dot).
+  // `remRef` sits on something 1rem wide: a text size that changes while the page is open draws the chart again at the same width.
+  const [remRef] = useWidth();
+  const textScale = measured ? (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16 : 1;
+  const line = 14 * textScale;
+  const sideGutter = (wide ? 120 : 96) * textScale;
+  const labelsUnder = textScale > 1 && W - sideGutter < MIN_PLOT;
+  const gutter = labelsUnder ? 6 : sideGutter;
+  const lane = labelsUnder ? LANE : LANE * textScale; // #319: as high as its label, which else stood tight against "vandaag" under it
   const plotW = Math.max(W - gutter, 60);
   const H = wide ? 160 : 118;
   const n = days.length;
@@ -117,36 +128,38 @@ export function HistoryChart({ days, noGarmin = false }: { days: TargetHistoryDa
   const lastExp = lastOf(expOf);
   const endLabels =
     showPlot && lastExp !== null
-      ? stack([{ key: "exp", y: y(lastExp), text: nb(f(bodyExp ? "target.history.expenditure.BODY" : "target.history.expenditure", { kcal: kcalN(lastExp) })) }])
+      ? stack([{ key: "exp", y: y(lastExp), text: nb(f(bodyExp ? "target.history.expenditure.BODY" : "target.history.expenditure", { kcal: kcalN(lastExp) })) }], line)
       : [];
 
   const wy = showWeight ? scale(weights.map((p) => p.kg), 6, 72 - 12) : () => 0;
   const wLine = weights.map((p, k) => `${k === 0 ? "M" : "L"}${x(p.i).toFixed(1)},${wy(p.kg).toFixed(1)}`).join(" ");
   const wLast = weights[weights.length - 1];
+  const weightEnd = showWeight ? nb(f("target.history.weightEnd", { kg: formatNumber(wLast.kg, 1) })) : "";
 
   const first = days[0]?.date;
   const mid = days[Math.floor(days.length / 2)]?.date;
 
   return (
     <div className="ft-chart" ref={ref}>
+      <i className="ft-rem" ref={remRef} aria-hidden="true" />
       {showPlot ? (
         <>
-          <div className="ft-plot" style={{ height: H + LANE }}>
-            <svg width={W} height={H + LANE} viewBox={`0 0 ${W} ${H + LANE}`} aria-hidden="true" focusable="false">
+          <div className="ft-plot" style={{ height: H + lane }}>
+            <svg width={W} height={H + lane} viewBox={`0 0 ${W} ${H + lane}`}aria-hidden="true" focusable="false">
               <line className="ft-base" x1={0} x2={plotW} y1={H} y2={H} />
               {expenditure && <path className="ft-exp" d={expenditure.trim()} />}
               {days.map((d, i) =>
                 d.targetKcal === null ? null : <line key={`t${d.date}`} className="ft-dash" x1={x(i) - slot * 0.4} x2={x(i) + slot * 0.4} y1={y(d.targetKcal)} y2={y(d.targetKcal)} />,
               )}
               {days.map((d, i) => (d.complete && d.intakeKcal !== null ? <circle key={`d${d.date}`} className="ft-dot" cx={x(i)} cy={y(d.intakeKcal)} r={2.5} /> : null))}
-              {days.map((d, i) => (!d.complete && d.intakeKcal !== null ? <circle key={`h${d.date}`} className="ft-hollow" cx={x(i)} cy={H + LANE / 2} r={2.5} /> : null))}
+              {days.map((d, i) => (!d.complete && d.intakeKcal !== null ? <circle key={`h${d.date}`} className="ft-hollow" cx={x(i)} cy={H + lane / 2} r={2.5} /> : null))}
             </svg>
-            {endLabels.map((l) => (
-              <EndLabel key={l.key} text={l.text} left={plotW + 8} top={l.y - 7} width={gutter - 8} />
-            ))}
-            <span className="ft-end ft-lanelabel" style={{ left: plotW + 8, top: H + LANE / 2 - 7 }}>
-              {f("target.history.lane")}
-            </span>
+            {!labelsUnder && endLabels.map((l) => <EndLabel key={l.key} text={l.text} left={plotW + 8} top={l.y - line / 2} width={gutter - 8} />)}
+            {!labelsUnder && (
+              <span className="ft-end ft-lanelabel" style={{ left: plotW + 8, top: H + lane / 2 - line / 2 }}>
+                {f("target.history.lane")}
+              </span>
+            )}
           </div>
           <div className="ft-axis" style={{ width: plotW }} aria-hidden="true">
             <span>{formatDayShort(first)}</span>
@@ -164,7 +177,15 @@ export function HistoryChart({ days, noGarmin = false }: { days: TargetHistoryDa
             )}
             {hasExpenditure && (
               <span>
-                <i className="ft-k-exp" /> {f(bodyExp ? "target.history.keyExpenditure.BODY" : "target.history.keyExpenditure")}
+                <i className="ft-k-exp" />{" "}
+                {/* the end label says what it is ("gem. verbrand 2.560"); the BODY one ("geschat 2.140") does not, so it keeps its key */}
+                {(!labelsUnder || bodyExp) && f(bodyExp ? "target.history.keyExpenditure.BODY" : "target.history.keyExpenditure")}
+                {labelsUnder && endLabels.length > 0 && ` ${endLabels[0].text}`}
+              </span>
+            )}
+            {labelsUnder && (
+              <span>
+                <i className="ft-k-hollow" /> {f("target.history.lane")}
               </span>
             )}
           </p>
@@ -178,14 +199,17 @@ export function HistoryChart({ days, noGarmin = false }: { days: TargetHistoryDa
               <path className="wk-avg" d={wLine} />
               <circle className="wk-nowmark" cx={x(wLast.i)} cy={wy(wLast.kg)} r={5} />
             </svg>
-            <EndLabel text={nb(f("target.history.weightEnd", { kg: formatNumber(wLast.kg, 1) }))} left={plotW + 8} top={wy(wLast.kg) - 7} width={gutter - 8} />
+            {!labelsUnder && <EndLabel text={weightEnd} left={plotW + 8} top={wy(wLast.kg) - line / 2} width={gutter - 8} />}
           </div>
           <p className="ft-weightcap" aria-hidden="true">
             {/* ADR 0038 F7: the key is drawn with the line's own stroke (weight hue), not a grey dash character */}
             <svg width="16" height="6" viewBox="0 0 16 6" aria-hidden="true" focusable="false">
               <line x1="0" y1="3" x2="16" y2="3" className="wk-avg" />
             </svg>
-            {f("target.history.weight")}
+            <span>
+              {f("target.history.weight")}
+              {labelsUnder && <b>{weightEnd}</b>}
+            </span>
           </p>
         </div>
       )}

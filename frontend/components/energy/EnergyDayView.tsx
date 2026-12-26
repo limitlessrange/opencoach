@@ -409,7 +409,7 @@ function DayBody({ day, hook, yesterday }: { day: EnergyDay; hook: Hook; yesterd
       <p className="en-p">{day.state === "NO_GARMIN" ? (bt.words as Words)["battery.noGarmin"] : e["energy.none"]}</p>
       {outlookLine}
       {day.state === "NO_GARMIN" && (
-        <Link className="en-door" href="/settings/koppelingen#garmin">
+        <Link className="en-door" href="/settings#garmin">
           <span>{e["energy.noGarmin.connect"]}</span>
           <Chevron />
         </Link>

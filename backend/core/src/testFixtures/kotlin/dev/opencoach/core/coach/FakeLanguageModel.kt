@@ -1,14 +1,14 @@
 package dev.opencoach.core.coach
 
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.LanguageModels
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
 import dev.opencoach.core.model.UserId
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**

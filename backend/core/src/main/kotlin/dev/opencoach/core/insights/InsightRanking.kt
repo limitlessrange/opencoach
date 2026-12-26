@@ -1,5 +1,6 @@
 package dev.opencoach.core.insights
 
+import dev.opencoach.core.effect.Strength
 import kotlin.math.abs
 
 /** Ranking and dashboard top 3 of ADR 0008 §1. */

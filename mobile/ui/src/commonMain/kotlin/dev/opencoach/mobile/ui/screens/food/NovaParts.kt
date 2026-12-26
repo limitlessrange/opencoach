@@ -26,7 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,11 +58,14 @@ import dev.opencoach.mobile.ui.LocalInitialDetail
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.BreakText
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.gcFocusRing
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.components.rememberAxBreaks
 import dev.opencoach.mobile.ui.components.spokenAs
 import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
 
 // ADR 0042 section 8: the NOVA group. Every decision (which words, which state, the bar's fill, which item has a chip) is [Nova]; this file draws what it
 // returns. Neutral for every group (N11): the bar is neutral ink on the track, the chip is plain text in a hairline pill, whatever the group; the estimate
@@ -120,18 +123,17 @@ internal fun NovaExplain(view: Nova.Explain, toggleTag: String, explainTag: Stri
     val reduced = Gc.motion.reduced
     val state = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
     Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable { open = !open }.clearAndSetSemantics {
+        dev.opencoach.mobile.ui.components.DisclosureRow(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(role = Role.Button) { open = !open }.clearAndSetSemantics {
                 testTag = toggleTag
                 contentDescription = FoodText.plain(view.toggle)
                 stateDescription = state
                 role = Role.Button
                 if (open) collapse { open = false; true } else expand { open = true; true }
             },
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(view.toggle, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f).padding(end = 8.dp))
-            Icon(if (open) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = c.ink3, modifier = Modifier.size(20.dp))
+            DisclosureArrowAtFirstLine(open, Gc.type.subheadRegular, size = 20.dp)
         }
         AnimatedVisibility(
             visible = open,
@@ -219,15 +221,14 @@ internal fun NovaControl(
         if (disclosure) {
             val chosen = remember(lang, selected) { Nova.chosenOption(selected, lang) }
             val state = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(enabled = enabled) { open = !open }.padding(start = inset, end = 8.dp).clearAndSetSemantics {
+            dev.opencoach.mobile.ui.components.DisclosureRow(
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(role = Role.Button, enabled = enabled) { open = !open }.padding(start = inset, end = 8.dp).clearAndSetSemantics {
                     testTag = novaEditToggleTag(scope)
                     contentDescription = "$label, ${chosen.spoken}"
                     stateDescription = state
                     role = Role.Button
                     if (open) collapse { open = false; true } else expand { open = true; true }
                 },
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 // At an accessibility size the value goes under the label (beside it "Onbekend" got a few letters a line); else label left, value at the end.
                 if (Gc.a11y.accessibilitySize) Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
@@ -237,7 +238,7 @@ internal fun NovaControl(
                     Text(label, style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(end = 12.dp))
                     BreakText(chosen.text, Modifier.weight(1f).testTag(novaEditValueTag(scope)), Gc.type.subheadRegular, c.ink, TextAlign.End)
                 }
-                Icon(if (open) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = c.ink3, modifier = Modifier.padding(start = 8.dp).size(20.dp))
+                DisclosureArrowAtFirstLine(open, Gc.type.subhead, Modifier.padding(start = 8.dp), firstLineTop = 4.dp, size = 20.dp)
             }
         } else Text(label, style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(start = inset).clearAndSetSemantics { })
         if (!disclosure || open) {
@@ -265,7 +266,7 @@ private fun NovaOptions(scope: String, selected: Int?, enabled: Boolean, onPick:
             val on = o.group == selected
             Row(
                 // N23: disabled radios (a save in flight) draw at 0.6 opacity, the web's value.
-                Modifier.fillMaxWidth().heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.6f)
+                Modifier.fillMaxWidth().heightIn(min = 44.dp).alpha(if (enabled) 1f else 0.6f).gcFocusRing(enabled)
                     .selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = { onPick(o.group) })
                     .padding(start = inset, end = 8.dp)
                     .semantics { contentDescription = o.spoken; testTag = novaEditOptionTag(scope, o.group) },

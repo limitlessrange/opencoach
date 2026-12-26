@@ -1,7 +1,7 @@
 package dev.opencoach.core.status
 
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.core.workout.ManualWorkout
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -27,7 +27,7 @@ class VerloopWeeksManualTest {
 
     @Test
     fun `manual workouts add to Garmin sessions of the same type and the load stays the Garmin sum`() {
-        val garmin = dev.opencoach.core.port.StatusSession(
+        val garmin = dev.opencoach.core.status.port.StatusSession(
             1, "running", null, Instant.parse("2026-11-16T07:00:00Z"), java.time.LocalDateTime.parse("2026-11-16T07:00:00"), 1800.0, null, null, null, 80.0, null, 3000.0,
         )
 

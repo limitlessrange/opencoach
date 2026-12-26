@@ -64,6 +64,8 @@ class AuthBootstrapTest {
         assertThatThrownBy { service.login("alex", secret, ClientType.WEB, null, "1.1.1.1") }.isInstanceOf(AuthException::class.java)
         assertThat(output.all).containsIgnoringCase("reset").doesNotContain(newPassword).doesNotContain(secret)
         assertThat(output.all).contains("OPENCOACH_AUTH_RESET is set: remove it")
+        // The owner must read in both lines that the second step goes too (a flag left in place turns it off on every start).
+        assertThat(output.all).contains("takes the second step off on every start").contains("their second step and recovery codes were removed")
     }
 
     @Test

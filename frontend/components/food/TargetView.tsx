@@ -258,7 +258,7 @@ function Page({ day }: { day: FoodDay }) {
       {/* E35 (O3 fix B3): without a connected Garmin the weight is entered under Gewicht, whatever the source; held while
           the mode is unknown (C9) */}
       {noGrip && noGarmin !== null && <p>{f(noGarmin ? "target.learn.weight.manual" : "target.learn.weight")}</p>}
-      {gripState === "SPARSE" && <p className="ft-grip">{f("target.grip.SPARSE")}</p>}
+      {gripState === "SPARSE" && <p className="ft-grip">{f(target?.weightGrip?.reason === "SHORT" ? "target.grip.SPARSE.SHORT" : "target.grip.SPARSE")}</p>}
       {gripState === "NOISY" && <p className="ft-grip">{f("target.grip.NOISY")}</p>}
       {target && floorKey(target, noGarmin) && <p>{f(floorKey(target, noGarmin) as FloorKey)}</p>}
     </section>

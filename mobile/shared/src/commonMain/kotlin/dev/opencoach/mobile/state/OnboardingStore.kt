@@ -36,6 +36,8 @@ class OnboardingStore(
     private val firstSync: FirstSyncStore,
     /** The app language code, sent with the profile write of the direction track (as every coach write). */
     private val language: () -> String = { "nl" },
+    /** The direction track's profile write was answered: what the profile changes elsewhere (the weight's goal sentence, the Eten target) is read again (ADR 0048 R35). */
+    private val onProfileChanged: () -> Unit = {},
 ) {
     private val _show = MutableStateFlow(false)
     /** The cover is up. False before the first read of a session and after any failed read. */
@@ -236,6 +238,7 @@ class OnboardingStore(
             try {
                 val answer = api.putCoachProfile(saved.copy(weightDirection = d, weightPaceKgPerWeek = FoodText.defaultPace(d), language = language()))
                 coach.profile.set(answer)
+                onProfileChanged()
                 _direction.value = FoodText.profileDirection(answer)
             } catch (e: CancellationException) {
                 throw e
@@ -270,6 +273,10 @@ class FirstSyncStore(
     /** What "Nu ophalen" answered when it did not start (the existing sync words); null after a start. */
     val retryNote: StateFlow<SyncAnswer?> = _retryNote.asStateFlow()
     private var wasActive = false
+    private var wasBusy = false
+
+    /** The poll goes on while the first sync is active or any run is under way (R22: the run a "Nu ophalen" started before any first sync). */
+    private fun busy(s: SyncStatus): Boolean = s.backfill?.active == true || s.running
 
     /** One read; true when it answered. A failed read keeps what is shown. */
     suspend fun readOnce(): Boolean {
@@ -285,8 +292,11 @@ class FirstSyncStore(
         val b = s.backfill
         if (wasActive && b != null && !b.active && b.complete) _sawDone.value = true
         // Only a change seen while it was running moves Vandaag (the first read is Vandaag's own load).
-        if (wasActive && b != null && (b.daysWithData != before?.daysWithData || !b.active)) onProgress()
+        // ADR 0048 R22: a run that was under way (a "Nu ophalen" before any first sync) and has ended moves Vandaag too: its `lastSyncedAt` is new.
+        val ended = wasBusy && !busy(s)
+        if ((wasActive && b != null && (b.daysWithData != before?.daysWithData || !b.active)) || ended) onProgress()
         wasActive = b?.active == true
+        wasBusy = busy(s)
         return true
     }
 
@@ -299,7 +309,7 @@ class FirstSyncStore(
         while (true) {
             if (readOnce()) {
                 failures = 0
-                if (_status.value?.backfill?.active != true) return
+                if (_status.value?.let(::busy) != true) return
                 pause(POLL_MS)
             } else {
                 failures++
@@ -359,6 +369,8 @@ class FirstSyncStore(
                 _retrying.value = false
             }
             readOnce()
+            // R22: the run it started is followed again (the poll had ended on an idle answer) while a strip is visible.
+            restart()
         }
     }
 

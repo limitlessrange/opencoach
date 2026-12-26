@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
@@ -26,7 +27,7 @@ class AuthDisabledTest {
     class Beans {
         @Bean fun authService(): AuthService = mockk()
         @Bean fun authProperties() = AuthProperties()
-        @Bean fun demoProperties() = dev.opencoach.app.config.DemoProperties()
+        @Bean fun demoProperties() = dev.opencoach.app.settings.DemoProperties()
         @Bean fun sessionCookies(properties: AuthProperties) = SessionCookies(properties)
     }
 
@@ -68,6 +69,19 @@ class AuthDisabledTest {
         )) {
             assertThat(response.status).isEqualTo(404)
             assertThat(response.contentAsString).contains("AUTH_DISABLED")
+        }
+    }
+
+    @Test
+    fun `the devices list, ending one and ending the others answer 404 AUTH_DISABLED before anything is read`() {
+        for (response in listOf(
+            mvc.get("/api/auth/sessions").andReturn().response,
+            mvc.delete("/api/auth/sessions/5") { header("Origin", ALLOWED_ORIGIN) }.andReturn().response,
+            mvc.delete("/api/auth/sessions/not-a-number") { header("Origin", ALLOWED_ORIGIN) }.andReturn().response,
+            mvc.post("/api/auth/sessions/end-others") { header("Origin", ALLOWED_ORIGIN) }.andReturn().response,
+        )) {
+            assertThat(response.status).isEqualTo(404)
+            assertThat(response.contentAsString).contains("\"code\":\"AUTH_DISABLED\"")
         }
     }
 }

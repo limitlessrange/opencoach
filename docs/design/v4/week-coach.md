@@ -57,7 +57,7 @@ Vandaag · di 1 dec                         ▁▃ Rustige dag      <- day head:
 │ 19:30 Basketbal · Gewoon · 60 min                │
 │ in plaats van Zwaar · 90 min                     │
 │ Je gaf vandaag aan weinig energie te hebben. …   │
-│ ( Doe maar )      Hou het plan                   │
+│ ( Pas het plan aan )    Hou het plan             │
 │ Bespreek het met de coach ›                      │
 └──────────────────────────────────────────────────┘
        Avondeten · Pasta met spinazie · 2 porties              <- meal line(s), label 560 ink2 · name ink
@@ -298,7 +298,7 @@ check-in shows no energy; an em dash appears only in label/value pairs (weight l
 │ 19:30 Basketbal · Gewoon · 60 min                 │   the new item, 600 ink (template below)
 │ in plaats van Zwaar · 90 min                      │   only the old values that changed, sub 15 ink2
 │ Je gaf vandaag aan weinig energie te hebben. …    │   why, body ink2
-│ ( Doe maar )         Hou het plan                 │   outline capsule (1.5 pt ink, ink 640) | ink 600 text
+│ ( Pas het plan aan )    Hou het plan              │   outline capsule (1.5 pt ink, ink 640) | ink 600 text
 │ Bespreek het met de coach ›                       │   link 600, only when the coach is on and available
 └───────────────────────────────────────────────────┘
 ```
@@ -308,7 +308,8 @@ check-in shows no energy; an em dash appears only in label/value pairs (weight l
   `intensity.REST` "Rust" and the instead line is the whole old item.
 - **Instead** line: `proposal.instead` "in plaats van {old}" with the old values of the changed fields in item order
   (start, name, intensity, minutes): "in plaats van 07:00", "in plaats van Zwaar · 90 min".
-- **Verbs:** "Doe maar" is an **outline** capsule, never ink-filled: a proposal can appear in the same viewport as
+- **Verbs:** "Pas het plan aan" ("Doe maar" until 2026-12-24: it did not say what happens; owner, #223) is an
+  **outline** capsule, never ink-filled: a proposal can appear in the same viewport as
   the screen's primary (Neem dit plan, Stuur, Nu ophalen) or as a second proposal, and D6 allows one ink button.
   "Hou het plan" = dismiss. ≥ 20 pt between them.
 - **After a decision:** the card is replaced in place by one line for the rest of the visit (no height jump for the
@@ -323,8 +324,8 @@ check-in shows no energy; an em dash appears only in label/value pairs (weight l
 - **Gap:** the card needs the old workout. It is found in `days[].workouts` by `workoutId`; when the shown plan is a
   DRAFT for the same week (accepted plan not in `days`), or in the chat for a week not loaded, the card shows only
   the new line (without "in plaats van") and the why. See hand-back (proposal snapshot).
-- Spoken: one group, label = title; reads new line, instead line, why, then the two buttons ("Doe maar: {new
-  item}", "Hou het plan"). Result lines are polite live regions.
+- Spoken: one group, label = title; reads new line, instead line, why, then the two buttons ("Pas het plan
+  aan: {new item}", "Hou het plan"). Result lines are polite live regions.
 
 ## 7. Vandaag entries (D40)
 
@@ -400,7 +401,7 @@ Woensdagavond ben je tot 20:00 bezet. Ik kan het naar
 | Load error | `chat.loadError` (`role="alert"`) + web "Probeer opnieuw". |
 | 502 | shared unreachable state. |
 | Empty, intake not done (`profile.intakeDone=false`) | left-aligned block at the top: `chat.intro.title` (title 17 680) + `chat.intro.body` (body ink2). Composer live. It is UI text, not a coach message. |
-| Empty, intake done | `chat.empty` (body ink2), composer live. |
+| Empty, intake done | `chat.empty` (body ink2), composer live. *2026-12-24 (#188):* with a part off, this sentence and `chat.intro.body` are the ADR 0033 §12.5 rows that name only what is on. |
 | Coach off (`available`, not `enabled`) | history (if any) stays readable; the composer is replaced by `chat.off` (600 ink) + `chat.offBody` (ink2) + **"Coach aanzetten"** (`optin.title`, ink capsule) → the opt-in (§9). 409 `COACH_DISABLED` on send → this state. |
 | Not configured (`available=false`) / 503 `COACH_UNAVAILABLE` | history readable; composer replaced by `chat.notConfigured`; ~~no button~~ *amended 2026-11-29 (ADR 0021 R16, D49):* plus the link **"Taalmodel koppelen ›"** (`chat.connect`, link 600) to Settings › Coach (web) / "Taalmodel koppelen ↗" to the web page (app, D44). Each user links their own model now, so the state has an action. |
 | 429 `COACH_DAILY_LIMIT` | your message stays; ~~under it `chat.limit`;~~ the composer is replaced by `chat.limit` until the next local day. *Amended 2026-11-29 (D49):* the line appears **once**, in the composer's place (the shot showed it twice, under the message and below it). |
@@ -955,6 +956,9 @@ gewogen 28 nov · laatste 90 dagen                          <- foot 13 ink3
   14 caption row (system §6 rule 1), "doel 80" right-aligned in that caption row, so the frame's height includes it
   and nothing below can collide (web 360 drew it at `bottom: -16px` over the sentence; the app drew it beside the now
   mark, where it reads as the current value). The label never sits next to the now mark.
+  *Amended 2026-12-24 (ADR 0048 R40, #296):* the now mark stands on the **latest weigh-in** (`latestKg`), not on the end of
+  the avg7 line, which ends without a mark: the mark, the number and the goal sentence are one value. The goal label stands at
+  the **left** end of its caption row, away from the mark.
 - States: `latestKg` null → only `weight.none` (one line, no number, no mini). Loading: static band block 96 pt.
   Error: the row is silent (it is a secondary row on both pages; the page's own error rules apply).
 - **Placement:** Week (phone after the days; wide left 7 of the 7 : 4 foot) and Presteren (the last card before the

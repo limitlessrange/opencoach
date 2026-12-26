@@ -14,21 +14,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.Dp
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.markAlignment
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.gcIconSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +71,7 @@ import dev.opencoach.mobile.ui.components.SkeletonPanels
 import dev.opencoach.mobile.ui.components.TwoColumns
 import dev.opencoach.mobile.ui.components.WatZieJe
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -119,23 +126,31 @@ private fun ColumnScope.Block(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun BackLink(to: String, onBack: () -> Unit) {
-    Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(onClick = onBack).semantics { contentDescription = to }, contentAlignment = Alignment.CenterStart) {
-        Text("‹ $to", style = Gc.type.body, color = Gc.colors.ink)
+    Box(Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button, onClick = onBack).spokenOnce(to), contentAlignment = Alignment.CenterStart) {
+        dev.opencoach.mobile.ui.components.BackText("‹ $to")
     }
 }
 
 @Composable
 private fun Header(title: String, subtitle: String, canNext: Boolean, onPrev: () -> Unit, onNext: () -> Unit) {
     val d = LocalLang.current.days
-    Row(Modifier.fillMaxWidth().padding(bottom = Gc.spacing.s8), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = Gc.type.largeTitle, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
-            Text(subtitle, style = Gc.type.subheadRegular, color = Gc.colors.ink2)
-        }
+    val words: @Composable () -> Unit = {
+        Text(title, style = Gc.type.largeTitle, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
+        Text(subtitle, style = Gc.type.subheadRegular, color = Gc.colors.ink2)
+    }
+    val steps: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             StepButton(GcIcons.ChevronLeft, d.prevDay, true, onPrev)
             StepButton(GcIcons.ChevronRight, d.nextDay, canNext, onNext)
         }
+    }
+    // At an accessibility size the arrows stand under the words (#323): beside them the line under the date was a column of one word.
+    if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(bottom = Gc.spacing.s8), verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+        Column { words() }
+        steps()
+    } else Row(Modifier.fillMaxWidth().padding(bottom = Gc.spacing.s8), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { words() }
+        steps()
     }
 }
 
@@ -144,9 +159,9 @@ private fun Header(title: String, subtitle: String, canNext: Boolean, onPrev: ()
 private fun StepButton(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).background(Gc.colors.surface).alpha(if (enabled) 1f else 0.35f)
-            .gcClickable(enabled = enabled, onClick = onClick).semantics { contentDescription = label },
+            .gcClickable(role = Role.Button, enabled = enabled, shape = CircleShape, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.size(22.dp)) }
+    ) { Icon(icon, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.size(gcIconSize(22.dp))) }
 }
 
 private val RANGES = listOf(HistoryRange.WEEK, HistoryRange.FOUR_WEEKS, HistoryRange.THREE_MONTHS, HistoryRange.YEAR)
@@ -184,7 +199,7 @@ private fun Chart(browser: DaysBrowser, day: DashboardDay, history: History?, is
             high = high,
             normalLabel = if (low != null && high != null) lang.dict.v2.yourNormal(formatNumber(low, lang), formatNumber(high, lang)) else null,
             todayPill = d.pill(isToday, formatDayShort(day.date, lang), if (last == null) "—" else DaysText.valueWithUnit(key, last, lang)),
-            a11y = DaysText.chartA11y(key, values, band, range, isToday, lang),
+            a11y = DaysText.chartA11y(key, band, lang),
             watZieJeTitle = null,
             watZieJe = null,
             height = if (Gc.a11y.accessibilitySize) 240.dp else 170.dp,
@@ -206,32 +221,34 @@ private fun ChartKey(metric: Metric, showBand: Boolean, modifier: Modifier = Mod
     val d = LocalLang.current.days
     val c = Gc.colors
     val color = metric.color(c)
-    FlowRow(modifier.fillMaxWidth().semantics { hideFromAccessibility() }, horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s16), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(16.dp, 10.dp)) { drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.5.dp.toPx()) }
-            Text(" ${d.keyAverage}", style = Gc.type.footnote, color = c.ink2)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(10.dp)) { drawMetricShape(metric, Offset(size.width / 2, size.height / 2), 6.dp.toPx(), color.copy(alpha = 0.5f)) }
-            Text(" ${d.keyNight}", style = Gc.type.footnote, color = c.ink2)
-        }
-        if (showBand) Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(18.dp, 10.dp)) { drawNormalBand(c, 1.dp.toPx(), size.height - 1.dp.toPx(), tint = metric.tint(c), edgeColor = color) }
-            Text(" ${d.keyNormal}", style = Gc.type.footnote, color = c.ink2)
-        }
+    val ax = Gc.a11y.accessibilitySize
+    // At an accessibility size a sign stands at the first line of its word and the words have one left edge (#323), as the key of every other chart.
+    @Composable
+    fun entry(width: Dp, word: String, sign: @Composable (Modifier) -> Unit) = Row(verticalAlignment = markAlignment()) {
+        val size = Modifier.atFirstLine(Gc.type.footnote, 10.dp).size(width, 10.dp)
+        if (ax) Box(Modifier.width(18.dp)) { sign(size) } else sign(size)
+        Text(if (ax) word else " $word", style = Gc.type.footnote, color = c.ink2, modifier = if (ax) Modifier.padding(start = 8.dp) else Modifier)
+    }
+    FlowRow(modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s16), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        entry(16.dp, d.keyAverage) { m -> Canvas(m) { drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2.5.dp.toPx()) } }
+        entry(10.dp, d.keyNight) { m -> Canvas(m) { drawMetricShape(metric, Offset(size.width / 2, size.height / 2), 6.dp.toPx(), color.copy(alpha = 0.5f)) } }
+        if (showBand) entry(18.dp, d.keyNormal) { m -> Canvas(m) { drawNormalBand(c, 1.dp.toPx(), size.height - 1.dp.toPx(), tint = metric.tint(c), edgeColor = color) } }
     }
 }
 
-/** Three date labels under a chart: the first day, the middle, and "vandaag" (or the shown date). */
+/** Three date labels under a chart: the first day, the middle, and "vandaag" (or the shown date). Drawn only: loose dates say nothing (#304). */
 @Composable
 private fun AxisRow(first: String?, middle: String?, end: String) {
     val lang = LocalLang.current
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp).clearAndSetSemantics { }) {
         Text(first?.let { formatDayShort(it, lang) } ?: "", style = Gc.type.chart, color = Gc.colors.ink3, modifier = Modifier.weight(1f))
         Text(middle?.let { formatDayShort(it, lang) } ?: "", style = Gc.type.chart, color = Gc.colors.ink3, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
         Text(end, style = Gc.type.chart, color = Gc.colors.ink3, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
     }
 }
+
+/** The tag of a part ("name", "value", "place") of a row of the nights, at the accessibility sizes where the parts stand under each other. */
+internal fun nightTag(part: String, key: Any) = "days.night.$part.$key"
 
 @Composable
 private fun Nights(browser: DaysBrowser, day: DashboardDay, history: History?, isToday: Boolean) {
@@ -254,16 +271,23 @@ private fun Nights(browser: DaysBrowser, day: DashboardDay, history: History?, i
             val bandOk = row.place != null
             Column(
                 Modifier.fillMaxWidth().gcClickable(role = Role.Button) { browser.setChartMetric(row.key) }
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = listOfNotNull(row.name, row.valueText?.let { v -> "$v${row.unit?.let { " $it" } ?: ""}" }, row.place?.let { d.placeShort(it) }).joinToString(", ")
-                    }
+                    .spokenOnce(listOfNotNull(row.name, row.valueText?.let { v -> "$v${row.unit?.let { " $it" } ?: ""}" }, row.place?.let { d.placeShort(it) }).joinToString(", "))
                     .padding(vertical = Gc.spacing.s8),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (Gc.a11y.accessibilitySize) {
+                    // The mark and the name, then the number, then its place, one under the other (#327): beside the name the three were a column of one word each.
+                    val markSize = gcIconSize(10.dp)
+                    Row {
+                        MetricMark(metricOf(row.key), Modifier.padding(top = dev.opencoach.mobile.ui.screens.today.tickTop(Gc.type.footnoteStrong, markSize + 2.dp)), size = markSize)
+                        Text(row.name, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.padding(start = 8.dp).weight(1f).testTag(nightTag("name", row.key)))
+                    }
+                    if (row.valueText != null) Numeral(row.valueText ?: "", row.unit, numeralStyle(Gc.type.bodyStrong), Modifier.testTag(nightTag("value", row.key)))
+                    row.place?.let { Text(d.placeShort(it), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.testTag(nightTag("place", row.key))) }
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
                     MetricMark(metricOf(row.key))
-                    Text(" ${row.name}", style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.weight(1f))
-                    if (row.valueText != null) Numeral(row.valueText ?: "", row.unit, numeralStyle(Gc.type.bodyStrong))
-                    row.place?.let { Text(" ${d.placeShort(it)}", style = Gc.type.footnote, color = c.ink2) }
+                    Text(" ${row.name}", style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.weight(1f).testTag(nightTag("name", row.key)))
+                    if (row.valueText != null) Numeral(row.valueText ?: "", row.unit, numeralStyle(Gc.type.bodyStrong), Modifier.testTag(nightTag("value", row.key)))
+                    row.place?.let { Text(" ${d.placeShort(it)}", style = Gc.type.footnote, color = c.ink2, modifier = Modifier.testTag(nightTag("place", row.key))) }
                 }
                 MiniBandChart(
                     metricOf(row.key), row.values, row.range?.low?.takeIf { bandOk }, row.range?.high?.takeIf { bandOk },
@@ -292,10 +316,9 @@ private fun ValueRow(label: String, value: String, note: String? = null, numeral
     if (Gc.a11y.accessibilitySize) {
         Column(pad) {
             Text(label, style = Gc.type.body, color = c.ink)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(value, style = valueStyle, color = c.ink)
-                if (note != null) Text("  $note", style = Gc.type.subheadRegular, color = c.ink2)
-            }
+            Text(value, style = valueStyle, color = c.ink)
+            // Under the value, not beside it (#323): there the note was a column of one word.
+            if (note != null) Text(note, style = Gc.type.subheadRegular, color = c.ink2)
         }
         return
     }

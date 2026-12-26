@@ -1,7 +1,7 @@
 package dev.opencoach.core.onboarding
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FunctionsRepository
+import dev.opencoach.core.onboarding.port.FunctionsRepository
 
 /**
  * The [ActiveFunctions] the server applies for a user (ADR 0033 section 3.1, ruling E17): the stored row's switches when the functions are

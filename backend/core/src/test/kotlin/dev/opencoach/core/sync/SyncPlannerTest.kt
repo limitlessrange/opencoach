@@ -30,6 +30,55 @@ class SyncPlannerTest {
 
     private fun plan(state: SyncState) = SyncPlanner.plan(state.stream, state, today, settings)
 
+    private fun planKeeping(state: SyncState, keepFrom: Long?) = SyncPlanner.plan(state.stream, state, today, settings, keepFrom?.let(::d))
+
+    @Test
+    fun `a first day kept later than the floor ends the backfill there, and it still completes`() {
+        val plan = planKeeping(SyncState.initial(SyncStream.SLEEP), keepFrom = -50) // the floor is today - 99
+
+        assertThat(plan.chunks).containsExactly(range(-30, 0), range(-50, -31))
+        assertThat(plan.completesBackfill).isTrue()
+    }
+
+    @Test
+    fun `a first day kept equal to the floor changes nothing, and so does none or an earlier one`() {
+        val everything = plan(SyncState.initial(SyncStream.SLEEP))
+
+        assertThat(planKeeping(SyncState.initial(SyncStream.SLEEP), keepFrom = -99)).isEqualTo(everything)
+        assertThat(planKeeping(SyncState.initial(SyncStream.SLEEP), keepFrom = -200)).describedAs("before the lowest day").isEqualTo(everything)
+        assertThat(planKeeping(SyncState.initial(SyncStream.SLEEP), keepFrom = null)).isEqualTo(everything)
+        assertThat(planKeeping(SyncState.initial(SyncStream.SLEEP), keepFrom = -98).chunks.last()).describedAs("one day above the floor").isEqualTo(range(-98, -93))
+    }
+
+    @Test
+    fun `an unfinished backfill that the first day kept cuts is done, with nothing fetched below it`() {
+        val state = state(SyncStream.SLEEP, oldest = -60, newest = 0, complete = false)
+
+        val plan = planKeeping(state, keepFrom = -50)
+
+        assertThat(plan.chunks).describedAs("only the re-read of the last days").containsExactly(range(-3, 0))
+        assertThat(plan.completesBackfill).isTrue()
+        assertThat(planKeeping(state, keepFrom = null).chunks).describedAs("without a choice the backfill goes on").contains(range(-91, -61))
+    }
+
+    @Test
+    fun `the re-read of the last days never starts before the first day kept, and equal to it is allowed`() {
+        val done = state(SyncStream.SLEEP, oldest = -90, newest = -1, complete = true)
+
+        assertThat(planKeeping(done, keepFrom = null).chunks).describedAs("the overlap is 3 days before newest").containsExactly(range(-4, 0))
+        assertThat(planKeeping(done, keepFrom = -4).chunks).describedAs("equal").containsExactly(range(-4, 0))
+        assertThat(planKeeping(done, keepFrom = -2).chunks).describedAs("later than the overlap").containsExactly(range(-2, 0))
+        assertThat(planKeeping(done, keepFrom = -10).chunks).describedAs("earlier than the overlap").containsExactly(range(-4, 0))
+        val gap = state(SyncStream.SLEEP, oldest = -90, newest = -40, complete = true)
+        assertThat(planKeeping(gap, keepFrom = -10).chunks).describedAs("after a long pause only from the first day kept").containsExactly(range(-10, 0))
+    }
+
+    @Test
+    fun `a snapshot stream and the per-day streams are cut by the first day kept too`() {
+        assertThat(planKeeping(SyncState.initial(SyncStream.WEIGHT_GOAL), keepFrom = -5).chunks).containsExactly(DateRange.single(today))
+        assertThat(planKeeping(SyncState.initial(SyncStream.FOOD_LOG), keepFrom = -50).chunks.last().start).describedAs("the food log's 120 days stop at the first day kept").isEqualTo(d(-50))
+    }
+
     @Test
     fun `first run backfills newest first and clips the last chunk at the floor`() {
         val plan = plan(SyncState.initial(SyncStream.SLEEP)) // chunk 31 days, floor = today - 99

@@ -166,6 +166,29 @@ class NoGarminFixTest {
         assertTrue(Lang.NL.v3.restAvoid.lowercase() in rows.single().text.joinToString("") { it.text }.lowercase())
     }
 
+    /** ADR 0048 R20: a REST call of the Garmin kind has the one restAvoid line and no PATTERN rows; under CHECKIN the PATTERN rows stay. */
+    private fun restWithPattern(basis: dev.opencoach.mobile.api.CallBasis): Status {
+        val s = status(Fixtures.adr33StatusCheckinPainBad)
+        val pattern = dev.opencoach.mobile.api.FitAvoid("running", dev.opencoach.mobile.api.Intensity.HARD, dev.opencoach.mobile.api.AvoidBecause.PATTERN, "knee-left", BodyKind.PAIN)
+        return s.copy(
+            night = dev.opencoach.mobile.api.Night(dev.opencoach.mobile.api.NightStatus.IN),
+            verdict = s.verdict.copy(call = s.verdict.call.copy(basis = basis), fits = s.verdict.fits.copy(avoid = listOf(pattern))),
+        )
+    }
+
+    @Test
+    fun `a REST call of the Garmin kind has one restAvoid line and no PATTERN rows`() {
+        val text = StatusText.fits(restWithPattern(dev.opencoach.mobile.api.CallBasis.GARMIN), Lang.NL).single().text.joinToString("") { it.text }
+        assertEquals(Lang.NL.v3.restAvoid.replaceFirstChar { it.uppercase() }, text)
+    }
+
+    @Test
+    fun `a REST call under CHECKIN keeps its PATTERN rows`() {
+        val text = StatusText.fits(restWithPattern(dev.opencoach.mobile.api.CallBasis.CHECKIN), Lang.NL).single().text.joinToString("") { it.text }
+        assertTrue(text.startsWith("Hardlopen"), text)
+        assertTrue(Lang.NL.v3.restAvoid in text, text)
+    }
+
     @Test
     fun `an evening CHECKIN call shows its fits and no night rows`() {
         val s = status(Fixtures.adr33StatusCheckinEnergy4).let { it.copy(phase = Phase.EVENING, verdict = it.verdict.copy(fits = it.verdict.fits.copy(ok = listOf(FitOk("running"))))) }

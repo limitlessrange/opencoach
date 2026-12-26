@@ -1,6 +1,6 @@
 package dev.opencoach.app.coach.cost
 
-import dev.opencoach.core.coach.port.ModelPurpose
+import dev.opencoach.core.shared.ModelPurpose
 
 /** One purpose's typical month (ADR 0043 section 4, C7): [calls] a month, tokens per call. */
 data class TypicalCall(val calls: Int, val inputTokens: Long, val outputTokens: Long)

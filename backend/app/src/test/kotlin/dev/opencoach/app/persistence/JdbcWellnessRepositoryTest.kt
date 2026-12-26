@@ -99,6 +99,20 @@ class JdbcWellnessRepositoryTest @Autowired constructor(
     }
 
     @Test
+    fun `sleep writes feedback and insight to their own columns, and a re-sync of a day whose raw was cleared writes raw back and updates them (ADR 0046 section 2)`() {
+        repository.upsertSleep(testUser(), listOf(sleepRecord(day).copy(scoreFeedback = "POSITIVE_RECOVERING", scoreInsight = "NONE")))
+        jdbc.update("UPDATE sleep SET raw = NULL")
+
+        repository.upsertSleep(testUser(), listOf(sleepRecord(day, score = 85).copy(scoreFeedback = "NEGATIVE_LONG_BUT_NOT_ENOUGH_DEEP", scoreInsight = "OFFSET_ACTIVITY_TIME")))
+
+        val row = jdbc.queryForMap("SELECT score_overall, score_feedback, score_insight, raw ->> 'calendarDate' AS cd FROM sleep")
+        assertThat(row["score_overall"]).isEqualTo(85)
+        assertThat(row["score_feedback"]).describedAs("the re-sync updates the column").isEqualTo("NEGATIVE_LONG_BUT_NOT_ENOUGH_DEEP")
+        assertThat(row["score_insight"]).isEqualTo("OFFSET_ACTIVITY_TIME")
+        assertThat(row["cd"]).describedAs("the re-read of the last days writes raw back").isEqualTo("2026-03-10")
+    }
+
+    @Test
     fun `sleep writes sleep end and sleep need and updates them`() {
         repository.upsertSleep(testUser(), listOf(sleepRecord(day)))
         val first = jdbc.queryForMap("SELECT sleep_end, sleep_need_minutes n, sleep_need_baseline_minutes b FROM sleep")

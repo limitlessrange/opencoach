@@ -3,7 +3,7 @@ package dev.opencoach.core.onboarding
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FunctionEvidence
+import dev.opencoach.core.onboarding.port.FunctionEvidence
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId

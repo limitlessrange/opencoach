@@ -15,7 +15,7 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.Vo2MaxRecord
 import dev.opencoach.core.model.WeightEntry
 import dev.opencoach.core.model.WeightGoal
-import dev.opencoach.core.port.WellnessRepository
+import dev.opencoach.core.sync.port.WellnessRepository
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -114,12 +114,12 @@ class JdbcWellnessRepository(
         INSERT INTO sleep (
             user_id, calendar_date, sleep_seconds, deep_sleep_seconds, light_sleep_seconds, rem_sleep_seconds,
             awake_sleep_seconds, score_overall, score_qualifier, avg_sleep_stress, avg_heart_rate,
-            sleep_end, sleep_need_minutes, sleep_need_baseline_minutes, raw, synced_at, first_synced_at)
+            sleep_end, sleep_need_minutes, sleep_need_baseline_minutes, raw, synced_at, first_synced_at, score_feedback, score_insight)
         VALUES (
             :userId, :date, :sleepSeconds, :deep, :light, :rem,
             :awake, :scoreOverall, :scoreQualifier, :avgSleepStress, :avgHeartRate,
             :sleepEnd, :sleepNeedMinutes, :sleepNeedBaselineMinutes, CAST(:raw AS jsonb), :syncedAt,
-            CASE WHEN CAST(:sleepSeconds AS integer) IS NOT NULL THEN CAST(:syncedAt AS timestamptz) END)
+            CASE WHEN CAST(:sleepSeconds AS integer) IS NOT NULL THEN CAST(:syncedAt AS timestamptz) END, :scoreFeedback, :scoreInsight)
         ON CONFLICT (user_id,calendar_date) DO UPDATE SET
             -- ADR 0014 S20: set once, when sleep_seconds first appears on an existing row; never moved, never invented.
             first_synced_at = COALESCE(sleep.first_synced_at,
@@ -137,10 +137,14 @@ class JdbcWellnessRepository(
             sleep_need_minutes = EXCLUDED.sleep_need_minutes,
             sleep_need_baseline_minutes = EXCLUDED.sleep_need_baseline_minutes,
             raw = EXCLUDED.raw,
+            score_feedback = EXCLUDED.score_feedback,
+            score_insight = EXCLUDED.score_insight,
             synced_at = EXCLUDED.synced_at
         """.trimIndent(),
         records.map {
             MapSqlParameterSource()
+                .addValue("scoreFeedback", it.scoreFeedback)
+                .addValue("scoreInsight", it.scoreInsight)
                 .addValue("date", it.date)
                 .addValue("sleepSeconds", it.sleepSeconds)
                 .addValue("deep", it.deepSleepSeconds)

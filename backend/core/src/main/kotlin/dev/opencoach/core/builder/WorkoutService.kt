@@ -1,22 +1,20 @@
 package dev.opencoach.core.builder
 
 import dev.opencoach.core.bodycoach.ExerciseLibrary
+import dev.opencoach.core.builder.port.FocusRepository
+import dev.opencoach.core.builder.port.WorkoutRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.FixedSession
-import dev.opencoach.core.planner.Guardrails
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.InvalidProfileException
-import dev.opencoach.core.planner.OpenSpot
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.PlannerSignalSource
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.FocusRepository
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WorkoutRepository
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.PlannedMinutes
+import dev.opencoach.core.bodycoach.OpenSpot
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.profile.InvalidProfileException
+import dev.opencoach.core.profile.CoachProfiles
+import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -44,10 +42,10 @@ data class WorkoutView(val workout: Workout, val steps: List<StepView>, val focu
 class WorkoutService(
     private val workouts: WorkoutRepository,
     private val focuses: FocusRepository,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfiles,
     private val validator: WorkoutValidator,
     private val library: ExerciseLibrary,
-    private val signals: PlannerSignalSource,
+    private val spotSource: OpenSpotSource,
     private val transactions: TransactionRunner,
     private val clock: Clock,
     private val zone: ZoneId,
@@ -57,26 +55,29 @@ class WorkoutService(
     // ------------------------------------------------------------------------------------------------ reads
 
     fun list(userId: UserId, language: String? = null): List<WorkoutView> {
-        val schedule = profiles.find(userId)?.fixedSessions.orEmpty()
+        val profile = profiles.find(userId)
+        val words = language ?: languageOf(profile)
+        val schedule = profile?.fixedSessions.orEmpty()
         val focusById = focuses.list(userId).associateBy { it.id }
         val all = workouts.list(userId)
-        val spots = if (all.isEmpty()) emptyList() else signals.signals(userId).spots
-        return all.map { view(it, language ?: languageOf(userId), focusById[it.focusId], schedule, spots) }
+        val spots = if (all.isEmpty()) emptyList() else spotSource.open(userId)
+        return all.map { view(it, words, focusById[it.focusId], schedule, spots) }
     }
 
     /** Null when there is no such workout (or it is another user's). */
     fun get(userId: UserId, id: Long, language: String? = null): WorkoutView? {
         val workout = workouts.find(userId, id) ?: return null
+        val profile = profiles.find(userId)
         return view(
-            workout, language ?: languageOf(userId), workout.focusId?.let { focuses.find(userId, it) }, profiles.find(userId)?.fixedSessions.orEmpty(),
-            signals.signals(userId).spots,
+            workout, language ?: languageOf(profile), workout.focusId?.let { focuses.find(userId, it) }, profile?.fixedSessions.orEmpty(),
+            spotSource.open(userId),
         )
     }
 
     /** The person's own workout, plain (no photos, no body signals); null when there is none. */
     fun find(userId: UserId, id: Long): Workout? = workouts.find(userId, id)
 
-    private fun languageOf(userId: UserId): String = profiles.find(userId)?.language ?: "nl"
+    private fun languageOf(profile: CoachProfile?): String = profile?.language ?: "nl"
 
     /** [spots] are the open body spots now: a step that loads one is marked with the part's word (ruling B13). */
     private fun view(w: Workout, language: String, focus: Focus?, sessions: List<FixedSession>, spots: List<OpenSpot>) = WorkoutView(
@@ -133,7 +134,7 @@ class WorkoutService(
 
     /** WORKOUT_NEW: validated again as the body is now. [focusId] is the focus it serves (checked to be the user's own). */
     fun create(userId: UserId, name: String, kind: WorkoutKind, minutes: Int, steps: List<WorkoutStep>, focusId: Long?): Workout {
-        val checked = validator.validate(name, minutes, steps, signals.signals(userId).spots)
+        val checked = validator.validate(name, minutes, steps, spotSource.open(userId))
         val focus = focusId?.let { focuses.find(userId, it) }
         val now = clock.instant()
         return workouts.insert(userId, Workout(0, name, kind, minutes, focus?.id, checked, now, now))
@@ -174,7 +175,7 @@ class WorkoutService(
             updatedAt = clock.instant(),
         )
         // The body is only asked when steps change: a rename or a new length does not load any body part.
-        val spots = if (steps == null) emptyList() else signals.signals(userId).spots
+        val spots = if (steps == null) emptyList() else spotSource.open(userId)
         val checked = validator.validate(next.name, next.minutes, next.steps, spots, existing = current.steps)
         return next.copy(steps = checked)
     }
@@ -201,10 +202,8 @@ class WorkoutService(
         write(userId, stored, stored.copy(fixedSessions = stored.fixedSessions.map { if (it.workoutId == id) it.copy(workoutId = null) else it }), setOf(FIXED_SESSIONS))
     }
 
-    private fun write(userId: UserId, stored: CoachProfile?, updated: CoachProfile, fields: Set<String>) {
-        val now: Instant = clock.instant()
-        if (stored == null) profiles.save(userId, updated, now) else profiles.patch(userId, updated, fields, now)
-    }
+    private fun write(userId: UserId, stored: CoachProfile?, updated: CoachProfile, fields: Set<String>) =
+        profiles.change(userId, stored, updated, fields, clock.instant())
 
     companion object {
         private const val FIXED_SESSIONS = "fixedSessions"
@@ -218,6 +217,6 @@ class WorkoutService(
         }
 
         /** Whether a session of [kind] and this length may be scheduled (the profile's rule, ADR 0021 section 5 as amended by ADR 0022 F22.4: 300 minutes for a run). */
-        fun schedulable(kind: PlannedKind, minutes: Int): Boolean = minutes in Guardrails.MIN_MINUTES..CoachProfile.maxMinutes(kind)
+        fun schedulable(kind: PlannedKind, minutes: Int): Boolean = minutes in PlannedMinutes.MIN..CoachProfile.maxMinutes(kind)
     }
 }

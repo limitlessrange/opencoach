@@ -38,9 +38,9 @@ class JdbcDashboardInputsTest @Autowired constructor(
     private fun sql(statement: String, vararg params: Pair<String, Any?>) = jdbc.update(statement, mapOf("u" to testUser().value, *params))
 
     @Test
-    fun `sleep feedback and insight are read from the stored raw without a migration, null when absent`() {
+    fun `sleep feedback and insight are read from their own columns (V64), null when absent, also when raw is cleared`() {
         sql(
-            "INSERT INTO sleep (user_id, calendar_date, raw, synced_at) VALUES (:u, :d, '{\"sleepScoreFeedback\":\"POSITIVE_RECOVERING\",\"sleepScoreInsight\":\"NONE\"}'::jsonb, now())",
+            "INSERT INTO sleep (user_id, calendar_date, raw, score_feedback, score_insight, synced_at) VALUES (:u, :d, NULL, 'POSITIVE_RECOVERING', 'NONE', now())",
             "d" to d1,
         )
         sql("INSERT INTO sleep (user_id, calendar_date, raw, synced_at) VALUES (:u, :d, '{}'::jsonb, now())", "d" to d2)

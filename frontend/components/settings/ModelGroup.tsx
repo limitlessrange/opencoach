@@ -25,6 +25,7 @@ import {
   type CoachCost,
   type Integrations,
 } from "@/lib/api";
+import { NBSP } from "@/lib/allSpotsRow";
 import { parsePrices, priceText, unlinked } from "@/lib/coachCost";
 import { secretsMissingWords, updatedWhen } from "@/lib/planWeek";
 import "@/components/week/week.css";
@@ -191,12 +192,12 @@ export function ModelGroup({
     if (models) return show();
     const asked = sig;
     const askedWhere = where;
-    setLoadingModels(true);
     setErrors({});
     setLine(null);
     setGeneric(false);
+    if (url.trim() === "") return setErrors({ url: w("model.urlRequired") }); // #297: no server to ask yet, as in the app
+    setLoadingModels(true);
     try {
-      if (url.trim() === "") throw new ApiError("no address", null, INVALID_URL);
       const { models: got } = await listCoachModels({ provider: PROVIDER, baseUrl: url.trim(), apiKey: key === "" ? null : key });
       if (got.length === 0) setFreeBy({ why: "failed", sig: askedWhere, hint: true });
       else {
@@ -276,7 +277,7 @@ export function ModelGroup({
   async function save(e: FormEvent) {
     e.preventDefault();
     const found: typeof errors = {};
-    if (url.trim() === "") found.url = w("error.INVALID_URL.model");
+    if (url.trim() === "") found.url = w("model.urlRequired");
     if (model.trim() === "") found.model = w("model.required");
     if (preset === "perplexity" && key === "" && !keyKept) found.key = w("model.keyNeeded");
     if (prices.kind === "both") found.price = t.cost.words["model.price.both"];
@@ -416,8 +417,7 @@ export function ModelGroup({
                 <p className="cs-hint" id="cm-key-help">
                   {w("model.keyHelp.perplexity")}{" "}
                   <a href={PERPLEXITY_CONSOLE} target="_blank" rel="noopener noreferrer">
-                    {w("model.keyLink.perplexity")}
-                    {" "}
+                    {w("model.keyLink.perplexity") + NBSP}
                     <span className="ui-sr">{w("model.keyLink.newTab")}</span>
                     <span aria-hidden="true">↗</span>
                   </a>

@@ -4,10 +4,10 @@ import dev.opencoach.core.OTHER_USER
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.FakeRecipes
-import dev.opencoach.core.planner.PlanMeal
+import dev.opencoach.core.plan.PlanMeal
 import dev.opencoach.core.planner.clockAt
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.MealieRecipe
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.port.MealieRecipe
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -533,9 +533,9 @@ class FoodServiceTest {
     @Test
     fun `a planned entry gives its meal to its Mealie item and a fixed-meal entry gives none`() {
         planned.meals[TEST_USER] = mutableListOf(meal())
-        profiles.rows[TEST_USER] = dev.opencoach.core.planner.CoachProfile(
+        profiles.rows[TEST_USER] = dev.opencoach.core.profile.CoachProfile(
             fixedMeals = listOf(
-                dev.opencoach.core.planner.FixedMeal(
+                FixedMeal(
                     "fm1", MealSlot.LUNCH, "Boterham", java.time.DayOfWeek.entries,
                     listOf(dev.opencoach.core.food.EstimatedItem("Brood", 2.0, FoodUnit.SERVING, 200.0, 8.0, 30.0, 4.0)),
                 ),
@@ -581,9 +581,9 @@ class FoodServiceTest {
     fun `the preview of an edit equals the update that follows, for a MEALIE, a PLANNED, a fixed meal, an OFF, a QUICK and an ESTIMATE entry`() {
         planned.meals[TEST_USER] = mutableListOf(meal())
         repository.saveProducts(listOf(product()), clock.instant())
-        profiles.rows[TEST_USER] = dev.opencoach.core.planner.CoachProfile(
+        profiles.rows[TEST_USER] = dev.opencoach.core.profile.CoachProfile(
             fixedMeals = listOf(
-                dev.opencoach.core.planner.FixedMeal(
+                FixedMeal(
                     "fm1", MealSlot.LUNCH, "Boterham", java.time.DayOfWeek.entries,
                     listOf(dev.opencoach.core.food.EstimatedItem("Brood", 2.0, FoodUnit.SERVING, 200.0, 8.0, 30.0, 4.0)),
                 ),

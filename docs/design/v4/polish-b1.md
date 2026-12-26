@@ -131,6 +131,9 @@ a failure reverts, today's answer is selected, and the entry opens the editor at
 
 ## 4. AX5 word breaks (N4, N18)
 
+> **Replaced in part (2026-12-22, #77, #87):** `docs/design/v5/p1-app-rulings.md` rules a drawn "-", more words in the table, every text of the
+> app, and a smaller size only for a text with a word that is not in the table (free text).
+
 **Ruling: soft hyphens inserted at render from a curated split table, at accessibility sizes only. No smaller AX5
 step:** it would shrink exactly the rows Marieke enlarged, and on an SE "binnengekomen" at AX3 (40 pt) still needs
 about 286 of 288 pt (estimate).

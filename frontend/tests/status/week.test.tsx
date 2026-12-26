@@ -25,6 +25,8 @@ import watch from "../fixtures/adr0020/status-watch.json";
 import * as f from "../fixtures/status";
 import { homeFor } from "../fixtures/status";
 import { json, stubFetch, writes } from "../strength/helpers";
+import { drawn } from "../drawnRange";
+import { wholeRange } from "@/lib/rangeText";
 
 // ADR 0020 "Fitter of voorzichtig" in the web app. The fixtures are the backend's own (docs/adr/0020-fixtures, copied
 // verbatim in one batch): every state renders, in NL and EN, without a raw code.
@@ -184,8 +186,48 @@ describe.each(["nl", "en"] as const)("the page /presteren/week (D28), %s", (lang
     expect(container.textContent).not.toMatch(RAW);
     expect(screen.getByText(T().week.cadence)).toBeInTheDocument();
     expect(screen.getByText(T().week.lede)).toBeInTheDocument();
-    expect(screen.getByText(T().week.key)).toBeInTheDocument();
+    const marked = evidenceRows(T().week, effectiveWeek(s.performing.week).evidence).some((r) => r.mark !== null);
+    expect(!!container.querySelector(".v4-ev-key")).toBe(marked); // R23 (#55)
     expect(screen.getByRole("heading", { level: 2, name: T().week.weeks })).toBeInTheDocument();
+  });
+
+  it("R23 (#55): the key '+ in je voordeel' is drawn with a marked row and left out when no row has a mark", async () => {
+    setActiveLang(lang);
+    serve(FIXTURES.fitter);
+    const first = render(<WeekView />);
+    await ready();
+    expect(first.container.querySelectorAll(".v4-evm")).not.toHaveLength(0);
+    expect(screen.getByText(T().week.key)).toBeInTheDocument();
+    first.unmount();
+    const s = structuredClone(FIXTURES.fitter);
+    for (const e of [...s.performing.week.evidence, ...(s.performing.week.early?.evidence ?? [])]) e.valence = null;
+    serve(s);
+    const second = render(<WeekView />);
+    await ready();
+    expect(second.container.querySelectorAll(".v4-evr")).toHaveLength(6);
+    // #312: no mark in the list = no mark column (no empty cell, and the grid is told so)
+    expect(second.container.querySelectorAll(".v4-evm")).toHaveLength(0);
+    expect(second.container.querySelector(".v4-ev")).toHaveAttribute("data-unmarked");
+    expect(screen.queryByText(T().week.key)).toBeNull();
+  });
+
+  it("#312: with at least one mark the column stays; the CSS drops it only for an unmarked list, narrow and wide", async () => {
+    setActiveLang(lang);
+    const s = structuredClone(FIXTURES.fitter);
+    const all = [...s.performing.week.evidence, ...(s.performing.week.early?.evidence ?? [])];
+    for (const e of all) e.valence = null;
+    for (const list of [s.performing.week.evidence, s.performing.week.early?.evidence ?? []]) if (list[0]) list[0].valence = "BETTER";
+    serve(s);
+    const { container } = render(<WeekView />);
+    await ready();
+    expect(container.querySelectorAll(".v4-evm")).toHaveLength(6);
+    expect(container.querySelector(".v4-ev")).not.toHaveAttribute("data-unmarked");
+    const css = readFileSync(join(__dirname, "../../components/status/status.css"), "utf8");
+    expect(css).toMatch(/\.v4-ev\[data-unmarked\] \.v4-evr \{ grid-template-columns: minmax\(0, 1fr\) auto; grid-template-areas: "n p" "t t" "d d"; \}/);
+    const wide = css.slice(css.indexOf("@container wkleft"));
+    expect(wide).toMatch(/\.v4-ev\[data-unmarked\] \{ grid-template-columns: 10\.5rem minmax\(0, 1fr\) auto; \}/);
+    expect(wide).toMatch(/\.v4-ev\[data-unmarked\] \.v4-evr \{ grid-template-columns: subgrid; grid-template-areas: "n t p" "\. d d"; \}/);
+    expect(wide).toMatch(/\.v4-ev\[data-unmarked\] \.v4-evd \{ grid-column: 2 \/ 4; \}/);
   });
 
   it("FITTER: 'Vooral door …' names the signals as facts; the rows lean by + / − in ink", async () => {
@@ -195,7 +237,7 @@ describe.each(["nl", "en"] as const)("the page /presteren/week (D28), %s", (lang
     await ready();
     const tail = lang === "nl" ? "Vooral door hogere VO2 max en lagere rusthartslag." : "Mostly because of higher VO2 max and lower resting heart rate.";
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(tail);
-    expect(screen.getByText(lang === "nl" ? "Vorige week · 16 – 22 nov" : "Last week · 16 – 22 Nov")).toBeInTheDocument();
+    expect(screen.getByText(drawn(lang === "nl" ? "Vorige week · 16 – 22 nov" : "Last week · 16 – 22 Nov"))).toBeInTheDocument();
     const vo2 = document.querySelector('[data-signal="VO2_MAX"]') as HTMLElement;
     expect(vo2.querySelector(".v4-evm")?.textContent).toBe("+");
     expect(vo2.querySelector(".v4-evp")).toHaveTextContent(lang === "nl" ? "richting fitter" : "toward fitter");
@@ -235,7 +277,7 @@ describe.each(["nl", "en"] as const)("the page /presteren/week (D28), %s", (lang
     await ready();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(SENTENCES[lang]["early-watch"]);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(lang === "nl" ? "Vooral door veel belasting en weinig herstelde ochtenden." : "Mostly because of a lot of load and few recovered mornings.");
-    expect(screen.getByText(lang === "nl" ? "Laatste 7 dagen · 23 – 29 nov" : "Last 7 days · 23 – 29 Nov")).toBeInTheDocument();
+    expect(screen.getByText(drawn(lang === "nl" ? "Laatste 7 dagen · 23 – 29 nov" : "Last 7 days · 23 – 29 Nov"))).toBeInTheDocument();
     // early.evidence: LOAD 1.66 (W15: the same row text whether or not it is strong).
     const load = document.querySelector('[data-signal="LOAD"] .v4-evt') as HTMLElement;
     expect(load).toHaveTextContent(lang === "nl" ? "1,66× je gemiddelde week, telt boven 1,3×" : "1.66× your average week, counts above 1.3×");
@@ -246,6 +288,8 @@ describe.each(["nl", "en"] as const)("the page /presteren/week (D28), %s", (lang
     expect(list[0]).toHaveTextContent(lang === "nl" ? "voorzichtig" : "careful");
     expect(list[1]).toHaveTextContent(lang === "nl" ? "Vorige week" : "Last week");
     expect(list[1]).toHaveTextContent(lang === "nl" ? "op peil" : "steady");
+    // #319: the drawn range stays on one line, no-break spaces and a joiner behind its dash; the spoken one has neither
+    expect(list[1].querySelector(".v3-wk > span")?.textContent).toContain(wholeRange(lang === "nl" ? "16 – 22 nov" : "16 – 22 Nov"));
     // Spoken: "{label}, {range}: {word}" with the bare word (D28), not "weekoordeel: …".
     expect(list[1].querySelector(".ui-sr")?.textContent).toBe(lang === "nl" ? "Vorige week, 16 – 22 nov: op peil" : "Last week, 16 – 22 Nov: steady");
   });
@@ -479,6 +523,20 @@ describe.each(["nl", "en"] as const)("call reasons WEEK_CAREFUL / WEEK_FITTER an
     const early = morning(FIXTURES["early-watch"]);
     expect(plain(becauseLine(t, early))).toContain(lang === "nl" ? "je laatste dagen" : "your last few days");
     expect(plain(becauseLine(t, early))).not.toMatch(/WEEK_|undefined/);
+  });
+
+  it("R33 (#76): after a session the because line names the movers when WEEK_CAREFUL is one of them, else it keeps the session sentence", () => {
+    setActiveLang(lang);
+    const t = dictionaries[lang].status;
+    const s = structuredClone(FIXTURES.watch);
+    expect(s.phase).toBe("AFTER_SESSION");
+    expect(s.performing.todaySessions.length).toBeGreaterThan(0);
+    expect(plain(becauseLine(t, s))).toContain(lang === "nl" ? "je laatste weken" : "your recent weeks");
+    expect(plain(becauseLine(t, s))).not.toContain(t.because.today.trim());
+    const without = structuredClone(s);
+    without.verdict.because = without.verdict.because.filter((r) => r.code !== "WEEK_CAREFUL");
+    expect(plain(becauseLine(t, without))).toContain(t.because.today.trim());
+    expect(plain(becauseLine(t, without))).not.toContain(lang === "nl" ? "je laatste weken" : "your recent weeks");
   });
 
   it("the Waarom list on a Today with the week reasons never shows a raw code", async () => {

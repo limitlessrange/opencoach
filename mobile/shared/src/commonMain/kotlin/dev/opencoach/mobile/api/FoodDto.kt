@@ -77,9 +77,13 @@ data class CarbTarget(
 @Serializable(with = WeightGripState.S::class)
 enum class WeightGripState { OK, SPARSE, NOISY, UNKNOWN; object S : LenientEnumSerializer<WeightGripState>("WeightGripState", entries, UNKNOWN) }
 
-/** ADR 0022 F24: the grip state and the number of weigh-in days in the 28-day window. */
+/**
+ * ADR 0022 F24: the grip state and the number of weigh-in days in the 28-day window. [reason] (ADR 0048 R16): when the state is SPARSE,
+ * `FEW` (too few weigh-ins) or `SHORT` (enough weigh-ins over too short a period); null in every other state and from an older server.
+ * A string, so a word this app does not know decodes (and reads as no reason).
+ */
 @Serializable
-data class WeightGrip(val state: WeightGripState = WeightGripState.OK, val weighIns: Int = 0)
+data class WeightGrip(val state: WeightGripState = WeightGripState.OK, val weighIns: Int = 0, val reason: String? = null)
 
 @Serializable
 data class FoodTarget(

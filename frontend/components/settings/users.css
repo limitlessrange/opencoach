@@ -19,6 +19,10 @@
 }
 .usr-row:first-child { padding-top: 0; box-shadow: none; }
 .usr-row > * { display: block; text-align: left; font-weight: 400; min-width: 0; }
+/* #319: at a much bigger text a date broke at its dash in half a card */
+@container (max-width: 14rem) {
+  .usr-row { grid-template-columns: minmax(0, 1fr); }
+}
 @container (min-width: 28rem) {
   .usr-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -49,6 +53,12 @@
   font-size: var(--fs-sub); font-weight: 600; cursor: pointer;
 }
 .ui-shell button.usr-del { margin-left: auto; }
+/* #319, a phone with a much bigger text: the verbs one under the other on the card's edge, not as a staircase */
+@media (max-width: 18rem) {
+  .usr-btns { flex-direction: column; align-items: flex-start; }
+  .ui-shell button.usr-act { text-align: left; }
+  .ui-shell button.usr-del { margin-left: 0; }
+}
 /* The verb whose confirm is open stays underlined, so the well below reads as its answer. */
 .usr-act:hover:not(:disabled), .usr-act[aria-expanded="true"] { text-decoration: underline; text-underline-offset: 3px; }
 /* Your own row (ADR 0019 U17: the web disables these): ink3 AND weight 400, so they read as words, not verbs; ink3
@@ -66,10 +76,10 @@
 /* Add user: a row that opens the form (as "Wachtwoord wijzigen"), caret as .auth-disc. */
 .usr-add { display: grid; }
 .usr-addrow::after {
-  content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3);
-  transform: rotate(45deg); margin: -4px 4px 0 0;
+  content: ""; flex: none; width: calc(8 * var(--gl)); height: calc(8 * var(--gl)); border: solid var(--ink3); border-width: 0 calc(2 * var(--gl)) calc(2 * var(--gl)) 0;
+  transform: rotate(45deg); margin: calc(-4 * var(--gl)) 4px 0 0;
 }
-.usr-addrow[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: 4px; }
+.usr-addrow[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: calc(4 * var(--gl)); }
 .usr-add > [hidden] { display: none; }
 .usr-add .auth-form { padding-top: var(--sp-2); }
 .ui-panel > .usr-table + .auth-notice { margin-top: var(--sp-4); }

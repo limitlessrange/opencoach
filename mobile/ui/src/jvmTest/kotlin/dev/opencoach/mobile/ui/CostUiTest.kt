@@ -150,7 +150,8 @@ class CostUiTest {
     // ---- the form ----
 
     private fun form(routes: Map<String, String>, debug: String? = null, writes: MutableList<String>? = null, a11y: PlatformA11y? = null, check: androidx.compose.ui.test.ComposeUiTest.(AppHost) -> Unit) =
-        runDesktopComposeUiTest(393, 3200) {
+        // 5000 high: at AX5 the form's bold labels now grow with their plain text (#327), so the notes fall below 3200.
+        runDesktopComposeUiTest(393, 5000) {
             var host: AppHost? = null
             setContent { Host(routes, writes, a11y) { h, api -> host = h; ModelFormPage(h.stores.coach, api, false, {}, { _, _ -> }, debug) } }
             waitUntil(timeoutMillis = 10_000) { tagged(CostTags.PRICE_TITLE) }

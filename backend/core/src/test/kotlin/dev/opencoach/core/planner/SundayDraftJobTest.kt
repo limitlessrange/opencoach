@@ -4,7 +4,11 @@ import dev.opencoach.core.OTHER_USER
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.FakeLanguageModels
-import dev.opencoach.core.coach.port.ModelStatus
+import dev.opencoach.core.plan.FallbackReason
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.shared.ModelStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

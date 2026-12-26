@@ -43,4 +43,9 @@ fun JdbcTemplate.restoreBootstrapState() {
             "ON CONFLICT (user_id) DO UPDATE SET week_on = true, food_on = true, weight_on = true, week_chosen = false, food_chosen = false, " +
             "weight_chosen = false, defaults_from = 'EXISTING', updated_at = EXCLUDED.updated_at",
     )
+    // V65 gave the owner (a person that existed when it ran) `routes = true`; a person added later has no row, which is off.
+    update(
+        "INSERT INTO route_settings (user_id, routes, updated_at) SELECT id, true, now() FROM app_user WHERE id = (SELECT min(id) FROM app_user) " +
+            "ON CONFLICT (user_id) DO UPDATE SET routes = true, updated_at = EXCLUDED.updated_at",
+    )
 }

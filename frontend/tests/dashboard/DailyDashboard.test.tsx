@@ -401,9 +401,8 @@ describe("DailyDashboard", () => {
   ])("%s: unreachable text, and Retry refetches", async (_name, make) => {
     const fn = stubFetch(make(), json(dashboardOk));
     render(<DailyDashboard />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Cannot reach the backend right now. Check that it is running, then reload.",
-    );
+    // ADR 0048 §3: the one sentence and its hint, once
+    expect((await screen.findByRole("alert")).textContent).toBe("Can't reach the server. Try again in a moment.");
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByTestId("readiness-score")).toBeInTheDocument();
     expect(fn).toHaveBeenCalledTimes(2);

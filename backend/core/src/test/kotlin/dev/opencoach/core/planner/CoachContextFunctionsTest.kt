@@ -1,13 +1,13 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.chat.CoachChatService
+import dev.opencoach.core.chat.DailyNoteService
+import dev.opencoach.core.chat.FakeChatTurnStore
+import dev.opencoach.core.chat.FakeCoachMessages
+import dev.opencoach.core.chat.FakeDailyNotes
+import dev.opencoach.core.chat.QueuedWork
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ToolCall
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.onboarding.ActiveFunctions
@@ -18,6 +18,12 @@ import dev.opencoach.core.onboarding.FakeFunctionsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
 import dev.opencoach.core.onboarding.FunctionDefaults
 import dev.opencoach.core.onboarding.StoredFunctions
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ToolCall
 import dev.opencoach.core.weight.WeightService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DynamicTest
@@ -98,7 +104,7 @@ class CoachContextFunctionsTest {
                     CoachChatService.DEFAULT_TURN_DEADLINE,
                 ).send(TEST_USER, "Hoi", null)
             }
-            Kind.PLANNER -> WeekPlannerService(w.plans, w.profiles, contexts, w.models, w.writer, w.clock, ZONE).draft(TEST_USER, monday)
+            Kind.PLANNER -> WeekPlannerService(w.plans, w.profiles.changes, contexts, w.models, w.writer, w.clock, ZONE).draft(TEST_USER, monday)
             Kind.NOTE -> {
                 val work = QueuedWork()
                 DailyNoteService(w.profiles, FakeDailyNotes(), FakeCoachMessages(), w.workouts, contexts, w.sig, w.models, work, w.clock, ZONE).current(TEST_USER)

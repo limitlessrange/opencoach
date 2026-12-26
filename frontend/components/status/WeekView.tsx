@@ -8,6 +8,8 @@ import { Chevron } from "@/components/ui/Chevron";
 import { MetricMark } from "@/components/v2/Marks";
 import type { Status } from "@/lib/api";
 import { loadError, plainError, UNREACHABLE } from "@/lib/errors";
+import { nb } from "@/lib/food";
+import { rangeLabel } from "@/lib/planWeek";
 import { isoWeek } from "@/lib/status";
 import { effectiveWeek, evidenceRows, weekRange, weekSentence, weekTail, weekWord } from "@/lib/week";
 import { Doors } from "./TodayView";
@@ -125,19 +127,23 @@ function Evidence({ s }: { s: Status }) {
   const { status: t } = useT();
   const e = effectiveWeek(s.performing.week);
   const rows = evidenceRows(t.week, e.evidence);
+  const marked = rows.some((r) => r.mark !== null); // R23 (#55): no mark in the list = no mark column and no key
   return (
     <section aria-labelledby="v4-wk-ev-h">
       <h2 id="v4-wk-ev-h" className="v4-sec v4-sec-gap">
         <span>
-          <b className="v4-sec-b">{t.week.evidence}</b> · {t.week.evidenceSub}
+          <b className="v4-sec-b">{t.week.evidence}</b>
+          {nb(` · ${t.week.evidenceSub}`)}
         </span>
       </h2>
-      <ul className="v3-panel v4-ev">
+      <ul className="v3-panel v4-ev" data-unmarked={marked ? undefined : ""}>
         {rows.map((r) => (
           <li key={r.signal} className="v4-evr" data-muted={r.muted ? "" : undefined} data-signal={r.signal}>
-            <span className="v4-evm" aria-hidden="true">
-              {r.mark}
-            </span>
+            {marked && (
+              <span className="v4-evm" aria-hidden="true">
+                {r.mark}
+              </span>
+            )}
             <span className="v4-evn" aria-hidden="true">
               {r.name}
             </span>
@@ -147,20 +153,22 @@ function Evidence({ s }: { s: Status }) {
               </span>
             )}
             <span className="v4-evt" aria-hidden="true">
-              {r.muted ? r.text : <RowText text={r.text} />}
+              {r.muted ? nb(r.text) : <RowText text={nb(r.text)} />}
             </span>
             {r.detail && (
               <span className="v4-evd" aria-hidden="true">
-                {r.detail}
+                {nb(r.detail)}
               </span>
             )}
             <span className="ui-sr">{r.spoken}</span>
           </li>
         ))}
       </ul>
-      <p className="v4-ev-key" aria-hidden="true">
-        {t.week.key}
-      </p>
+      {marked && ( // R23 (#55): the key explains the marks, so it is drawn only when a row has one
+        <p className="v4-ev-key" aria-hidden="true">
+          {nb(t.week.key)}
+        </p>
+      )}
       <p className="v4-ev-foot">{t.week.lede}</p>
       <p className="v4-ev-foot">{t.week.cadence}</p>
     </section>
@@ -184,7 +192,8 @@ function WeekList({ s }: { s: Status }) {
           return (
             <li key={w.from}>
               <span className="v3-wk" aria-hidden="true">
-                {label} <span>· {range}</span>
+                {label}
+                <span>{nb(` · ${rangeLabel(w.from, w.to)}`)}</span>
               </span>
               <span className="v4-wword" data-tone={word.tone} aria-hidden="true">
                 {word.word}
@@ -213,7 +222,7 @@ export function WeekView() {
   const e = effectiveWeek(week);
   const sentence = weekSentence(t.week, week);
   const tail = weekTail(t.week, week);
-  const range = weekRange(e.from, e.to);
+  const range = rangeLabel(e.from, e.to);
   return (
     <main className="v3-page v4-detail v4-weekpage" data-state="ready" data-verdict={e.verdict ?? "NONE"} data-early={e.early ? "" : undefined}>
       <Back />
@@ -230,7 +239,7 @@ export function WeekView() {
                 </>
               )}
             </h1>
-            <p className="v4-wk-range">{e.early ? t.week.earlyRange(range) : t.week.range(range)}</p>
+            <p className="v4-wk-range">{nb(e.early ? t.week.earlyRange(range) : t.week.range(range))}</p>
           </header>
           <Evidence s={s} />
         </div>

@@ -207,7 +207,9 @@ function FixedMealEditor({ meal, others, busy, failed, onSave, onRemove, onCance
                     </p>
                   ) : (
                     (showLink || r.problem !== null) && (
-                      <p className="cs-fitemnote" id={`fm-item-${r.key}-fail`} role="status" tabIndex={-1}>
+                      // While the link stays, the line is the polite place of its answer (there before it has words, or it is not announced).
+                      // An answer that removes the link takes the focus to the line and is read by that: no live region then, or it is read twice (#191).
+                      <p className="cs-fitemnote" id={`fm-item-${r.key}-fail`} role={r.link === "gone" ? undefined : "status"} tabIndex={-1}>
                         {r.problem ?? ""}
                       </p>
                     )

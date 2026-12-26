@@ -387,11 +387,103 @@ class OnboardingUiTest {
             App(settings, apiFor = { api }, host = host, darkOverride = false, todayDate = { "2026-12-05" })
         }
         waitUntil(timeoutMillis = 10_000) { has(w["today.first"]) }
-        assertTrue(has(w["today.firstDeck"]) || has(w["today.coachReading"]), "the deck or the coach line")
+        assertTrue(has(w["today.waitDeck"]) || has(w["today.firstDeck"]) || has(w["today.coachReading"]), "the deck or the coach line")
         waitUntil(timeoutMillis = 10_000) { tagged(StripTags.STRIP) }
         assertFalse(has(w["strip.retry"]), "nothing to fetch while the first sync runs: no Nu ophalen")
         assertFalse(has(nl.forms["garmin.hintLink"]), "no Garmin Connect hint during the first sync")
     }
+
+    /** The wide flow's preview (ADR 0048 R21) with NOTHING having read the week: the answer of `/api/week` is [week] (null = the plan fixture). */
+    private fun ComposeUiTest.widePreview(week: String?, seen: MutableList<String>) {
+        val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
+        val routes = mapOf("/api/onboarding" to at("FUNCTIONS"), "/api/functions" to allOn) + (week?.let { mapOf("/api/week" to it) } ?: emptyMap())
+        val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", routes = routes, seen = seen))
+        setContent {
+            val scope = rememberCoroutineScope()
+            val host = remember { AppHost(settings, { api }, scope, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 }) }
+            val stores = host.stores
+            LaunchedEffect(stores) { stores.onboarding.read() }
+            val step by stores.onboarding.step.collectAsState()
+            val show by stores.onboarding.show.collectAsState()
+            GcTheme(regular = true, darkOverride = false) {
+                CompositionLocalProvider(LocalLang provides nl, LocalNativeNav provides NativeNav({ _, _ -> }, {})) {
+                    if (show) OnboardingStepScreen(stores, step)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `The wide preview reads the unread week once and draws the served plan row of today`() = runDesktopComposeUiTest(1200, 900) {
+        val seen = mutableListOf<String>()
+        widePreview(week = null, seen = seen)
+        waitUntil(timeoutMillis = 5_000) { tagged(OnboardingTags.PLANNED) }
+        assertFalse(tagged(OnboardingTags.EXAMPLE), "a real row replaces the example")
+        waitForIdle()
+        assertEquals(1, synchronized(seen) { seen.count { it == "/api/week" } }, "one read of the week: $seen")
+    }
+
+    @Test
+    fun `The wide preview whose week read fails keeps the example`() = runDesktopComposeUiTest(1200, 900) {
+        val seen = mutableListOf<String>()
+        widePreview(week = "500 {\"code\":\"BOOM\"}", seen = seen)
+        waitUntil(timeoutMillis = 5_000) { synchronized(seen) { seen.any { it == "/api/week" } } }
+        waitForIdle()
+        assertTrue(tagged(OnboardingTags.EXAMPLE), "no plan read: the named example")
+        assertFalse(tagged(OnboardingTags.PLANNED))
+    }
+
+    /** Vandaag on the first-sync status, the sync answering [sync] (ADR 0048 R22). [lastSyncedAt] replaces the status's null. */
+    private fun ComposeUiTest.firstFetch(sync: String, lastSyncedAt: String? = null) {
+        dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
+        val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
+        val routes = mapOf(
+            "/api/onboarding" to read("adr33-onboarding-done"), "/api/functions" to allOn, "/api/sync/status" to sync,
+            "/api/home" to read("adr33-home-first-sync"),
+        )
+        val status = lastSyncedAt?.let { read("adr33-status-first-sync").replace("\"lastSyncedAt\" : null", "\"lastSyncedAt\" : \"$it\"") }
+        val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr33-status-first-sync", routes = routes + (status?.let { mapOf("/api/status" to it) } ?: emptyMap())))
+        setContent {
+            val scope = rememberCoroutineScope()
+            val host = remember { AppHost(settings, { api }, scope, initialAuth = dev.opencoach.mobile.state.AuthState.Ready, todayDate = { "2026-12-05" }, minuteOfDay = { 12 * 60 }) }
+            App(settings, apiFor = { api }, host = host, darkOverride = false, todayDate = { "2026-12-05" })
+        }
+    }
+
+    private val idleSync get() = read("adr33-sync-status-backfill-progress-start").replace("\"active\" : true", "\"active\" : false")
+
+    @Test
+    fun `Vandaag before the first fetch with the sync not running shows the waiting strip with Nu ophalen and no pending block`() = runDesktopComposeUiTest(393, 1400) {
+        firstFetch(idleSync)
+        waitUntil(timeoutMillis = 10_000) { tagged(StripTags.STRIP) }
+        waitUntil(timeoutMillis = 5_000) { tagged(StripTags.RETRY) }
+        assertTrue(spokenStripOf().contains(w["strip.waiting"]), "the waiting sentence: ${spokenStripOf()}")
+        assertFalse(tagged(StripTags.TICKS), "no day count before anything is fetched")
+        assertFalse(tagged(dev.opencoach.mobile.ui.screens.today.TodayTags.NIGHT_PENDING), "the verdict does not offer a second Nu ophalen")
+        assertEquals(1, onAllNodesWithText(w["strip.retry"], useUnmergedTree = true).fetchSemanticsNodes().size, "one Nu ophalen on the page: the strip's")
+    }
+
+    // ADR 0048 R22: also with the strip in its failed form (a first run that failed) the page holds one fetch button.
+    @Test
+    fun `Vandaag before the first fetch with a failed first run has one Nu ophalen`() = runDesktopComposeUiTest(393, 1400) {
+        firstFetch(read("adr33-sync-status-backfill-failed").replace("\"active\" : true", "\"active\" : false"))
+        waitUntil(timeoutMillis = 10_000) { tagged(StripTags.RETRY) }
+        waitForIdle()
+        assertFalse(tagged(dev.opencoach.mobile.ui.screens.today.TodayTags.NIGHT_PENDING), "the verdict does not offer a second Nu ophalen")
+        assertEquals(1, onAllNodesWithText(w["strip.retry"], useUnmergedTree = true).fetchSemanticsNodes().size, "one Nu ophalen on the page: the strip's")
+    }
+
+    @Test
+    fun `Vandaag with a fetched status shows no waiting strip`() = runDesktopComposeUiTest(393, 1400) {
+        firstFetch(idleSync, lastSyncedAt = "2026-12-05T08:00:00Z")
+        waitUntil(timeoutMillis = 10_000) { has(w["today.first"]) || tagged(dev.opencoach.mobile.ui.screens.today.TodayTags.CHECK_STATUS) || tagged(dev.opencoach.mobile.ui.screens.today.TodayTags.ENERGY) }
+        waitForIdle()
+        assertFalse(spokenStripOrEmpty().contains(w["strip.waiting"]), "a status that was fetched never waits")
+    }
+
+    private fun ComposeUiTest.spokenStripOf() = onNodeWithTag(StripTags.STRIP, useUnmergedTree = true).onChildAt(0).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].joinToString(" ")
+
+    private fun ComposeUiTest.spokenStripOrEmpty() = if (tagged(StripTags.STRIP)) spokenStripOf() else ""
 
     /** Words the tests compare against. */
     private object OnboardingStepTitles {

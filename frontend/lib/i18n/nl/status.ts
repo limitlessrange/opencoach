@@ -3,6 +3,7 @@
 // here only fills in words and numbers. Durations and "dag 4", "46 ms" keep a no-break space (NB).
 
 import { nogarmin } from "./nogarmin";
+import { onboarding } from "./onboarding";
 
 type S3 = readonly [string, string, string];
 type S4 = readonly [string, string, string, string];
@@ -32,6 +33,8 @@ export const status = {
   recovery: { RECOVERED: "Hersteld", IN_PROGRESS: "Nog bezig", BEHIND: "Achter" },
   sleep: { GOOD: "Goed geslapen", NEARLY_ENOUGH: "Bijna genoeg", SHORT: "Korte slaap", RESTLESS: "Onrustig", BUSY: "Druk geweest" },
   notInYet: "Komt met je slaap",
+  /** ADR 0048 R36: the same place before the first fetch. */
+  firstNight: onboarding.words["night.first.word"],
   noNight: "Geen slaap ontvangen",
   healing: {
     NEW: "Nieuw",
@@ -93,6 +96,8 @@ export const status = {
       nogarmin.words[`nog.lead.body.${kind === "PAIN" || kind === "SORE" ? kind : "STIFF"}`].replace("{part}", part),
     feel: (word: string) => `Je voelt je ${word.toLowerCase()}.`,
     nightPending: "Je slaap is nog niet binnen.",
+    /** ADR 0048 R36: nothing was ever fetched. */
+    firstFetch: onboarding.words["today.first"],
     learning: "Je normaal is nog niet bekend.",
     none: "Je cijfers liggen binnen je normaal.",
     heldLight: "Je hield het licht, zoals je lijf vroeg.",
@@ -109,6 +114,7 @@ export const status = {
     REST: "Rust is vandaag je training.",
     startEasy: (day: string) => `Begin rustig: ${day} was zwaar.`,
     feelGood: "Doe vandaag wat goed voelt.",
+    firstFetch: onboarding.words["today.waitDeck"],
     movedLight: "Je bewoog licht, zoals gevraagd. Rust nu verder.",
     enough: "Genoeg voor vandaag.",
     bedtime: (time: string) => `Ga rond ${time} slapen.`,
@@ -230,6 +236,7 @@ export const status = {
     /** S32: the Herstel card of a value IN_RANGE whose sign is WORSE adds this clause to its take sentence. */
     sevenDays: { lower: ", maar lager dan de laatste 7 dagen", higher: ", maar hoger dan de laatste 7 dagen" },
     pending: "HRV en rusthartslag van je laatste slaap staan nog op je horloge.",
+    firstFetch: onboarding.words["night.first.recovery"],
     learning: (n: number) => [`Nog `, `${n} ${plural(n, "dag", "dagen")}`, ` tot we weten wat normaal is voor jou.`] as S3,
     caption: "7 dagen",
     captionPending: "vandaag volgt",
@@ -241,6 +248,7 @@ export const status = {
     stress: (word: string) => ` Stress tot nu toe ${word}.`,
     score: (n: string) => ` Slaapscore ${n}.`,
     pending: "Je laatste slaap staat nog op je horloge.",
+    firstFetch: onboarding.words["night.first.sleep"],
     missing: "Je horloge stuurde geen slaap door.",
     evening: (stress: string | null, from: string | null, to: string | null, bed: string | null) =>
       [
@@ -287,6 +295,7 @@ export const status = {
     allFailedOne: "Bij 1 plek niet opgeslagen",
     allFailed: "Bij {n} plekken niet opgeslagen",
     failed: "‘{answer}’ is niet opgeslagen",
+    failedOffline: "‘{answer}’ is niet opgeslagen: geen verbinding",
     refused: "Deze plek staat niet meer open, je antwoord is niet opgeslagen.",
     alsoToday: "Je antwoord geldt ook op Vandaag.",
     tapOther: "Tik een ander om het te wijzigen.",

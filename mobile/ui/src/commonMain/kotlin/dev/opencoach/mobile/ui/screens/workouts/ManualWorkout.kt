@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -69,7 +69,7 @@ internal object ManualWorkoutTags {
 }
 
 /**
- * The workout sheet (D92 "The workout sheet"): kind (nine words in the contract order, two a row with "Anders" spanning the last: A4), date, minutes, "Hoe zwaar was het?" (three), distance (only for the
+ * The workout sheet (D92 "The workout sheet"): kind (nine words in the contract order, two a row, "Anders" alone on the last at the same width: A4, #320), date, minutes, "Hoe zwaar was het?" (three), distance (only for the
  * kinds that carry one), a name (counter from 50 of 60). Kind and intensity start unchosen. [arg] is "new", "plan" (opened from Week's "Gedaan",
  * prefilled, with "Alleen afvinken") or the id of a manual workout (edit, with "Verwijderen" set apart at the end).
  */
@@ -112,12 +112,12 @@ internal fun ManualWorkoutPage(env: NoGarminEnv, arg: String, onBack: () -> Unit
             word("planItem")?.let { ErrorLine(it, Modifier.testTag(ManualWorkoutTags.PLAN_ERROR)) }
             Column {
                 Text(t["nog.workout.kind"], style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(start = 16.dp, bottom = 6.dp).semantics { heading() })
-                // B9 (E34, D92), o3-fixes-2 A4: ONE radio group of the nine kinds in the Answer style, two a row with "Anders" spanning the
-                // last row in the same track, one a row at an accessibility size; nothing chosen until the person picks (prefilled only from a plan item).
+                // B9 (E34, D92), o3-fixes-2 A4: ONE radio group of the nine kinds in the Answer style, two a row in one track ("Anders" alone
+                // on the last, as wide as the others: #320), one a row at an accessibility size; nothing chosen until the person picks (prefilled only from a plan item).
                 GcSegmented(
                     NoGarminText.kinds.map { PlanText.kind(it, lang) }, NoGarminText.kinds.indexOf(draft.kind).takeIf { it >= 0 },
                     { i -> form.set(draft.copy(kind = NoGarminText.kinds[i])) },
-                    Modifier.testTag(ManualWorkoutTags.KIND), a11yLabel = t["nog.workout.kind"], style = SegmentStyle.Answer, columns = 2,
+                    Modifier.testTag(ManualWorkoutTags.KIND), a11yLabel = t["nog.workout.kind"], style = SegmentStyle.Answer, columns = 2, startWhenStacked = true,
                 )
                 word("kind")?.let { ErrorLine(it) }
             }
@@ -137,7 +137,7 @@ internal fun ManualWorkoutPage(env: NoGarminEnv, arg: String, onBack: () -> Unit
                 GcSegmented(
                     NoGarminText.intensities.map { PlanText.intensity(it, lang) }, NoGarminText.intensities.indexOf(draft.intensity).takeIf { it >= 0 },
                     { i -> form.set(draft.copy(intensity = NoGarminText.intensities[i])) },
-                    a11yLabel = t["nog.workout.feel"], style = SegmentStyle.Answer,
+                    a11yLabel = t["nog.workout.feel"], style = SegmentStyle.Answer, startWhenStacked = true,
                 )
                 word("intensity")?.let { ErrorLine(it) }
             }

@@ -7,17 +7,22 @@ import dev.opencoach.core.notify.GarminHealth
 import dev.opencoach.core.notify.NotifyActivity
 import dev.opencoach.core.notify.PushDevice
 import dev.opencoach.core.notify.PushType
+import dev.opencoach.core.notify.SessionEndedException
 import dev.opencoach.core.notify.SentPush
 import dev.opencoach.core.notify.StoredNotificationSettings
 import dev.opencoach.core.notify.WeighCadence
-import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.port.NotificationLedger
-import dev.opencoach.core.port.NotificationReads
-import dev.opencoach.core.port.NotificationSettingsRepository
-import dev.opencoach.core.port.PushDeviceRepository
+import dev.opencoach.core.notify.port.ActivityFeelRepository
+import dev.opencoach.core.notify.port.NotificationLedger
+import dev.opencoach.core.notify.port.NotificationReads
+import dev.opencoach.core.notify.port.NotificationSettingsRepository
+import dev.opencoach.core.notify.port.PushDeviceRepository
+import org.springframework.core.NestedExceptionUtils
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import java.sql.ResultSet
+import java.sql.SQLException
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -94,10 +99,36 @@ class JdbcNotificationSettingsRepository(private val jdbc: NamedParameterJdbcTem
     }
 }
 
-/** V36 `push_subscription`. The endpoint, p256dh and auth are read only to send; nothing here logs them. */
-class JdbcPushDeviceRepository(private val jdbc: NamedParameterJdbcTemplate) : PushDeviceRepository {
+/**
+ * V36 `push_subscription` with V66's `session_id` (ADR 0050 P5). The endpoint, p256dh and auth are read only to send; nothing here logs
+ * them. [clock] decides which login sessions have expired: such a device is not read (the sessions are only deleted at somebody's next login).
+ * [relayEndpointPrefix] is `<relay>/v1/push/` (null = no relay) and [loginsOn] whether the server has logins (`garmincoach.auth.enabled`): on a
+ * server WITH logins a relay device without a session (registered before the logins were turned on) is left out of every read too; browser
+ * rows and relay rows on a server without logins stay (ADR 0050 P5). The rule is one SQL condition here, so list, send and PATCH agree.
+ */
+class JdbcPushDeviceRepository(
+    private val jdbc: NamedParameterJdbcTemplate,
+    private val clock: Clock,
+    private val relayEndpointPrefix: String? = null,
+    private val loginsOn: Boolean = false,
+) : PushDeviceRepository {
 
     private val columns = "id, endpoint, p256dh, auth, label, origin, enabled, created_at, last_success_at, last_failure_at"
+
+    /**
+     * A device whose session is still valid; without a session: a browser's device, or a relay device on a server without logins.
+     * Every table here names its `user_id`. Parameters: [aliveParams].
+     */
+    private val sessionAlive = """
+        (CASE WHEN session_id IS NULL
+            THEN NOT (CAST(:sessionRequired AS boolean) AND starts_with(endpoint, :relayPrefix))
+            ELSE EXISTS (
+                SELECT 1 FROM auth_session s WHERE s.user_id = push_subscription.user_id AND s.id = push_subscription.session_id AND s.expires_at > :now)
+        END)
+    """.trimIndent()
+
+    private fun aliveParams(userId: UserId) = MapSqlParameterSource("userId", userId.value).addValue("now", clock.instant().toUtc())
+        .addValue("sessionRequired", loginsOn && relayEndpointPrefix != null).addValue("relayPrefix", relayEndpointPrefix.orEmpty())
 
     private fun device(rs: ResultSet) = PushDevice(
         id = rs.getLong("id"),
@@ -112,36 +143,47 @@ class JdbcPushDeviceRepository(private val jdbc: NamedParameterJdbcTemplate) : P
         lastFailureAt = rs.instantOrNull("last_failure_at"),
     )
 
-    override fun all(userId: UserId): List<PushDevice> =
-        jdbc.query("SELECT $columns FROM push_subscription WHERE user_id = :userId ORDER BY id", mapOf("userId" to userId.value)) { rs, _ -> device(rs) }
+    override fun all(userId: UserId): List<PushDevice> = jdbc.query(
+        "SELECT $columns FROM push_subscription WHERE user_id = :userId AND $sessionAlive ORDER BY id",
+        aliveParams(userId),
+    ) { rs, _ -> device(rs) }
 
-    override fun find(userId: UserId, id: Long): PushDevice? =
-        jdbc.query("SELECT $columns FROM push_subscription WHERE user_id = :userId AND id = :id", mapOf("userId" to userId.value, "id" to id)) { rs, _ -> device(rs) }
-            .firstOrNull()
+    override fun find(userId: UserId, id: Long): PushDevice? = jdbc.query(
+        "SELECT $columns FROM push_subscription WHERE user_id = :userId AND id = :id AND $sessionAlive",
+        aliveParams(userId).addValue("id", id),
+    ) { rs, _ -> device(rs) }.firstOrNull()
 
-    override fun upsert(userId: UserId, endpoint: String, p256dh: String, auth: String, label: String, origin: String?, now: Instant): PushDevice =
+    override fun upsert(
+        userId: UserId, endpoint: String, p256dh: String, auth: String, label: String, origin: String?, sessionId: Long?, now: Instant,
+    ): PushDevice = try {
         checkNotNull(
             jdbc.query(
                 """
-                INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, label, origin, enabled, created_at)
-                VALUES (:userId, :endpoint, :p256dh, :auth, :label, :origin, true, :now)
+                INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, label, origin, session_id, enabled, created_at)
+                VALUES (:userId, :endpoint, :p256dh, :auth, :label, :origin, :sessionId, true, :now)
                 ON CONFLICT (user_id, endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, label = EXCLUDED.label,
-                    origin = EXCLUDED.origin, enabled = true,
+                    origin = EXCLUDED.origin, session_id = EXCLUDED.session_id, enabled = true,
                     last_failure_at = CASE WHEN push_subscription.enabled THEN push_subscription.last_failure_at ELSE NULL END
                 RETURNING $columns
                 """.trimIndent(),
                 MapSqlParameterSource("userId", userId.value).addValue("endpoint", endpoint).addValue("p256dh", p256dh).addValue("auth", auth)
-                    .addValue("label", label).addValue("origin", origin).addValue("now", now.toUtc()),
+                    .addValue("label", label).addValue("origin", origin).addValue("sessionId", sessionId, java.sql.Types.BIGINT)
+                    .addValue("now", now.toUtc()),
             ) { rs, _ -> device(rs) }.firstOrNull(),
         )
+    } catch (e: DataIntegrityViolationException) {
+        // The login ended between the request's check and this write: the composite foreign key refuses (foreign_key_violation).
+        if (sessionId != null && (NestedExceptionUtils.getRootCause(e) as? SQLException)?.sqlState == FOREIGN_KEY_VIOLATION) throw SessionEndedException()
+        throw e
+    }
 
     override fun update(userId: UserId, id: Long, enabled: Boolean?, label: String?): PushDevice? = jdbc.query(
         """
         UPDATE push_subscription SET enabled = COALESCE(:enabled, enabled), label = COALESCE(:label, label),
             last_failure_at = CASE WHEN CAST(:enabled AS boolean) AND NOT enabled THEN NULL ELSE last_failure_at END
-        WHERE user_id = :userId AND id = :id RETURNING $columns
+        WHERE user_id = :userId AND id = :id AND $sessionAlive RETURNING $columns
         """.trimIndent(),
-        MapSqlParameterSource("userId", userId.value).addValue("id", id).addValue("enabled", enabled, java.sql.Types.BOOLEAN).addValue("label", label),
+        aliveParams(userId).addValue("id", id).addValue("enabled", enabled, java.sql.Types.BOOLEAN).addValue("label", label),
     ) { rs, _ -> device(rs) }.firstOrNull()
 
     override fun disable(userId: UserId, id: Long, at: Instant) {
@@ -167,16 +209,19 @@ class JdbcPushDeviceRepository(private val jdbc: NamedParameterJdbcTemplate) : P
             mapOf("userId" to userId.value, "id" to id, "at" to at.toUtc()),
         )
     }
+
+    private companion object {
+        const val FOREIGN_KEY_VIOLATION = "23503"
+    }
 }
 
 /**
- * V36 `notification_sent`, the ledger. [lock] is `pg_advisory_xact_lock(29e9 + userId)`: the notification namespace (the others:
- * 21e9 calendar feeds, 22e9 Mealie, 23e9 model connection, 24e9 phone calendars, 25e9 coach opening, 27e9 daily note, 28e9 food copy).
+ * V36 `notification_sent`, the ledger. [lock] takes the user's `AdvisoryLock.NOTIFICATIONS`.
  */
 class JdbcNotificationLedger(private val jdbc: NamedParameterJdbcTemplate) : NotificationLedger {
 
     override fun lock(userId: UserId) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.NOTIFICATIONS.key(userId)))
     }
 
     override fun all(userId: UserId): List<SentPush> = jdbc.query(
@@ -204,11 +249,6 @@ class JdbcNotificationLedger(private val jdbc: NamedParameterJdbcTemplate) : Not
             "DELETE FROM notification_sent WHERE user_id = :userId AND type = :type AND subject = :subject",
             rows.map { MapSqlParameterSource("userId", userId.value).addValue("type", it.type.name).addValue("subject", it.subject) }.toTypedArray(),
         )
-    }
-
-    companion object {
-        /** Advisory-lock namespace of the notification evaluation (ADR 0031 section 2). */
-        const val LOCK_BASE = 29_000_000_000L
     }
 }
 

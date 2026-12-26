@@ -210,12 +210,16 @@ both are set, the `OPENCOACH_` one wins.
 | `garmincoach.sync.backfill-days` | 180 | How far back the first import goes |
 | `garmincoach.sync.per-day-backfill-days` | 14 | Backfill window for endpoints that need one request per day |
 | `garmincoach.sync.overlap-days` | 3 | Days re-fetched on every incremental run, to catch late sleep and HRV data (minimum 1) |
-| `garmincoach.sync.max-activity-enrichment-attempts` | 3 | Failed attempts before an activity's detail, or its FIT file, is given up on (`FAILED`) |
+| `garmincoach.sync.max-activity-enrichment-attempts` | 3 | Failed attempts before an activity's detail, or its FIT file, leaves the normal queue (`FAILED`); after that it is tried again once a day, later once a week |
 | `garmincoach.sync.max-activity-file-attempts` | - | Removed: renamed to `max-activity-enrichment-attempts` (it now covers detail and FIT file); the old name is ignored |
 | `garmincoach.sync.max-route-decodes-per-run` | 200 | Stored FIT files re-decoded per sync run to backfill routes (local only, no Garmin call; ADR 0009 §6) |
 | `garmincoach.garmin.request-timeout` | 30s | Overall deadline per Garmin request (headers and body) and connect timeout |
 | `garmincoach.sync.daily-cron` / `frequent-cron` | `0 30 7 * * *` / `0 0 */2 * * *` | Sync schedule |
 | `garmincoach.sync.enabled` | true | Master switch for sync |
+| `garmincoach.retention.raw-days` | 90 | Garmin's raw JSON older than this is cleared every night (final; `0` = keep for ever; 1 to 29 counts as 30) |
+| `garmincoach.retention.fit-file-days` | 1 | A decoded FIT file is deleted this many days after it was saved (`0` = keep) |
+| `garmincoach.retention.failed-fit-file-days` | 30 | The same for a file a decoder failed on (`0` = keep) |
+| `garmincoach.retention.garmin-cron` | `0 45 3 * * *` | When that job runs |
 | `garmincoach.garmin.min-request-interval` | 250ms | Minimum time between requests to Garmin (rate limits are undocumented) |
 | `spring.datasource.url` | `jdbc:postgresql://localhost:5432/garmincoach` | Database connection |
 

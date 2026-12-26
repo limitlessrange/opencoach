@@ -14,11 +14,13 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -425,9 +427,34 @@ class BatteryStoreTest {
         r.server.delays[dayLine] = 2_000 // the read arrives AFTER the PUT's 200
         r.store.choose(1)
         advanceTimeBy(100)
-        r.store.read() // the server answers the day WITHOUT the new answer (it has not seen the PUT yet)
+        // the server answers this read WITHOUT the new answer (it has not seen the PUT yet), and every later one with it
+        r.server.queue[dayLine] = mutableListOf(200 to Fixtures.adr35BatteryDayNew)
+        r.server.answers[dayLine] = 200 to JsonObject(
+            ApiJson.parseToJsonElement(Fixtures.adr35BatteryDayNew).jsonObject + ("batteries" to ApiJson.parseToJsonElement(Fixtures.adr35BatteryPut200)),
+        ).toString()
+        r.store.read()
+        val saved = ApiJson.decodeFromString<Batteries>(Fixtures.adr35BatteryPut200).answered
+        assertEquals(saved, r.batteries().answered, "the late stale read did not replace the body")
         advanceUntilIdle()
-        assertEquals(ApiJson.decodeFromString<Batteries>(Fixtures.adr35BatteryPut200).answered, r.batteries().answered, "the late stale read did not replace the body")
+        assertEquals(3, r.server.count(dayLine), "the first load, the stale read and the one it is owed (ADR 0048 R25)")
+        assertEquals(saved, r.batteries().answered)
+    }
+
+    // closing a sheet cancels its save: the read that save threw away is still owed (ADR 0048 R25)
+    @Test
+    fun `a write called off pays the read it dropped and sends none when nothing was dropped`() = runTest {
+        val r = opened()
+        val quiet = launch { r.store.write { delay(1_000) } }
+        advanceTimeBy(100)
+        quiet.cancel()
+        advanceUntilIdle()
+        assertEquals(1, r.server.count(dayLine), "nothing was owed: only the first load")
+        val closed = launch { r.store.write { delay(1_000) } }
+        advanceTimeBy(100)
+        r.store.read() // lands during the write and is thrown away
+        closed.cancel()
+        advanceUntilIdle()
+        assertEquals(3, r.server.count(dayLine), "the first load, the dropped read and the one it is owed")
     }
 
     @Test

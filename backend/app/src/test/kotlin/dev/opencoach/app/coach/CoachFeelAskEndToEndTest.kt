@@ -9,12 +9,12 @@ import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.week.SwitchableModels
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ToolCall
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ToolCall
 import dev.opencoach.garmin.ApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -123,6 +123,7 @@ class CoachFeelAskEndToEndTest {
     private fun note(): MockHttpServletResponse {
         val first = call("GET", "/api/coach/note")
         if (status(first) != "WRITING") return first
+        assertThat(first.contentAsString).describedAs("ADR 0027 N8: only a READY note asks").doesNotContain("feelAsk")
         idle()
         return call("GET", "/api/coach/note")
     }
@@ -243,6 +244,8 @@ class CoachFeelAskEndToEndTest {
         assertThat(JsonPath.read<String>(call("GET", "/api/coach/note").contentAsString, "$.text")).isEqualTo(askRide)
         assertThat(model.requests.single().system).contains("\"askFeel\":{\"type\":\"cycling\",\"relative\":\"yesterday\",\"minutes\":60}")
         assertThat(asked("MORNING")).isEqualTo(7100L)
+        // N8: the note names the ride for the answer buttons.
+        assertThat(JsonPath.read<Int>(call("GET", "/api/coach/note").contentAsString, "$.feelAsk.activityId")).isEqualTo(7100)
 
         at("08:35")
         val saved = call("PUT", "/api/workouts/7100/feel", """{"feel":"HARD"}""")
@@ -250,7 +253,9 @@ class CoachFeelAskEndToEndTest {
         assertThat(feelRows()).containsExactly("7100|HARD|-")
 
         at("08:36")
-        assertThat(JsonPath.read<String>(call("GET", "/api/coach/note").contentAsString, "$.text")).describedAs("inside the 10-minute interval the note stays").isEqualTo(askRide)
+        val answered = call("GET", "/api/coach/note").contentAsString
+        assertThat(JsonPath.read<String>(answered, "$.text")).describedAs("inside the 10-minute interval the note stays").isEqualTo(askRide)
+        assertThat(JsonPath.read<Map<String, Any?>>(answered, "$")).describedAs("answered: no buttons any more").doesNotContainKey("feelAsk")
         at("08:50")
         assertThat(status(call("GET", "/api/coach/note"))).describedAs("the feel of yesterday's ride made the note stale").isEqualTo("WRITING")
         idle()

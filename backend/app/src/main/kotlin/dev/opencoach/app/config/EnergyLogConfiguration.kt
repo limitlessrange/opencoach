@@ -1,13 +1,14 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.energy.BatteryService
 import dev.opencoach.core.energy.EnergyCategoryService
 import dev.opencoach.core.energy.EnergyMomentService
 import dev.opencoach.core.energy.EnergySettingsService
-import dev.opencoach.core.port.BatteryRepository
-import dev.opencoach.core.port.EnergyCategoryRepository
-import dev.opencoach.core.port.EnergyMomentRepository
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.energy.port.BatteryRepository
+import dev.opencoach.core.energy.port.EnergyCategoryRepository
+import dev.opencoach.core.energy.port.EnergyMomentRepository
+import dev.opencoach.core.shared.TransactionRunner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock

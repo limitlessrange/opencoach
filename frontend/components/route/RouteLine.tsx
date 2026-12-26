@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { Route, RoutePoint } from "@/lib/api";
 import { formatDuration, formatNumber } from "@/lib/format";
+import { routeBreaks } from "@/lib/routeBreaks";
 import { useT } from "@/components/i18n/LangProvider";
 import "./route.css";
 
@@ -37,10 +38,16 @@ interface Run {
 }
 
 /** Consecutive segments of the same tone become one path, so 500 points are a handful of elements, not 500. */
-function buildRuns(pts: readonly { x: number; y: number }[], tones: readonly Tone[]): Run[] {
+export function buildRuns(pts: readonly { x: number; y: number }[], tones: readonly Tone[], breaks: ReadonlySet<number> = new Set()): Run[] {
   const runs: Run[] = [];
   let current: { tone: Tone; coords: string[] } | null = null;
   for (let i = 0; i < pts.length - 1; i++) {
+    if (breaks.has(i)) {
+      // no line over the hole: the path ends here and the next one starts afresh
+      if (current) runs.push({ tone: current.tone, d: current.coords.join(" ") });
+      current = null;
+      continue;
+    }
     const tone = tones[i];
     if (current === null || current.tone !== tone) {
       if (current) runs.push({ tone: current.tone, d: current.coords.join(" ") });
@@ -53,14 +60,18 @@ function buildRuns(pts: readonly { x: number; y: number }[], tones: readonly Ton
 }
 
 /** Chevrons at 20/40/60/80 % of the drawn length, pointing along the way travelled (the direction hint). */
-function arrowPaths(pts: readonly { x: number; y: number }[], size: number): string[] {
-  const total = routeLengthMeters(pts);
+export function arrowPaths(pts: readonly { x: number; y: number }[], size: number, breaks: ReadonlySet<number> = new Set()): string[] {
+  // a broken stretch is neither counted nor given an arrow
+  const drawn = (i: number) => !breaks.has(i - 1);
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) if (drawn(i)) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
   if (total <= 0) return [];
   const out: string[] = [];
   let next = 0;
   const marks = [0.2, 0.4, 0.6, 0.8].map((f) => f * total);
   let walked = 0;
   for (let i = 1; i < pts.length && next < marks.length; i++) {
+    if (!drawn(i)) continue;
     const dx = pts[i].x - pts[i - 1].x;
     const dy = pts[i].y - pts[i - 1].y;
     const seg = Math.hypot(dx, dy);
@@ -141,13 +152,14 @@ export function RouteLine({
   const segTones: Tone[] = hasData
     ? pointTones.slice(0, -1).map((t, i) => (t !== "none" ? t : pointTones[i + 1]))
     : points.slice(0, -1).map(() => "none");
-  const runs = buildRuns(flipped, segTones);
+  const breaks = new Set(routeBreaks(points.map((p) => p.t)));
+  const runs = buildRuns(flipped, segTones, breaks);
   const present = new Set(segTones.filter((t) => t !== "none"));
 
   const length = distanceMeters != null && distanceMeters > 0 ? distanceMeters : routeLengthMeters(points);
   const label = t.label(formatRouteDistance(length));
   const by = !hasData ? t.byNone : colorBy === "pace" ? t.byPace : t.byZone;
-  const arrows = direction ? arrowPaths(flipped, Math.max(W, H) * 0.03) : [];
+  const arrows = direction ? arrowPaths(flipped, Math.max(W, H) * 0.03, breaks) : [];
   const desc = t.desc(arrows.length > 0, by, formatRouteDistance(route.widthMeters), formatRouteDistance(route.heightMeters));
 
   return (

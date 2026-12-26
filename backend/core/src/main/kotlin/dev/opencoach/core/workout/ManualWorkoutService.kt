@@ -4,16 +4,10 @@ import dev.opencoach.core.garmin.GarminConnectedException
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.OccurrenceService
-import dev.opencoach.core.planner.PlanSessions
-import dev.opencoach.core.planner.PlanStatus
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WeekPlannerService
-import dev.opencoach.core.planner.WorkoutStatus
-import dev.opencoach.core.port.ManualWorkouts
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.workout.port.ManualWorkouts
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -60,17 +54,15 @@ object ManualKinds {
 
 /**
  * ADR 0033 section 5.5 and 9: the person's own workouts. Create and edit close while a Garmin is connected (409 before any field is judged);
- * delete never closes. A workout entered from a plan item ([ManualWorkoutInput.planItem]) sets that item DONE in the SAME transaction through the
- * existing status paths and stores the link; deleting it, or an edit that changes its date (E27), returns a still-DONE item (PLANNED, MOVED when it
+ * delete never closes. A workout entered from a plan item ([ManualWorkoutInput.planItem]) sets that item DONE in the SAME transaction through
+ * [PlanItemMarker] and stores the link; deleting it, or an edit that changes its date (E27), returns a still-DONE item (PLANNED, MOVED when it
  * was moved) and leaves any other state alone.
  * Writes only `manual_workout` and the plan statuses: never an activity, never Garmin. Acts as the user it is given (RLS).
  */
 class ManualWorkoutService(
     private val workouts: ManualWorkouts,
     private val modes: GarminModes,
-    private val plans: WeekPlanRepository,
-    private val planner: WeekPlannerService,
-    private val occurrences: OccurrenceService,
+    private val planItems: PlanItemMarker,
     private val transactions: TransactionRunner,
     private val clock: Clock,
     private val zone: ZoneId,
@@ -85,7 +77,7 @@ class ManualWorkoutService(
         requireNotConnected(userId)
         val draft = validate(input).copy(planItem = optionalPlanItem(input.planItem))
         return transactions.run {
-            draft.planItem?.let { markDone(userId, it, draft.date) }
+            draft.planItem?.let { if (!planItems.markDone(userId, it, draft.date)) throw InvalidManualWorkoutException(ManualWorkoutField.PLAN_ITEM) }
             workouts.insert(userId, draft, clock.instant())
         }
     }
@@ -103,7 +95,7 @@ class ManualWorkoutService(
             val link = before.planItem
             if (link != null && before.date != draft.date) {
                 workouts.unlink(userId, id)
-                revert(userId, link)
+                planItems.putBack(userId, link)
             }
             workouts.update(userId, id, draft, clock.instant()) ?: throw ManualWorkoutNotFoundException()
         }
@@ -113,44 +105,13 @@ class ManualWorkoutService(
     fun delete(userId: UserId, id: Long) {
         transactions.run {
             val gone = workouts.delete(userId, id) ?: throw ManualWorkoutNotFoundException()
-            gone.planItem?.let { revert(userId, it) }
+            gone.planItem?.let { planItems.putBack(userId, it) }
         }
     }
 
     private fun requireNotConnected(userId: UserId) {
         if (modes.mode(userId) == GarminMode.CONNECTED) throw GarminConnectedException()
     }
-
-    // ------------------------------------------------------------------------------------------------ the plan link
-
-    private fun markDone(userId: UserId, item: Long, date: LocalDate) {
-        if (item > 0) {
-            val stored = plans.workout(userId, item)
-            val ok = stored != null && stored.planStatus == PlanStatus.ACCEPTED && stored.workout.date == date && stored.workout.status.open()
-            if (!ok) throw InvalidManualWorkoutException(ManualWorkoutField.PLAN_ITEM)
-            planner.setWorkoutStatus(userId, item, WorkoutStatus.DONE)
-        } else {
-            val occurrence = PlanSessions.occurrenceIdOf(item) ?: throw InvalidManualWorkoutException(ManualWorkoutField.PLAN_ITEM)
-            val current = occurrences.find(userId, occurrence)
-            if (current == null || current.date != date || !current.status.open()) throw InvalidManualWorkoutException(ManualWorkoutField.PLAN_ITEM)
-            occurrences.setStatus(userId, occurrence, WorkoutStatus.DONE)
-        }
-    }
-
-    /** The item goes back only while it is still DONE; an item the person re-planned or skipped since is theirs. */
-    private fun revert(userId: UserId, item: Long) {
-        if (item > 0) {
-            val stored = plans.workout(userId, item) ?: return
-            if (stored.planStatus != PlanStatus.ACCEPTED || stored.workout.status != WorkoutStatus.DONE) return
-            plans.setWorkoutStatus(userId, item, if (stored.workout.moved) WorkoutStatus.MOVED else WorkoutStatus.PLANNED)
-        } else {
-            val occurrence = PlanSessions.occurrenceIdOf(item) ?: return
-            val current = occurrences.find(userId, occurrence) ?: return
-            if (current.status == WorkoutStatus.DONE) occurrences.setStatus(userId, occurrence, WorkoutStatus.PLANNED)
-        }
-    }
-
-    private fun WorkoutStatus.open(): Boolean = this == WorkoutStatus.PLANNED || this == WorkoutStatus.MOVED
 
     // ------------------------------------------------------------------------------------------------ validation
 

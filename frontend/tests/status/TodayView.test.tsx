@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openToday } from "../ui/openToday";
 import { SpotView } from "@/components/status/SpotView";
-import { TodayView } from "@/components/status/TodayView";
+import { TodayLoading, TodayView } from "@/components/status/TodayView";
 import type { Home, Status } from "@/lib/api";
 import { setActiveLang } from "@/lib/i18n";
 import { logout } from "@/lib/auth";
@@ -71,7 +73,7 @@ describe("Today (design v3 §3.1): morning, data in", () => {
     expect(document.getElementById("v3-spoken")?.textContent).toMatch(/^Rustige dag, stap 2 van 4\. .* Slaap en stress: Korte slaap\.$/);
     expect(screen.getByRole("img", { name: "Advies: Rustige dag, stap 2 van 4" })).toHaveAttribute("data-step", "2");
     expect(screen.getByRole("link", { name: /^Gereedheid 66/ })).toHaveAttribute("href", "/cijfers");
-    expect(container.querySelector(".v3-top")).toHaveTextContent(/^Zondag 22 november · /);
+    expect(container.querySelector(".v3-top")).toHaveTextContent(/^Zondag 22 november.* · /); // between them the phone's short date (#175)
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
@@ -155,6 +157,9 @@ describe("Today (design v3 §3.1): morning, data in", () => {
     expect(container.querySelectorAll(".v4-dot-other")).toHaveLength(f.morning.effectOfTheDay!.points.length - evening);
     // Flat on the canvas (no panel); the door to its card is the first door below.
     expect(container.querySelector(".v4-seen .v3-panel")).toBeNull();
+    // #223: the number of sessions, not the size in "SD" (that word is explained on Wat werkt only)
+    expect(container.querySelector(".v3-seen-meta")).toHaveTextContent(/ · avond \d+, ochtend \d+ sessies$/);
+    expect(container.querySelector(".v4-seen")).not.toHaveTextContent("SD");
     expect(screen.getByRole("link", { name: /^Wat werkt/ }).getAttribute("href")).toMatch(/^\/insights#/);
   });
 
@@ -333,6 +338,25 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
     await userEvent.click(within(line).getByRole("button", { name: "Opnieuw" }));
     await waitFor(() => expect(putsOf(fetch)).toHaveLength(2));
     expect(putsOf(fetch)).toEqual([["/api/checkin/today", { energy: 2 }], ["/api/checkin/today", { energy: 2 }]]);
+  });
+
+  it("without a connection the lines name the cause, for the energy and for a spot (#211)", async () => {
+    setActiveLang("nl");
+    const base = serveCheckin().getMockImplementation() as (p: string, i?: RequestInit) => Promise<Response>;
+    let online = false;
+    vi.stubGlobal("fetch", vi.fn((p: string, i?: RequestInit) => (i?.method === "PUT" && !online ? Promise.reject(new TypeError("Failed to fetch")) : base(p, i))));
+    render(<TodayView />);
+    await ready();
+    await userEvent.click(screen.getByRole("radio", { name: "Moe" }));
+    const line = document.querySelector(".v5-feel-st") as HTMLElement;
+    await waitFor(() => expect(line).toHaveTextContent("‘Moe’ is niet opgeslagen: geen verbinding · Opnieuw"));
+    await userEvent.click(screen.getByRole("button", { name: "Nog 2 zere plekken" }));
+    await userEvent.click(screen.getAllByRole("radio", { name: "Zelfde" })[0]);
+    const row = document.querySelector('[data-q="gastrocnemius-right"]') as HTMLElement;
+    await waitFor(() => expect(row.querySelector(".v4-saved")).toHaveTextContent("‘Zelfde’ is niet opgeslagen: geen verbinding · Opnieuw"));
+    online = true;
+    await userEvent.click(within(line).getByRole("button", { name: "Opnieuw" }));
+    await waitFor(() => expect(line).not.toHaveTextContent("niet opgeslagen"));
   });
 
   it("a failed spot save says it under that spot's own track, not in the status line", async () => {
@@ -1183,7 +1207,17 @@ describe("Today: Even checken is always open and a tap saves (v4 D1-D6)", () => 
 describe("Today: states (§10), same positions, only the words change", () => {
   it("night not in: outline stair 'Advies volgt', 'Gereedheid volgt', the arrival time, Nu ophalen, the check-in open with 'voorlopig advies'", async () => {
     setActiveLang("nl");
-    const fetch = serve(f.nightPending, f.homeFor(f.nightPending), (method, path) => (method === "POST" && path === "/api/sync" ? new Response(null, { status: 202 }) : undefined));
+    // ADR 0048 R29: the run is followed on GET /api/sync/status (the run that had ended before the tap is run 1; ours is run 2)
+    let posted = false;
+    const run = (id: number) => ({ id, trigger: "MANUAL", status: "SUCCEEDED", startedAt: "2026-12-08T05:00:00Z", finishedAt: "2026-12-08T05:01:00Z", error: null });
+    const fetch = serve(f.nightPending, f.homeFor(f.nightPending), (method, path) => {
+      if (method === "POST" && path === "/api/sync") {
+        posted = true;
+        return new Response(null, { status: 202 });
+      }
+      if (path === "/api/sync/status") return json({ enabled: true, disabledReason: null, running: false, lastRun: run(posted ? 2 : 1), streams: [] });
+      return undefined;
+    });
     const { container } = render(<TodayView />);
     await ready();
     expect(screen.getByRole("img", { name: "Advies: Advies volgt" })).toHaveAttribute("data-step", "0");
@@ -1205,10 +1239,12 @@ describe("Today: states (§10), same positions, only the words change", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nu ophalen" }));
     await waitFor(() => expect(fetch.mock.calls.some((c) => c[0] === "/api/sync" && c[1]?.method === "POST")).toBe(true));
     expect(await screen.findByRole("status")).toHaveTextContent("Bezig met ophalen.");
+    const statusReads = () => fetch.mock.calls.filter((c) => c[0] === "/api/status").length;
+    const before = statusReads();
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4100);
+      await vi.advanceTimersByTimeAsync(3100); // one beat: the run is over, the page is read once
     });
-    expect(fetch.mock.calls.filter((c) => c[0] === "/api/status").length).toBeGreaterThanOrEqual(2);
+    await waitFor(() => expect(statusReads()).toBe(before + 1));
   });
 
   it("night missing: 'Geen slaap ontvangen' in Herstel and Slaap, no pending mark", async () => {
@@ -1322,6 +1358,17 @@ describe("Today: states (§10), same positions, only the words change", () => {
 });
 
 describe("Today: loading, error, unreachable", () => {
+  // #223: the bands alone say nothing when the read takes long; the words are drawn once and spoken once.
+  it("a long load says in words what it waits for, after a delay and without a second spoken line", () => {
+    const { container } = render(<TodayLoading />);
+    const line = container.querySelector(".v3-top .v3-loading") as HTMLElement;
+    expect(line).toHaveTextContent("Loading today…");
+    expect(line).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Loading today…");
+    const css = readFileSync(resolve(__dirname, "../../components/status/status.css"), "utf8");
+    expect(css).toMatch(/\.v3-loading \{[^}]*animation: v4-fade 200ms ease-out 1500ms both;/);
+  });
+
   it("an error answer shows the problem and a retry that reads again", async () => {
     const fetch = serve(f.morning, f.homeFor(f.morning), (_m, path) => (path === "/api/status" ? json({}, 500) : undefined));
     render(<TodayView />);

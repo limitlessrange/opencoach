@@ -60,7 +60,6 @@ interface WorkoutsScreenDict {
     val hrExplain: String
     val hrExplainNoZones: String
     fun hrPeak(bpm: String, minute: Int): String
-    fun hrA11y(type: String, minutes: Int, max: String, minute: Int): String
     val noHr: String
     val zonesTitle: String
     fun zone(i: Int): String
@@ -175,8 +174,6 @@ object WorkoutsScreenNl : WorkoutsScreenDict {
     override val hrExplain = "De lijn is je hartslag tijdens de training. De grijze vlakken zijn zone 4 en 5, de zware minuten."
     override val hrExplainNoZones = "De lijn is je hartslag tijdens de training."
     override fun hrPeak(bpm: String, minute: Int) = "Je hoogste hartslag, $bpm bpm, kwam na $minute minuten."
-    override fun hrA11y(type: String, minutes: Int, max: String, minute: Int) =
-        "Hartslag tijdens $type, $minutes minuten. Zone 4 en 5 grijs. Hoogste $max na $minute minuten."
     override val noHr = "Bij deze training is geen hartslag opgenomen."
     override val zonesTitle = "Tijd per zone"
     override fun zone(i: Int) = "Zone $i"
@@ -298,8 +295,6 @@ object WorkoutsScreenEn : WorkoutsScreenDict {
     override val hrExplain = "The line is your heart rate during the workout. The grey areas are zones 4 and 5, the hard minutes."
     override val hrExplainNoZones = "The line is your heart rate during the workout."
     override fun hrPeak(bpm: String, minute: Int) = "Your highest heart rate, $bpm bpm, came after $minute minutes."
-    override fun hrA11y(type: String, minutes: Int, max: String, minute: Int) =
-        "Heart rate during $type, $minutes minutes. Zones 4 and 5 grey. Highest $max after $minute minutes."
     override val noHr = "No heart rate was recorded for this workout."
     override val zonesTitle = "Time in zones"
     override fun zone(i: Int) = "Zone $i"

@@ -42,14 +42,13 @@ final class ShellBus: ObservableObject {
         default: return nil
         }
     }
-    /// The shell's tint: Volt keeps the asset (`AccentColor` = Volt `accent-text` in four variants); Flare and Pulse take their `accentText` from the
-    /// shared colours for the current appearance (dark/light, Increase Contrast), so no hex lives in Swift.
+    /// The shell's tint: every accent (Volt too: the `AccentColor` asset does not know the app's own switch) takes its `accentText` from the shared colours
+    /// for the current appearance (dark/light, Increase Contrast or "Grote letters en veel contrast"), so no hex lives in Swift (#92).
     var tint: Color {
-        if accent == "VOLT" { return Color("AccentColor") }
         let name = accent
+        let large = largeText
         return Color(uiColor: UIColor { traits in
-            let argb = ScreenViewControllerKt.AccentTextArgb(accent: name, dark: traits.userInterfaceStyle == .dark, highContrast: traits.accessibilityContrast == .high)
-            return UIColor(red: CGFloat((argb >> 16) & 0xFF) / 255, green: CGFloat((argb >> 8) & 0xFF) / 255, blue: CGFloat(argb & 0xFF) / 255, alpha: 1)
+            uiColor(argb: ScreenViewControllerKt.AccentTextArgb(accent: name, dark: traits.userInterfaceStyle == .dark, highContrast: traits.accessibilityContrast == .high || large))
         })
     }
     /// ADR 0034 section 1.3: "energy" once after the first display answer when Energie is the start screen; the Shell takes it.
@@ -83,14 +82,33 @@ final class ShellBus: ObservableObject {
 }
 
 /** The three domain pages share one switcher in the navigation bar (D23). */
-private let domains = ["presteren", "herstel", "slaap"]
+private let domains = RouteDecision.domains
 
-/// The canvas (v5-3 `bg`: dark #0B0E14, light #F2F5F8), behind Compose's first frame and as the opaque bar background (R3; R20 not done).
-/// The name is from v4 (stone); the values are Floodlight & Cobalt's (docs/design/v5/v5-3-floodlight-cobalt.md §2).
-let stoneBg = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x0B / 255, green: 0x0E / 255, blue: 0x14 / 255, alpha: 1) : UIColor(red: 0xF2 / 255, green: 0xF5 / 255, blue: 0xF8 / 255, alpha: 1) }
+/// #92 (p1-app-rulings): the shell's colours are the page's: Kotlin owns the values (`ShellBgArgb`, `ShellSurfaceArgb`, `AccentTextArgb`, from the four
+/// palettes of `Colors.kt`), Swift only picks the palette: dark or light from the trait, high contrast from the system's Increase Contrast OR the
+/// app's "Grote letters en veel contrast" (`largeText`), as Compose's `PlatformA11y.withLargeText` does. No hex lives here.
+private func uiColor(argb: Int64) -> UIColor {
+    UIColor(red: CGFloat((argb >> 16) & 0xFF) / 255, green: CGFloat((argb >> 8) & 0xFF) / 255, blue: CGFloat(argb & 0xFF) / 255, alpha: 1)
+}
+
+/// The canvas (`bg`), behind Compose's first frame and as the opaque bar background (R3).
+func shellBg(largeText: Bool) -> UIColor {
+    UIColor { traits in
+        uiColor(argb: ScreenViewControllerKt.ShellBgArgb(dark: traits.userInterfaceStyle == .dark, highContrast: traits.accessibilityContrast == .high || largeText))
+    }
+}
+
+/// The panel (`surface`) of a native list on the canvas.
+func shellSurface(largeText: Bool) -> UIColor {
+    UIColor { traits in
+        uiColor(argb: ScreenViewControllerKt.ShellSurfaceArgb(dark: traits.userInterfaceStyle == .dark, highContrast: traits.accessibilityContrast == .high || largeText))
+    }
+}
 
 @main
 struct OpenCoachApp: App {
+    /// ADR 0050: Apple's device token and the notification center's delegate (taps, banners with the app open).
+    @UIApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
     @StateObject private var bus = ShellBus()
     private var words: [String: String] { bus.words }
 
@@ -139,6 +157,13 @@ struct OpenCoachApp: App {
 struct Root: View {
     @State private var auth = "checking"
     @State private var observation: AuthObservation?
+    /// ADR 0050 A6: a tap on a notification that comes while nobody is logged in is dropped, never kept for a later login.
+    @ObservedObject private var taps = PushTapInbox.shared
+
+    private func dropTapWhenLoggedOut() {
+        guard let tap = taps.current() else { return }
+        if PushTapRules.step(auth: auth, onboarding: false, sheetBusy: false, dirty: false) == .drop { taps.finish(tap) }
+    }
 
     var body: some View {
         Group {
@@ -158,9 +183,14 @@ struct Root: View {
         }
         .onAppear {
             guard observation == nil else { return }
+            // ADR 0050 A4: before the login check, not in the Shell: a login the server refuses at a cold start must find the bridge to forget the keys,
+            // the registration and the lock screen, and `AppForeground` (the start check) must find it too.
+            ScreenViewControllerKt.SetDevicePush(push: DevicePushImpl.shared)
             observation = ScreenViewControllerKt.ObserveAuth { state in auth = state }
             ScreenViewControllerKt.StartAuth()
         }
+        .onChange(of: auth) { _, _ in dropTapWhenLoggedOut() }
+        .onChange(of: taps.pending) { _, _ in dropTapWhenLoggedOut() }
         .onDisappear {
             observation?.cancel()
             observation = nil
@@ -182,7 +212,7 @@ struct MustChangeView: View {
                 .ignoresSafeArea()
                 .navigationTitle(words["firstLoginTitle"] ?? "")
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(Color(uiColor: stoneBg), for: .navigationBar)
+                .toolbarBackground(Color(uiColor: shellBg(largeText: bus.largeText)), for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
@@ -243,7 +273,9 @@ struct ModelPickerPage: View {
     @State private var observation: AuthObservation?
     @State private var query = ""
 
-    private static let surface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0x16 / 255, green: 0x18 / 255, blue: 0x16 / 255, alpha: 1) : UIColor.white })
+    @EnvironmentObject private var bus: ShellBus
+    /// #92: the page's `surface` of the four palettes (the #161816 here was from an older design).
+    private var surface: Color { Color(uiColor: shellSurface(largeText: bus.largeText)) }
 
     var body: some View {
         let shown = (ScreenViewControllerKt.ModelPickerVisible(query: query) as [String])
@@ -262,7 +294,7 @@ struct ModelPickerPage: View {
                 }
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(state?.current.isEmpty == true ? .isSelected : [])
-                .listRowBackground(Self.surface)
+                .listRowBackground(surface)
             }
             ForEach(shown, id: \.self) { id in
                 Button {
@@ -277,17 +309,17 @@ struct ModelPickerPage: View {
                 }
                 .foregroundStyle(.primary)
                 .accessibilityAddTraits(id == state?.current ? .isSelected : [])
-                .listRowBackground(Self.surface)
+                .listRowBackground(surface)
             }
             Button(words["model.other"] ?? "") {
                 ScreenViewControllerKt.ModelPickerOther(query: query)
                 close()
             }
             .foregroundStyle(.primary)
-            .listRowBackground(Self.surface)
+            .listRowBackground(surface)
         }
         .scrollContentBackground(.hidden)
-        .background(Color(uiColor: stoneBg))
+        .background(Color(uiColor: shellBg(largeText: bus.largeText)))
         .searchable(text: $query, prompt: words["model.search"] ?? "")
         .onAppear {
             if observation == nil { observation = ScreenViewControllerKt.ObserveModelPicker { s in state = s } }
@@ -355,6 +387,14 @@ struct Shell: View {
     /// ADR 0024 §4.2: the Vandaag line asked for the Coach composer's focus; it is handed to Compose only once the Coach tab is on
     /// screen (a Coach ComposeView that already exists is hidden until then and would take the request without being able to focus).
     @State private var coachFocusPending = false
+    /// ADR 0050 A6: a tap on a notification waits here until the shell may open its page (`PushTapRules`); [pushAsk] is the url of one that asks first (a form is open).
+    @ObservedObject private var taps = PushTapInbox.shared
+    @State private var pushAsk: PushAsk?
+    /// The tap whose page Kotlin has not answered yet (the functions are not read), with where the person was when it began; and whether a recheck is already planned.
+    @State private var pushAsking: PushTapAsking?
+    @State private var pushRecheck = false
+    /// A tap opened a page in this Shell: the start screen Energie no longer applies (it is the person's choice of page that wins).
+    @State private var pushOpened = false
     private static let scanner = ScannerImpl()
     /// ADR 0029: the camera and the photo library behind the "Foto" buttons (Beschrijven and the Coach composer).
     private static let photoPicker = PhotoPickerImpl()
@@ -364,6 +404,11 @@ struct Shell: View {
     @Environment(\.scenePhase) private var scenePhase
     /// ADR 0024 §4.1: on regular width (iPad) the toolbar trio has no spacer and the order `+` · Coach · Instellingen.
     @Environment(\.horizontalSizeClass) private var sizeClass
+
+    /// #90: the domain switcher stands in the page, not in the bar (`DomainSwitcher.inPage`).
+    private var domainSwitcherInPage: Bool {
+        DomainSwitcher.inPage(compact: sizeClass == .compact, accessibilitySize: typeSize.isAccessibilitySize, largeText: bus.largeText)
+    }
 
     /// `-initialTab` (README): a tab key; the pages that left the tab bar start on Vandaag with that page pushed.
     private static func startTab() -> AppTab {
@@ -379,17 +424,36 @@ struct Shell: View {
     }
 
     /// The tab bar: Kotlin's keys in its order; on a phone-width window Week leaves it when Energie, Eten and Week would make six (ADR 0034 section 1.2).
-    private var tabs: [AppTab] { AppTab.visible(bus.keys, compact: sizeClass == .compact) }
+    /// #93: also in a regular window under 1000 pt (iPad portrait, Split View, Stage Manager): five at most, so no tab hides behind a chevron.
+    private var tabs: [AppTab] { AppTab.visible(bus.keys, compact: AppTab.fiveAtMost(compact: sizeClass == .compact, width: windowWidth)) }
+    @State private var windowWidth: CGFloat = 0
 
     /// ADR 0034 section 1.3: the app opens on Energie when it is the start screen: once, unless the person already chose another tab.
     private func applyLaunchTab() {
         guard bus.launchTab == "energy", tabs.contains(.energy) else { return }
-        if tab == .today && sheets.active == nil && (paths[.today] ?? []).isEmpty { tab = .energy }
+        // ADR 0050 A6: a tap on a notification (waiting, or already opened) chose its own page: the start screen is used up without taking it away.
+        let tapHandled = pushOpened || taps.current() != nil
+        if LaunchTabRules.switchesToEnergy(tab: tab, sheetUp: sheets.active != nil, todayPathEmpty: (paths[.today] ?? []).isEmpty, tapHandled: tapHandled) { tab = .energy }
         bus.launchTab = nil
         ScreenViewControllerKt.TakeLaunchTab()
     }
 
+    // Two bodies: with the push modifiers on the same chain the type checker gave up (`shell` is the old body, unchanged).
     var body: some View {
+        shell
+            // ADR 0050 A6: a tap on a notification (also the one that started the app): opened when the rules say so; the first-run flow closing is such a moment.
+            .onChange(of: taps.pending, initial: true) { _, _ in handlePushTap() }
+            // The flow closing: its landing tab first (not when a tap waits: that page wins), then the tap, in this order only.
+            .onChange(of: bus.onboardingShow) { old, shown in
+                let answer = shown ? "" : ScreenViewControllerKt.OnboardingLanding()
+                if old && !shown, let landing = OnboardingFlow.landing(answer, tapWaiting: taps.current() != nil) { tab = landing }
+                if !shown { handlePushTap() }
+            }
+            // A form that was saving has finished: a tap that waited for it goes on.
+            .onChange(of: saving) { _, now in if !now { handlePushTap() } }
+    }
+
+    private var shell: some View {
         TabView(selection: $tab) {
             ForEach(tabs) { t in
                 Tab(words[t.rawValue] ?? t.rawValue, systemImage: t.symbol, value: t) {
@@ -401,6 +465,7 @@ struct Shell: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .tint(bus.tint)
         .onAppear {
             ScreenViewControllerKt.TodayAppeared()
@@ -424,6 +489,7 @@ struct Shell: View {
                     if offered.boolValue {
                         FeedbackCaptureBarController.shared.show(
                             words: ScreenViewControllerKt.ShellWords(),
+                            tint: bus.tint,
                             onNotNow: { ScreenViewControllerKt.FeedbackCaptureDrop() },
                             onAccept: { openFeedbackWithCapture() }
                         )
@@ -529,6 +595,8 @@ struct Shell: View {
         // ADR 0021: Week polls a draft only while it is on screen (its root or a pushed week, no sheet over it).
         .onChange(of: weekVisible, initial: true) { _, v in ScreenViewControllerKt.WeekVisible(visible: v) }
         .onChange(of: todayVisible, initial: true) { _, v in ScreenViewControllerKt.TodayVisible(visible: v) }
+        // #90: one answer for the bar and for the page, so the domain switcher is in exactly one of them.
+        .onChange(of: domainSwitcherInPage, initial: true) { _, v in ScreenViewControllerKt.DomainSwitcherInPage(inPage: v) }
         // ADR 0034 section 11.2 (E11b): the Energie poll runs only while that screen is on show (a read at once when it comes back).
         .onChange(of: energyVisible, initial: true) { _, v in ScreenViewControllerKt.EnergyVisible(visible: v) }
         .sheet(item: $sheets.active, onDismiss: sheetDismissed) { s in sheetContent(s) }
@@ -537,14 +605,10 @@ struct Shell: View {
         .fullScreenCover(isPresented: Binding(get: { bus.onboardingShow }, set: { _ in })) {
             OnboardingCover(words: words, step: bus.onboardingStep, tint: bus.tint)
         }
-        // The flow closed: Vandaag, or the Coach tab when step 3 finished with the coach switched on.
-        .onChange(of: bus.onboardingShow) { old, new in
-            if old && !new { tab = OnboardingFlow.landing(ScreenViewControllerKt.OnboardingLanding()) }
-        }
         // Discarding a draft asks through the native action sheet (D12, D38).
         .confirmationDialog(
             words["discardConfirm"] ?? "",
-            isPresented: Binding(get: { discard != nil }, set: { if !$0 { discard = nil } }),
+            isPresented: discardShown,
             titleVisibility: .visible,
             presenting: discard
         ) { ask in
@@ -559,6 +623,108 @@ struct Shell: View {
         // ⌘[ back (D19; ADR 0024 §2 amended): a hidden shortcut, no menu item (there is no "back" word); the bar's back is the visible control.
         .background(backShortcut)
         .onChange(of: bus.command?.1) { _, _ in if let c = bus.command?.0 { run(c) } }
+    }
+
+    // Split out of `body`: with the two push modifiers added the type checker gave up on the whole chain.
+    private var discardShown: Binding<Bool> {
+        Binding(get: { discard != nil }, set: { if !$0 { discard = nil } })
+    }
+
+    // ---- ADR 0050 A6: taps on notifications ----
+
+    /// One round for the tap in the inbox, by the same rules every time (a sheet opened, a form saving, the first-run flow, the functions not read yet):
+    /// the tap leaves the inbox only when it is opened, asked about, ignored or dropped. Anything that may change the answer calls this again.
+    private func handlePushTap() {
+        guard let tap = taps.current() else { pushAsking = nil; return }
+        if PushTapRules.wentElsewhere(pushAsking, tap: tap, screen: currentScreen) {
+            taps.finish(tap)
+            pushAsking = nil
+            return
+        }
+        var settingsUp = false
+        if case .settings = sheets.active { settingsUp = true }
+        switch PushTapRules.step(auth: "ready", onboarding: bus.onboardingShow, sheetBusy: sheets.busy, dirty: formDirty, saving: saving, settingsUp: settingsUp, url: tap.url) {
+        case .wait, .drop:
+            return
+        case .ignore:
+            taps.finish(tap)
+        case .open:
+            askKotlin(tap)
+        case .openAfterSheet:
+            // The tap stays in the inbox; the sheet goes and the command asks again.
+            if let now = sheets.command(.pushTap(tap.url), dirty: false) { perform(now) }
+        case .askFirst:
+            taps.finish(tap)
+            pushAsk = PushAsk(url: tap.url, codes: PushTapRules.codesOnScreen(sheetTop: sheetPath.last?.key, dirty: formDirty))
+        }
+    }
+
+    /// The page of the tap (Kotlin maps it: the list, a function that is off, Vandaag for anything else). While the functions are not read yet the tap stays and
+    /// this asks again every half second; after `PushTapRules.waitSeconds` it opens what the app holds. A person who went elsewhere meanwhile is respected.
+    private func askKotlin(_ tap: PushTapInbox.Tap) {
+        let round = PushTapRules.round(pushAsking, tap: tap, now: Date(), screen: currentScreen)
+        pushAsking = round.asking
+        let page = PushTapPage(token: ScreenViewControllerKt.PushTapTarget(url: tap.url, giveUp: round.giveUp))
+        if page == .wait {
+            scheduleRecheck()
+            return
+        }
+        taps.finish(tap)
+        pushAsking = nil
+        showPushPage(page)
+    }
+
+    private var currentScreen: String {
+        PushTapRules.screen(tab: tab, depths: AppTab.allCases.map { (paths[$0] ?? []).count }, sheetBusy: sheets.busy)
+    }
+
+    private func scheduleRecheck() {
+        guard !pushRecheck else { return }
+        pushRecheck = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            pushRecheck = false
+            handlePushTap()
+        }
+    }
+
+    private func showPushPage(_ page: PushTapPage) {
+        // The tap's page is the person's choice: the start screen (Energie) is used up here, without taking the page away.
+        pushOpened = true
+        applyLaunchTab()
+        switch page {
+        case .today, .wait:
+            setPath(.today, [])
+            tab = .today
+        case .weight:
+            // Gewicht has no tab: it is pushed on Vandaag, like Vandaag's own readout does.
+            setPath(.today, [])
+            tab = .today
+            push(Route(key: "weight", arg: ""), in: .today)
+        case .dagboekBody:
+            showDagboek("body")
+        case .settings:
+            perform(.settings)
+        case .energy:
+            if tabs.contains(.energy) {
+                setPath(.energy, [])
+                tab = .energy
+            } else {
+                showPushPage(.today)
+            }
+        case .workouts:
+            ScreenViewControllerKt.VerloopSelectWorkouts()
+            setPath(.days, [])
+            tab = .days
+        case .verloop:
+            setPath(.days, [])
+            tab = .days
+        case .workout(let id):
+            // The workout is pushed on Verloop; "Hoe ging het?" stands directly under its title, so `?feel=1` needs no scroll.
+            setPath(.days, [])
+            tab = .days
+            push(Route(key: "workout", arg: String(id)), in: .days)
+        }
     }
 
     // ---- R11 commands ----
@@ -588,6 +754,10 @@ struct Shell: View {
         case .settings:
             rememberPageBehindSettings()
             present(.settings(""))
+        case .pushTap(let url):
+            // The sheet has gone: the tap that waited (or the one "Gooi weg" took out of the inbox) goes through the rules again.
+            if let back = PushTapRules.resume(current: taps.current(), url: url) { taps.offer(back) }
+            handlePushTap()
         }
     }
 
@@ -693,6 +863,11 @@ struct Shell: View {
         case .sheet(let s): present(s)
         case .command(let c): perform(c)
         case .none: break
+        }
+        // ADR 0050 A6: the sheet went another way (a save that closes it, Klaar) while the tap's question stood: the question is gone and the tap goes on.
+        if let url = PushAsk.take(&pushAsk) {
+            taps.offer(url)
+            handlePushTap()
         }
     }
 
@@ -805,7 +980,28 @@ struct Shell: View {
         content
             .sheet(item: $safari) { item in SafariView(url: item.url).ignoresSafeArea() }
             .background { confirmDialog(cancel: cancel) }
+            .background { pushAskDialog }
             .tint(bus.tint)
+    }
+
+    /// ADR 0050 A6: a tap on a notification while a form with unsaved edits is open asks first, as any other way out does (the sheet's own dialog, like
+    /// `confirmDialog`: a dialog of the page behind the sheet would not show). The words are the form's own (Tweede stap with its codes on screen has its
+    /// own page words), and "Gooi weg" does what that form's own way out does before the sheet closes and the page opens; "Blijf bewerken" drops the tap.
+    private var pushAskDialog: some View {
+        Color.clear.confirmationDialog(
+            words[pushAsk?.titleKey ?? "formDiscardTitle"] ?? "",
+            isPresented: Binding(get: { pushAsk != nil }, set: { if !$0 { pushAsk = nil } }),
+            titleVisibility: .visible,
+            presenting: pushAsk
+        ) { ask in
+            Button(words[ask.discardKey] ?? "", role: .destructive) {
+                pushAsk = nil
+                // The profile form pushed inside Settings cancels as its own Annuleren does (as a sheet of its own it is cancelled when that sheet goes).
+                if PushTapRules.cancelsCoachForm(path: sheetPath) { ScreenViewControllerKt.CoachFormCancel() }
+                if let now = sheets.command(.pushTap(ask.url), dirty: false) { perform(now) }
+            }
+            Button(words[ask.stayKey] ?? "", role: .cancel) {}
+        }
     }
 
     /// Settings (D21, R8): Instellingen · Klaar; its pages and forms push in this sheet's stack; it cannot be dragged away while a
@@ -864,10 +1060,28 @@ struct Shell: View {
         } else if formRoutes.contains(r.key) {
             formPage(r, root: false)
         } else {
+            // ADR 0049 §3.6 (#47): Tweede stap holds its page while the ten recovery codes are on screen (the page registers its hold with the form
+            // registry, so `formDirty` is true exactly then). The back button is hidden, which also turns off the edge swipe; the sheet cannot be swiped
+            // away (`interactiveDismissDisabled(formDirty)` of the settings sheet); our own back button asks `second.codesLeave` first.
+            let held = PushTapRules.codesOnScreen(sheetTop: r.key, dirty: formDirty)
             ComposeScreen(route: r, onNavigate: sheetNavigate, onBack: { _ = sheetPath.popLast() }, onSettings: {}, onTitle: { t in titles[r] = t })
                 .ignoresSafeArea()
                 .navigationTitle(title(r))
                 .navigationBarTitleDisplayMode(.inline)
+                .navigationBarBackButtonHidden(held)
+                .toolbar {
+                    if held {
+                        ToolbarItem(placement: .cancellationAction) {
+                            // While "Aanzetten" or "Nieuwe herstelcodes" runs the page reports `saving`: the button waits, without a question.
+                            Button(words["secondBack"] ?? "") { askDiscard(r) }
+                                .disabled(saving)
+                                .confirmationDialog(words["secondCodesLeave"] ?? "", isPresented: discardBinding(r), titleVisibility: .visible) {
+                                    Button(words["secondCodesDone"] ?? "", role: .destructive) { _ = sheetPath.popLast() }
+                                    Button(words["secondCodesStay"] ?? "", role: .cancel) {}
+                                }
+                        }
+                    }
+                }
         }
     }
 
@@ -1159,6 +1373,7 @@ struct Shell: View {
     private var optInSheet: some View {
         NavigationStack { optInPage(root: true) }
             .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
+            .background { pushAskDialog }
             .tint(bus.tint)
     }
 
@@ -1198,7 +1413,14 @@ struct Shell: View {
                 present(.form(next))
                 return
             }
-            switch RouteDecision.of(next, from: t, onTodayRoot: t == .today && r.key == "today" && r.arg.isEmpty, weekInBar: tabs.contains(.week)) {
+            switch RouteDecision.of(next, from: t, onTodayRoot: t == .today && r.key == "today" && r.arg.isEmpty, weekInBar: tabs.contains(.week), top: r) {
+            case .replaceTop:
+                // #90: the in-page switcher replaces the domain page (the bar's picker did the same), no extra back step.
+                guard var p = paths[t], !p.isEmpty else { push(next, in: t); return }
+                p[p.count - 1] = next
+                var tx = Transaction()
+                tx.disablesAnimations = true
+                withTransaction(tx) { paths[t] = p }
             case .selectTab(let other, let focus):
                 // ADR 0025 §7: the coach's `food:<date>` link: the Eten tab on that day.
                 if other == .food && !next.arg.isEmpty { ScreenViewControllerKt.FoodShowDay(date: next.arg) }
@@ -1482,7 +1704,7 @@ struct Shell: View {
         // slides under it (R3).
         .ignoresSafeArea()
         // R3: an opaque `bg` bar on every page.
-        .toolbarBackground(Color(uiColor: stoneBg), for: .navigationBar)
+        .toolbarBackground(Color(uiColor: shellBg(largeText: bus.largeText)), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         if root {
             // R3: an .inlineLarge system-font title (Compose scrolling is not a UIScrollView, so a .large title would never
@@ -1496,8 +1718,8 @@ struct Shell: View {
                 .navigationTitle(title(r))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    if isDomain {
-                        // D23: the domain switcher in the principal slot; switching replaces the page, back returns where it came from.
+                    if isDomain && !domainSwitcherInPage {
+                        // D23: the domain switcher in the principal slot (iPad, normal text; #90: elsewhere the page draws its own, the bar has the title); switching replaces the page, back returns where it came from.
                         ToolbarItem(placement: .principal) {
                             Picker(words["domainPicker"] ?? "", selection: Binding(
                                 get: { domainKey },
@@ -1527,6 +1749,8 @@ struct ComposeScreen: UIViewControllerRepresentable {
     let onBack: () -> Void
     let onSettings: () -> Void
     var onTitle: (String) -> Void = { _ in }
+    /// #92: the canvas follows Increase Contrast and the app's own large-text switch, also on a page that is already open.
+    @EnvironmentObject private var bus: ShellBus
 
     func makeUIViewController(context: Context) -> UIViewController {
         let vc = ScreenViewControllerKt.ScreenViewController(
@@ -1538,11 +1762,13 @@ struct ComposeScreen: UIViewControllerRepresentable {
             onTitle: onTitle
         )
         // The stone canvas behind Compose's first frame (no white flash under the bars).
-        vc.view.backgroundColor = stoneBg
+        vc.view.backgroundColor = shellBg(largeText: bus.largeText)
         return vc
     }
 
-    func updateUIViewController(_ controller: UIViewController, context: Context) {}
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        controller.view.backgroundColor = shellBg(largeText: bus.largeText)
+    }
 }
 
 /// Spike check 5: milliseconds from process start to the run loop after the first root appearance (unified log).
@@ -1563,7 +1789,9 @@ enum StartClock {
 
 struct ComposeRoot: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        // ADR 0050 A4: the same bridge as `Root` sets, before this chrome starts its own login check.
+        ScreenViewControllerKt.SetDevicePush(push: DevicePushImpl.shared)
+        return MainViewControllerKt.MainViewController()
     }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {}

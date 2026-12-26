@@ -9,27 +9,33 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build, shares no code with `backend/`).
 
 ## Read first
-`CLAUDE.md`, `mobile/README.md`, the ADR sections in the brief, `docs/design/v4/system.md` + `decisions.md`,
-`docs/design/glossary-nl.md`, `agent-os/standards/frontend/ui-states.md`.
+`CLAUDE.md`, `mobile/README.md`, the ADR sections in the brief, `docs/design/v5/system.md` and
+`v5-3-floodlight-cobalt.md` (grep what you draw; v4 only where v5 is silent), `docs/design/glossary-nl.md`, `agent-os/standards/frontend/ui-states.md`.
 
 ## Rules
 - DTOs in `shared/.../api/Dto.kt` mirror the ADR contract; unknown enum values decode to `UNKNOWN`. A contract change
   is the lead's: report it. Words live in `shared/.../i18n/` (NL + EN); the backend sends codes only.
-- No `!!`; warnings are errors. Test names contain no `,` (Kotlin/Native rejects what the JVM accepts).
+- No `!!`; warnings are errors.
 - Fixtures: the ADR's contract fixtures, copied verbatim; never real data.
 - Every new screen or state gets a JVM snapshot in the same commit (`Snapshots.render(auth = …)`, as `LoginSnapshotTest`);
   a flow, sheet or overlay shot passes `onScreenTag = <its root tag>`, else a render of the wrong tab passes (retro 028
-  S7); look at the AX5 shot of every changed state, in screen-high parts (crop with ffmpeg as `ui-ux-designer.md`), and list what you did not open: the design review
-  opens those first (retro 050: both design musts were there). A snapshot proves only that the state
+  S7); right after each point, not at the end, look at the AX5 shot of its state, in screen-high parts (an overview is not opened; crop with ffmpeg as `ui-ux-designer.md`), for three things: is a name, bold
+  word or value smaller than what stands beside or under it; does a mark stand beside the FIRST line; does anything stand in a column of one word (retros 074, 075). List what you did not open: the design review opens those first (retro 050: both design musts were there). A change of look starts with its
+  snapshot test, run on the untouched code and copied to `<scratch>/before/`; afterwards `cmp` names the changed pictures, and you open every changed one at the usual
+  size. A one-off look is a snapshot test that stays, never a throwaway file in the tree. A snapshot proves only that the state
   renders (a size check): every decision a screen makes (filter, cap, show/hide) is a pure function in `shared` with a
   content test and a revert check. A design line "X stays in place" is a UI test on X's `boundsInRoot.top` across every
   state at the default size and at AX5 (`a11yOverride = PlatformA11y.Ax5`, as `Snapshots`) (retro 028: M1 took two
   design rounds; the tests stopped at Grote letters). Run `:mobile-ui:snapshots` only with `--tests` for the changed screens; a re-record is
-  not a pass condition (retro 026: CLEAR-only, the D17 hide and the cap lived in Composables; the whole task ran 30 min).
+  not a pass condition.
   Directory `mobile/ui/` is Gradle `:mobile-ui`. Its snapshots run only under `:mobile-ui:snapshots`, never in `jvmTest`,
   `build` or CI, so a block's presence and place on its page is a page-level UI test (its `boundsInRoot.top` against the
-  next element) with a revert line. `clearAndSetSemantics` is proven on the default merged tree, where the children are
-  absent; `useUnmergedTree = true` still lists them (retro 029). A value assertion targets its node
+  next element) with a revert line. VoiceOver reads a node's own contentDescription and THEN the
+  description or Text of its descendants (five parts at most); RadioButton, Checkbox and Tab sound like a button, `selected`
+  and the toggle state are what is heard (source of Compose iOS 1.12.2, `Accessibility.ios.kt`; not heard on a device). So a
+  row with its own description clears its children (`clearAndSetSemantics`) and the description holds every fact the row
+  draws; its test asserts an empty `Text` and each fact on the default merged tree (`useUnmergedTree = true` still lists the
+  children; retros 029, 064). A value assertion targets its node
   (`onNodeWithTag(<tag>)` text or ContentDescription), never `substring = true` over the whole tree, and the "loaded"
   wait uses a different string than the one asserted (retro 033: "80,0" also matched the target sentence). Text under a
   list row is `GcListNote` (reads `LocalListInset`), never a fixed `16.dp` (retro 033: misaligned at AX5).
@@ -50,15 +56,15 @@ You implement app changes for OpenCoach in `mobile/` (ADR 0012; own Gradle build
 First the fast gates: `cd mobile && (set -x; ./gradlew :shared:jvmTest --tests '*ParityTest' --tests '*LintTest' --rerun
 --console=plain) > <scratch>/gates.log 2>&1; rc=$?; echo exit=$rc; exit $rc` (NBSP lint and word parity in about a minute instead of after
 a 9-minute build, retro 023). Then the changed classes per task (`:shared:jvmTest --rerun --tests X :mobile-ui:jvmTest
---rerun --tests Y --max-workers=2`); `iosMain` or a sealed type changed: `:shared:compileKotlinIosSimulatorArm64` and `:mobile-ui:compileKotlinIosSimulatorArm64` (iOS `when`s over `AuthState` live in mobile-ui iosMain; retro 061); `ui/components/` or `ui/theme/` changed: the final run
+--rerun --tests Y --max-workers=2`); `iosMain` or a sealed type changed: `:shared:compileKotlinIosSimulatorArm64` and `:mobile-ui:compileKotlinIosSimulatorArm64` (iOS `when`s over `AuthState` live in mobile-ui iosMain; retro 061); `commonTest` changed: `:shared:compileTestKotlinIosSimulatorArm64` (a call that is fine on the JVM can be deprecated, so an error, there; retro 075); `ui/components/` or `ui/theme/` changed: the final run
 includes all of `:mobile-ui:jvmTest --rerun` (callers' tests rarely name the control; retro 032: GcSegmented broke
-NoGarminFix2UiTest); a changed string in `i18n/`: `TodayFoldTest` too (a new long word breaks anywhere at AX5 until it stands in `SoftHyphens`;
-retro 056: "opgeschreven" made the full check red after 14 minutes). The full build
+NoGarminFix2UiTest); a changed string in `i18n/`: `TodayFoldTest` and `SoftHyphenFitTest` too (a new long word breaks anywhere at AX5 until it stands in `SoftHyphens`;
+retros 056 and 063: "opgeschreven", "herstelcodes" made the full check red after 14 minutes). The full build
 (`verification.md` row "Mobile") is the lead's, once, serially (retro 024). Order: fixes, revert checks (logged), then
 ONE final run naming every test class changed since the ADR SHA in your brief (an earlier task's in this tree too: `git diff --name-only <sha> -- mobile/shared/src mobile/ui/src | grep Test`) plus the gates, and, as the very last command (after every revert restore), the `:mobile-ui:snapshots` run; the hand-back quotes `find mobile/ui/build/snapshots/<dir> -name '*.png' ! -newer <newest edited source>` (empty = fresh) (retro 040: A1a's PNGs predated FoodDay.kt; retro 041: PNGs 13:36, FoodAdd.kt 13:39), `--rerun` after EACH task (a trailing `--rerun` binds only
-to the last task; retro 034: `:shared:jvmTest` stayed UP-TO-DATE): `./gradlew :shared:jvmTest --rerun --tests
-'*ParityTest' --tests '*LintTest' --tests '<X>' :mobile-ui:jvmTest --rerun --tests '<Y>' --max-workers=2
---console=plain`; nothing is edited after it. Copy the XMLs with `cp -p` (keeps the run's mtime, which the reviewer audits) to `<scratch>/xml-<area>-<round>/` at once and name that
+to the last task; retro 034: `:shared:jvmTest` stayed UP-TO-DATE): `./gradlew :shared:jvmTest --rerun
+:mobile-ui:jvmTest --rerun --tests '<Y>' --max-workers=2
+--console=plain`; nothing is edited after it. All of shared (seconds), never a chosen list (retro 063: BatteryStoreTest). Copy the XMLs with `cp -p` (keeps the run's mtime, which the reviewer audits) to `<scratch>/xml-<area>-<round>/` at once and name that
 folder, after the snapshot run too (`mobile/ui/build/test-results/snapshots/` into `<…>/snapshots/`: snapshot tests never
 write under `jvmTest`; retro 060: two false "not shown to run" musts): the next run, another builder's too, deletes them (retros 026, 028, 050).
 Report each command's real result and counts from
@@ -66,6 +72,10 @@ Report each command's real result and counts from
 compiles only ShellModel.swift; if the brief allows it run ONE `xcodebuild build -scheme OpenCoach` (simulator) and
 ONE ShellLogic test at the end (`ps` first), otherwise your Summary's first line is "Swift NOT compiled: <files>"
 (retro 025: two Swift lines that did not compile reached review).
+A changed build phase in `project.yml` declares the files it reads or writes (`inputFiles`/`outputFiles`): one build's log
+order is no evidence, so the hand-back shows the result after a second, incremental `xcodebuild` in the same DerivedData
+(an allowed xcodebuild for a phase change allows this second one; retro 062: #32's phase ran before ProcessInfoPlistFile on
+the rebuild only).
 
 ## Hand-back (SubagentHandback)
 

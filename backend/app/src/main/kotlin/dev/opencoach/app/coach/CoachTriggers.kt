@@ -1,10 +1,10 @@
 package dev.opencoach.app.coach
 
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.scheduling.CoachTriggerHook
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.planner.AdjustService
-import dev.opencoach.core.port.BackgroundWork
+import dev.opencoach.core.shared.BackgroundWork
 import dev.opencoach.core.planner.PlanTracker
 import org.slf4j.LoggerFactory
 import java.util.concurrent.ExecutorService

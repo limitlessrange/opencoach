@@ -4,6 +4,11 @@ Status: accepted, 2026-12-20 (proposed 2026-12-18). The owner took the advice on
 Ja four times. The order is 0045 step 1 first (ports to their own feature), then steps 1 to 6 here, step 7 once `core/port` is
 empty, then step 8.
 
+Done, 2026-12-23: all eight steps. The knots of §4 are gone as well (ADR 0045 §7, "The end of `core`"), so `core` has no cycle. The
+lists and `tools/core-cycles.py` that this text names are removed. Newer than the text: `TurnsUnderWay` went to `chat`, the workout
+tools `BuilderTools` too. And §2's step 7 is done otherwise: `builder`, `coach` and `planner` write the profile through a small class
+`CoachProfiles`, not through `CoachProfileService`, whose `save` also adds ids and `madeFrom`: that would be new behaviour.
+
 ## Context
 ADR 0045 §6 step 2: "`planner` by subject (the profile, the meals, the coach context), with its own ADR". It estimated that
 the cycle would go to about 4 packages once the ports are with their features and `planner` is split.
@@ -168,8 +173,8 @@ Rule 3 checked on the end state: `workout` uses `plan` and no `planner` (step 4)
 - `chat` is the largest new package (7 files, 2622 lines); `ChatTools.kt` alone is 975.
 - Step 3 changes 0045 §1 (the language model in `coach`) and the exception in `CoreArchitectureTest` that names
   `coach.port`.
-- `tools/core-cycles.py` misses what a moved file imports itself; for this kind of step it gets a mode per declaration
-  (the lead's change, before step 1).
+- `tools/core-cycles.py` misses what a moved file imports itself. It stays as it is (the lead, 2026-12-23): the test sees the
+  classes and decides, and the steps of §3 are calculated already.
 - `git log --follow` for the history of a moved file, as with the pilot.
 
 ## Risks

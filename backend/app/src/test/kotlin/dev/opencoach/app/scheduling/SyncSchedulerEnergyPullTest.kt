@@ -1,8 +1,7 @@
 package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.config.SyncAvailabilityCheck
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.sync.BodyBatteryRefresh
 import dev.opencoach.core.sync.EnergyPullOutcome

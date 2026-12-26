@@ -1,9 +1,11 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.ALL_DATA_TABLES
 import dev.opencoach.app.support.TestPostgres
 import org.assertj.core.api.Assertions.assertThat
 import org.flywaydb.core.Flyway
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
@@ -32,6 +34,7 @@ import kotlin.io.path.relativeTo
  * The scanners are proved on fixtures first (a deliberately bad literal must fire), so a scanner that silently
  * matches nothing cannot pass.
  */
+@Tag("guard")
 class SqlUserIdHygieneTest {
 
     // ------------------------------------------------------------------------------------------- the main sources
@@ -45,18 +48,35 @@ class SqlUserIdHygieneTest {
         val checked = findings.filter { it.kind == SqlScanner.Kind.OK }
         assertThat(checked.map { it.file.substringAfterLast('/') }.toSet())
             .describedAs("files whose data-table SQL was checked")
-            .contains("JdbcWellnessRepository.kt", "JdbcActivityRepository.kt", "JdbcWorkoutQueries.kt", "GarminConnectionRepository.kt")
+            .contains("JdbcWellnessRepository.kt", "JdbcActivityRepository.kt", "JdbcWorkoutQueries.kt", "JdbcGarminConnectionRepository.kt")
         assertThat(checked.size).describedAs("data-table statements checked").isGreaterThan(MIN_STATEMENTS)
 
-        val problems = findings.filter { it.kind != SqlScanner.Kind.OK && SQL_ALLOW_LIST.keys.none { key -> it.key.startsWith(key) } }
+        val problems = findings.filter { it.kind != SqlScanner.Kind.OK && SQL_ALLOW_LIST.none { allowed -> allowed.covers(it) } }
         assertThat(problems)
             .describedAs(
                 "SQL on a data table without user_id (or not classifiable): name user_id for every table, or allow-list with a reason\n" +
                     problems.joinToString("\n") { "${it.kind} ${it.file}:${it.line}: ${it.detail}\n    ${it.sql.take(400)}" },
             )
             .isEmpty()
-        val unusedAllowList = SQL_ALLOW_LIST.keys.filter { key -> findings.none { it.kind != SqlScanner.Kind.OK && it.key.startsWith(key) } }
-        assertThat(unusedAllowList).describedAs("allow-list entries that match nothing any more").isEmpty()
+        val unusedAllowList = SQL_ALLOW_LIST.filter { allowed -> findings.none { it.kind != SqlScanner.Kind.OK && allowed.covers(it) } }
+        assertThat(unusedAllowList.map { it.piece }).describedAs("allow-list entries that match nothing any more").isEmpty()
+        assertThat(allowListProblems(findings)).describedAs("allow-listed statements without user_id").isEmpty()
+    }
+
+    @Test
+    fun `an allow-listed statement that lost its user_id is still reported`() {
+        val file = SQL_ALLOW_LIST.first { it.piece.contains("⟨date.column⟩ < :keepFrom") && it.piece.startsWith("DELETE") }.file
+        val without = SqlScanner.Finding(
+            SqlScanner.Kind.UNCLASSIFIABLE, file, 1, "DELETE FROM ⟨table.name⟩ WHERE 1 = 1 AND ⟨date.column⟩ < :keepFrom", "a table name from a template",
+        )
+        val with = without.copy(sql = "DELETE FROM ⟨table.name⟩ WHERE user_id = :userId AND ⟨date.column⟩ < :keepFrom")
+        assertThat(SQL_ALLOW_LIST.any { it.covers(with) }).isTrue()
+        assertThat(allowListProblems(listOf(with))).isEmpty()
+        // Without user_id the real entries (whose pieces name it) no longer cover the statement, so the main test lists it as a problem ...
+        assertThat(SQL_ALLOW_LIST.none { it.covers(without) }).isTrue()
+        // ... and an entry that did cover it would still be reported, because the statement names no user_id.
+        val lax = AllowedSql(file, "⟨date.column⟩ < :keepFrom", "a piece that does not name user_id")
+        assertThat(allowListProblems(listOf(without), listOf(lax))).hasSize(1)
     }
 
     @Test
@@ -78,7 +98,7 @@ class SqlUserIdHygieneTest {
     // ------------------------------------------------------------------------------------------- the schema (U19.2)
 
     @Test
-    fun `no user_id column has a default, on every data table and auth_session`() {
+    fun `no user_id column has a default, on every data table and the login tables`() {
         val postgres = TestPostgres.newDatabase()
         val source = DriverManagerDataSource(postgres.url, postgres.user, postgres.secret)
         Flyway.configure().dataSource(source).load().migrate()
@@ -86,7 +106,7 @@ class SqlUserIdHygieneTest {
             "SELECT table_name, column_default FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'user_id'",
         ) { rs, _ -> rs.getString("table_name") to rs.getString("column_default") }.toMap()
 
-        assertThat(defaults.keys).containsExactlyInAnyOrderElementsOf(ALL_DATA_TABLES + "auth_session")
+        assertThat(defaults.keys).containsExactlyInAnyOrderElementsOf(ALL_DATA_TABLES + "auth_session" + "second_factor" + "recovery_code")
         assertThat(defaults.filterValues { it != null }).describedAs("user_id columns with a default").isEmpty()
     }
 
@@ -132,20 +152,66 @@ class SqlUserIdHygieneTest {
         val backendRoot: Path = generateSequence(Path.of("").toAbsolutePath()) { it.parent }
             .first { Files.exists(it.resolve("settings.gradle.kts")) && Files.isDirectory(it.resolve("app")) }
 
-        val MAIN_DIRS = listOf("app/src/main/", "core/src/main/", "garmin-client/src/main/", "garmin-stub/src/main/")
+        val MAIN_DIRS = listOf("app/src/main/", "core/src/main/", "garmin-client/src/main/", "garmin-stub/src/main/", "push-relay/src/main/")
 
         /** Where switching roles or setting `garmincoach.user_id` belongs (ADR 0019 U2, U3, U16). */
         val ROLE_ALLOWED: Map<String, String> = mapOf(
-            "app/src/main/kotlin/dev/opencoach/app/persistence/UserScope.kt" to
+            "app/src/main/kotlin/dev/opencoach/app/scope/UserScope.kt" to
                 "UserScope sets garmincoach.user_id per scope; ScopedDataSource runs SET ROLE garmincoach_app at checkout (U2, U3)",
             "app/src/main/resources/db/migration/" to "V13 and afterMigrate.sql create the role and the policies as the owner (U3, U16); V13 set and V38 dropped the staging default (U15, U19.2)",
         )
 
         /**
-         * SQL that may reference a data table without naming `user_id`, by `<file>:<line>` prefix, with the reason.
-         * Empty: every data-table statement names its user.
+         * SQL that may reference a data table without naming `user_id`, by file and a piece of the statement as the scanner renders it (see [AllowedSql]), with the reason; a line number is no key.
+         * Only the statements whose table name comes from `OwnTables` (a template the scanner cannot classify); every other data-table statement names its user.
          */
-        val SQL_ALLOW_LIST: Map<String, String> = emptyMap()
+        val SQL_ALLOW_LIST: List<AllowedSql> = listOf(
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcOwnData.kt", "FROM ⟨quote(table.name)⟩ WHERE user_id = ?",
+                "ADR 0049 1.1: the table comes from the one list OwnTables.EXPORTED, never from a request (AccountExporterTest: a ZIP holds nothing of a second user)",
+            ),
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcOwnRetention.kt", "DELETE FROM ⟨table.name⟩ WHERE user_id = :userId AND ⟨retention.column⟩ < :cutoff",
+                "ADR 0049 2.2: the table is a Chats table of OwnTables.EXPORTED (JdbcOwnRetentionTest: the second user's rows stay, in every table)",
+            ),
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcOwnRetention.kt", "DELETE FROM ⟨table.name⟩ WHERE user_id = :userId AND ⟨date.column⟩ < :keepFrom",
+                "ADR 0049 2.2: the table is a History table of OwnTables.EXPORTED (JdbcOwnRetentionTest: the second user's rows stay, in every table)",
+            ),
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcOwnRetention.kt", "DELETE FROM ⟨table.name⟩ WHERE user_id = :userId AND ⟨date.column⟩ < :cutoff",
+                "ADR 0049 2.2: the table is a History table of OwnTables.EXPORTED (JdbcOwnRetentionTest: the second user's rows stay, in every table)",
+            ),
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcOwnRetention.kt", "::date AS d FROM ⟨table.name⟩ WHERE user_id = :userId AND ⟨date.column⟩ < :keepFrom",
+                "ADR 0049 2.5: the preview's day count, a History table of OwnTables.EXPORTED (JdbcOwnRetentionTest: one old row alone gives one day, a second user's rows are not counted)",
+            ),
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcOwnRetention.kt", "AT TIME ZONE :zone)::date AS d FROM ⟨table.name⟩ WHERE user_id = :userId",
+                "ADR 0049 2.5: the preview's day count of a Moment table of OwnTables.EXPORTED (same test)",
+            ),
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcGarminRetention.kt",
+                "UPDATE ⟨table⟩ SET raw = NULL WHERE user_id = :userId AND ctid IN (SELECT ctid FROM ⟨table⟩ WHERE user_id = :userId AND raw IS NOT NULL AND calendar_date < :before",
+                "ADR 0046 2.2: the table is one of the private list BY_CALENDAR_DATE, never from a request (GarminDataRetentionEndToEndTest: the other person's raw stays, in every table)",
+            ),
+            AllowedSql(
+                "app/src/main/kotlin/dev/opencoach/app/persistence/JdbcGarminRetention.kt",
+                "UPDATE ⟨table⟩ SET raw = NULL WHERE user_id = :userId AND ctid IN (SELECT ctid FROM ⟨table⟩ WHERE user_id = :userId AND raw IS NOT NULL AND synced_at < :before",
+                "ADR 0046 2.2: the table is one of the private list BY_SYNCED_AT, never from a request (same test)",
+            ),
+        )
+
+        /** An entry of [SQL_ALLOW_LIST]: the statement of [file] that contains [piece] (as the scanner renders it) may name its table from a template. */
+        data class AllowedSql(val file: String, val piece: String, val reason: String) {
+            fun covers(finding: SqlScanner.Finding) = finding.file == file && finding.sql.contains(piece)
+        }
+
+        /** An allow-listed statement still has to name its user: the list only excuses the table name that comes from a template. */
+        fun allowListProblems(findings: List<SqlScanner.Finding>, allowList: List<AllowedSql> = SQL_ALLOW_LIST): List<String> = findings
+            .filter { it.kind != SqlScanner.Kind.OK && allowList.any { allowed -> allowed.covers(it) } }
+            .filter { !Regex("""(?<![\w.])user_id\b""").containsMatchIn(it.sql) }
+            .map { "${it.file}:${it.line} is allow-listed but names no user_id: ${it.sql.take(200)}" }
 
         /** A floor, not the exact count (109 data-table statements when this test was written). */
         const val MIN_STATEMENTS = 100

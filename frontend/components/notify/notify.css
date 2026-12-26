@@ -18,10 +18,10 @@
 .nf-toggle { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); min-height: max(48px, var(--tap-min)); padding: var(--sp-2) 0; cursor: pointer; }
 .nf-toggle-text { display: grid; gap: 2px; flex: 1 1 12rem; min-width: 0; text-align: left; }
 .nf-toggle-h { font-size: var(--fs-body); line-height: 1.3; }
-.nf-switch { appearance: none; flex: none; position: relative; width: 48px; height: 28px; margin: 0; border: 1.5px solid var(--edge); border-radius: 999px; background: var(--surface2); cursor: pointer; transition: background-color var(--motion) ease-out; }
-.nf-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 21px; height: 21px; border-radius: 50%; background: var(--ink2); transition: transform var(--motion) ease-out; }
+.nf-switch { appearance: none; flex: none; position: relative; width: calc(48 * var(--gl)); height: calc(28 * var(--gl)); margin: 0; border: 1.5px solid var(--edge); border-radius: 999px; background: var(--surface2); cursor: pointer; transition: background-color var(--motion) ease-out; }
+.nf-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(28 * var(--gl) - 7px); height: calc(28 * var(--gl) - 7px); border-radius: 50%; background: var(--ink2); transition: transform var(--motion) ease-out; }
 .nf-switch:checked { border-color: var(--ink); background: var(--ink); }
-.nf-switch:checked::after { transform: translateX(20px); background: var(--surface); }
+.nf-switch:checked::after { transform: translateX(calc(20 * var(--gl))); background: var(--surface); }
 .nf-switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .nf-switch, .nf-switch::after { transition: none; } }
 .nf-rows > * + * { border-top: 1px solid var(--hair); }
@@ -49,21 +49,21 @@
 .nf-devpanel > .nf-toggle { width: 100%; }
 .nf-devpanel .nf-foot { margin: 0; }
 /* D80 section 5: the Weegdagen door inside the T2 panel (value right, chevron) */
-.nf-weighdoor { display: grid; grid-template-columns: auto minmax(0, 1fr) 18px; align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap-min); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--fs-sub); color: var(--ink); }
+.nf-weighdoor { display: grid; grid-template-columns: auto minmax(0, 1fr) calc(18 * var(--gl)); align-items: center; gap: var(--sp-3); width: 100%; min-height: var(--tap-min); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--fs-sub); color: var(--ink); }
 .nf-weighdoor b { font-weight: 600; }
 .nf-weighdoor span { color: var(--ink2); text-align: right; }
-.nf-weighdoor .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.nf-weighdoor .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }
 .nf-hairline { width: 100%; padding-top: var(--sp-2); border-top: 1px solid var(--hair); }
 .nf-confirm { display: grid; gap: var(--sp-2); width: 100%; padding: var(--sp-3); background: var(--surface2); border-radius: var(--r-control); }
 .nf-confirm p { margin: 0; }
-.nf-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-2); }
+.nf-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: var(--sp-2); }
 .nf-test { display: grid; gap: var(--sp-2); justify-items: start; }
 .nf-test .ui-btn2 { height: auto; padding-top: 8px; padding-bottom: 8px; }
 .nf-result { margin: 0; min-height: 0; }
 .nf-result:empty { display: none; }
 
 /* quiet hours */
-.nf-quiet { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--sp-3); }
+.nf-quiet { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: var(--sp-3); } /* never wider than the card at a bigger text (#319) */
 .nf-pause { display: grid; margin-top: var(--sp-3); border-top: 1px solid var(--hair); }
 .nf-pause > p { margin: var(--sp-3) 0 0; }
 .nf-pause .nf-plain { justify-self: start; }

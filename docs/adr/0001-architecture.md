@@ -73,6 +73,7 @@ never leak into the domain; the Garmin client is reusable and testable against W
 - One table per stream, natural primary key (`calendar_date`, `(calendar_date, sport)`, `activity_id`, `sport`),
   parsed columns + `raw jsonb NOT NULL` + `synced_at`. Writes are `INSERT ... ON CONFLICT DO UPDATE`.
 - FIT bytes kept in `activity_file` (re-decode without re-download); HR series in `activity_heart_rate_sample`.
+  Amended by ADR 0046 §2 (V64): `raw` is cleared after 90 days, a FIT file goes a day after it is decoded.
 - Single-tenant: no `user_id`. Garmin's terms make "each person runs their own instance" the multi-user model.
 
 ### 5. Sync design
@@ -96,7 +97,8 @@ FITNESS_AGE, HEART_RATE_ZONES`) has its own `sync_state` row: `oldest_synced_dat
   - 404 or 403 on a detail or file -> `UNAVAILABLE`, final.
   - `Unavailable` and any other non-abort exception (a corrupt ZIP or FIT file, say) -> one failed attempt for that
     activity, `FAILED` after `maxActivityEnrichmentAttempts`; processing continues with the next activity, so one
-    poisoned activity cannot fill the per-run limit and starve the rest.
+    poisoned activity cannot fill the per-run limit and starve the rest. A full run tries a few `FAILED` ones again, a day
+    and later a week after their last attempt (ADR 0048 R38, #278).
   - `Unauthorized`, `RateLimited` and interruption propagate and abort the run.
   Pending work is retried on the next run.
 - **Paging rule:** the offset advances by the raw `fetched` count and paging stops only on an empty page

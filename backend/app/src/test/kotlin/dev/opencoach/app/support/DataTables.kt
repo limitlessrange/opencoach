@@ -64,6 +64,12 @@ val ENERGY_TABLES: List<String> = listOf(
     "energy_settings", "user_display", "energy_category", "energy_moment", "fatigue_check", "energy_battery_day", "energy_battery_answer",
 )
 
+/** The table of V62 (ADR 0049 section 2.3): how long the person lets history and chats stay. No row = keep everything. */
+val RETENTION_TABLES: List<String> = listOf("data_retention")
+
+/** The table of V65 (ADR 0046 section 2.3): whether the server keeps the person's routes. No row = off. */
+val ROUTE_TABLES: List<String> = listOf("route_settings")
+
 /**
  * Every table that has user_id and row-level security: the 28 of [DATA_TABLES], the [WEIGHT_TABLES], the
  * [INTEGRATION_TABLES], the [PLAN_TABLES], the [COACH_TABLES], the [FOOD_TABLES], the [DEVICE_TABLES], the [BUILDER_TABLES], the [OVERRIDE_TABLES],
@@ -73,13 +79,13 @@ val ENERGY_TABLES: List<String> = listOf(
  */
 val ALL_DATA_TABLES: List<String> = DATA_TABLES + WEIGHT_TABLES + INTEGRATION_TABLES + PLAN_TABLES + COACH_TABLES + FOOD_TABLES + DEVICE_TABLES + BUILDER_TABLES +
     OVERRIDE_TABLES + PORTION_TABLES + NOTIFICATION_TABLES + STRENGTH_PIN_TABLES + FEEDBACK_TABLES + ONBOARDING_TABLES +
-    MANUAL_TABLES + ENERGY_TABLES
+    MANUAL_TABLES + ENERGY_TABLES + RETENTION_TABLES + ROUTE_TABLES
 
 /**
  * The tables without user_id and without RLS (ADR 0019 section 2); `server_setting` is global and admin-only (ADR 0021 R15.2);
  * `food_product` is the Open Food Facts cache: OFF data only, no user data (ADR 0022 section 4, FoodLogTablesTest pins that).
  */
-val NON_DATA_TABLES: Set<String> = setOf("app_user", "auth_session", "flyway_schema_history", "server_setting", "food_product")
+val NON_DATA_TABLES: Set<String> = setOf("app_user", "auth_session", "second_factor", "recovery_code", "flyway_schema_history", "server_setting", "food_product")
 
 /**
  * One row in each of [DATA_TABLES] for [userId] on the current schema, or without `user_id` when it is null (the V12

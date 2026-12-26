@@ -600,11 +600,11 @@ describe("Gewicht: Gegeten en verbrand, narrow and large text (design section 5)
     expect(css).toMatch(/\.be-nav \{[^}]*width: var\(--tap-min\); height: var\(--tap-min\)/);
     expect(css).toMatch(/\.be-row \{[^}]*min-height: max\(48px, var\(--tap-min\)\)/);
     expect(css).toMatch(/\.be \{ max-width: 40rem; \}/);
-    expect(css).toMatch(/grid-template-columns: var\(--be-date\) minmax\(0, 1fr\) var\(--be-word\) 18px/);
+    expect(css).toMatch(/grid-template-columns: var\(--be-date\) minmax\(0, 1fr\) var\(--be-word\) calc\(18 \* var\(--gl\)\)/);
     expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb|hsl/);
     const tokens = new Set(Array.from(css.matchAll(/var\(--([a-z0-9-]+)\)/g), (m) => m[1]));
     for (const t of tokens) {
-      expect(["ink", "ink2", "ink3", "hair", "surface", "food", "accent-text", "tap-min", "motion", "ease", "sp-1", "sp-2", "sp-3", "sp-4", "fs-sub", "fs-foot", "fs-cap", "fs-title3", "be-date", "be-word"], t).toContain(t);
+      expect(["ink", "ink2", "ink3", "hair", "surface", "food", "accent-text", "tap-min", "motion", "ease", "sp-1", "sp-2", "sp-3", "sp-4", "fs-sub", "fs-foot", "fs-cap", "fs-title3", "be-date", "be-word", "gl"], t).toContain(t);
     }
     // burned is ink3, never `load` (the same value as food) and never an accent or a day colour
     expect(css).not.toMatch(/var\(--(load|day-|weight|sleep|bb|hrv|rhr)/);

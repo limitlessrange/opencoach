@@ -488,6 +488,7 @@ describe("the focus after an answer (F34.6e)", () => {
     await userEvent.click(await within(form).findByRole("button", { name: LINK }));
     const line = await within(form).findByText("De coach kon dit niet goed schatten.");
     await waitFor(() => expect(line).toHaveFocus());
+    expect(line).not.toHaveAttribute("role"); // read by the focus, not a second time as a live region (#191)
   });
 });
 

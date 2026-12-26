@@ -13,8 +13,8 @@ import dev.opencoach.core.journal.InsightsPageService
 import dev.opencoach.core.journal.JournalInsightsService
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.insights.port.InsightSession
-import dev.opencoach.core.insights.port.InsightsQueries
+import dev.opencoach.core.effect.port.InsightSession
+import dev.opencoach.core.effect.port.InsightsQueries
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration

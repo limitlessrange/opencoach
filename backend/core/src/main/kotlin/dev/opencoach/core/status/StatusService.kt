@@ -1,5 +1,9 @@
 package dev.opencoach.core.status
 
+import dev.opencoach.core.body.HealingRules
+import dev.opencoach.core.model.Availability
+import dev.opencoach.core.model.AvailabilityStatus
+import dev.opencoach.core.model.AvailabilityUnit
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.call.CallAssembler
@@ -18,11 +22,14 @@ import dev.opencoach.core.fitness.WeekVerdicts
 import dev.opencoach.core.insights.InsightsService
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.Vo2MaxSport
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.FitnessAgePoint
-import dev.opencoach.core.port.ManualWorkouts
-import dev.opencoach.core.port.StatusQueries
-import dev.opencoach.core.port.StatusSession
+import dev.opencoach.core.body.port.BodyLogQueries
+import dev.opencoach.core.fitness.port.FitnessAgePoint
+import dev.opencoach.core.recovery.RecoveryRules
+import dev.opencoach.core.workout.Intensity
+import dev.opencoach.core.workout.TrainingEffect
+import dev.opencoach.core.workout.port.ManualWorkoutQueries
+import dev.opencoach.core.status.port.StatusQueries
+import dev.opencoach.core.status.port.StatusSession
 import dev.opencoach.core.workout.WorkoutResponseService
 import java.math.BigDecimal
 import java.time.Clock
@@ -41,7 +48,7 @@ import kotlin.math.abs
 class StatusService(
     private val inputs: DashboardInputs,
     private val body: BodyService,
-    private val bodyLog: BodyLogRepository,
+    private val bodyLog: BodyLogQueries,
     private val checkins: CheckinService,
     workouts: WorkoutResponseService,
     private val insights: InsightsService,
@@ -54,7 +61,7 @@ class StatusService(
     /** ADR 0033 section 5.2: the call is check-in only without a key; null = CONNECTED. */
     modes: dev.opencoach.core.garmin.GarminModes? = null,
     /** ADR 0033 section 5.5: the person's own workouts count in the Verloop weeks' `sports` only; null = none are read. */
-    private val manual: ManualWorkouts? = null,
+    private val manual: ManualWorkoutQueries? = null,
 ) {
     private val callAssembler = CallAssembler(workouts, modes)
 
@@ -126,7 +133,7 @@ class StatusService(
         // Verdict
         val leadSession = sessions
             .filter { it.startTimeLocal.toLocalDate() in today.minusDays(2)..today.minusDays(1) }
-            .filter { Fits.intensity(it.aerobicTrainingEffect, it.anaerobicTrainingEffect) == Intensity.HARD }
+            .filter { TrainingEffect.intensity(it.aerobicTrainingEffect, it.anaerobicTrainingEffect) == Intensity.HARD }
             .maxWithOrNull(compareBy({ it.startTime }, { it.id }))
             ?.let { LeadSession(it.id, it.typeKey, it.startTimeLocal.toLocalDate()) }
         val lead = VerdictLead.lead(
@@ -289,7 +296,7 @@ class StatusService(
                 end = end,
                 durationMinutes = Rounding.roundToInt(BigDecimal(Duration.between(s.startTime, end).seconds).divide(BigDecimal(60), 6, java.math.RoundingMode.HALF_UP)),
                 load = s.trainingLoad,
-                intensity = Fits.intensity(s.aerobicTrainingEffect, s.anaerobicTrainingEffect),
+                intensity = TrainingEffect.intensity(s.aerobicTrainingEffect, s.anaerobicTrainingEffect),
                 label = s.trainingEffectLabel,
             )
         }

@@ -36,11 +36,10 @@ A model that the feature's service also takes in or gives out stays in the featu
 so §2 rule 1 does not hold for it. *ADR 0047 (accepted 2026-12-20) moves it to `core/shared` in its step 3, so that `food`
 and `planner` no longer use `coach`; the exception in `CoreArchitectureTest` that names `coach.port` changes with it.*
 
-`core/port` stays until it is empty. Nothing new goes into it (a test holds the list).
+`core/port` is empty since 2026-12-23, and a test keeps it so.
 
 ### 2. Who may use whom
-For new code at once. The tests hold rule 2 (with today's cycles listed as known) and rule 1 for the ports that moved to
-their feature. Rule 1 for what is still in `core/port`, and rule 3, are for the review until those moves are done.
+Since 2026-12-23 the tests hold all three rules, for all the code (§7, "The end of `core`").
 1. A feature may use another feature's services, models and read ports (`*Queries`). It never uses another feature's port
    that writes: that goes through the owner's service.
 2. No cycles. When A uses B and B needs something of A, in this order:
@@ -117,6 +116,85 @@ Only `workout` and `route` use the row itself, so this stretches rule 2b over th
 put a word about heart rate in `route`. The two ports of the route backfill (`RouteBackfillRepository`, `RouteDecoder`)
 went to `core/sync/port`: `RouteBackfill` in `sync` is their only user in `core`.
 
+### 7. The rest of step 1 (rulings, 2026-12-23, #100)
+Every type that is left in `core/port`, with the package it goes to. Calculated with `tools/core-cycles.py`: P1 to P5 bring
+17 packages and 83 dependencies to 15 and about 60, and no line is new. The tool sees only the importers of a type that moves; the test decides.
+Result (2026-12-23, `CoreArchitectureTest`): P1 to P5 are done, 14 packages and 49 dependencies are left, and no line was new.
+
+| Part | Types | To |
+|---|---|---|
+| P1 | `TransactionRunner`, `NestedTransaction`, `BackgroundWork` | `core/shared` |
+| P2 | `BodyLogRepository` | `body/port` |
+| P2 | `CheckinRepository` | `checkin/port` |
+| P2 | `ExerciseLibrarySource`, `ExerciseDone`, `ExerciseDoneRepository` | `bodycoach/port` |
+| P3 | all of `EnergyPorts.kt` and `EnergyQueries.kt` | `energy/port` |
+| P3 | all of `OnboardingPorts.kt` | `onboarding/port` |
+| P3 | all of `Notifications.kt` but `WeighInRefresh` and `WeighInRefresher` | `notify/port` |
+| P4 | all of `FoodPorts.kt` and `TargetPorts.kt`, `BodyProfiles` | `food/port` |
+| P4 | `ManualWorkouts`, `WorkoutQueries` | `workout/port` |
+| P4 | `StrengthQueries`, `StrengthSettingsRepository`, `StrengthPinRepository`, `StrengthAdviceStateRepository` | `strength/port` |
+| P4 | all of `StatusQueries.kt` | `status/port` |
+| P4 | `OverviewQueries`, `DailyOverview`, `ActivityOverview` (only `web` uses them: the lists of days and activities) | `history/port` |
+| P5 | all of `GarminDataSource.kt` and `Repositories.kt`, `SleepDays`, `StrengthBackfillRepository`, `StrengthDecoder` | `sync/port` |
+| P5 | `WorkoutRepository`, `FocusRepository` | `builder/port` |
+| P5 | `CoachActionRepository` | `coach/port` |
+| with ADR 0047 | the ports of its §2, in its steps | |
+| after ADR 0047 step 6 | `FirstSync` (as `FirstSyncQueries`: it only reads) to `sync/port`, `WeighInRefresh` to `sync`, `WeighInRefresher` | `notify/port` |
+
+- **R1. A port that writes and that others read is split.** §2 rule 1 now counts for it. The reading methods go to a
+  `*Queries` interface in the same package and the writing port extends it, so the adapter, the wiring and the SQL stay as they
+  are and only the type in a constructor changes. Read from the code of 2026-12-23 (the others only read): `BodyLogQueries` (`all`,
+  `find`, `activitiesByLocalDate`, `activity`), `CheckinQueries` (`find`, `range`), `EnergySettingsQueries` (`find`),
+  `ActivityFeelQueries` (`find`, `feels`), `ManualWorkoutQueries` (`find`, `list`), `FocusQueries` (`list`, `find`, `byAction`),
+  `CoachActionQueries` (`forMessages`). The feature itself, `app/persistence` and `app/config` may keep the writing port.
+- **R2. Why three types wait.** `planner` uses `FirstSync` (the daily note), `notify` and `sync` both use `WeighInRefresh`. Moved
+  now, `planner -> sync` or `notify -> sync` would be a new line in the cycle. After ADR 0047 the daily note is in `chat`, which nothing uses, and
+  `sync` no longer reaches `notify`.
+- **R3. A file moves with `git mv` when all its types go to one package**, else its types come out into a file named after them.
+  Names, comments and signatures stay, but for R1 and `FirstSyncQueries`. The tests move only when their package is the feature's.
+- **R4. Features go on sharing their models (#105).** Decided for every feature at once, so that no step has to ask it again: another
+  feature may read a feature's models and `*Queries` as they are (§2 rule 1), and a controller may call a `*Queries` port. A
+  record of its own only when it takes a line out of `core-package-cycles.txt` or keeps a sensitive field away from a reader that does not need
+  it. Reason: one deployable and one team. A copy per reader gives about as many records and mappings again, and what it
+  protects against (a change of model that breaks another feature) the compiler already shows in the same build. This goes
+  against four Strata shards (`spi-ports-return-info-classes`, `cross-module-access-via-named-interfaces`,
+  `hexagonal-layers-per-module`, `inbound-adapters-only-call-use-cases`), as §1 and §2 already did. Look again when a feature becomes a Gradle module.
+
+- **R8. A script for the import lines** (owner, 2026-12-23: "Ja, doe het verplaatsen maar met het script"). For the moves of #100, #101 and
+  #102 only: a small script changes the `package` and `import` lines of the Kotlin files in `backend/` and refuses a file of which any other line
+  would change. All else stays with Edit and Write (`CLAUDE.md`): names written in full, comments, lists, code.
+
+**The end of `core` (2026-12-23, #100, #101).** After the steps of ADR 0047 and the last knots `core/port` is empty and no package of
+`core` is in a cycle. `core-package-cycles.txt`, `core-port-types.txt` and `tools/core-cycles.py` are gone: the test now allows no cycle at
+all, and §2 rule 3 is a test too. What went differently from the table or was not in it:
+- `WeighInRefresher` is in `notify/port`, as only `notify` asks for it; its answer `WeighInRefresh` is a word of `sync`.
+- `builder` no longer uses `coach`: the chat tools for workouts (`BuilderTools`) live in `chat`.
+- `energy` and `onboarding`: `energy` asks through two small interfaces of its own (`EnergyActive`, `EnergySwitchOff`; rule 2c).
+- `call`, `fitness` and `status`: the recovery signs and their rules have a package of their own, `recovery`. The words of what
+  someone can do today (`Availability`) are in `core/model`, and `fitness` reads through a port of its own, `FitnessQueries`, which `StatusQueries` extends.
+- The measuring features no longer use one that brings others together: the statistics of an effect are in `effect`.
+
+### 8. `app` stays by layer, without cycles (rulings, 2026-12-23, #102)
+§4 and §6.3 asked for this decision after the pilot. `app` keeps its layers: twelve of its packages form one cycle (46
+dependencies), but the imports show five small causes, not a wrong layout. Splitting by feature would move about 250 files and the rules that
+lean on the layers (SQL, transactions, controllers) for the same result.
+
+| Part | Cause | What changes |
+|---|---|---|
+| A1 | `coach`, `integrations`, `push` use five `Jdbc*` classes; a repository sits in `connection` | an interface next to its user, implemented by the class in `persistence`, as `auth.AuthRepository`; `JdbcGarminConnectionRepository` to `persistence`; `WorkoutController` takes `ActivityFeelQueries` (§7 R1). The three `known` sets become empty |
+| A2 | every package that starts work for a user uses `persistence.UserScope` | `UserScope.kt` as it is (with `ScopedDataSource`, which it checks) to a new package `scope` |
+| A3 | `coach`, `scheduling` and `web` use the settings classes in `config` | the `@ConfigurationProperties` classes to a new package `settings`; `SyncAvailabilityCheck` to `scheduling`. Then nothing uses `config` |
+| A4 | `integrations` and `mealie` use each other; `scheduling` uses `coach.CoachWork` and `coach` implements `scheduling.CoachTriggerHook` | `mealie` (2 files) into `integrations`; `CoachScheduler` takes the `BackgroundWork` of `core/shared` |
+
+- **R5.** The end is an empty `app-package-cycles.txt`. A line that is left after A4 is reported, not solved with a new idea.
+- **R6.** The rule "SQL is in persistence only" also allows `scope`: it holds the one statement that puts the user on a connection. That is a
+  move of code that was allowed before, not a new exception for others.
+- **R7.** Property names, bean names that a `@Qualifier` uses, and log lines stay the same: a running server notices nothing.
+
+Result (2026-12-23): A1 to A4 are done and no package of `app` is in a cycle. The list and the `known` sets are gone; the tests allow no
+break. `ServerSettings` (the interface of the server's own settings) is in `settings`: `coach` and `push` both use it. The log lines are the
+same, but the class name in front of them follows the package (`core.chat.CoachChatService`): only a log level set on the old name notices.
+
 ## Alternatives
 - **Leave it.** The tests stop it from getting worse, but the 23 stay one lump.
 - **Everything at once.** Every open branch breaks and no one can review it.
@@ -126,6 +204,6 @@ went to `core/sync/port`: `RouteBackfill` in `sync` is their only user in `core`
 
 ## Consequences
 - A feature can be read in one folder, ports included.
-- During the move there are two places for ports. The rule "nothing new in `core/port`" keeps that temporary.
+- During the move there were two places for ports; since 2026-12-23 `core/port` is empty, and a test keeps it so.
 - `git log --follow` is needed for the history of a moved file.
 - `module-boundaries.md`, `CLAUDE.md` ("ports (`port/`)") and the agent files follow with the pilot's commits.

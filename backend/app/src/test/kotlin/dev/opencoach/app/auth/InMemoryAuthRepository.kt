@@ -6,7 +6,7 @@ import java.time.Instant
 class InMemoryAuthRepository : AuthRepository {
     class Session(
         val id: Long, val userId: Long, val token: String, val client: ClientType,
-        var lastUsedAt: Instant, var expiresAt: Instant,
+        var lastUsedAt: Instant, var expiresAt: Instant, val label: String? = null, val createdAt: Instant = lastUsedAt,
     )
 
     val users = mutableListOf<UserRecord>()
@@ -24,6 +24,9 @@ class InMemoryAuthRepository : AuthRepository {
         users += UserRecord(id, username, passwordHash, role, null)
         return id
     }
+
+    override fun createFirstUserIfEmpty(username: String, passwordHash: String, role: Role, at: Instant): Long? =
+        if (users.isEmpty()) createUser(username, passwordHash, role, at) else null
 
     override fun findOwner(): UserRecord? = users.minByOrNull { it.id }
 
@@ -46,6 +49,8 @@ class InMemoryAuthRepository : AuthRepository {
         deleteSessionsOfUser(userId)
     }
 
+    override fun endSecondFactorAndSessions(userId: Long) = deleteSessionsOfUser(userId)
+
     override fun changePassword(userId: Long, passwordHash: String, keepSessionId: Long) {
         users.replaceAll { if (it.id == userId) it.copy(passwordHash = passwordHash) else it }
         mustChangePassword -= userId
@@ -53,7 +58,7 @@ class InMemoryAuthRepository : AuthRepository {
     }
 
     override fun createSession(userId: Long, tokenSha256: String, client: ClientType, label: String?, at: Instant, expiresAt: Instant) {
-        sessions += Session(nextId++, userId, tokenSha256, client, at, expiresAt)
+        sessions += Session(nextId++, userId, tokenSha256, client, at, expiresAt, label, at)
     }
 
     override fun findSession(tokenSha256: String): SessionRecord? {
@@ -79,5 +84,14 @@ class InMemoryAuthRepository : AuthRepository {
 
     override fun deleteExpiredSessions(now: Instant) {
         sessions.removeIf { !it.expiresAt.isAfter(now) }
+    }
+
+    override fun sessionsOf(userId: Long, now: Instant): List<SessionListing> =
+        sessions.filter { it.userId == userId && it.expiresAt.isAfter(now) }.map { SessionListing(it.id, it.client, it.label, it.createdAt, it.lastUsedAt) }
+
+    override fun deleteSessionOf(userId: Long, sessionId: Long): Boolean = sessions.removeIf { it.userId == userId && it.id == sessionId }
+
+    override fun deleteSessionsOfUserExcept(userId: Long, keepSessionId: Long) {
+        sessions.removeIf { it.userId == userId && it.id != keepSessionId }
     }
 }

@@ -4,10 +4,10 @@ import dev.opencoach.app.integrations.OutboundException
 import dev.opencoach.app.integrations.OutboundHttp
 import dev.opencoach.core.notify.PushDevice
 import dev.opencoach.core.notify.PushPayload
-import dev.opencoach.core.port.PushFailure
-import dev.opencoach.core.port.PushMessage
-import dev.opencoach.core.port.PushResult
-import dev.opencoach.core.port.PushSender
+import dev.opencoach.core.notify.port.PushFailure
+import dev.opencoach.core.notify.port.PushMessage
+import dev.opencoach.core.notify.port.PushResult
+import dev.opencoach.core.notify.port.PushSender
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.ConfigurationProperties
 import tools.jackson.databind.json.JsonMapper
@@ -23,6 +23,7 @@ import java.util.Locale
  * the subscription was made from. [vapidPrivateKeyFile] (env `OPENCOACH_VAPID_PRIVATE_KEY_FILE`) overrides the generated key.
  * [extraHosts] adds push-service hosts to the built-in allow-list ([PushHosts]): `host` exactly, or `*.domain` for its subdomains.
  * [allowInsecureEndpoints] admits http push endpoints (still only on an allowed host): tests and the stub stack only.
+ * [relay] (`OPENCOACH_PUSH_RELAY`, ADR 0050 P4) is the project's push relay for the iPhone app, see [PushRelay]; `off` = none (an empty `OPENCOACH_*` name counts as not set, so empty cannot be the way to turn it off).
  */
 @ConfigurationProperties("garmincoach.push")
 data class PushProperties(
@@ -31,6 +32,7 @@ data class PushProperties(
     val extraHosts: List<String> = emptyList(),
     val allowInsecureEndpoints: Boolean = false,
     val sendTimeout: Duration = Duration.ofSeconds(10),
+    val relay: String? = null,
 ) {
     fun keyFile(): Path? = vapidPrivateKeyFile?.trim()?.takeIf { it.isNotEmpty() }?.let { Path.of(it) }
 
@@ -75,27 +77,37 @@ class WebPushSender(
     private val mapper: JsonMapper,
     private val properties: PushProperties,
     private val clock: Clock,
+    private val relay: PushRelay = PushRelay.parse(properties.relay, properties.allowInsecureEndpoints),
 ) : PushSender {
     private val hosts = PushHosts(properties.extraHosts)
 
+    /** Where a push goes: [viaRelay] is the project's relay (ADR 0050), else a browser's push service. */
+    private class Target(val uri: URI, val viaRelay: Boolean)
+
     override fun accepts(endpoint: String, p256dh: String, auth: String): Boolean =
-        endpoint(endpoint) != null && validKeys(p256dh, auth)
+        target(endpoint) != null && validKeys(p256dh, auth)
+
+    override fun viaRelay(endpoint: String): Boolean = relay.matches(endpoint)
 
     override fun send(device: PushDevice, message: PushMessage): PushResult {
-        val uri = endpoint(device.endpoint) ?: return PushResult.Failed(null, PushFailure.INVALID_SUBSCRIPTION)
+        val target = target(device.endpoint) ?: return PushResult.Failed(null, PushFailure.INVALID_SUBSCRIPTION)
+        val uri = target.uri
         if (!validKeys(device.p256dh, device.auth)) return PushResult.Failed(null, PushFailure.INVALID_KEYS)
-        val vapid = keys.keys() ?: return PushResult.Failed(null, PushFailure.NO_VAPID_KEY)
+        // ADR 0050 P3: a push to the relay has no VAPID key and no Authorization header (no `sub`, no `aud`: the relay learns nothing about whose server this is).
+        val vapid = if (target.viaRelay) null else keys.keys() ?: return PushResult.Failed(null, PushFailure.NO_VAPID_KEY)
         val json = payloadJson(message.payload)
         if (json.size > MAX_PAYLOAD_BYTES) return PushResult.Failed(null, PushFailure.PAYLOAD_TOO_LARGE)
         val body = WebPushCrypto.encrypt(json, checkNotNull(Base64Url.decode(device.p256dh)), checkNotNull(Base64Url.decode(device.auth)), paddedSize = WebPushCrypto.PADDED_PLAINTEXT)
-        val subject = properties.subject?.trim()?.takeIf { it.isNotEmpty() } ?: device.origin ?: FALLBACK_SUBJECT
-        val headers = mapOf(
+        val headers = linkedMapOf(
             "TTL" to message.ttl.seconds.toString(),
             "Urgency" to URGENCY,
             "Content-Encoding" to "aes128gcm",
             "Content-Type" to "application/octet-stream",
-            "Authorization" to VapidJwt.authorization(vapid, uri, subject, clock.instant()),
         )
+        if (vapid != null) {
+            val subject = properties.subject?.trim()?.takeIf { it.isNotEmpty() } ?: device.origin ?: FALLBACK_SUBJECT
+            headers["Authorization"] = VapidJwt.authorization(vapid, uri, subject, clock.instant())
+        }
         val status = try {
             http.sendBytes("POST", uri, headers, body, properties.sendTimeout).status
         } catch (e: OutboundException) {
@@ -103,16 +115,31 @@ class WebPushSender(
             return PushResult.Failed(null, PushFailure.UNREACHABLE)
         }
         log.debug("Push to {} answered {}", uri.host, status)
-        return when (status) {
-            in 200..299 -> PushResult.Accepted(status)
-            404, 410 -> PushResult.Gone(status)
-            400 -> PushResult.Failed(status, PushFailure.REJECTED)
-            401, 403 -> PushResult.Failed(status, PushFailure.BAD_AUTH)
-            413 -> PushResult.Failed(status, PushFailure.TOO_LARGE)
-            429 -> PushResult.Failed(status, PushFailure.RATE_LIMITED)
-            in 500..599 -> PushResult.Failed(status, PushFailure.SERVICE_ERROR)
-            else -> PushResult.Failed(status, PushFailure.UNEXPECTED)
-        }
+        return if (target.viaRelay) relayResult(status) else serviceResult(status)
+    }
+
+    private fun serviceResult(status: Int): PushResult = when (status) {
+        in 200..299 -> PushResult.Accepted(status)
+        404, 410 -> PushResult.Gone(status)
+        400 -> PushResult.Failed(status, PushFailure.REJECTED)
+        401, 403 -> PushResult.Failed(status, PushFailure.BAD_AUTH)
+        413 -> PushResult.Failed(status, PushFailure.TOO_LARGE)
+        429 -> PushResult.Failed(status, PushFailure.RATE_LIMITED)
+        in 500..599 -> PushResult.Failed(status, PushFailure.SERVICE_ERROR)
+        else -> PushResult.Failed(status, PushFailure.UNEXPECTED)
+    }
+
+    /**
+     * ADR 0050 R5: only the relay's 201 is accepted and only its 410 (Apple's own "this token is gone") ends a device; 429 is "rate limited".
+     * Everything else (400, 413, 200, 204, a redirect, 401, 403, 404, 5xx) is "try later": every push has the same size and headers, so such an
+     * answer is about the relay or something in front of it, never about one phone. Never a deletion, never a switch off.
+     */
+    private fun relayResult(status: Int): PushResult = when (status) {
+        201 -> PushResult.Accepted(status)
+        410 -> PushResult.Gone(status)
+        429 -> PushResult.Failed(status, PushFailure.RATE_LIMITED)
+        in 500..599 -> PushResult.Failed(status, PushFailure.SERVICE_ERROR)
+        else -> PushResult.Failed(status, PushFailure.UNEXPECTED)
     }
 
     /** ADR 0031 section 6: `{type, title, body, url, tag, actions?, activityId?}`. */
@@ -136,24 +163,27 @@ class WebPushSender(
     }
 
     /**
-     * https (http only with [PushProperties.allowInsecureEndpoints]) on an allowed push-service host, no credentials, at most
-     * 2048 characters. Null for anything else.
+     * The relay's own address (P4: raw text, see [PushRelay.matches]), else https (http only with [PushProperties.allowInsecureEndpoints])
+     * on an allowed push-service host, no credentials, at most 2048 characters. An address on the relay's host that is not exactly a relay
+     * address is refused, whatever `extra-hosts` says. Null for anything else.
      */
-    private fun endpoint(raw: String): URI? {
+    private fun target(raw: String): Target? {
         if (raw.length > MAX_ENDPOINT || raw.any { it.isISOControl() || it.isWhitespace() }) return null
         val uri = try {
             URI(raw)
         } catch (_: URISyntaxException) {
             return null
         }
+        if (relay.matches(raw)) return Target(uri, viaRelay = true)
         val scheme = uri.scheme?.lowercase()
         val schemeOk = scheme == "https" || (properties.allowInsecureEndpoints && scheme == "http")
         val host = uri.host
-        return uri.takeIf { schemeOk && host != null && it.rawUserInfo == null && hosts.allowed(host) }
+        val allowed = schemeOk && host != null && uri.rawUserInfo == null && !relay.isRelayHost(host) && hosts.allowed(host)
+        return if (allowed) Target(uri, viaRelay = false) else null
     }
 
     companion object {
-        /** ADR 0031 section 6: the payload is at most 3 KB before padding; it must leave room for the padding delimiter (A4.1). */
+        /** ADR 0031 section 6: the payload is at most 2 KB before padding; it must leave room for the padding delimiter (A4.1, ADR 0050 P2). */
         const val MAX_PAYLOAD_BYTES = WebPushCrypto.MAX_MESSAGE
         const val MAX_ENDPOINT = 2048
         const val URGENCY = "normal"

@@ -5,7 +5,7 @@ import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.DefaultsFrom
 import dev.opencoach.core.onboarding.FunctionName
 import dev.opencoach.core.onboarding.StoredFunctions
-import dev.opencoach.core.port.FunctionsRepository
+import dev.opencoach.core.onboarding.port.FunctionsRepository
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.time.Instant

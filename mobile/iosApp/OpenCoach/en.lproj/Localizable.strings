@@ -1,0 +1,2 @@
+/* ADR 0050 A9: the general line of an Apple notification (`loc-key` of the relay's message). It shows when the extension cannot decrypt (iOS picks the phone's language from the app bundle). */
+"push.generic" = "You have a new notification.";

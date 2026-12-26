@@ -31,7 +31,8 @@ if gitleaks dir "$OUT" --config "$ROOT/.gitleaks.toml" --redact --no-banner -f c
   echo "ok   gitleaks: no secrets"
 else
   fail "gitleaks found secrets (redacted):"
-  tail -n +2 "$TMP/leaks.csv" | awk -F, -v p="$OUT/" '{ f=$4; sub(p, "", f); print "     " $1 "  " f ":" $5 }'
+  # The Fingerprint, last but one: file:rule:line. Counted from the end (a comma in the match), and never the Secret column.
+  tail -n +2 "$TMP/leaks.csv" | awk -F, -v p="$OUT/" '{ f=$(NF-1); sub(p, "", f); print "     " f }'
 fi
 
 # 2. private names and paths

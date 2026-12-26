@@ -185,6 +185,15 @@ class PlanTextTest {
     }
 
     @Test
+    fun `the spoken label of a done workout has the word gedaan and no check mark while the shown line keeps it`() {
+        val done = tuesday.copy(fixed = false, status = ItemStatus.DONE)
+        val tick = Char(0x2713)
+        assertTrue(PlanText.workoutLine(done, nl).contains(tick), "the line on screen keeps its mark")
+        val spoken = PlanText.workoutSpoken(done, nl)
+        assertTrue(spoken.endsWith("gedaan") && !spoken.contains(tick), spoken)
+    }
+
+    @Test
     fun `the fallback title rule holds in the spoken label the planned row the past row and the proposal`() {
         val generated = tuesday.copy(fixed = false, title = "Generated title", kind = PlannedKind.RUN)
         assertTrue(!PlanText.workoutSpoken(generated, nl, fallbackPlan = true).contains("Generated"))
@@ -196,6 +205,16 @@ class PlanTextTest {
         val old = ProposalWorkout("2026-12-01", "19:30", PlannedKind.BASKETBALL, "Generated title", PlanIntensity.HARD, 90)
         assertEquals("19:30 Basketbal · Gewoon · 60 min", PlanText.proposal(p, old, false, null, nl, fallbackPlan = true).newLine)
         assertEquals("19:30 Generated title · Gewoon · 60 min", PlanText.proposal(p, old, false, null, nl, fallbackPlan = false).newLine)
+    }
+
+    @Test
+    fun `the spoken past row names the status in words with no mark and no open or close sentence`() {
+        val tick = Char(0x2713)
+        val day = accepted.days[1].copy(workouts = listOf(tuesday.copy(status = ItemStatus.DONE)))
+        assertTrue(PlanText.pastRow(day, nl).second.orEmpty().contains(tick), "the row on screen keeps its mark")
+        val spoken = PlanText.pastRowSpoken(day, nl)
+        assertTrue(spoken.endsWith(", gedaan.") && !spoken.contains(tick), spoken)
+        assertTrue(!spoken.contains("Inklappen") && !spoken.contains("Uitklappen"), "the state is the row's state, not a sentence: $spoken")
     }
 
     @Test
@@ -447,8 +466,48 @@ class PlanTextTest {
         assertEquals("84,2${nb}kg", v.latest)
         assertEquals("Je gewicht daalt: 0,4${nb}kg per week.", v.trend)
         assertEquals("Nog 4,2${nb}kg tot 80,0${nb}kg.", v.goal)
-        assertEquals("gewogen 28 nov · laatste 90 dagen", v.foot)
+        assertEquals("gewogen 28 nov$nb· laatste 90 dagen", v.foot)
         assertEquals("Gewicht 84,2${nb}kg, gewogen 28 november. Je gewicht daalt: 0,4${nb}kg per week. Nog 4,2${nb}kg tot 80,0${nb}kg.", v.spoken)
+    }
+
+    private fun adr48(json: String) = ApiJson.decodeFromString(WeightResponse.serializer(), json)
+
+    @Test
+    fun `ADR 0048 a weight beyond the goal says reached and never the distance past it`() {
+        val v = PlanText.weight(adr48(Fixtures.adr48WeightBeyondGoal), nl)
+        assertEquals("Je hebt je streefgewicht van 90,0${nb}kg bereikt.", v.goal)
+        assertEquals(false, "0,6" in v.spoken.orEmpty(), v.spoken)
+        assertEquals(true, "bereikt" in v.spoken.orEmpty(), v.spoken)
+    }
+
+    @Test
+    fun `ADR 0048 a weight short of the goal says the distance the server gave`() {
+        val v = PlanText.weight(adr48(Fixtures.adr48WeightToGoal), nl)
+        assertEquals("Nog 4,1${nb}kg tot 90,0${nb}kg.", v.goal)
+        assertEquals(true, "Nog 4,1${nb}kg tot 90,0${nb}kg." in v.spoken.orEmpty(), v.spoken)
+    }
+
+    @Test
+    fun `ADR 0048 the distance is the servers and not the subtraction`() {
+        // 94,1 - 90,0 = 4,1; the body says 3,7 and the page shows 3,7: nothing is computed here.
+        val v = PlanText.weight(adr48(Fixtures.adr48WeightToGoal).copy(toGoalKg = 3.7), nl)
+        assertEquals("Nog 3,7${nb}kg tot 90,0${nb}kg.", v.goal)
+        // And the judgement is the server's too: not reached although the weight is below the goal.
+        assertEquals("Nog 0,6${nb}kg tot 90,0${nb}kg.", PlanText.weight(adr48(Fixtures.adr48WeightBeyondGoal).copy(goalReached = false), nl).goal)
+    }
+
+    @Test
+    fun `ADR 0048 a body without the two keys decodes and has no goal sentence`() {
+        val older = adr48(Fixtures.adr48WeightToGoal.replace("\"toGoalKg\" : 4.1,", "").replace("\"goalReached\" : false,", ""))
+        assertNull(older.toGoalKg)
+        assertNull(older.goalReached)
+        val v = PlanText.weight(older, nl)
+        assertNull(v.goal)
+        assertEquals("94,1${nb}kg", v.latest)
+        assertEquals(false, "tot" in v.spoken.orEmpty(), v.spoken)
+        // One key alone is no sentence either.
+        assertNull(PlanText.weight(adr48(Fixtures.adr48WeightToGoal).copy(goalReached = null), nl).goal)
+        assertNull(PlanText.weight(adr48(Fixtures.adr48WeightToGoal).copy(toGoalKg = null), nl).goal)
     }
 
     @Test
@@ -457,10 +516,10 @@ class PlanTextTest {
         assertEquals("Je gewicht blijft gelijk.", PlanText.weight(base.copy(changePerWeekKg = 0.05), nl).trend)
         assertEquals("Your weight is going up: 0.3${nb}kg per week.", PlanText.weight(base.copy(changePerWeekKg = 0.3), en).trend)
         assertEquals("Nog te weinig weegmomenten voor een trend.", PlanText.weight(base.copy(changePerWeekKg = null), nl).trend)
-        assertEquals("Je zit op je streefgewicht van 80,0${nb}kg.", PlanText.weight(base.copy(latestKg = 80.04), nl).goal)
-        assertNull(PlanText.weight(base.copy(goalKg = null), nl).goal)
-        // The goal sentence uses the weigh-in shown above it, never the 7-day average (owner 2026-12-16: 93,9 with "nog 4,1 tot 90,0").
-        assertEquals("Nog 3,9${nb}kg tot 90,0${nb}kg.", PlanText.weight(base.copy(latestKg = 93.9, avg7Kg = 94.1, goalKg = 90.0), nl).goal)
+        assertEquals("Je hebt je streefgewicht van 80,0${nb}kg bereikt.", PlanText.weight(base.copy(latestKg = 80.04, toGoalKg = 0.0, goalReached = true), nl).goal)
+        assertNull(PlanText.weight(base.copy(goalKg = null, toGoalKg = null, goalReached = null), nl).goal)
+        // ADR 0048 R35: the sentence takes the server's two values (owner 2026-12-16: 93,9 with "nog 4,1 tot 90,0" came from computing).
+        assertEquals("Nog 3,9${nb}kg tot 90,0${nb}kg.", PlanText.weight(base.copy(latestKg = 93.9, avg7Kg = 94.1, goalKg = 90.0, toGoalKg = 3.9, goalReached = false), nl).goal)
         assertEquals("Nog 4,2${nb}kg tot 80,0${nb}kg.", PlanText.weight(base.copy(avg7Kg = null), nl).goal)
         val empty = PlanText.weight(WeightResponse(), nl)
         assertEquals("Nog geen weegmomenten in Garmin Connect.", empty.none)

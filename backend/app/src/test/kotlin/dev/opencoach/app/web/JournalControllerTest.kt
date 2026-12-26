@@ -1,19 +1,19 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.support.WebMvcCurrentUser
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.owner.*
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.MutableClock
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
-import dev.opencoach.core.insights.port.InsightsQueries
+import dev.opencoach.core.effect.port.InsightsQueries
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.journal.MomentStatus
-import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.effect.port.InsightSession
 import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach

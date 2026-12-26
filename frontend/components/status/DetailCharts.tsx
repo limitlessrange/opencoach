@@ -6,7 +6,7 @@ import type { PerformingDay } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { shortDate } from "@/lib/status";
 import type { MetricId } from "@/lib/v2";
-import { Measured, MiniCaption } from "./Minis";
+import { endGutter, Measured, MiniCaption } from "./Minis";
 
 /**
  * v4 §6 detail charts: they fill their card (no 360 cap), ≤ 3 y-ticks, no gridlines but the baseline, the END labelled
@@ -57,7 +57,7 @@ export function RangeLine({
       <Measured fallback={320} max={2000}>
         {(W) => {
           const w = Math.max(120, W);
-          const plot = w - GUTTER;
+          const plot = w - endGutter(GUTTER);
           const n = points.length;
           const x = (i: number) => 4 + (i * (plot - 8)) / Math.max(1, n - 1);
           const y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
@@ -120,7 +120,7 @@ export function SleepRange({ nights, span, label }: { nights: { date: string; sl
       <Measured fallback={320} max={2000}>
         {(W) => {
           const w = Math.max(120, W);
-          const plot = w - GUTTER;
+          const plot = w - endGutter(GUTTER);
           const n = nights.length;
           const bw = Math.max(2, Math.min(14, plot / n / 2));
           const step = n > 1 ? (plot - bw) / (n - 1) : 0;
@@ -173,7 +173,7 @@ export function LoadMultiples({ days, normal, label, span }: { days: PerformingD
       <Measured fallback={320} max={2000}>
         {(W) => {
           const w = Math.max(120, W);
-          const plot = w - GUTTER;
+          const plot = w - endGutter(GUTTER);
           const n = days.length;
           const bw = Math.max(1.5, Math.min(8, plot / n / 2));
           // V5-2 §15.6: ONE x scale for both plots (day i is at the same x in the line and in the bars); the first and last bar sit inside the plot edges.
@@ -237,7 +237,7 @@ export function Vo2Band({ series, label }: { series: { date: string; value: numb
       <Measured fallback={320} max={2000}>
         {(W) => {
           const w = Math.max(120, W);
-          const plot = w - GUTTER;
+          const plot = w - endGutter(GUTTER);
           const n = series.length;
           const x = (i: number) => 4 + (i * (plot - 8)) / Math.max(1, n - 1);
           const y = (v: number) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
@@ -253,7 +253,7 @@ export function Vo2Band({ series, label }: { series: { date: string; value: numb
                 <polyline points={pts} className="v4-inkline" />
                 <circle cx={x(lastI)} cy={y(lv)} r="4.5" className="v4-inkdot" />
               </svg>
-              <span className="v4-band-lab" style={{ top: y(first + 1) + 3 }}>
+              <span className="v4-band-lab v4-band-key" style={{ top: y(first + 1) + 3 }}>
                 {t.detail.vo2Same}
               </span>
               <span className="v4-endlab num" style={{ left: x(lastI) + 10, top: y(lv) }}>
@@ -282,7 +282,7 @@ export function WeeksChart({ weeks, normal, span }: { weeks: { end: string; load
       <Measured fallback={320} max={2000}>
         {(W) => {
           const w = Math.max(120, W);
-          const plot = w - GUTTER;
+          const plot = w - endGutter(GUTTER);
           const n = weeks.length;
           const bw = Math.max(2, Math.min(14, plot / n / 2));
           const step = n > 1 ? (plot - bw) / (n - 1) : 0;

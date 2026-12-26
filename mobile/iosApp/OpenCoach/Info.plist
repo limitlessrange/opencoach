@@ -22,7 +22,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.0</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
 	<string>5</string>
 	<key>LSRequiresIPhoneOS</key>
@@ -31,6 +31,13 @@
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- ADR 0050 A3: "YES" when this build has the push right (build setting OPENCOACH_PUSH, default YES; project.yml): `DevicePushImpl.supported` reads it,
+	     and scripts/check-push-signing.sh needs it. NO = a build a free Apple team can sign; the app then says "not in this build". -->
+	<key>OpenCoachPush</key>
+	<string>$(OPENCOACH_PUSH)</string>
+	<!-- ADR 0050 A3: the keychain group of the push keys, shared with the notification extension (its Info.plist carries the same text); the team is not known in code. -->
+	<key>OpenCoachPushGroup</key>
+	<string>$(AppIdentifierPrefix)$(OPENCOACH_BUNDLE_ID).push</string>
 	<!-- ADR 0012 section 4: plain HTTP to the user's own OpenCoach server on the local network only
 	     (http://192.168.x.x:8080 or name.local). Anything on the internet would still need HTTPS. -->
 	<key>NSAppTransportSecurity</key>

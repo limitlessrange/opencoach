@@ -1,6 +1,7 @@
 # ADR 0044: Beta, then launch (the app on TestFlight and the App Store, the server as releases)
 
-Status: proposed (lead, 2026-12-14; owner answers 2026-12-14 inline, §10 all answered)
+Status: proposed (lead, 2026-12-14; owner answers 2026-12-14 inline, §10 all answered). Amended by ADR 0049, "Rules for all three" 6: what the
+demo refuses under `/api/account` and `/api/auth`.
 
 ## Context
 The owner (2026-12-14): "Ik zit er aan te denken om de app te gaan lanceren. Eerst lang in Beta en daarna live." On the
@@ -87,6 +88,15 @@ What exists (read 2026-12-14):
   `:latest` (2026-12-18) to the private image of 1df907b1: green, 7 tables and every row kept, but both at migration 61,
   so no migration ran in between; the first release with a new migration tries that part. The private `:latest` stops moving at the first
   release: the owner's server and anything else on it move to `:edge` first.
+- **A speed check before every release (2026-12-23, #302, the owner's idea):** `tools/performance-check.sh`, run by `tools/release.sh`
+  after the upgrade check, only on the Mac: not at night and not in `tools/verify.sh`. The newest release and the new version
+  open the same 17 pages in turns, each on its own copy of five years of synthetic data, measured with Gatling (the owner's
+  choice of tool). In turns, so that a slow Mac weighs on both. Red: a page that is 5 ms and 25% slower than in the release before,
+  or takes more than 150 ms; the owner may take it (`SLOWER_OK=1`). Those limits come from a run of 0.1.0 against itself:
+  1 ms difference at most, the slowest page 44 ms. The jars come out of the images and run on the Mac's own kind of processor, as an emulated
+  server says nothing about speed. It stops when there was not enough to measure: a table that did not grow to five years, or a page without content.
+  First result: main of 2026-12-23 is as fast as 0.1.0 on every page (1 ms at most). It
+  does not say how fast the owner's server is, and it does not test many people at once.
 
 ### 4. App and server versions must fit together
 - An App Store app updates itself; a self-hosted server does not. `GET /api/auth/session` (already the app's first
@@ -268,6 +278,9 @@ The auth dictionaries of both clients are hand-written (no generated block), so 
 each client adds these rows to its auth words and a test pins every string exactly as in this table.
 
 ### 6. Push through Apple (APNs) with a relay
+**Replaced by ADR 0050 (2026-12-23)** where the two differ: the relay speaks Web Push, so there is no device kind, no `ApnsPushSender` and no
+registration of servers. The first plan stays below as it was.
+
 - Sending through APNs needs the app maker's key, which cannot live in every self-hosted server. The project runs a
   small **push relay** that holds the APNs key (token auth, `.p8`) and forwards to APNs with topic
   `com.limitlessrange.opencoach`.

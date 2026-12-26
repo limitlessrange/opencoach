@@ -5,6 +5,8 @@ import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.coach.FakeLanguageModel
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
 import dev.opencoach.core.workout.FakeWorkoutQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

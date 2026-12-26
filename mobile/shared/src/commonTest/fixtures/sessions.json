@@ -1,0 +1,16 @@
+{
+  "now": "2026-12-22T19:30:00Z",
+  "several": {
+    "sessions": [
+      {"id": 41, "client": "WEB", "label": "Safari · Mac", "createdAt": "2026-12-20T08:00:00Z", "lastUsedAt": "2026-12-22T19:05:00Z", "current": true},
+      {"id": 38, "client": "APP", "label": "iPhone", "createdAt": "2026-11-02T17:12:00Z", "lastUsedAt": "2026-12-22T18:40:00Z", "current": false},
+      {"id": 40, "client": "WEB", "label": "Chrome · Windows", "createdAt": "2026-12-15T09:30:00Z", "lastUsedAt": "2026-12-21T20:10:00Z", "current": false},
+      {"id": 12, "client": "WEB", "label": null, "createdAt": "2026-11-28T07:00:00Z", "lastUsedAt": "2026-12-03T07:00:00Z", "current": false}
+    ]
+  },
+  "onlyThis": {
+    "sessions": [
+      {"id": 41, "client": "APP", "label": null, "createdAt": "2026-12-20T08:00:00Z", "lastUsedAt": "2026-12-22T19:05:00Z", "current": true}
+    ]
+  }
+}

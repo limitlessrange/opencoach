@@ -5,6 +5,7 @@
   exposing the app beyond localhost needs a new ADR; this is that ADR. The user also wants the login to be ready for
   multiple users. This ADR builds the login on users from the start, but runs with ONE user. Garmin data stays
   single-tenant until ADR 0019 (multi-user data) is accepted and built. There is no sign-up.
+- Amended by ADR 0049 §3, from the moment it is built (#47): an optional second step at login, and a list of your devices.
 
 ## 1. Users, and the first one
 - New table `app_user` (migration V12): `id`, `username` (unique, case-insensitive), `password_hash` (bcrypt, cost

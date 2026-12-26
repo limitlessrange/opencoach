@@ -7,7 +7,9 @@ import { PageError, PageLoading } from "@/components/home/PageState";
 import { MetricMark, SeverityMark } from "@/components/v2/Marks";
 import type { FactorRange, Status } from "@/lib/api";
 import { partPhrase } from "@/lib/bodyParts";
+import { nb } from "@/lib/food";
 import { formatNumber } from "@/lib/format";
+import { wholeRange } from "@/lib/rangeText";
 import { callWord, hm, kindWord, healingWord, longDate, recoveryMetricId, recoveryWord, sleepWord, performingWord } from "@/lib/status";
 import { place, type MetricId } from "@/lib/v2";
 import { BandStrip, LoadTwoLines, Vo2Trend } from "./Charts";
@@ -49,7 +51,7 @@ function Row({ metric, label, value, unit, strip, note, src }: { metric?: Metric
       </p>
       {strip && <div className="v3-row-strip">{strip}</div>}
       <p className="v3-row-nt">
-        <span>{note}</span>
+        <span>{typeof note === "string" ? nb(note) : note}</span>
         <span className="v3-src">{src}</span>
       </p>
     </div>
@@ -112,11 +114,16 @@ function Receipt({ s }: { s: Status }) {
         <span>{t.cijfers.of100}</span>
       </div>
       <div className="v3-thr" role="img" aria-label={t.cijfers.thresholdA11y(sc, t.cijfers.thresholds[seg])}>
+        {/* the three bars first, then their words: with a big text the words stand under each other below the bar (#318) */}
         {t.cijfers.thresholds.map((label, i) => (
-          <div key={label} className={i === seg ? "v3-on" : undefined}>
+          <i key={label} className={i === seg ? "v3-on" : undefined}>
             {i === seg && <span className="v3-thr-dot" style={{ left: `${Math.round(within * 100)}%` }} />}
-            {label}
-          </div>
+          </i>
+        ))}
+        {t.cijfers.thresholds.map((label, i) => (
+          <span key={label} className={i === seg ? "v3-on" : undefined}>
+            {nb(label)}
+          </span>
         ))}
       </div>
       {cap && <p className="v3-cap">{cap}</p>}
@@ -148,7 +155,7 @@ export function PresterenCard({ s, days }: { s: Status; days?: number }) {
           <>
             <dt>{t.cijfers.normalWeek(p.normalWeek.weeks)}</dt>
             <dd className="num">
-              {formatNumber(p.normalWeek.low)}–{formatNumber(p.normalWeek.high)}
+              {wholeRange(`${formatNumber(p.normalWeek.low)}–${formatNumber(p.normalWeek.high)}`)}
             </dd>
           </>
         )}
@@ -267,8 +274,8 @@ export function SleepRows({ s }: { s: Status }) {
         strip={n?.sleepMinutes != null && n.needMinutes != null ? <BandStrip value={n.sleepMinutes} low={n.needMinutes} high={n.needMinutes} metric="sleep" /> : undefined}
         note={
           <>
-            {n?.needMinutes != null && t.cijfers.sleepNeed(hm(t, n.needMinutes), `${formatNumber(n.percentOfNeed)} %`)}
-            {sl.debt7dMinutes != null && sl.debt7dMinutes > 0 && t.cijfers.debt(hm(t, sl.debt7dMinutes))}
+            {n?.needMinutes != null && nb(t.cijfers.sleepNeed(hm(t, n.needMinutes), `${formatNumber(n.percentOfNeed)} %`))}
+            {sl.debt7dMinutes != null && sl.debt7dMinutes > 0 && nb(t.cijfers.debt(hm(t, sl.debt7dMinutes)))}
           </>
         }
         src={t.cijfers.src.garmin}
@@ -337,7 +344,7 @@ export function AllNumbersView() {
             <div className="v3-sechead">
               <h2 id="v3-rec-h">
                 <MetricMark metric="hrv" />
-                {t.domain.RECOVERY} · {recoveryWord(t, s).word}
+                {nb(`${t.domain.RECOVERY} · ${recoveryWord(t, s).word}`)}
               </h2>
               <span>{t.cijfers.against}</span>
             </div>
@@ -347,7 +354,7 @@ export function AllNumbersView() {
             <div className="v3-sechead">
               <h2 id="v3-sl-h">
                 <MetricMark metric="sleep" />
-                {t.domain.SLEEP_STRESS} · {sleepWord(t, s).word}
+                {nb(`${t.domain.SLEEP_STRESS} · ${sleepWord(t, s).word}`)}
               </h2>
             </div>
             <SleepRows s={s} />
@@ -358,7 +365,7 @@ export function AllNumbersView() {
             <div className="v3-sechead">
               <h2 id="v3-p-h">
                 <MetricMark metric="load" />
-                {t.domain.PERFORMING} · {performingWord(t, s).word}
+                {nb(`${t.domain.PERFORMING} · ${performingWord(t, s).word}`)}
               </h2>
             </div>
             <PresterenCard s={s} />

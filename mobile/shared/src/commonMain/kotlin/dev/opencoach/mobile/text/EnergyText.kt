@@ -73,7 +73,4 @@ object EnergyText {
     /** True when the stepper's − (or +) has nothing left to do: the value is at 5 (or 60). The button stays focusable and says why on a tap. */
     fun atLowest(threshold: Int): Boolean = threshold <= EnergyLimit.MIN
     fun atHighest(threshold: Int): Boolean = threshold >= EnergyLimit.MAX
-
-    /** What a screen reader says for the stepper's value: "Jouw grens 25". */
-    fun limitSpoken(threshold: Int, lang: Lang): String = lang.energy.fill("energy.threshold.label", "n" to threshold.toString())
 }

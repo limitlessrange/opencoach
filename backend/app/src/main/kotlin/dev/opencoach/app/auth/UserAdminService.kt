@@ -1,6 +1,6 @@
 package dev.opencoach.app.auth
 
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import org.slf4j.LoggerFactory
 import org.springframework.dao.DuplicateKeyException
 import java.time.Clock
@@ -16,7 +16,12 @@ data class UserAccount(
     val hasGarminKey: Boolean,
     val lastSyncAt: Instant?,
     val mustChangePassword: Boolean,
+    /** Whether the person has the second step on (ADR 0049 section 3.5). */
+    val secondFactor: Boolean = false,
 )
+
+/** `GET /api/account` `delete` (ADR 0049 section 1.3). */
+enum class OwnDeletion { ALLOWED, OWNER, LAST_ADMIN }
 
 /**
  * User management for admins (ADR 0019 section 6, U8). The caller ([actor]) has been checked to be an enabled ADMIN by
@@ -31,9 +36,27 @@ class UserAdminService(
     private val keys: GarminKeyPresence,
     private val keyCleanup: UserKeyCleanup,
     private val clock: Clock,
+    private val secondFactor: SecondFactorService? = null,
 ) {
 
-    fun list(): List<UserAccount> = repository.listUsers().map { account(it) }
+    fun list(): List<UserAccount> {
+        val users = repository.listUsers()
+        val withStep = secondFactor?.withSecondFactor(users.map { it.id }).orEmpty()
+        return users.map { account(it).copy(secondFactor = it.id in withStep) }
+    }
+
+    /**
+     * ADR 0049 section 3.5: an admin takes the second step off for a person who lost the phone and the codes. Never for yourself (`409
+     * CANNOT_CHANGE_SELF`: use the codes or another admin), `204` also when it was off. Both tables are emptied and every session of the person
+     * ends, so whoever holds one is out. The password stays.
+     */
+    fun resetSecondFactor(actor: CurrentUser, id: Long) {
+        val target = repository.findUser(id) ?: throw AuthException.userNotFound()
+        if (target.id == actor.id) throw AuthException.cannotChangeSelf()
+        // One transaction: a failure never leaves the step off with the stolen phone still signed in.
+        auth.endSecondFactorAndSessions(target.id)
+        log.info("Admin took the second step off for user {} and ended their sessions", target.id)
+    }
 
     /** [rawUsername] is normalised as at login. Validation order: name, password, then whether the name is taken. */
     fun create(rawUsername: String, initialPassword: String, role: Role): UserAccount {
@@ -78,16 +101,48 @@ class UserAdminService(
         val target = repository.findUser(id) ?: throw AuthException.userNotFound()
         if (target.id == actor.id) throw AuthException.cannotChangeSelf()
         requireRemovable(target)
+        remove(target, "Admin deleted")
+    }
+
+    /**
+     * ADR 0049 section 1.3: a person deletes their own account. The same as [delete] without the "not yourself" rule: the same guards, the same
+     * row delete that cascades to every table and session, the same [keyCleanup].
+     */
+    fun deleteOwn(user: CurrentUser) {
+        val target = repository.findUser(user.id) ?: throw AuthException.unauthenticated()
+        requireRemovable(target)
+        remove(target, "User deleted their own account:")
+    }
+
+    /** The account facts of the person themselves (the export's `account.json`); the account is gone: `401`. */
+    fun own(user: CurrentUser): ManagedUser = repository.findUser(user.id) ?: throw AuthException.unauthenticated()
+
+    /** What deleting [user]'s own account would do: [OwnDeletion.OWNER] and [OwnDeletion.LAST_ADMIN] are the two guards of [requireRemovable]. */
+    fun ownDeletion(user: CurrentUser): OwnDeletion {
+        val target = repository.findUser(user.id) ?: throw AuthException.unauthenticated()
+        return try {
+            requireRemovable(target)
+            OwnDeletion.ALLOWED
+        } catch (e: AuthException) {
+            when (e.code) {
+                "OWNER_PROTECTED" -> OwnDeletion.OWNER
+                "LAST_ADMIN" -> OwnDeletion.LAST_ADMIN
+                else -> throw e
+            }
+        }
+    }
+
+    private fun remove(target: ManagedUser, who: String) {
         // The cascade into the data tables is a referential action, which row-level security does not filter: no scope needed.
         repository.deleteUser(target.id)
         try {
             keyCleanup.remove(target.id)
         } catch (e: Exception) {
             // The user is gone already; the cleanup is idempotent. Logged without the message, which may name a path.
-            log.error("Admin deleted user {}, but removing their Garmin key failed: {}", target.id, e.javaClass.simpleName)
+            log.error("{} user {}, but removing their Garmin key failed: {}", who, target.id, e.javaClass.simpleName)
             return
         }
-        log.info("Admin deleted user {} with all their data", target.id)
+        log.info("{} user {} with all their data", who, target.id)
     }
 
     /** Sets a new initial password: the user must change it at the next login, and all their sessions end. */

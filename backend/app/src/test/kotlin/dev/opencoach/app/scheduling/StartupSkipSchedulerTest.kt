@@ -4,11 +4,10 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.config.SyncAvailabilityCheck
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.SyncRunRepository
-import dev.opencoach.core.port.SyncStateRepository
+import dev.opencoach.core.sync.port.SyncRunRepository
+import dev.opencoach.core.sync.port.SyncStateRepository
 import dev.opencoach.core.sync.StartupSkipCheck
 import dev.opencoach.core.sync.StartupSkipRule
 import dev.opencoach.core.sync.SyncAvailability
@@ -88,6 +87,7 @@ class StartupSkipSchedulerTest {
         { hooks += "push $it" },
         check,
         energyPull = EnergyPullGate.NEVER,
+        clock = clock,
     )
 
     private fun rule(within: Duration = Duration.ofMinutes(30)) =

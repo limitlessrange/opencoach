@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { GlobalActions } from "@/components/ui/GlobalActions";
-import { triggerSync, type Status } from "@/lib/api";
+import type { Status } from "@/lib/api";
 import { localToday } from "@/lib/dates";
+import { nb } from "@/lib/food";
 import { localTime, longDate } from "@/lib/status";
+import { useRefresh } from "./useRefresh";
 import "@/components/nogarmin/nogarmin.css";
 
 /** The ↻ glyph (ink3) and, while fetching, the 15 pt 8-spoke ink spinner in its place (v4 §7). Static under reduced motion. */
@@ -30,45 +31,33 @@ const Spinner = () => (
  */
 export function SyncControl({ lastSyncedAt, date, onSynced }: { lastSyncedAt: string | null; date: string; onSynced: () => Promise<boolean> }) {
   const { status: t } = useT();
-  const [phase, setPhase] = useState<"idle" | "busy" | "done" | "failed">("idle");
-  // D16 (amended 2026-12-16): a failure keeps the age of the data beside it. It is cleared by the next start and by a newer sync time.
-  const [failedAt, setFailedAt] = useState<string | null>(null);
+  // R29/R30: the run is followed on its status and the page re-read once; D16 (amended 2026-12-16): a failure keeps the age of the data
+  // beside it, is remembered for the visit (every page's control shows it) and is cleared by the next start and by a newer sync time.
+  const { busy, outcome, failed, start } = useRefresh(lastSyncedAt, onSynced);
   const time = localTime(lastSyncedAt);
   const syncDay = lastSyncedAt ? localToday(new Date(lastSyncedAt)) : null;
   const when = time === null ? t.sync.never : syncDay === date ? t.sync.updated(time) : t.sync.lastSync(t.top.yesterdayAt(time));
-  const failed = phase === "failed" && failedAt === lastSyncedAt;
   const failedText = time === null ? t.sync.failed : `${t.sync.failed} · ${when}`;
+  const done = !busy && !failed && outcome === "DONE";
 
-  async function run() {
-    if (phase === "busy") return;
-    setPhase("busy");
-    const fail = () => {
-      setFailedAt(lastSyncedAt);
-      setPhase("failed");
-    };
-    try {
-      const r = await triggerSync();
-      if (r.result === "DISABLED") {
-        fail();
-        return;
-      }
-      for (let i = 0; i < 3; i++) {
-        await new Promise((res) => setTimeout(res, 3000));
-        await onSynced();
-      }
-      setPhase("done");
-    } catch {
-      fail();
-    }
-  }
-
-  const shown = phase === "busy" ? t.sync.busy : phase === "done" ? t.sync.done : failed ? failedText : when;
-  const live = phase === "failed" && !failed ? "" : phase === "idle" ? "" : shown;
+  const shown = busy ? t.sync.busy : done ? t.sync.done : failed ? failedText : when;
+  // only this control's own run is announced; a failure remembered from another page is not a change here
+  const live = busy ? shown : done ? shown : failed && outcome === "FAILED" ? shown : "";
   return (
     <>
-      <button type="button" className="v4-sync" onClick={() => void run()} aria-label={t.sync.a11y(failed ? failedText : when)} aria-busy={phase === "busy" || undefined} data-phase={failed ? "failed" : phase === "failed" ? "idle" : phase}>
-        <span>{shown}</span>
-        {phase === "busy" ? <Spinner /> : <Refresh />}
+      <button type="button" className="v4-sync" onClick={() => void start()} aria-label={t.sync.a11y(failed ? failedText : when)} aria-busy={busy || undefined} data-phase={busy ? "busy" : failed ? "failed" : done ? "done" : "idle"}>
+        {/* #281: after a failure the age of the data moves to the next line as one ("Bijgewerkt 07:12"), never split at its time */}
+        <span>
+          {!busy && failed && time !== null ? (
+            <>
+              {nb(`${t.sync.failed} · `)}
+              <span className="v4-sync-when">{when}</span>
+            </>
+          ) : (
+            shown
+          )}
+        </span>
+        {busy ? <Spinner /> : <Refresh />}
       </button>
       <span className="ui-sr" aria-live="polite">
         {live}
@@ -102,7 +91,9 @@ export function TopLine({
           wraps to its own line it sits left of the line's start and the clipped row hides it, so a separator never ends or
           starts a line (design-anti-patterns "list separator on a wrapped line"). textContent keeps "date · part". */}
       <p className="v3-date">
+        {/* one of the two is drawn (status.css): on a phone the month is short, so "Bijgewerkt" stays on the line (#175) */}
         {withDate && <span className="v4-date">{longDate(s.date)}</span>}
+        {withDate && <span className="v4-date" data-short="">{longDate(s.date, "short")}</span>}
         {dateOnly ? null : (
           <span className="v3-date-b">
             {withDate && (
