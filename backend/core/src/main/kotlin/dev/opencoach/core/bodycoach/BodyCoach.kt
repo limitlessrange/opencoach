@@ -6,7 +6,7 @@ import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodyLogRow
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
-import dev.opencoach.core.status.Spot
+import dev.opencoach.core.body.Spot
 import dev.opencoach.core.strength.HoldRule
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit

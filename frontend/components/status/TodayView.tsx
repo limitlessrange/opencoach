@@ -6,6 +6,7 @@ import { useContext, useEffect, type ReactNode } from "react";
 import { intensityWord, kindWord } from "@/lib/planWeek";
 import { useT } from "@/components/i18n/LangProvider";
 import { useW } from "@/components/week/useW";
+import { useDayChange } from "@/components/useDayChange";
 import { useNog } from "@/components/nogarmin/useNog";
 import { foodFitRow } from "@/components/food/foodRow";
 import { useF } from "@/components/food/useF";
@@ -14,13 +15,14 @@ import { PageError } from "@/components/home/PageState";
 import { Chevron } from "@/components/ui/Chevron";
 import type { Status } from "@/lib/api";
 import { getWeight } from "@/lib/api";
-import { firstSyncHeadline } from "@/lib/onboarding";
+import { firstSyncHeadline, neverFetched } from "@/lib/onboarding";
 import { PreviewSyncContext, useFirstSync, WeekStrip } from "@/components/onboarding/WeekStrip";
 import { useQuiet } from "@/components/week/useQuiet";
 import { lastFunctionsView, useFunctions } from "@/lib/functions";
 import { weightFitRow } from "@/components/weight/weightRow";
 import { isIsoDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/format";
+import { nb } from "@/lib/food";
 import { cardAnchor } from "@/lib/insights";
 import { sixTabs } from "@/components/ui/AppShell";
 import { readinessScore, type FitRow } from "@/lib/status";
@@ -175,6 +177,7 @@ export function StrengthLine() {
   );
 }
 
+/** The held shape of the page. After 1.5 s it says in words what it waits for, on the date's place so nothing moves (#223); a quick load never shows them. */
 export function TodayLoading() {
   const { status: t } = useT();
   return (
@@ -182,7 +185,11 @@ export function TodayLoading() {
       <p role="status" className="ui-sr">
         {t.loading}
       </p>
-      <div className="v3-top" />
+      <div className="v3-top">
+        <p className="v3-loading" aria-hidden="true">
+          {t.loading}
+        </p>
+      </div>
       <div className="ui-skel v3-skel-verdict" />
       <div className="ui-skel v3-skel-answers" />
     </main>
@@ -290,6 +297,13 @@ export function TodayView() {
   // person is CONNECTED and polled only while `backfill.active`.
   const connected = state.kind === "ready" && state.mode === "CONNECTED";
   const sync = useFirstSync(connected, reread); // E61: status/home re-read when daysWithData changes or the sync ends
+  // ADR 0048 R27: left open over midnight, Vandaag reads its day again, quietly (the page never goes back to loading, so an open
+  // sheet and a typed field stay; the check-in card remounts only when the served date itself is a new one, its key has `s.date`)
+  useDayChange(() => {
+    void reread();
+    void food.reread();
+    void plan.reread();
+  });
 
   useEffect(() => {
     if (legacyDate) router.replace(`/day?date=${isIsoDate(legacyDate) ? legacyDate : encodeURIComponent(legacyDate)}`);
@@ -301,20 +315,22 @@ export function TodayView() {
   const { status: s, home, mode, readAt } = state;
   const backfill = sync.status?.backfill;
   const firstSync = firstSyncHeadline(backfill, mode) && s.verdict.call.status === "INSUFFICIENT_DATA";
-  const coachReading = mode === "CONNECTED" && !!backfill?.active && !!lastFunctionsView()?.coach.on;
+  const syncFailed = sync.status?.lastRun?.status === "FAILED" && !sync.status.running; // R36: nothing runs, so the coach is not "still catching up"
+  const coachReading = mode === "CONNECTED" && !!backfill?.active && !syncFailed && !!lastFunctionsView()?.coach.on;
   const none = mode === "NONE"; // ADR 0033 5.1: no Garmin answers, no doors to them, no banner, no Wat werkt door
   const noKey = mode === "PENDING" && !inPreview; // R3: the flow's picture points nowhere (its sidebar has no Instellingen) // O5 V2: "Koppel Garmin" is for a missing key only, never for a connected person's first sync
-  const stripOn = mode === "CONNECTED" && !!backfill?.active; // O5 V7: while the first sync runs the top line is the date only (the strip, or the flow's own, says the rest)
+  // R22 (#54): nothing ever fetched and no first sync running: the strip says it (the one statement about fetching), so the top line is the date only here too
+  const stripOn = mode === "CONNECTED" && (!!backfill?.active || (!inPreview && neverFetched({ mode, lastSyncedAt: s.lastSyncedAt, status: sync.status }) !== null)); // O5 V7: while the first sync runs the top line is the date only (the strip, or the flow's own, says the rest)
   // ADR 0033 section 3.3: an off function leaves no row, no door and no gap (the reads stay as they are); with Weekplan off
   // there is no plan, so no Gepland row, no proposals, no draft door and the verdict speaks as without a plan.
   const planWeek = flags.week ? plan.week : null;
   const nextWeek = flags.week ? plan.next : null;
   // E63 / D94: in the flow's preview the Gepland row has no honest empty state, so it shows one example with its caption
-  const example: FitRow | null = inPreview && flags.week ? { term: w("today.planned"), rich: [`${kindWord(w, "WALK")} · ${intensityWord(w, "EASY")}`], caption: onboarding.words["fn.example"] } : null;
+  const example: FitRow | null = inPreview && flags.week ? { term: w("today.planned"), rich: [nb(`${kindWord(w, "WALK")} · ${intensityWord(w, "EASY")}`)], caption: onboarding.words["fn.example"] } : null;
   // ADR 0034 section 1.2: with six tabs Week is not in the phone's bar; the Gepland row is its door, so it is always there and always opens Week
   const six = sixTabs(flags);
   // ADR 0014 S29: each planned session says when it clashes with the advice (Vandaag only; not in the flow's preview)
-  const plannedBase = plannedRow(w, planWeek, inPreview ? undefined : (item) => planSignRow(t, s, item)) ?? example;
+  const plannedBase = plannedRow(w, planWeek, inPreview ? undefined : (item) => planSignRow(t, s, item), { now: plan.now, today: s.date }) ?? example;
   // ADR 0014 S30: "planned today" for the headline means a planned session and none of the items heavier than the call
   const heavier = !!planWeek && heavierThanCall(s, planWeek.acceptedToday);
   const hasPlan = planFitsAdvice(s, planWeek);
@@ -385,7 +401,7 @@ export function TodayView() {
     </section>
   ) : null;
   // the coach note (ADR 0027 §6 amendment N7); while the first sync runs the app (not the coach) says so, plainly, in its place
-  const noteBlock = coachReading ? <p className="v3-reading">{onboarding.words["today.coachReading"]}</p> : note ? <CoachNoteCard text={note.text} writtenAt={note.writtenAt} /> : null;
+  const noteBlock = coachReading ? <p className="v3-reading">{onboarding.words["today.coachReading"]}</p> : note ? <CoachNoteCard {...note} /> : null;
   const why = <WhyCard s={s} home={home} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} />;
   // Je lijf: one row per open spot; without one no card and no gap ("Er doet iets pijn" is in the check-in card, BL-265)
   const body =
@@ -426,7 +442,7 @@ export function TodayView() {
       </div>
     </MoreBody>
   );
-  const hero = <VerdictHeader s={s} home={home} onSynced={rereadAll} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} />;
+  const hero = <VerdictHeader s={s} home={home} onSynced={rereadAll} hasPlan={hasPlan} heavier={heavier} firstSync={firstSync} stripOn={stripOn} />;
   return (
     <main className="v3-today v5-today" data-layout={measured ? (wide ? "wide" : "phone") : undefined} data-state="ready" data-phase={s.phase} data-night={s.night.status}>
       <TopLine s={s} onSynced={rereadAll} noGarmin={none ? n("nog.top") : undefined} dateOnly={stripOn || inPreview} />
@@ -449,7 +465,7 @@ export function TodayView() {
       )}
       {/* ADR 0033 section 4 / D94: the strip under the top line while the first sync is active (the existing banner stays the
           door for a missing key, E12) */}
-      {!inPreview && <WeekStrip mode={mode} where="today" status={sync.status} sawDone={sync.sawDone} onRetried={() => void sync.reread()} />}
+      {!inPreview && <WeekStrip mode={mode} where="today" status={sync.status} sawDone={sync.sawDone} lastSyncedAt={s.lastSyncedAt} onRetried={() => void sync.reread()} />}
       {wide ? (
         // §14: each column is its own stack; the reading order is left column, then right column (the note first on the right)
         <div className="v5-cols" data-order={goalOrder ? "goal" : "day"}>

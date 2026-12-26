@@ -1,6 +1,6 @@
 package dev.opencoach.app.calendar
 
-import dev.opencoach.core.port.BusyInterval
+import dev.opencoach.core.planner.port.BusyInterval
 import net.fortuna.ical4j.data.CalendarBuilder
 import net.fortuna.ical4j.data.ParserException
 import net.fortuna.ical4j.model.Component

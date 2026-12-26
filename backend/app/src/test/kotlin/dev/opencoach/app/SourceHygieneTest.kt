@@ -1,6 +1,7 @@
 package dev.opencoach.app
 
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
@@ -17,6 +18,7 @@ import kotlin.streams.asSequence
  * garmin-stub/src/test/kotlin/dev/opencoach/stub/SourceHygieneTest.kt
  * (no shared test-support module; each copy has its own allowlists). Allowlists match the path relative to the module root, never the bare file name.
  */
+@Tag("guard")
 class SourceHygieneTest {
     /** In the [paths] files only, a line matching [line] may also match the rule's pattern. [why] says what the line is. */
     private class LineAllowance(val why: String, val line: Regex, val paths: Set<String>)

@@ -36,8 +36,8 @@ sealed interface CheckinLine {
     data object SavedShort : CheckinLine
     /** "✓ " + "Meegenomen · je advies blijft/is nu {Rustige dag}"; [changed] = the call is another one than at the start of the visit. */
     data class Taken(val changed: Boolean) : CheckinLine
-    /** `checkin.failed` with the lost answer + " · Opnieuw"; [retrying]: Opnieuw has been tapped and has no answer yet. */
-    data class Failed(val answer: CheckinAnswer, val retrying: Boolean) : CheckinLine
+    /** `checkin.failed` ([offline]: `checkin.failedOffline`) with the lost answer + " · Opnieuw"; [retrying]: Opnieuw has been tapped and has no answer yet. */
+    data class Failed(val answer: CheckinAnswer, val retrying: Boolean, val offline: Boolean = false) : CheckinLine
     /** `checkin.refused`: the spot is not open any more; no "Opnieuw". */
     data object Refused : CheckinLine
     /** The all-spots row's line (`checkin.allOnce`): "One tap for all [n]". */
@@ -111,7 +111,7 @@ object CheckinCard {
         val track = view.tracks[TodayStore.ENERGY]
         return when {
             view.complete -> CheckinLine.Taken(callChanged)
-            track is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying)
+            track is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying, track.offline)
             // Stored before this visit (no track state) or saved in it: "Opgeslagen"; the long form only when the spots link is not beside it.
             view.picked.containsKey(TodayStore.ENERGY) && track != TrackState.Pending ->
                 if (track == TrackState.Saved && !spotsLink) CheckinLine.Saved(provisional) else CheckinLine.SavedShort
@@ -147,7 +147,7 @@ object CheckinCard {
     /** A spot's own line under its track (reserved from the moment the track is open). */
     fun spotLine(view: SaverView, key: String, provisional: Boolean): CheckinLine = when (val track = view.tracks[key]) {
         TrackState.Saved -> CheckinLine.Saved(provisional)
-        is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying)
+        is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying, track.offline)
         is TrackState.Refused -> CheckinLine.Refused
         else -> CheckinLine.Empty
     }
@@ -160,7 +160,7 @@ object CheckinCard {
      */
     fun pageSpotLine(view: SaverView, key: String, provisional: Boolean, hasAnswer: Boolean): CheckinLine = when (val track = view.tracks[key]) {
         TrackState.Pending -> CheckinLine.Empty
-        is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying)
+        is TrackState.Failed -> CheckinLine.Failed(track.value, track.retrying, track.offline)
         is TrackState.Refused -> CheckinLine.Refused
         else -> if (hasAnswer) CheckinLine.Saved(provisional) else CheckinLine.Empty
     }

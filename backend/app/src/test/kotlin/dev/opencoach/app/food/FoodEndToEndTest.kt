@@ -894,7 +894,7 @@ class FoodEndToEndTest {
         assertThat(day.json<Double>("$.remaining.kcal")).isEqualTo(1850.0)
         assertThat(day.json<Double>("$.remaining.proteinG")).isEqualTo(132.0)
         // ADR 0022 F24.5: weigh-ins on 4 days, but only 3 days apart: no slope
-        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 4))
+        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 4, "reason" to "SHORT")) // ADR 0048 R16: enough days, too short a period
         assertThat(db.owner.queryForObject("SELECT target_kcal FROM food_target_day WHERE user_id = ? AND calendar_date = '2026-11-30'", Int::class.java, owner)).isEqualTo(2350)
     }
 
@@ -949,7 +949,7 @@ class FoodEndToEndTest {
         assertThat(past.json<Int>("$.target.kcal")).isEqualTo(2250)
         assertThat(past.json<Int>("$.target.trainingAdjustKcal")).isEqualTo(200)
         assertThat(past.json<Map<String, Any?>>("$.target.weightGrip")).describedAs("computed from the weigh-ins, not stored")
-            .isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 0))
+            .isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 0, "reason" to "FEW"))
         assertThat(past.json<Double>("$.remaining.kcal")).isEqualTo(2250.0)
         assertThat(getJson("/api/food?date=2026-11-20").json<Any?>("$.target")).isNull()
         assertThat(getJson("/api/food?date=2026-12-05").json<Any?>("$.target")).isNull()
@@ -971,7 +971,7 @@ class FoodEndToEndTest {
 
         assertThat(day.json<String>("$.target.source")).isEqualTo("ADAPTIVE")
         assertThat(day.json<Int>("$.target.expenditureKcal")).describedAs("2600 eaten, the weight flat").isEqualTo(2600)
-        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "OK", "weighIns" to 4))
+        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "OK", "weighIns" to 4, "reason" to null))
     }
 
     @Test
@@ -982,7 +982,7 @@ class FoodEndToEndTest {
         val day = getJson("/api/food")
 
         assertThat(day.json<String>("$.target.source")).isEqualTo("GARMIN")
-        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 3))
+        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 3, "reason" to "FEW"))
         assertThat(db.owner.queryForObject("SELECT expenditure_adaptive_kcal FROM food_target_day WHERE user_id = ? AND calendar_date = ?::date", Double::class.java, owner, today)).isNull()
     }
 
@@ -994,7 +994,7 @@ class FoodEndToEndTest {
         val day = getJson("/api/food")
 
         assertThat(day.json<String>("$.target.source")).isEqualTo("GARMIN")
-        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "NOISY", "weighIns" to 10))
+        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "NOISY", "weighIns" to 10, "reason" to null))
     }
 
     @Test
@@ -1011,7 +1011,7 @@ class FoodEndToEndTest {
 
         assertThat(day.json<String>("$.target.source")).isEqualTo("ADAPTIVE")
         assertThat(day.json<Int>("$.target.expenditureKcal")).isEqualTo(2300)
-        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 0))
+        assertThat(day.json<Map<String, Any?>>("$.target.weightGrip")).isEqualTo(mapOf("state" to "SPARSE", "weighIns" to 0, "reason" to "FEW"))
     }
 
     @Test
@@ -1300,7 +1300,7 @@ class FoodEndToEndTest {
                 val results = List(2) {
                     pool.submit<MvcResult> {
                         start.await()
-                        dev.opencoach.app.persistence.UserScope.run(owner) { copy(today, yesterday) }
+                        dev.opencoach.app.scope.UserScope.run(owner) { copy(today, yesterday) }
                     }
                 }
                 start.countDown()

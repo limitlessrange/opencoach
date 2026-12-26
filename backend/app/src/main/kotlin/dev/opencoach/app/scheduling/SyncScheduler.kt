@@ -1,9 +1,8 @@
 package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.config.SyncAvailabilityCheck
-import dev.opencoach.app.config.SyncProperties
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.settings.SyncProperties
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.sync.PollOutcome
 import dev.opencoach.core.sync.SnapshotOutcome
@@ -80,7 +79,7 @@ class SyncScheduler(
     /** ADR 0034 section 3.5: who gets the 15-minute energy pull (Energie on, current consent). Asked in the user's scope. */
     private val energyPull: EnergyPullGate,
     /** The local time of the energy-pull window; the sync zone is [SyncProperties.zone]. */
-    private val clock: Clock = Clock.systemUTC(),
+    private val clock: Clock,
 ) : DisposableBean {
 
     /** The push hook this scheduler calls after a run: a context test proves it is the notification runner (ADR 0031 A3.8). */

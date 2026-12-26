@@ -4,7 +4,7 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.notify.TestClock
-import dev.opencoach.core.port.GarminSourceException
+import dev.opencoach.core.sync.port.GarminSourceException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
@@ -286,7 +286,7 @@ class EnergyPullTest {
         source.calls.clear()
         assertThat(service.energyPullIfDue(other, backoff)).isNull()
         assertThat(service.pollActivities(other)).describedAs("the poll obeys the same pause").isEqualTo(PollOutcome.Held)
-        assertThat(service.refreshWeightToday(other)).isEqualTo(dev.opencoach.core.port.WeighInRefresh.FAILED)
+        assertThat(service.refreshWeightToday(other)).isEqualTo(WeighInRefresh.FAILED)
         assertThat(source.calls).isEmpty()
     }
 

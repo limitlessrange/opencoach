@@ -287,6 +287,16 @@ class WorkoutResponseServiceTest {
     }
 
     @Test
+    fun `of two sessions with the same start the lower id is the earlier one in the comparison (ADR 0048 R12)`() {
+        queries.activities += workout(1, "2026-10-10T18:00:00Z", "basketball")
+        queries.activities += workout(7, "2026-10-11T18:00:00Z", "basketball")
+        queries.activities += workout(5, "2026-10-11T18:00:00Z", "basketball")
+
+        assertThat(detail(7).comparison.sessions.map { it.id }).containsExactly(1, 5, 7)
+        assertThat(detail(5).comparison.sessions.map { it.id }).containsExactly(1, 5)
+    }
+
+    @Test
     fun `typical is the mean of the other sessions, the current one excluded`() {
         sessions(4) { if (it == 4) 200.0 else 130.0 + it } // others: 131, 132, 133 -> 132.0; current 200 must not count
 

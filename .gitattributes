@@ -7,3 +7,6 @@ docs/private export-ignore
 tools/public-denylist.txt export-ignore
 # Strata (2026-12-16): the project's settings and lock name the organisation's shards and their authors.
 .tephra export-ignore
+# The guardrail-retro skill comes from a private repo, and its profile describes how the owner works.
+.claude/skills/guardrail-retro export-ignore
+.claude/guardrail-retro.json export-ignore

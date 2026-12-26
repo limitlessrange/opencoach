@@ -190,13 +190,13 @@ describe("InsightsView", () => {
   it("502 reads as backend unreachable", async () => {
     stub([json({ code: "X" }, 502)], json({ code: "X" }, 502));
     render(<InsightsView />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
   });
 
   it("a network failure reads as backend unreachable", async () => {
     stub([new TypeError("fetch failed")], new TypeError("fetch failed"));
     render(<InsightsView />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
   });
 
   it("body log failing leaves the findings and says so in its own section", async () => {

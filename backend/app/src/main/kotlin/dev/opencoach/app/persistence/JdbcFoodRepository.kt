@@ -19,11 +19,11 @@ import dev.opencoach.core.food.PortionNutrition
 import dev.opencoach.core.food.StoredProduct
 import dev.opencoach.core.model.RawJson
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.MealieSync
-import dev.opencoach.core.planner.PlanMeal
-import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.PlannedMealQueries
+import dev.opencoach.core.plan.MealieSync
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.food.port.FoodRepository
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.food.port.PlannedMealQueries
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -120,7 +120,7 @@ class JdbcFoodRepository(private val jdbc: NamedParameterJdbcTemplate) : FoodRep
     )
 
     override fun lockCopies(userId: UserId) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_COPY_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.FOOD_COPY.key(userId)))
     }
 
     override fun replace(userId: UserId, id: Long, entry: NewFoodEntry, now: Instant): FoodEntry? = jdbc.query(
@@ -270,11 +270,6 @@ class JdbcFoodRepository(private val jdbc: NamedParameterJdbcTemplate) : FoodRep
                     .addValue("unit", it.unit.wire).addValue("now", fetchedAt.toUtc()).addValue("raw", it.raw.json)
             }.toTypedArray(),
         )
-    }
-
-    private companion object {
-        /** Advisory-lock namespace of the food copy (the others: 21 to 27 billion, 29 billion the push evaluation in JdbcNotificationLedger). */
-        const val LOCK_COPY_BASE = 28_000_000_000L
     }
 }
 

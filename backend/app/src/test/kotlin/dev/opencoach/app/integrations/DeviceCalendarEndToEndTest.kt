@@ -5,12 +5,13 @@ import com.github.tomakehurst.wiremock.client.WireMock.get
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.jayway.jsonpath.JsonPath
 import dev.opencoach.app.support.ALLOWED_ORIGIN
+import dev.opencoach.app.support.LogMessages
 import dev.opencoach.app.support.OwnerScopeExtension
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.testUser
-import dev.opencoach.core.port.CalendarBusyQueries
+import dev.opencoach.core.planner.port.CalendarBusyQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -502,8 +503,11 @@ class DeviceCalendarEndToEndTest {
         rejected(put(body = refusedBody), "INVALID_INTERVALS", "interval")
 
         val lines = output.all.lines().filter { it.contains("Device calendar push") }
-        assertThat(lines).singleElement().satisfies({ assertThat(it).matches(""".*Device calendar push of user \d+ refused: interval$""") })
-        for (secret in listOf("LABEL-OF-THE-PHONE", phone, "2026-12-03", "10:00", "09:00")) assertThat(lines.single()).doesNotContain(secret)
+        // The message only: the timestamp in front of it holds "10:00" at ten o'clock and the date on 2026-12-03 (ADR 0048 R4, #39).
+        assertThat(lines).singleElement()
+        val message = LogMessages.message(lines.single())
+        assertThat(message).matches("""Device calendar push of user \d+ refused: interval""")
+        for (secret in listOf("LABEL-OF-THE-PHONE", phone, "2026-12-03", "10:00", "09:00")) assertThat(message).doesNotContain(secret)
     }
 
     @Test

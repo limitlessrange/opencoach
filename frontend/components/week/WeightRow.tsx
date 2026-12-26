@@ -2,6 +2,7 @@
 
 import { Fragment, type ReactNode } from "react";
 import { getWeight, type Weight } from "@/lib/api";
+import { nb } from "@/lib/food";
 import { DASH, formatNumber } from "@/lib/format";
 import { shortDay, weightWords } from "@/lib/planWeek";
 import { joinUnit } from "@/lib/planWords";
@@ -32,7 +33,7 @@ const MIN_DOT_GAP = 6;
 
 /**
  * D46: avg7 as a 2 pt line (v5: the weight hue), weigh-ins as filled ink3 dots r 1.5 (ADR 0038 F7) (only where neighbours are >= 6 px apart, so 90 days never
- * make a rope), the now mark, the goal as a dashed rule. No hue; < 3 points = none. `wide` is the sentence-wide variant.
+ * make a rope), the now mark on the latest weigh-in (#296), the goal as a dashed rule. No hue; < 3 points = none. `wide` is the sentence-wide variant.
  */
 export function WeightMini({ weight, wide = false }: { weight: Weight; wide?: boolean }) {
   const { w } = useW();
@@ -66,7 +67,8 @@ export function WeightMini({ weight, wide = false }: { weight: Weight; wide?: bo
           <circle key={p.date} cx={x(p.date)} cy={y(p.kg)} r="1.5" className="wk-dot" />
         ))}
         {line && <path d={line} className="wk-avg" />}
-        <circle cx={x(last.date)} cy={y(last.avg7Kg ?? last.kg)} r="5" className="wk-nowmark" />
+        {/* #296: the big dot is the latest weigh-in, the number the readout and the goal sentence use; the average line ends without a mark. */}
+        <circle cx={x(last.date)} cy={y(last.kg)} r="5" className="wk-nowmark" />
       </svg>
       {weight.goalKg !== null && <span className="wk-goal-l">{w("weight.goalRef", { goal: formatNumber(weight.goalKg) })}</span>}
     </div>
@@ -95,7 +97,7 @@ export function WeightRow({ card = false }: { card?: boolean }) {
   }
   // Wide (the row is >= 480 px): the mini goes under the sentence at column width; otherwise it sits beside the number.
   const wide = width >= 480;
-  const foot = [weight.latestDate ? x.weighed.replace("{date}", shortDay(weight.latestDate)) : null, w("weight.window")].filter(Boolean).join(" · ");
+  const foot = nb([weight.latestDate ? x.weighed.replace("{date}", shortDay(weight.latestDate)) : null, w("weight.window")].filter(Boolean).join(" · "));
   return (
     <section className={cls} aria-labelledby="wk-weight-h" ref={ref} data-wide={wide || undefined}>
       <h2 id="wk-weight-h" className="wk-weight-h">

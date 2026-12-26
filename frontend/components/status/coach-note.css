@@ -3,10 +3,21 @@
    Existing tokens only; light and dark follow them. */
 /* V5-2 §13.1 row 6: a card in the page's stack (the stack's gap spaces it; below Even checken on a phone, top of the right
    column on a wide window), so no margin of its own and the column's width, not a 42rem measure. */
-.cn-card { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4) var(--sp-5) var(--sp-1) var(--sp-4); min-width: 0; }
+.cn-card { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4) var(--sp-4) var(--sp-1); min-width: 0; }
 .cn-body { margin: 0; display: grid; gap: var(--sp-1); }
 .cn-eyebrow { display: flex; align-items: center; gap: 6px; font-size: var(--fs-footnote); font-weight: 640; color: var(--ink2); }
-.cn-ic { width: 16px; height: 16px; flex: none; color: var(--ink2); }
+.cn-ic { width: calc(16 * var(--gl)); height: calc(16 * var(--gl)); flex: none; color: var(--ink2); }
 .cn-text { font-size: var(--fs-body); line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; text-wrap: pretty; }
+/* ADR 0027 N8: the two answers under a note that asks (the feel block's own grid and buttons), then the line that says it was saved */
+.cn-feel { display: grid; gap: var(--sp-1); }
+/* side by side on every phone, as the app; an answer that does not fit on one line goes under the other, it never wraps inside its button */
+.cn-feel .fl-asks { display: flex; flex-wrap: wrap; }
+.cn-feel .ui-btn2 { flex: 1 1 40%; padding: 0 var(--sp-3); white-space: nowrap; }
+.cn-feel, .cn-saved { margin: var(--sp-3) 0 0; }
+.cn-saved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--sp-2); font-size: var(--fs-sub); color: var(--ink2); }
+.cn-saved p { margin: 0; font-weight: 560; }
+.ui-shell .cn-saved .wk-textbtn { margin: 0 -10px; padding: 0 10px; } /* its label ends on the card's inset, its press shape reaches past it */
+.cn-saved p:focus { outline: none; }
+.cn-saved p:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .cn-reply { display: inline-flex; align-items: center; gap: 0.25em; min-height: var(--tap-min); font-size: var(--fs-body); font-weight: 650; color: var(--accent-text); } /* V5-2: an accent-text link with its "›" at every width, as the app's */
 .cn-reply:hover { text-decoration: underline; text-underline-offset: 3px; }

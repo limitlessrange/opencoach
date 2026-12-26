@@ -3,6 +3,7 @@ package dev.opencoach.app.persistence
 import dev.opencoach.app.support.PersistenceTest
 import dev.opencoach.app.support.testUser
 import dev.opencoach.core.onboarding.Evidence
+import dev.opencoach.core.sync.RefusedDay
 import dev.opencoach.core.sync.SyncState
 import dev.opencoach.core.sync.SyncStream
 import org.assertj.core.api.Assertions.assertThat
@@ -107,6 +108,23 @@ class JdbcFunctionEvidenceTest @Autowired constructor(
 
         assertThat(evidence.foodDays28(testUser(), today).known).isTrue()
         assertThat(evidence.weighIns90(testUser(), today).known).isTrue()
+    }
+
+    @Test
+    fun `no food is not known while Garmin refused as many days of the window as the food function needs (ADR 0048 R41)`() {
+        fun refused(vararg daysAgo: Long) = syncState.save(
+            testUser(),
+            SyncState(
+                SyncStream.FOOD_LOG, oldestSyncedDate = today.minusDays(119), backfillCompletedAt = Instant.parse("2026-12-05T08:00:00Z"),
+                refusedDays = daysAgo.map { RefusedDay(today.minusDays(it), 3, Instant.parse("2026-12-05T08:00:00Z")) },
+            ),
+        )
+
+        refused(1, 2, 3, 4, 5, 6, 40)
+        assertThat(evidence.foodDays28(testUser(), today).known).describedAs("six in the window cannot turn it on").isTrue()
+
+        refused(1, 2, 3, 4, 5, 6, 28)
+        assertThat(evidence.foodDays28(testUser(), today).known).isFalse()
     }
 
     @Test

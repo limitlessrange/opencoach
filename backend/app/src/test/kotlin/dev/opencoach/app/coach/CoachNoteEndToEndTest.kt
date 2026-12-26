@@ -8,11 +8,11 @@ import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.week.SwitchableModels
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -103,7 +103,7 @@ class CoachNoteEndToEndTest {
         assertThat(r.status).describedAs(r.contentAsString).isEqualTo(200)
     }
 
-    private fun model(script: (dev.opencoach.core.coach.port.ModelRequest, Int) -> ModelReply): FakeLanguageModel =
+    private fun model(script: (dev.opencoach.core.shared.ModelRequest, Int) -> ModelReply): FakeLanguageModel =
         FakeLanguageModel(ModelStatus.AVAILABLE, script).also { models.model = it }
 
     private fun answer(text: String) = ModelReply(text, emptyList(), ModelStop.END)

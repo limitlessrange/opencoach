@@ -3,7 +3,7 @@ package dev.opencoach.app.config
 import com.zaxxer.hikari.HikariDataSource
 import dev.opencoach.app.persistence.AppLogin
 import dev.opencoach.app.persistence.AppLoginRoleCallback
-import dev.opencoach.app.persistence.ScopedDataSource
+import dev.opencoach.app.scope.ScopedDataSource
 import org.flywaydb.core.api.callback.Callback
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.config.BeanPostProcessor

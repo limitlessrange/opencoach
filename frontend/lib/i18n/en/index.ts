@@ -1,4 +1,7 @@
 import type { Dict } from "../nl";
+import { account } from "./account";
+import { keep } from "./keep";
+import { devices, second } from "./second";
 import { admin } from "./admin";
 import { auth } from "./auth";
 import { batteries } from "./batteries";
@@ -30,4 +33,4 @@ import { status } from "./status";
 import { week } from "./week";
 import { weigh } from "./weigh";
 
-export const en: Dict = { admin, auth, batteries, builder, calendar, coach, common, composition, cost, day, energy, feedback, food, home, insights, journal, micros, nogarmin, notify, nova, onboarding, photo, portion, workouts, settings, strength, v2, status, week, weigh };
+export const en: Dict = { account, admin, auth, batteries, builder, calendar, coach, common, composition, cost, day, devices, energy, feedback, food, home, insights, journal, keep, micros, nogarmin, notify, nova, onboarding, photo, portion, workouts, second, settings, strength, v2, status, week, weigh };

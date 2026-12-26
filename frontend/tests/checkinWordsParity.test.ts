@@ -23,7 +23,7 @@ function rows(): { key: string; nl: string; en: string }[] {
 
 describe("ADR 0024 4.3 check-in words parity (web)", () => {
   const table = rows();
-  it("parses the seventeen rows (the table as amended 2026-12-17, BL-263 and BL-264; no checkin.self)", () => {
+  it("parses the eighteen rows (the table as amended 2026-12-17, BL-263 and BL-264, and 2026-12-24, #211; no checkin.self)", () => {
     expect(table.map((r) => r.key)).toEqual([
       "checkin.askCoach",
       "checkin.counts",
@@ -39,6 +39,7 @@ describe("ADR 0024 4.3 check-in words parity (web)", () => {
       "checkin.allFailedOne",
       "checkin.allFailed",
       "checkin.failed",
+      "checkin.failedOffline",
       "checkin.refused",
       "checkin.alsoToday",
       "checkin.tapOther",

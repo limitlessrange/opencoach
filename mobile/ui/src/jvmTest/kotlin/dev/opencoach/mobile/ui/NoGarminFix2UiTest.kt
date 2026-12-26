@@ -300,8 +300,26 @@ class NoGarminFix2UiTest {
     private fun SemanticsNodeInteractionsProvider.segment(label: String) =
         onAllNodesWithText(label).fetchSemanticsNodes().first().boundsInRoot
 
+    /** #320: one option a row (accessibility sizes), and both lists stand on the leading edge, as the form's other words do. */
     @Test
-    fun `the nine kinds are two a row with Anders spanning the last row`() = runDesktopComposeUiTest(393, 2400) {
+    fun `at an accessibility size the kinds and Hoe zwaar was het stand on the leading edge`() = runDesktopComposeUiTest(393, 4000) {
+        setContent { Host(none, a11y = PlatformA11y.Ax5) { _, env -> ManualWorkoutPage(env, "new") {} } }
+        waitUntil(timeoutMillis = 10_000) { tagged(ManualWorkoutTags.KIND).isNotEmpty() }
+        waitForIdle()
+        fun word(text: String) = onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().first()
+        // each word is as wide as its row, so what counts is where its first letter stands
+        fun ink(text: String): Float = word(text).let { node ->
+            val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            node.positionInRoot.x + layouts.single().getLineLeft(0)
+        }
+        val left = ink("Kracht")
+        for (text in listOf("Yoga", "Anders", "Rustig", "Zwaar")) assertEquals(left, ink(text), 1f, text)
+        assertTrue(left < 60f, "on the leading edge: $left")
+    }
+
+    @Test
+    fun `the nine kinds are two a row and Anders is as wide as the others`() = runDesktopComposeUiTest(393, 2400) {
         setContent { Host(none) { _, env -> ManualWorkoutPage(env, "new") {} } }
         waitUntil(timeoutMillis = 10_000) { tagged(ManualWorkoutTags.KIND).isNotEmpty() }
         waitForIdle()
@@ -316,7 +334,9 @@ class NoGarminFix2UiTest {
         }
         val anders = boxes[8]
         assertTrue(anders.top > boxes[7].top, "Anders on its own last row")
-        assertTrue(anders.width > 1.8f * boxes[0].width, "Anders spans the row: ${anders.width} vs ${boxes[0].width}")
+        // #320 (owner, 2026-12-24): half the row, under the first column, never the whole row
+        assertEquals(boxes[0].width, anders.width, 1f, "Anders is as wide as the others")
+        assertEquals(boxes[0].left, anders.left, 1f, "Anders stands under the first column")
     }
 
     @Test

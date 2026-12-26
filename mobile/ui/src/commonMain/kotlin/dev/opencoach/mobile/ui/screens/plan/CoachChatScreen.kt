@@ -17,11 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,10 +34,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import dev.opencoach.mobile.ui.platform.withGcIme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -59,6 +65,7 @@ import dev.opencoach.mobile.i18n.photo
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.i18n.v4
 import dev.opencoach.mobile.text.FoodText
+import dev.opencoach.mobile.text.FunctionsText
 import dev.opencoach.mobile.ui.components.PhotoAttach
 import dev.opencoach.mobile.ui.components.PhotoMarker
 import dev.opencoach.mobile.state.ChatProblem
@@ -74,10 +81,12 @@ import dev.opencoach.mobile.ui.dismissKeyboardOnTapOrDrag
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcBarRow
 import dev.opencoach.mobile.ui.components.GcButton
-import dev.opencoach.mobile.ui.components.Spinner
+import dev.opencoach.mobile.ui.components.SpinnerLine
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.platform.Haptics
 import dev.opencoach.mobile.ui.screens.settings.OptInPage
+import dev.opencoach.mobile.ui.screens.settings.activeFunctions
 import dev.opencoach.mobile.ui.theme.Gc
 
 /**
@@ -121,15 +130,36 @@ fun CoachChatScreen(
     }
     val today = plan.todayDate()
     val list = rememberLazyListState()
-    // Opening lands at the bottom, and the newest message stays in view (also when the keyboard shrinks the transcript).
+    // Opening lands at the bottom, and the newest message stays in view (also when the keyboard shrinks the transcript, and when a proposal card
+    // arrives after its message: the week is read apart from the chat, #209). A reply higher than the transcript starts at its first line. Whoever
+    // scrolled up to read is left there, whatever comes in; what they ask the coach themselves takes them to the end.
+    val ends = TranscriptEnds(state.messages.firstOrNull()?.id, state.messages.lastOrNull()?.id, state.typing, state.opening)
+    // The ends as the list has laid them out: written in its layout pass, so a round below never sees new messages with an old place, or the reverse.
+    val laidOut = remember { mutableStateOf(ends) }
     LaunchedEffect(list) {
-        snapshotFlow { list.layoutInfo.totalItemsCount to list.layoutInfo.viewportSize.height }.collect { (count, _) ->
-            if (count > 0) {
-                list.scrollToItem(count - 1)
-                list.scrollBy(1_000_000f)
+        var last: TranscriptView? = null
+        snapshotFlow { list.view(laidOut.value) }.collect { now ->
+            val before = last
+            val was = before?.ends
+            val row = { id: Long? -> state.messages.indexOfFirst { it.id == id } + if (state.hasMore) 1 else 0 }
+            list.scrollUnlessHeld {
+                when {
+                    // "Eerdere berichten" put a page on top: the message that was the first one stays in view, with the older ones above it.
+                    was != null && now.ends.grewAtTheTop(was) && row(was.oldest) > 0 -> if (now.item == 0) scrollToItem(row(was.oldest))
+                    before == null || now.openedAfter(before) || now.ends.askedAfter(before.ends) || now.leftTheEndOf(before) -> if (now.count > 0) {
+                        scrollToItem(now.count - 1)
+                        scrollBy(1_000_000f)
+                        // in an empty chat too, but not the last message of a conversation that was only opened
+                        val reply = state.messages.lastOrNull()?.takeIf { it.role == ChatRole.COACH && was != null && it.id != was.newest && (was.newest != null || now.ends.answeredAfter(was)) }
+                        if (reply != null && layoutInfo.visibleItemsInfo.none { it.key == "m${reply.id}" && it.offset >= layoutInfo.viewportStartOffset }) scrollToItem(row(reply.id))
+                    }
+                }
             }
+            // what came in while this scrolled is still news to the next round
+            last = list.view(now.ends).copy(count = now.count, height = now.height)
         }
     }
+    val functions = activeFunctions() // the empty chat names only parts that are on (ADR 0033 §12.5)
     // The day heading above a message, worked out once per transcript (not on every recomposition).
     val dayHeads = remember(state.messages, today, lang) {
         var lastDay: String? = null
@@ -156,7 +186,12 @@ fun CoachChatScreen(
         // Like Messages: a tap on the transcript and the start of a drag put the keyboard away; Return still inserts a new line.
         // A lazy list: only the messages on screen are composed, each under its id, so a new message does not walk the whole transcript.
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().dismissKeyboardOnTapOrDrag(), state = list,
+            Modifier.weight(1f).fillMaxWidth().dismissKeyboardOnTapOrDrag().layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                laidOut.value = ends
+                layout(p.width, p.height) { p.place(0, 0) }
+            },
+            state = list,
             contentPadding = PaddingValues(horizontal = Gc.spacing.gutter, vertical = 8.dp),
         ) {
             if (state.hasMore) item(key = "earlier") { Readable { GcButton(lang.plan["chat.earlier"], { chat.loadEarlier() }) } }
@@ -180,9 +215,9 @@ fun CoachChatScreen(
                 Readable {
                     if (profile != null && !profile.intakeDone && !off && !notConfigured) {
                         Text(lang.plan["chat.intro.title"], style = Gc.type.takeaway, color = c.ink, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
-                        Text(lang.plan["chat.intro.body"], style = Gc.type.body, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
+                        Text(FunctionsText.chatIntro(functions, lang), style = Gc.type.body, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
                     } else if (!off && !notConfigured) {
-                        Text(lang.plan["chat.empty"], style = Gc.type.body, color = c.ink2, modifier = Modifier.padding(top = 8.dp))
+                        Text(FunctionsText.chatEmpty(functions, lang), style = Gc.type.body, color = c.ink2, modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -234,8 +269,7 @@ fun CoachChatScreen(
             }
             if (state.typing || state.opening) item(key = "typing") {
                 Readable {
-                    Row(Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-                        Spinner(color = c.ink3)
+                    SpinnerLine(Gc.type.subheadRegular, Modifier.padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, gap = 0.dp, spinnerColor = c.ink3) {
                         Text("  " + lang.plan["chat.typing"], style = Gc.type.subheadRegular, color = c.ink3)
                     }
                 }
@@ -261,7 +295,7 @@ fun CoachChatScreen(
                     notConfigured -> {
                         Text(lang.plan["chat.notConfigured"], style = Gc.type.subheadRegular, color = c.ink2)
                         // R16, R32: each user links their own model, in the app: the settings sheet opens on Coach > Taalmodel.
-                        Row(Modifier.heightIn(min = 44.dp).gcClickable { onOpenSettings("coach/coach-model") }.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button) { onOpenSettings("coach/coach-model") }.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
                             Text(lang.plan["chat.connect"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink, modifier = Modifier.padding(end = 6.dp))
                             Text("›", style = Gc.type.takeaway, color = c.ink3)
                         }
@@ -272,6 +306,36 @@ fun CoachChatScreen(
             }
         }
     }
+}
+
+/** What the transcript shows: its [ends], the place of its top edge ([item], [offset]) and whether there is [more] below. */
+private data class TranscriptView(val ends: TranscriptEnds, val count: Int, val height: Int, val item: Int, val offset: Int, val more: Boolean) {
+    /** The messages came in, or the loading rows gave way to an empty chat's words. */
+    fun openedAfter(before: TranscriptView) = before.ends.newest == null && (ends.newest != null || count != before.count)
+
+    /** It stood at its end and now there is more below, while nobody scrolled: the keyboard took room, a message came in, or one grew. */
+    fun leftTheEndOf(before: TranscriptView) =
+        more && !before.more && (height != before.height || ends.newest != before.ends.newest || item == before.item && offset == before.offset)
+}
+
+/** The conversation's [oldest] and [newest] message, and what the coach is busy with: [typing] an answer to you, [opening] the talk itself. */
+private data class TranscriptEnds(val oldest: Long?, val newest: Long?, val typing: Boolean, val opening: Boolean) {
+    fun grewAtTheTop(before: TranscriptEnds) = before.oldest != null && oldest != before.oldest && newest == before.newest
+
+    /** You sent something, or the coach began to open: each on its own, as you can send while the coach opens. */
+    fun askedAfter(before: TranscriptEnds) = typing && !before.typing || opening && !before.opening
+
+    fun answeredAfter(before: TranscriptEnds) = !typing && before.typing || !opening && before.opening
+}
+
+private fun LazyListState.view(ends: TranscriptEnds) =
+    TranscriptView(ends, layoutInfo.totalItemsCount, layoutInfo.viewportSize.height, firstVisibleItemIndex, firstVisibleItemScrollOffset, canScrollForward)
+
+/** Scrolls, or lets go when a finger holds the list (a drag goes before ours); the transcript is followed again after it. */
+private suspend fun LazyListState.scrollUnlessHeld(scroll: suspend LazyListState.() -> Unit) = try {
+    scroll()
+} catch (_: CancellationException) {
+    currentCoroutineContext().ensureActive()
 }
 
 /** Test tags of the coach-off state (V5-2 §15.6). */
@@ -293,10 +357,7 @@ private fun ChatBar(onBack: (() -> Unit)?) {
     val lang = LocalLang.current
     GcBarRow(lang.plan["chat.title"], Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.gutter), minHeight = 56.dp, leading = onBack?.let { back ->
         {
-            Row(Modifier.heightIn(min = 44.dp).gcClickable(onClick = back), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹ ", style = Gc.type.title3, color = Gc.colors.ink)
-                Text(lang.plan["nav.week"], style = Gc.type.body, color = Gc.colors.ink)
-            }
+            dev.opencoach.mobile.ui.components.BackLabel(lang.plan["nav.week"], back)
         }
     })
 }
@@ -312,7 +373,7 @@ private fun Message(m: ChatMessage, live: Boolean = false) {
     // A tool-limit reply is rendered as words, never the server's text (R5).
     val blocks = if (m.kind == ReplyKind.TOOL_LIMIT) listOf(PlanText.ChatBlock.Paragraph(lang.plan["chat.toolLimit"])) else PlanText.chatBlocks(m.text)
     val spoken = "${lang.plan["chat.title"]}: " + blocks.joinToString(" ") { b -> when (b) { is PlanText.ChatBlock.Paragraph -> b.text; is PlanText.ChatBlock.Bullets -> b.items.joinToString(", ") } }
-    Column(Modifier.padding(top = 12.dp).widthIn(max = 520.dp).semantics(mergeDescendants = true) { contentDescription = spoken; if (live) liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.padding(top = 12.dp).widthIn(max = 520.dp).spokenOnce(spoken) { if (live) liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { b ->
             when (b) {
                 is PlanText.ChatBlock.Paragraph -> Text(b.text, style = Gc.type.body, color = Gc.colors.ink)
@@ -350,7 +411,7 @@ private fun YourMessage(raw: String, photo: Boolean = false) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.CenterEnd) {
         Column(
             Modifier.widthIn(max = maxWidth * 0.85f).clip(Gc.shapes.control).background(Gc.colors.surface).padding(horizontal = 14.dp, vertical = 10.dp)
-                .semantics(mergeDescendants = true) { contentDescription = spoken },
+                .spokenOnce(spoken),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (photo) PhotoMarker()

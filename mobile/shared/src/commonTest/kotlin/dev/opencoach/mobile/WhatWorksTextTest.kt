@@ -89,6 +89,39 @@ class WhatWorksTextTest {
     }
 
     @Test
+    fun `a spoken card says bpm in full`() {
+        val nl = card("BACK_TO_BACK:basketball")
+        assertTrue(nl.cardSpoken.contains("3,4 slagen per minuut hoger") && nl.rowSpoken.contains("3,4 slagen per minuut hoger"), nl.cardSpoken)
+        val en = WhatWorksText.build(insights, null, Lang.EN).ranked.first { it.id == "BACK_TO_BACK:basketball" }
+        assertTrue(en.cardSpoken.contains("3.4 beats per minute higher"), en.cardSpoken)
+    }
+
+    @Test
+    fun `the phone card speaks its note and size word once and the row leaves the note out`() {
+        val running = card("RECOVERY:running")
+        assertTrue(running.cardSpoken.contains("HRV is na 2 dagen weer normaal"), running.cardSpoken)
+        assertTrue(running.cardSpoken.contains("duidelijk, "), running.cardSpoken)
+        assertEquals(1, Regex("na 2 dagen weer normaal").findAll(running.cardSpoken).count(), "the note once")
+        assertTrue(running.rowSpoken.contains("duidelijk, ") && !running.rowSpoken.contains("weer normaal"), running.rowSpoken)
+        val small = card("TYPE:running")
+        assertTrue(small.cardSpoken.contains("klein, nog geen duidelijk effect"), small.cardSpoken)
+    }
+
+    @Test
+    fun `the whole spoken text of a card has each fact once and one full stop after each`() {
+        val en = WhatWorksText.build(insights, null, Lang.EN).ranked.associateBy { it.id }
+        assertEquals(
+            listOf(
+                "Herstel, Hardlopen. HRV 5,7 milliseconden lager de ochtend erna. HRV is na 2 dagen weer normaal. duidelijk, teken van belasting. 14 keer. 12 van 14 lager.",
+                "Training, Hardlopen. Slaapscore 2,4 punten hoger de ochtend erna. klein, nog geen duidelijk effect. 29 keer. 19 van 29 hoger.",
+                "Recovery, Running. HRV 5.7 milliseconds lower the morning after. HRV is back to normal after 2 days. clear, sign of strain. 14 times. 12 of 14 lower.",
+                "Workout, Running. Sleep score 2.4 points higher the morning after. small, no clear effect yet. 29 times. 19 of 29 higher.",
+            ),
+            listOf(card("RECOVERY:running"), card("TYPE:running"), en.getValue("RECOVERY:running"), en.getValue("TYPE:running")).map { it.cardSpoken },
+        )
+    }
+
+    @Test
     fun `the band is half the margin given back by delta over effectSd or half the fixed margin for a small effect`() {
         assertTrue(abs(card("BACK_TO_BACK:basketball").halfBand - 0.5 * 3.4 / 1.3) < 1e-9)
         assertEquals(1.5, card("TIME_OF_DAY:strength_training").halfBand) // HRV fixed margin 3 ms
@@ -111,6 +144,8 @@ class WhatWorksTextTest {
         assertEquals("Hiken", hike.name)
         assertEquals("Training", hike.kindWord)
         assertEquals("3 van 5", hike.countText)
+        // The spoken label holds every word the row shows, the kind too (#83).
+        assertEquals("Hiken, Training: 3 van 5 keer, nog niet genoeg gegevens.", hike.a11y)
         assertEquals(3, hike.have)
         assertEquals(5, hike.of)
         assertEquals("Dagboek", nl.waiting[1].kindWord)
@@ -143,7 +178,7 @@ class WhatWorksTextTest {
         assertEquals("9 keer", e.countText)
         assertEquals("8 van 9 lager", e.consistencyText)
         assertEquals(EffectFilter.JOURNAL, e.filter)
-        assertTrue(e.a11y.contains("milliseconden") && !e.a11y.contains(" ms"), e.a11y)
+        assertTrue(e.cardSpoken.contains("milliseconden") && !e.cardSpoken.contains(" ms"), e.cardSpoken)
 
         val merged = WhatWorksText.build(insights.copy(journal = insights.journal.copy(cards = listOf(alcohol))), null, Lang.NL)
         assertEquals(listOf("BACK_TO_BACK:basketball", "RECOVERY:running", "JOURNAL:ALCOHOL"), merged.clear.take(3).map { it.id })

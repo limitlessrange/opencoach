@@ -1,14 +1,16 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.coach.ConnectionRow
 import dev.opencoach.app.config.UserScopeConfiguration
 import dev.opencoach.app.integrations.SealedSecret
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.COACH_TABLES
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ChatKind
-import dev.opencoach.core.port.ChatRole
-import dev.opencoach.core.port.CoachReplyDraft
+import dev.opencoach.core.chat.port.ChatKind
+import dev.opencoach.core.chat.port.ChatRole
+import dev.opencoach.core.chat.port.CoachReplyDraft
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

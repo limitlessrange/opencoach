@@ -4,11 +4,11 @@ import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.CompletedVia
-import dev.opencoach.core.port.FirstSync
-import dev.opencoach.core.port.OnboardingRepository
-import dev.opencoach.core.port.SyncStateRepository
+import dev.opencoach.core.onboarding.port.OnboardingRepository
 import dev.opencoach.core.sync.FirstSyncRule
 import dev.opencoach.core.sync.SyncStream
+import dev.opencoach.core.sync.port.FirstSyncQueries
+import dev.opencoach.core.sync.port.SyncStateRepository
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -24,7 +24,7 @@ class SyncFirstSync(
     private val keySetAt: (UserId) -> Instant?,
     private val states: SyncStateRepository,
     private val clock: Clock,
-) : FirstSync {
+) : FirstSyncQueries {
     override fun running(userId: UserId): Boolean {
         val via = onboarding.find(userId)?.completedVia
         if (via == CompletedVia.EXISTING) return false

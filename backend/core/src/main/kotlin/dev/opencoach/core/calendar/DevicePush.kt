@@ -1,7 +1,7 @@
 package dev.opencoach.core.calendar
 
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.port.BusyInterval
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.planner.port.BusyInterval
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate

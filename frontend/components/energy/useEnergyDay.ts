@@ -28,6 +28,11 @@ export function useEnergyDay(date: string | undefined, poll: boolean) {
   const shown = useRef(false);
   const flying = useRef(0);
   const writing = useRef(0);
+  /** R25 (#61): a read was dropped because of a write; one read is owed once no write is under way. */
+  const owed = useRef(false);
+  const settleOwed = useRef<() => void>(() => undefined);
+  /** The newest read sent while no write was under way, while it is in flight (0 otherwise): it saw the last write's result. */
+  const postWrite = useRef(0);
   /** Per moment: the newest write sent for it; an older answer is dropped. */
   const rowSeq = useRef(new Map<string, number>());
 
@@ -35,21 +40,28 @@ export function useEnergyDay(date: string | undefined, poll: boolean) {
     const mine = ++seq.current;
     // a read sent while one of the person's writes is on its way cannot say whether it saw that write: it never applies
     const duringWrite = writing.current > 0;
+    if (!duringWrite) postWrite.current = mine;
     flying.current++;
     return getEnergyDay(date).then(
       (d) => {
         flying.current--;
+        if (postWrite.current === mine) postWrite.current = 0;
         // a write finished after this read was sent: its answer would be old
         if (!duringWrite && mine > applied.current && mine > lastWrite.current) {
           applied.current = mine;
           shown.current = true;
           setDay(d);
           setStatus("ready");
+        } else if (mine > applied.current) {
+          // R25 (#61): dropped because of a write; one read is owed after the last write ended (also when it succeeded)
+          owed.current = true;
+          if (writing.current === 0) settleOwed.current();
         }
         return true;
       },
       () => {
         flying.current--;
+        if (postWrite.current === mine) postWrite.current = 0;
         if (!shown.current) setStatus("error");
         return false;
       },
@@ -58,6 +70,14 @@ export function useEnergyDay(date: string | undefined, poll: boolean) {
 
   useEffect(() => {
     void read();
+  }, [read]);
+
+  useEffect(() => {
+    settleOwed.current = () => {
+      if (!owed.current || writing.current > 0) return;
+      owed.current = false;
+      void read();
+    };
   }, [read]);
 
   const retry = useCallback(() => {
@@ -120,9 +140,11 @@ export function useEnergyDay(date: string | undefined, poll: boolean) {
         const out = await run();
         lastWrite.current = ++seq.current;
         writing.current--;
+        settleOwed.current(); // the last write ended: the read it made drop is done again, once
         return out;
       } catch (e) {
         writing.current--;
+        owed.current = writing.current > 0 && owed.current; // this read covers what was owed when it is the last write
         void read();
         throw e;
       }
@@ -160,8 +182,14 @@ export function useEnergyDay(date: string | undefined, poll: boolean) {
     setDay((d) => (d ? { ...d, batteries } : d));
   }, []);
 
-  /** One quiet read (no loading state): what a write that was dropped as out of date may have stored. */
-  const reread = useCallback(() => void read(), [read]);
+  /**
+   * One quiet read (no loading state): what a write that was dropped as out of date may have stored. Not sent when a read that
+   * was sent after the last write is still on its way (the owed read of a dropped one is that read: one read, not two).
+   */
+  const reread = useCallback(() => {
+    if (postWrite.current > lastWrite.current) return;
+    void read();
+  }, [read]);
 
   return { day, status, retry, reread, write, rowWrite, putMoment, removeMoment, setBatteries };
 }

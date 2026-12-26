@@ -1,11 +1,11 @@
 package dev.opencoach.app.coach.model
 
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelUsage
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelUsage
 import dev.opencoach.core.model.UserId
 import org.slf4j.LoggerFactory
 import java.time.Clock

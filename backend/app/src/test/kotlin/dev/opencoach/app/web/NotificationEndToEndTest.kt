@@ -5,7 +5,7 @@ import com.github.tomakehurst.wiremock.client.WireMock.post
 import com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching
-import dev.opencoach.app.persistence.JdbcNotificationLedger
+import dev.opencoach.app.persistence.AdvisoryLock
 import dev.opencoach.app.push.Base64Url
 import dev.opencoach.app.push.P256
 import dev.opencoach.app.scheduling.NotificationRunner
@@ -60,6 +60,8 @@ import java.util.concurrent.TimeUnit
         "garmincoach.push.allow-insecure-endpoints=true",
         // A3.2: the WireMock push service on loopback is allowed only through the configured extra hosts.
         "garmincoach.push.extra-hosts=127.0.0.1",
+        // ADR 0050: a relay that is never called here (another host than the WireMock push service, whose host is the browsers' path).
+        "garmincoach.push.relay=https://relay.test.invalid",
     ],
 )
 @AutoConfigureMockMvc
@@ -137,6 +139,17 @@ class NotificationEndToEndTest {
     }
 
     private fun ledger(): List<String> = db.queryForList("SELECT type || ':' || subject FROM notification_sent WHERE user_id = ? ORDER BY 1", String::class.java, owner).filterNotNull()
+
+    @Test
+    fun `ADR 0050 P5 P6 a server without logins stores a relay device with no session, and tells the app where the relay is`() {
+        val address = "https://relay.test.invalid/v1/push/${"0123456789abcdef".repeat(4)}"
+        val json = send("POST", "/api/notifications/devices", """{"endpoint":"$address","keys":{"p256dh":"$browserKey","auth":"$auth"},"label":"iPhone","language":"nl"}""")
+            .andExpect { status { isOk() } }.andReturn().response.contentAsString
+        assertThat(json).doesNotContain("relay.test.invalid")
+        assertThat(db.queryForList("SELECT endpoint || ':' || coalesce(session_id::text, 'none') FROM push_subscription", String::class.java)).containsExactly("$address:none")
+        mvc.get("/api/notifications/devices").andExpect { status { isOk() }; content { string(org.hamcrest.Matchers.containsString("\"label\":\"iPhone\"")) } }
+        mvc.get("/api/notifications/app-push").andExpect { status { isOk() }; content { string("""{"relay":"https://relay.test.invalid"}""") } }
+    }
 
     // ------------------------------------------------------------------------------------------------ settings
 
@@ -429,6 +442,34 @@ class NotificationEndToEndTest {
     }
 
     @Test
+    fun `ADR 0050 P5 the evaluation sends nothing to a phone whose login session has expired, and the push goes on to the other devices`() {
+        db.update("DELETE FROM auth_session WHERE user_id = ?", owner)
+        val session = checkNotNull(
+            db.queryForObject(
+                "INSERT INTO auth_session (user_id, token_sha256, client, created_at, last_used_at, expires_at) VALUES (?, repeat('e', 64), 'APP', ?, ?, ?) RETURNING id",
+                Long::class.java, owner, java.sql.Timestamp.from(NOW.minusSeconds(86_400)), java.sql.Timestamp.from(NOW.minusSeconds(86_400)), java.sql.Timestamp.from(NOW.minusSeconds(1)),
+            ),
+        )
+        val phone = "https://relay.test.invalid/v1/push/${"0123456789abcdef".repeat(4)}"
+        db.update(
+            "INSERT INTO push_subscription (user_id, endpoint, p256dh, auth, label, created_at, session_id) VALUES (?, ?, ?, ?, 'iPhone', ?, ?)",
+            owner, phone, browserKey, auth, java.sql.Timestamp.from(Instant.parse("2026-12-01T12:00:00Z")), session,
+        )
+
+        assertThat(runner.evaluate(UserId(owner))).describedAs("the only device is a phone that is logged out").isNull()
+        assertThat(ledger()).describedAs("nothing was claimed or kept").isEmpty()
+        assertThat(db.queryForMap("SELECT last_success_at, last_failure_at FROM push_subscription WHERE endpoint = ?", phone))
+            .describedAs("no send was even tried at the phone").containsEntry("last_success_at", null).containsEntry("last_failure_at", null)
+
+        subscribedAt("browser", "2026-12-01T12:00:00Z")
+        assertThat(runner.evaluate(UserId(owner))?.subjects).containsExactly("7")
+        push.verify(1, postRequestedFor(urlPathEqualTo("/push/browser")))
+        assertThat(push.allServeEvents).hasSize(1)
+        assertThat(db.queryForMap("SELECT last_success_at, last_failure_at FROM push_subscription WHERE endpoint = ?", phone))
+            .describedAs("still untouched: no send, so no success and no failure").containsEntry("last_success_at", null).containsEntry("last_failure_at", null)
+    }
+
+    @Test
     fun `a first sync never notifies, the workouts ended before the first subscription`() {
         subscribedAt("late", "2026-12-02T09:45:00Z")
         assertThat(runner.evaluate(UserId(owner))).isNull()
@@ -499,7 +540,7 @@ class NotificationEndToEndTest {
             val evaluation = pool.submit(Callable { runner.evaluate(UserId(owner)) })
             while (ledger().isEmpty() && !evaluation.isDone) Thread.sleep(20)
             // One statement: the lock goes with its own transaction.
-            val free = db.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean::class.java, JdbcNotificationLedger.LOCK_BASE + owner)
+            val free = db.queryForObject("SELECT pg_try_advisory_xact_lock(?)", Boolean::class.java, AdvisoryLock.NOTIFICATIONS.key(owner))
             assertThat(evaluation.isDone).describedAs("still sending").isFalse()
             assertThat(ledger()).containsExactly("WORKOUT:7")
             assertThat(free).isTrue()

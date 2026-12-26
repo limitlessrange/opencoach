@@ -246,6 +246,92 @@ class FunctionsStoreTest {
         assertEquals(1, server.count(get), "no follow-up read: the answers are the views")
     }
 
+    // ADR 0048 R26: the line under the switches is the newest TAP's, whatever order the answers come in.
+    @Test
+    fun `an older tap that fails late leaves the done line of the newest tap alone`() = runTest {
+        val server = Server(mapOf(get to allOn))
+        server.queue("PUT /api/functions/food", 200, 500 to "{}")
+        server.queue("PUT /api/functions/week", 50, view(week = false))
+        val s = store(server)
+        s.onForeground()
+        advanceUntilIdle()
+        s.set(FunctionKey.FOOD, false)
+        s.set(FunctionKey.WEEK, false)
+        advanceUntilIdle()
+        assertEquals(FunctionsResult.Done(FunctionKey.WEEK, false), s.result.value, "the older failure does not cover the newest tap's line")
+        assertTrue(s.pending.value.isEmpty(), "the older row ended all the same")
+    }
+
+    @Test
+    fun `an older tap that fails while the newest is still out shows its failure until the newest answers`() = runTest {
+        val server = Server(mapOf(get to allOn))
+        server.queue("PUT /api/functions/food", 50, 500 to "{}")
+        server.queue("PUT /api/functions/week", 200, view(week = false))
+        val s = store(server)
+        s.onForeground()
+        advanceUntilIdle()
+        s.set(FunctionKey.FOOD, false)
+        s.set(FunctionKey.WEEK, false)
+        advanceTimeBy(100)
+        runCurrent()
+        assertEquals(FunctionsResult.Failed(FunctionKey.FOOD, false), s.result.value, "a failure is never swallowed")
+        advanceUntilIdle()
+        assertEquals(FunctionsResult.Done(FunctionKey.WEEK, false), s.result.value)
+    }
+
+    @Test
+    fun `an older tap answered first does not draw its done line while the newest is out and the newest line carries its own body value`() = runTest {
+        val server = Server(mapOf(get to allOn))
+        server.queue("PUT /api/functions/food", 50, view(food = false))
+        server.queue("PUT /api/functions/week", 200, view(week = true))
+        val s = store(server)
+        s.onForeground()
+        advanceUntilIdle()
+        s.set(FunctionKey.FOOD, false)
+        s.set(FunctionKey.WEEK, false)
+        advanceTimeBy(100)
+        runCurrent()
+        assertNull(s.result.value, "the newest tap has not answered: no line of the older one")
+        advanceUntilIdle()
+        assertEquals(FunctionsResult.Done(FunctionKey.WEEK, true), s.result.value, "the body of the newest tap's own answer says week on")
+        assertEquals(true, s.known.value?.week?.on)
+    }
+
+    @Test
+    fun `a write answered after a newer read still ends its row with its own done line and the view stays the read`() = runTest {
+        val server = Server(mapOf(get to allOn))
+        val s = store(server)
+        s.onForeground()
+        advanceUntilIdle()
+        // The write leaves first (answers at 100 ms); a read sent right after it answers at 10 ms and is applied: it is the newer answer.
+        server.queue("PUT /api/functions/food", 100, view(food = false))
+        server.queue(get, 10, view(food = true))
+        s.set(FunctionKey.FOOD, false)
+        s.onForeground()
+        advanceTimeBy(50)
+        runCurrent()
+        assertEquals(true, s.active.value.food, "the read applied")
+        advanceUntilIdle()
+        assertEquals(true, s.active.value.food, "the older write's body is not applied: the view stays the newest answer's")
+        assertEquals(FunctionsResult.Done(FunctionKey.FOOD, false), s.result.value, "yet its row ends with the line of its own body")
+        assertTrue(s.pending.value.isEmpty())
+    }
+
+    @Test
+    fun `a Garmin answer that fails late does not cover the done line of a later switch tap`() = runTest {
+        val server = Server(mapOf(get to allOn))
+        server.queue("PUT /api/functions/garmin", 200, 500 to "{}")
+        server.queue("PUT /api/functions/week", 50, view(week = false))
+        val s = store(server)
+        s.onForeground()
+        advanceUntilIdle()
+        s.answerNoGarmin()
+        s.set(FunctionKey.WEEK, false)
+        advanceUntilIdle()
+        assertEquals(FunctionsResult.Done(FunctionKey.WEEK, false), s.result.value)
+        assertTrue(!s.answering.value, "the answer's own row ended")
+    }
+
     // E58 / B1 / A3: a read already in flight when a write is sent answers first with the state from before the write.
     @Test
     fun `a read sent before a write never overwrites the write answer`() = runTest {
@@ -349,6 +435,24 @@ class FunctionsStoreTest {
         advanceUntilIdle()
         assertEquals(dev.opencoach.mobile.api.GarminMode.CONNECTED, s.mode(), "the re-read says a key is stored")
         assertEquals(FunctionsResult.GarminConnected, s.result.value)
+    }
+
+    // ADR 0033 section 12.5 (2026-12-24, #188): the empty chat names only parts that are on.
+    @Test
+    fun `the empty chat's sentence and the intake's leave out every part that is off`() {
+        fun empty(week: Boolean, weight: Boolean, food: Boolean = true) = FunctionsText.chatEmpty(ActiveFunctions(week = week, food = food, weight = weight), Lang.NL)
+        assertEquals("Vraag iets over je week, je training of je gewicht.", empty(week = true, weight = true))
+        assertEquals("Vraag iets over je week, je training of je gewicht.", empty(week = true, weight = true, food = false), "Eten is not named there")
+        assertEquals("Vraag iets over je training of je gewicht.", empty(week = false, weight = true))
+        assertEquals("Vraag iets over je week of je training.", empty(week = true, weight = false))
+        assertEquals("Vraag iets over je training.", empty(week = false, weight = false))
+        fun intro(week: Boolean, food: Boolean, weight: Boolean = true) =
+            FunctionsText.chatIntro(ActiveFunctions(week = week, food = food, weight = weight), Lang.NL).substringBefore(" Je antwoorden")
+        assertEquals("Hij vraagt naar je doelen, je vaste trainingen, wanneer je kunt en wat je eet.", intro(week = true, food = true))
+        assertEquals("Hij vraagt naar je doelen, je vaste trainingen, wanneer je kunt en wat je eet.", intro(week = true, food = true, weight = false), "Gewicht is not named there")
+        assertEquals("Hij vraagt naar je doelen, je vaste trainingen en wanneer je kunt.", intro(week = true, food = false))
+        assertEquals("Hij vraagt naar je doelen en wat je eet.", intro(week = false, food = true))
+        assertEquals("Hij vraagt naar je doelen.", intro(week = false, food = false))
     }
 
     @Test

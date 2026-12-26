@@ -69,14 +69,29 @@ class EnergyUiTest {
     private val verloop = nl.dict.common.nav.days
     private val energie = nl.energy["fn.energy"]
 
-    private fun ComposeUiTest.app(routes: Map<String, String>, initialTab: String = "today") {
+    /** Beside the way to yesterday "donderdag" had half a line at the largest text. */
+    @Test
+    fun `the way to yesterday stands under the date at large text and beside it at the usual size`() {
+        for ((a11y, under) in listOf(null to false, dev.opencoach.mobile.ui.theme.PlatformA11y.Ax5 to true)) runDesktopComposeUiTest(393, 4000) {
+            app(mapOf("/api/functions" to withEnergy) + dayRoutes, initialTab = "energy", a11y = a11y)
+            waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.energy.DayTags.YESTERDAY) }
+            waitForIdle()
+            fun box(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+            val date = box(dev.opencoach.mobile.ui.screens.energy.DayTags.DATE)
+            val back = box(dev.opencoach.mobile.ui.screens.energy.DayTags.YESTERDAY)
+            assertEquals(under, back.top >= date.bottom, "$date $back")
+            if (under) assertEquals(date.left, back.left, 0.5f)
+        }
+    }
+
+    private fun ComposeUiTest.app(routes: Map<String, String>, initialTab: String = "today", a11y: dev.opencoach.mobile.ui.theme.PlatformA11y? = null) {
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl", AppSettings.INITIAL_TAB to initialTab)))
         val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", routes = routes))
         setContent {
             val scope = rememberCoroutineScope()
             val host = remember { AppHost(settings, { api }, scope, initialAuth = AuthState.Ready, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 }) }
-            App(settings, apiFor = { api }, host = host, darkOverride = false, todayDate = { "2026-12-01" })
+            App(settings, apiFor = { api }, host = host, darkOverride = false, a11yOverride = a11y, todayDate = { "2026-12-01" })
         }
     }
 
@@ -144,6 +159,20 @@ class EnergyUiTest {
         assertTrue(tabs().size == 5, "and so is the tab bar: ${tabs()}")
     }
 
+    @Test
+    fun `at five own activities the grid's way to the settings closes it and opens Instellingen Energie`() = runDesktopComposeUiTest(393, 1800) {
+        val tags = dev.opencoach.mobile.ui.screens.energy.DayTags
+        val own = (1..5).joinToString(", ") { """{"id": $it, "name": "Activiteit $it", "icon": "STAR"}""" }
+        val five = """{"fixed": ["VISIT", "GROCERIES", "THERAPY", "NAP", "REST", "SCREEN"], "own": [$own], "ownMax": 5}"""
+        app(mapOf("/api/functions" to withEnergy, "/api/energy/categories" to five, "/api/energy/day" to File(fixtures, "adr34-energy-day-ok-mixed.json").readText()), initialTab = "energy")
+        waitUntil(timeoutMillis = 10_000) { tagged(tags.NUMBER) }
+        onNodeWithTag(tags.LOG).performClick()
+        waitUntil(timeoutMillis = 10_000) { tagged(tags.GRID_DOOR) }
+        onNodeWithTag(tags.GRID_DOOR).performClick()
+        waitUntil(timeoutMillis = 10_000) { tagged(dev.opencoach.mobile.ui.screens.settings.OwnActivityTags.GROUP) }
+        assertFalse(tagged(tags.GRID), "the grid is closed")
+    }
+
     /** The OK day of the contract fixture with ten moments at one time (the shape of its own moments, copied): the chart folds them into one "+9" marker and the list into eight rows. */
     private val crowdedDay: String get() {
         val text = File(fixtures, "adr34-energy-day-ok-mixed.json").readText()
@@ -182,7 +211,8 @@ class EnergyUiTest {
         }
         waitForIdle()
         assertEquals(listOf(11f, 17f, 15f, 20f), plain.toList(), "the three Energie roles at the app's normal sizes (ADR 0035 B11): text 17, small 15, head 20; tab labels 11")
-        assertEquals(listOf(16f, 28f, 23f, 25f), large.toList(), "large text: tab 16, text 28, small 23, head 25")
+        // #82: at large text a head is never smaller than the text under it, so the Energie head has the size of the Energie text (28), told apart by its weight.
+        assertEquals(listOf(16f, 28f, 23f, 28f), large.toList(), "large text: tab 16, text 28, small 23, head 28 (the text's size)")
         assertEquals(listOf(18f, 15f, 20f), ipad.drop(1), "on the iPad the Energie text follows the iPad body, 18 (ADR 0035 B11); small and head stay 15 and 20")
     }
 
@@ -198,7 +228,8 @@ class EnergyUiTest {
         val body = dev.opencoach.mobile.ui.theme.TextStyleKey.Body
         val r = (dev.opencoach.mobile.ui.theme.PlatformA11y.Ax3.scale(body) - 1f) / (dev.opencoach.mobile.ui.theme.PlatformA11y.Ax1.scale(body) - 1f)
         // before B11: base 20/17/22 growing to the floors 28/23/25 at AX1, on at the same rate to the AX3 cap
-        val before = listOf(20f + 8f * r, 17f + 6f * r, 22f + 3f * r)
+        // #82: the head (floor 25 before) now has the size of the text under it, so it equals the text at AX5.
+        val before = listOf(20f + 8f * r, 17f + 6f * r, 20f + 8f * r)
         ax5.toList().zip(before).forEach { (now, was) -> assertEquals(was, now, 0.01f, "AX5 size unchanged by B11") }
     }
 

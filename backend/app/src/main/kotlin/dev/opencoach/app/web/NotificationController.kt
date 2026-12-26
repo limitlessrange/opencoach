@@ -1,6 +1,9 @@
 package dev.opencoach.app.web
 
+import dev.opencoach.app.auth.ClientType
+import dev.opencoach.app.push.PushRelay
 import dev.opencoach.app.push.VapidKeyStore
+import dev.opencoach.core.notify.CallerSession
 import dev.opencoach.core.notify.Feel
 import dev.opencoach.core.notify.InvalidFeelException
 import dev.opencoach.core.notify.InvalidNotificationSettingsException
@@ -34,7 +37,11 @@ class PushUnavailableException : RuntimeException("Push notifications are not av
  */
 @RestController
 @RequestMapping("/api/notifications")
-class NotificationController(private val service: NotificationService, private val vapid: VapidKeyStore) {
+class NotificationController(private val service: NotificationService, private val vapid: VapidKeyStore, private val relay: PushRelay) {
+
+    /** ADR 0050 P6: where the iPhone app subscribes. `{relay: null}` = this server sends no notifications to the app. 404 = an older server. */
+    @GetMapping("/app-push")
+    fun appPush(): AppPushResponse = AppPushResponse(relay.address)
 
     @GetMapping("/vapid-key")
     fun vapidKey(): VapidKeyResponse = VapidKeyResponse((vapid.keys() ?: throw PushUnavailableException()).publicKeyBase64Url)
@@ -87,7 +94,10 @@ class NotificationController(private val service: NotificationService, private v
     @GetMapping("/devices")
     fun devices(http: HttpServletRequest): List<PushDeviceResponse> = service.devices(http.userId()).map { it.toResponse() }
 
-    /** Subscribe; the same endpoint again updates the device (idempotent). The web origin of the request is kept as the VAPID `sub` fallback. */
+    /**
+     * Subscribe; the same endpoint again updates the device (idempotent). The web origin of the request is kept as the VAPID `sub` fallback.
+     * ADR 0050 P5: the login session comes from the authenticated request, never from the body.
+     */
     @PostMapping("/devices")
     fun subscribe(@RequestBody body: SubscribeBody, http: HttpServletRequest): PushDeviceResponse {
         val keys = body.keys ?: throw InvalidSubscriptionException("keys")
@@ -98,6 +108,7 @@ class NotificationController(private val service: NotificationService, private v
             label = body.label,
             language = body.language,
             origin = http.getHeader("Origin")?.trim()?.trimEnd('/')?.takeIf { WEB_ORIGIN.matches(it) },
+            session = SessionRequests.session(http)?.let { CallerSession(it.sessionId, it.client == ClientType.APP) },
         )
         return service.subscribe(http.userId(), subscription).toResponse()
     }

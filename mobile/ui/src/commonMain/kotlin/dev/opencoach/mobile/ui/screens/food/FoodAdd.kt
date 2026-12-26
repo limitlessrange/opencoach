@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -70,6 +71,9 @@ import dev.opencoach.mobile.state.MealFocusTarget
 import androidx.compose.foundation.focusable
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.testTag
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.markAlignment
 import dev.opencoach.mobile.state.AmountForm
 import dev.opencoach.mobile.state.EstimateConfirmForm
 import dev.opencoach.mobile.state.EstimateDraft
@@ -92,9 +96,10 @@ import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.ResultLine
 import dev.opencoach.mobile.ui.components.Segmented
-import dev.opencoach.mobile.ui.components.Spinner
+import dev.opencoach.mobile.ui.components.SpinnerLine
 import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.icons.GcIcons
+import dev.opencoach.mobile.ui.components.FailedRetry
 import dev.opencoach.mobile.ui.theme.Gc
 
 // The add flow (docs/design/v4/food.md section 4-5): Gepland / Zoeken / Beschrijven / Snel and the steps behind them. One
@@ -265,8 +270,7 @@ internal fun PlannedMealRow(meal: PlannedMealItem, pane: Boolean, busy: Boolean,
         if (target != null) { runCatching { target.requestFocus() }; s.onFocusTaken() }
     }
     val failedLine: @Composable () -> Unit = {
-        if (failed) Row(verticalAlignment = Alignment.CenterVertically) {
-            Polite(lang.food["food.saveFailed"] + " · ", style = Gc.type.footnote)
+        if (failed) FailedRetry(lang.food["food.saveFailed"]) {
             val retry = if (skip != null && skip.retryIsSkip) ({ if (meal.skipped) skip.onUnskip() else skip.onSkip(false) }) else onEat
             Verb(lang.food["food.saveRetry"], onClick = retry)
         }
@@ -310,7 +314,7 @@ internal fun PlannedMealRow(meal: PlannedMealItem, pane: Boolean, busy: Boolean,
     val skipLink: @Composable () -> Unit = {
         if (skip != null) Verb(
             lang.food["food.planned.skip"], Modifier.testTag(plannedSkipTag(key)), enabled = !busy,
-            spoken = "${lang.food["food.planned.skip"]}: ${meal.recipeName}",
+            spoken = "${lang.food["food.planned.skip"]}: ${meal.recipeName}", inShape = true,
         ) { skip.onSkip(false) }
     }
     val body: @Composable () -> Unit = {
@@ -382,7 +386,12 @@ private fun SearchPane(add: FoodAddStore) {
     val loading = state is SearchState.Loading
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // §8.4: the field with its "Zoek" inside; the scan button is the method row's (every pane).
-        SearchField(add.query, add::setQuery, lang.food["food.search.placeholder"], lang.food["food.search.submit"], loading = state == SearchState.Loading(false), onSubmit = add::submit, focusKey = focusKey)
+        // D91 amendment (#121): the full sentence took six lines at the largest text and jumped to one at the first letter, so the hint is shorter there.
+        val name = lang.food["food.search.placeholder"]
+        SearchField(
+            add.query, add::setQuery, if (Gc.a11y.accessibilitySize) lang.food["food.search.placeholder.short"] else name, lang.food["food.search.submit"],
+            loading = state == SearchState.Loading(false), onSubmit = add::submit, focusKey = focusKey, spokenName = name,
+        )
         if (scan == ScanState.DENIED) ResultLine(lang.food["food.scan.noCamera"], action = lang.food["food.scan.allow"], onAction = { add.allowCamera() })
         // ADR 0022 F28.6a: the own products that match the field (read once per open, filtered here as you type) show first, above everything.
         val queryText by add.query.collectAsState()
@@ -399,8 +408,7 @@ private fun SearchPane(add: FoodAddStore) {
             if (state is SearchState.Results) dev.opencoach.mobile.ui.components.Hairline(Modifier.testTag(OwnTags.RULE))
         }
         when (val s = state) {
-            is SearchState.Loading -> if (s.barcode) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spinner()
+            is SearchState.Loading -> if (s.barcode) SpinnerLine(Gc.type.subheadRegular) {
                 Text(lang.food["food.barcode.looking"], style = Gc.type.subheadRegular, color = Gc.colors.ink2)
             }
             is SearchState.Problem -> {
@@ -475,18 +483,19 @@ private fun ProductRow(add: FoodAddStore, p: dev.opencoach.mobile.api.FoodProduc
 /** One control: the group title with its state as expand or collapse action (the screen reader says which). */
 @Composable
 private fun NoKcalGroupHeader(title: String, open: Boolean, onToggle: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(onClick = onToggle)
+    val state = LocalLang.current.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
+    dev.opencoach.mobile.ui.components.DisclosureRow(
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onToggle)
             .clearAndSetSemantics {
                 testTag = SearchTags.GROUP
                 contentDescription = title
                 role = Role.Button
+                stateDescription = state
                 if (open) collapse { onToggle(); true } else expand { onToggle(); true }
             },
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.weight(1f))
-        Text(if (open) "⌃" else "⌄", style = Gc.type.subhead, color = Gc.colors.ink3)
+        DisclosureArrowAtFirstLine(open, Gc.type.subhead)
     }
 }
 
@@ -580,17 +589,16 @@ private fun DescribePane(add: FoodAddStore, hooks: AddHooks) {
         val chars = FoodText.codePoints(text)
         if (chars >= 450) Foot(FoodText.w(lang, "estimate.count", "n" to chars.toString()), Modifier.padding(horizontal = 16.dp).fillMaxWidth())
         if (problem?.tooShort == true) Polite(lang.food["estimate.tooShort"], Modifier.padding(horizontal = 16.dp), Gc.type.footnote)
-        // ADR 0029 section 6: the photo button (Secondary) and, once attached, its small removable thumbnail.
+        // ADR 0029 section 6: the photo button (Secondary, with the camera of the day page's "Foto": #313) and, once attached, its thumbnail.
         val attached by add.photo.collectAsState()
         val unreadable by add.photoUnreadable.collectAsState()
         val preparing by add.photoPreparing.collectAsState()
-        PhotoAttach(attached, add.canTakePhoto(), onPick = add::attachPhoto, onRemove = add::removePhoto, enabled = state != EstimateState.Working, preparing = preparing)
+        PhotoAttach(attached, add.canTakePhoto(), onPick = add::attachPhoto, onRemove = add::removePhoto, enabled = state != EstimateState.Working, preparing = preparing, icon = GcIcons.Camera)
         if (unreadable) Polite(lang.photo["photo.invalid"], Modifier.padding(horizontal = 16.dp), Gc.type.footnote)
         val provider = add.provider() ?: lang.plan["provider.unknown"]
         Foot(if (attached != null) lang.photo.w("photo.privacy", "provider" to provider) else FoodText.w(lang, "estimate.privacy", "provider" to provider))
         if (state == EstimateState.Working) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spinner()
+            SpinnerLine(Gc.type.subheadRegular) {
                 Text(lang.food["estimate.working"], style = Gc.type.subheadRegular, color = Gc.colors.ink2)
             }
         } else {
@@ -989,6 +997,8 @@ private fun EstimateItemRow(d: EstimateDraft, words: List<PortionWords>, saving:
 }
 
 /** Test tags of the products of an estimated item (ADR 0029 P6), by the item's key. */
+internal const val ESTIMATE_CHECK_TAG = "estimate.option.check"
+
 internal object EstimateTags {
     fun productLine(key: Int) = "estimate.$key.product"
     fun choose(key: Int) = "estimate.$key.choose"
@@ -1038,7 +1048,6 @@ private fun EstimateProductRow(d: EstimateDraft, line: String, unsure: Boolean, 
 private fun EstimateOptions(d: EstimateDraft, enabled: Boolean, onChoose: (EstimateItem) -> Unit) {
     val lang = LocalLang.current
     val c = Gc.colors
-    val large = Gc.a11y.accessibilitySize
     Column(Modifier.fillMaxWidth().padding(start = 16.dp)) {
         Text(lang.photo["estimate.options"], style = Gc.type.footnote.copy(fontWeight = FontWeight(500)), color = c.ink2, modifier = Modifier.padding(top = 4.dp, bottom = 4.dp).semantics { heading() })
         d.picked.options.forEachIndexed { i, option ->
@@ -1047,19 +1056,26 @@ private fun EstimateOptions(d: EstimateDraft, enabled: Boolean, onChoose: (Estim
             val second = FoodText.estimatePerHundredLine(option, lang)
             if (i > 0) Box(Modifier.fillMaxWidth().background(c.hair).padding(top = 0.5.dp))
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).gcClickable(enabled = enabled) { onChoose(option) }
-                    .clearAndSetSemantics { testTag = EstimateTags.option(d.key, i); contentDescription = FoodText.plain("$name, $second"); role = Role.Button; selected = current }
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).gcClickable(role = Role.RadioButton, enabled = enabled) { onChoose(option) }
+                    .clearAndSetSemantics { testTag = EstimateTags.option(d.key, i); contentDescription = FoodText.plain("$name, $second"); role = Role.RadioButton; selected = current }
                     .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = markAlignment(),
             ) {
                 Column(Modifier.weight(1f)) {
-                    // At an accessibility size the check stands above the name: beside it the name gets a few letters a line.
-                    if (current && large) Icon(GcIcons.Check, contentDescription = null, tint = c.ink, modifier = Modifier.size(32.dp))
                     val style = Gc.type.subheadRegular.hyphenated()
-                    dev.opencoach.mobile.ui.components.BreakText(name, style = if (current) style.copy(fontWeight = FontWeight(600)) else style, color = c.ink)
+                    dev.opencoach.mobile.ui.components.BreakText(
+                        name, style = if (current) style.copy(fontWeight = FontWeight(600)) else style, color = c.ink,
+                        onTextLayout = dev.opencoach.mobile.ui.components.probeLayout("estimate.option.name.$i"),
+                    )
                     dev.opencoach.mobile.ui.components.BreakText(second, style = Gc.type.footnote, color = c.ink2)
                 }
-                if (current && !large) Icon(GcIcons.Check, contentDescription = null, tint = c.ink, modifier = Modifier.padding(start = 12.dp).size(18.dp))
+                // The check stands beside the chosen product at the end of its row, level with the first line of the name, never alone on a line above it (C16).
+                if (current) Icon(
+                    GcIcons.Check, contentDescription = null, tint = c.ink,
+                    modifier = Modifier.padding(start = 12.dp).atFirstLine(Gc.type.subheadRegular, gcIconSize(18.dp)).size(gcIconSize(18.dp)).testTag(ESTIMATE_CHECK_TAG),
+                )
+                // Larger than the default: an option that is not chosen keeps the room of the check, so its name wraps the same before and after a tap (system.md 15.2); at the default size nothing changed (F8).
+                else if (Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) > 1f) Spacer(Modifier.padding(start = 12.dp).size(gcIconSize(18.dp)))
             }
         }
         Attribution(null, Modifier.padding(top = 4.dp, bottom = 8.dp))
@@ -1105,8 +1121,7 @@ private fun LookupStep(add: FoodAddStore, state: LookupState) {
                 Band(null, 44.dp)
                 Band(180.dp, 18.dp)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Spinner()
+            SpinnerLine(Gc.type.subheadRegular) {
                 Polite(lang.food["food.barcode.looking"], style = Gc.type.subheadRegular)
             }
             if (state.slow) Column(Modifier.testTag(LookupTags.SLOW)) {

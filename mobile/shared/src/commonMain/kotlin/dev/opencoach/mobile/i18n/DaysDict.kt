@@ -70,7 +70,7 @@ interface DaysDict {
     val keyNormal: String
     val pill: (today: Boolean, date: String, value: String) -> String
     val axisToday: String
-    val chartA11y: (name: String, nights: Int, low: String?, high: String?, unitLong: String, last: String?, today: Boolean) -> String
+    val chartA11y: (low: String, high: String, unitLong: String) -> String
     val unitLong: Map<FactorKey, String>
 
     // 14 nights
@@ -191,13 +191,7 @@ object NlDays : DaysDict {
     override val keyNormal = "jouw normaal"
     override val pill = { today: Boolean, date: String, v: String -> if (today) "vandaag $v" else "$date $v" }
     override val axisToday = "vandaag"
-    override val chartA11y = { name: String, nights: Int, low: String?, high: String?, unit: String, last: String?, today: Boolean ->
-        buildString {
-            append("$name, $nights dagen.")
-            if (low != null && high != null) append(" Jouw normaal $low tot $high${if (unit.isEmpty()) "" else " $unit"}.")
-            if (last != null) append(" ${if (today) "Vandaag" else "Die dag"} $last.")
-        }
-    }
+    override val chartA11y = { low: String, high: String, unit: String -> "Jouw normaal $low tot $high${if (unit.isEmpty()) "" else " $unit"}." }
     override val unitLong = mapOf(FactorKey.SLEEP to "", FactorKey.HRV to "milliseconden", FactorKey.RESTING_HR to "slagen per minuut", FactorKey.BODY_BATTERY to "")
 
     override val nightsHeader = "Afgelopen 14 dagen, onder elkaar"
@@ -359,13 +353,7 @@ object EnDays : DaysDict {
     override val keyNormal = "your usual"
     override val pill = { today: Boolean, date: String, v: String -> if (today) "today $v" else "$date $v" }
     override val axisToday = "today"
-    override val chartA11y = { name: String, nights: Int, low: String?, high: String?, unit: String, last: String?, today: Boolean ->
-        buildString {
-            append("$name, $nights days.")
-            if (low != null && high != null) append(" Your usual $low to $high${if (unit.isEmpty()) "" else " $unit"}.")
-            if (last != null) append(" ${if (today) "Today" else "That day"} $last.")
-        }
-    }
+    override val chartA11y = { low: String, high: String, unit: String -> "Your usual $low to $high${if (unit.isEmpty()) "" else " $unit"}." }
     override val unitLong = mapOf(FactorKey.SLEEP to "", FactorKey.HRV to "milliseconds", FactorKey.RESTING_HR to "beats per minute", FactorKey.BODY_BATTERY to "")
 
     override val nightsHeader = "Last 14 days, one under the other"

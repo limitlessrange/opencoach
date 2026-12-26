@@ -67,9 +67,18 @@
   --sp-7: 32px;
   --sp-8: 48px;
   --gutter: 20px;
-  /* V5-2 phone dock: the tab (52, or --tap-min at large text) + its 4 + 4 padding + 8 above the edge + 8 gap + the safe area; the page padding and the
+  /* a tab of the dock: 52, or --tap-min at large text, or as high as its icon and its word when the browser's text is much bigger (#314) */
+  --tab-h: max(52px, var(--tap-min), calc(10px + 24 * var(--gl) + 1.1 * min(var(--fs-tab), 4.75vw)));
+  /* V5-2 phone dock: the tab (--tab-h) + its 4 + 4 padding + 8 above the edge + 8 gap + the safe area; the page padding and the
      bars that sit above the dock (.wk-bar, .ch-foot, .ob-tabcap) use it below 700 px */
-  --dock-h: calc(max(52px, var(--tap-min)) + 24px + env(safe-area-inset-bottom));
+  --dock-h: calc(var(--tab-h) + 24px + env(safe-area-inset-bottom));
+  /* the sidebar's column from 700 px: 228 at the default size; its words grow with the text, so the column does too (#216: at 200 % it cut
+     "OpenCoach" and "Instellingen"). No wider than they need: every pixel is the page's */
+  --rail: calc(158px + 22 * var(--gl) + 3rem);
+  /* one px of a drawn sign (an icon, an arrow, a switch, a tick, a mark beside a word), #320: 1 px at the usual text size, 1.5 px when the browser's
+     text is twice as big. Half of the growth, so a sign keeps up with its words and does not push them away: `width: calc(18 * var(--gl))`.
+     Not for plots (charts, minis, scales, the markers in them): their px are data. */
+  --gl: calc(0.5px + 0.03125rem);
   --r-panel: 20px;
   --r-control: 12px;
   --r-inner: 9px;

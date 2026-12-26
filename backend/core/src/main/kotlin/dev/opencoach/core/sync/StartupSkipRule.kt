@@ -1,8 +1,8 @@
 package dev.opencoach.core.sync
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.SyncRunRepository
-import dev.opencoach.core.port.SyncStateRepository
+import dev.opencoach.core.sync.port.SyncRunRepository
+import dev.opencoach.core.sync.port.SyncStateRepository
 import java.time.Clock
 import java.time.Duration
 

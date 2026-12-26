@@ -1,6 +1,7 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.food.DayClass
@@ -14,9 +15,9 @@ import dev.opencoach.core.food.NewFoodEntry
 import dev.opencoach.core.food.RefWeight
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.food.PaceCap
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.port.DayBurn
-import dev.opencoach.core.port.StoredTarget
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.food.port.DayBurn
+import dev.opencoach.core.food.port.StoredTarget
 import dev.opencoach.core.weight.WeightDirection
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

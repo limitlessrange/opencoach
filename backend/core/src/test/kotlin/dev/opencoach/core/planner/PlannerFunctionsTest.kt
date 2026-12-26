@@ -2,13 +2,25 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.call.CallLevel
+import dev.opencoach.core.chat.DailyNoteService
+import dev.opencoach.core.chat.FakeCoachMessages
+import dev.opencoach.core.chat.FakeDailyNotes
+import dev.opencoach.core.chat.NoteState
+import dev.opencoach.core.chat.NoteView
+import dev.opencoach.core.chat.PartOfDay
+import dev.opencoach.core.chat.QueuedWork
+import dev.opencoach.core.chat.port.DailyNote
+import dev.opencoach.core.chat.port.NoteStatus
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelStatus
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.ActiveFunctions
-import dev.opencoach.core.port.DailyNote
-import dev.opencoach.core.port.FirstSync
-import dev.opencoach.core.port.NoteStatus
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.MealieSync
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.sync.port.FirstSyncQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
@@ -27,7 +39,7 @@ class PlannerFunctionsTest {
     fun `with Weekplan off the Sunday draft skips the user, no plan and no model call`() {
         val model = FakeLanguageModel.replying(planJson)
         val w = PlannerWorld(clock = clockAt(WEEK.plusDays(6), "18:00"), model = model).apply { enable() }
-        val sunday = SundayDraftJob(WeekPlannerService(w.plans, w.profiles, w.scopedContexts(allOn.copy(week = false), GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE), w.profiles, w.plans, w.clock, ZONE, w.scopedContexts(allOn.copy(week = false), GarminMode.CONNECTED))
+        val sunday = SundayDraftJob(WeekPlannerService(w.plans, w.profiles.changes, w.scopedContexts(allOn.copy(week = false), GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE), w.profiles, w.plans, w.clock, ZONE, w.scopedContexts(allOn.copy(week = false), GarminMode.CONNECTED))
 
         assertThat(sunday.run(TEST_USER)).isEqualTo(SundayOutcome.SKIPPED_WEEK_OFF)
 
@@ -40,7 +52,7 @@ class PlannerFunctionsTest {
         val model = FakeLanguageModel.replying(planJson)
         val w = PlannerWorld(clock = clockAt(WEEK.plusDays(6), "18:00"), model = model).apply { enable() }
         val contexts = w.scopedContexts(allOn.copy(food = false, weight = false), GarminMode.PENDING)
-        val sunday = SundayDraftJob(WeekPlannerService(w.plans, w.profiles, contexts, w.models, w.writer, w.clock, ZONE), w.profiles, w.plans, w.clock, ZONE, contexts)
+        val sunday = SundayDraftJob(WeekPlannerService(w.plans, w.profiles.changes, contexts, w.models, w.writer, w.clock, ZONE), w.profiles, w.plans, w.clock, ZONE, contexts)
 
         assertThat(sunday.run(TEST_USER)).isEqualTo(SundayOutcome.DRAFTED)
         assertThat(w.plans.plansOfWeek(TEST_USER, nextWeek)).hasSize(1)
@@ -53,8 +65,8 @@ class PlannerFunctionsTest {
         val on = PlannerWorld(model = FakeLanguageModel.replying(planJson)).apply { enable() }
         val off = PlannerWorld(model = FakeLanguageModel.replying(planJson)).apply { enable() }
 
-        val withMeals = WeekPlannerService(on.plans, on.profiles, on.scopedContexts(allOn, GarminMode.CONNECTED), on.models, on.writer, on.clock, ZONE).draft(TEST_USER, WEEK)
-        val withoutMeals = WeekPlannerService(off.plans, off.profiles, off.scopedContexts(allOn.copy(food = false), GarminMode.CONNECTED), off.models, off.writer, off.clock, ZONE).draft(TEST_USER, WEEK)
+        val withMeals = WeekPlannerService(on.plans, on.profiles.changes, on.scopedContexts(allOn, GarminMode.CONNECTED), on.models, on.writer, on.clock, ZONE).draft(TEST_USER, WEEK)
+        val withoutMeals = WeekPlannerService(off.plans, off.profiles.changes, off.scopedContexts(allOn.copy(food = false), GarminMode.CONNECTED), off.models, off.writer, off.clock, ZONE).draft(TEST_USER, WEEK)
 
         assertThat(withMeals.meals).describedAs("control: the model's meal is kept while Eten is on").hasSize(1)
         assertThat(withoutMeals.meals).isEmpty()
@@ -64,7 +76,7 @@ class PlannerFunctionsTest {
     @Test
     fun `with Eten off a fallback draft holds no meals either`() {
         val w = PlannerWorld().apply { enable(); profiles.rows[TEST_USER] = CoachProfile(enabled = false) }
-        val content = WeekPlannerService(w.plans, w.profiles, w.scopedContexts(allOn.copy(food = false), GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE).draft(TEST_USER, WEEK)
+        val content = WeekPlannerService(w.plans, w.profiles.changes, w.scopedContexts(allOn.copy(food = false), GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE).draft(TEST_USER, WEEK)
 
         assertThat(content.source).isEqualTo(PlanSource.FALLBACK)
         assertThat(content.meals).isEmpty()
@@ -73,8 +85,8 @@ class PlannerFunctionsTest {
     @Test
     fun `with Eten off nothing is written to Mealie and the stored planned meals stay, on again they are written`() {
         val w = PlannerWorld(model = FakeLanguageModel.replying(planJson)).apply { enable() }
-        val on = WeekPlannerService(w.plans, w.profiles, w.scopedContexts(allOn, GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE)
-        val off = WeekPlannerService(w.plans, w.profiles, w.scopedContexts(allOn.copy(food = false), GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE)
+        val on = WeekPlannerService(w.plans, w.profiles.changes, w.scopedContexts(allOn, GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE)
+        val off = WeekPlannerService(w.plans, w.profiles.changes, w.scopedContexts(allOn.copy(food = false), GarminMode.CONNECTED), w.models, w.writer, w.clock, ZONE)
         val id = checkNotNull(w.plans.createGenerating(TEST_USER, WEEK, w.clock.now))
         w.plans.complete(TEST_USER, id, on.draft(TEST_USER, WEEK), w.clock.now)
         val accepted = on.accept(TEST_USER, id)
@@ -118,12 +130,12 @@ class PlannerFunctionsTest {
 
     private class NoteFixture(val w: PlannerWorld, val model: FakeLanguageModel, val notes: FakeDailyNotes, val work: QueuedWork, var running: Boolean) {
         val service = DailyNoteService(
-            w.profiles, notes, FakeCoachMessages(), w.workouts, w.contexts, w.sig, w.models, work, w.clock, ZONE, firstSync = FirstSync { running },
+            w.profiles, notes, FakeCoachMessages(), w.workouts, w.contexts, w.sig, w.models, work, w.clock, ZONE, firstSync = FirstSyncQueries { running },
         )
     }
 
     private fun noteFixture(running: Boolean): NoteFixture {
-        val model = FakeLanguageModel(ModelStatus.AVAILABLE) { _, _ -> dev.opencoach.core.coach.port.ModelReply("Rustige start vandaag.", emptyList(), dev.opencoach.core.coach.port.ModelStop.END) }
+        val model = FakeLanguageModel(ModelStatus.AVAILABLE) { _, _ -> dev.opencoach.core.shared.ModelReply("Rustige start vandaag.", emptyList(), dev.opencoach.core.shared.ModelStop.END) }
         val w = PlannerWorld(model = model).apply { enable() }
         w.clock.now = instantAt(day(0), "08:00")
         w.sig.current = signals(today = day(0))

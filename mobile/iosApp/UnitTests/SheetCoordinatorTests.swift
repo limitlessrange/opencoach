@@ -175,6 +175,24 @@ final class SheetCoordinatorTests: XCTestCase {
         XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: "next"), from: .today, onTodayRoot: true), .push, "an argument pushes (the draft door)")
     }
 
+    // #90: the in-page switcher replaces the domain page; every other door from a domain page, and Vandaag's own rows, push.
+    func testADomainPageAskingForAnotherDomainPageReplacesItself() {
+        let slaap = Route(key: "today", arg: "slaap")
+        for d in ["presteren", "herstel"] {
+            XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: d), from: .today, onTodayRoot: false, top: slaap), .replaceTop, d)
+        }
+        XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: "herstel"), from: .today, onTodayRoot: false, top: Route(key: "today", arg: "slaap:focus")), .replaceTop, "the page on show may carry a focus")
+    }
+
+    func testOtherDoorsFromADomainPageAndVandaagsRowsPush() {
+        let slaap = Route(key: "today", arg: "slaap")
+        XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: "herstel:hrv"), from: .today, onTodayRoot: false, top: slaap), .push, "a focus door pushes")
+        XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .today, onTodayRoot: false, top: slaap), .push)
+        XCTAssertEqual(RouteDecision.of(Route(key: "spot", arg: "x"), from: .today, onTodayRoot: false, top: slaap), .push)
+        XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: "herstel"), from: .today, onTodayRoot: true, top: Route(key: "today", arg: "")), .push, "Vandaag's answer row pushes")
+        XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: "herstel"), from: .today, onTodayRoot: false), .push, "no top route known pushes")
+    }
+
     // ADR 0025 §3, §7: the coach's link buttons (Kotlin `CoachLinkRoutes` gives the keys and args used here).
     func testCoachLinksSelectTheTabOfTheirContentFromTheCoachTab() {
         XCTAssertEqual(RouteDecision.of(Route(key: "today", arg: ""), from: .coach, onTodayRoot: false), .selectTab(.today, focusComposer: false))
@@ -224,6 +242,21 @@ final class SheetCoordinatorTests: XCTestCase {
         XCTAssertEqual(AppTab.visible(["today", "energy", "coach", "week", "days"], compact: true), [.today, .energy, .coach, .week, .days], "five tabs: nothing leaves")
         XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .today, onTodayRoot: true, weekInBar: false), .push, "Gepland pushes Week when the bar has none")
         XCTAssertEqual(RouteDecision.of(Route(key: "week", arg: ""), from: .today, onTodayRoot: true, weekInBar: true), .selectTab(.week, focusComposer: false))
+    }
+
+    // #93: five at most in a compact window and in a regular one under 1000 pt; six from 1000 pt; no tab leaves except Week.
+    func testTheBarHoldsFiveUnder1000PointsAndSixFrom1000() {
+        let six = ["today", "energy", "coach", "food", "week", "days"]
+        let five: [AppTab] = [.today, .energy, .coach, .food, .days]
+        func bar(compact: Bool, width: CGFloat) -> [AppTab] { AppTab.visible(six, compact: AppTab.fiveAtMost(compact: compact, width: width)) }
+        XCTAssertEqual(bar(compact: true, width: 393), five, "iPhone: five, Week gone")
+        XCTAssertEqual(bar(compact: true, width: 900), five, "compact wins over a wide window")
+        XCTAssertEqual(bar(compact: false, width: 744), five, "iPad mini portrait: five")
+        XCTAssertEqual(bar(compact: false, width: 834), five, "iPad 11 inch portrait: five (six hid one behind a chevron)")
+        XCTAssertEqual(bar(compact: false, width: 999), five, "just under 1000: five")
+        XCTAssertEqual(bar(compact: false, width: 1000), [.today, .energy, .coach, .food, .week, .days], "from 1000: all six")
+        XCTAssertEqual(bar(compact: false, width: 0), five, "width not known yet counts as narrow")
+        XCTAssertEqual(AppTab.visible(["today", "coach", "food", "week", "days"], compact: AppTab.fiveAtMost(compact: false, width: 744)), AppTab.fiveTabs, "five tabs: nothing leaves at 744")
     }
 
     func testNoKeysShowAllFiveTabsNeverAnEmptyBar() {

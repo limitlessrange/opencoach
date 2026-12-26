@@ -2,7 +2,7 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.app.support.testUser
 import dev.opencoach.app.support.PersistenceTest
-import dev.opencoach.core.port.ExerciseDone
+import dev.opencoach.core.bodycoach.port.ExerciseDone
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired

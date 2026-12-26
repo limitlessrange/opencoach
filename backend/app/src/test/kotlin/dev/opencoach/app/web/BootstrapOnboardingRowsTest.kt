@@ -6,6 +6,7 @@ import dev.opencoach.app.auth.UserAdminService
 import dev.opencoach.app.support.ALL_DATA_TABLES
 import dev.opencoach.app.support.NoOwnerScope
 import dev.opencoach.app.support.ONBOARDING_TABLES
+import dev.opencoach.app.support.ROUTE_TABLES
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.truncateData
@@ -56,9 +57,11 @@ class BootstrapOnboardingRowsAuthOffTest @Autowired constructor(private val db: 
         db.owner.truncateData(ALL_DATA_TABLES)
 
         assertThat(db.owner.queryForList(ROWS_SQL)).isEqualTo(bootstrapped)
-        for (table in ALL_DATA_TABLES - ONBOARDING_TABLES.toSet()) {
+        for (table in ALL_DATA_TABLES - (ONBOARDING_TABLES + ROUTE_TABLES).toSet()) {
             assertThat(db.owner.queryForObject("SELECT count(*) FROM $table", Long::class.java)).describedAs("$table is empty").isZero()
         }
+        // The helper also gives the owner the `route_settings` row V65 gave an existing person (routes on): nothing else is in that table.
+        assertThat(db.owner.queryForList("SELECT routes FROM route_settings").map { it["routes"] }).containsExactly(true)
     }
 }
 

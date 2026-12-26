@@ -1,14 +1,27 @@
 package dev.opencoach.mobile.ui.screens.settings
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import dev.opencoach.mobile.push.PushBlock
+import dev.opencoach.mobile.push.PushButton
+import dev.opencoach.mobile.push.PushPermission
+import dev.opencoach.mobile.push.PushRules
+import dev.opencoach.mobile.push.PushText
+import dev.opencoach.mobile.state.AppPushStore
+import dev.opencoach.mobile.state.PushState
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -21,11 +34,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.NotificationDevice
 import dev.opencoach.mobile.api.NotificationSettings
@@ -57,13 +70,15 @@ import dev.opencoach.mobile.ui.components.GcToggleRow
 import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.LocalListInset
 import dev.opencoach.mobile.ui.components.ResultLine
+import dev.opencoach.mobile.ui.components.RowTick
 import dev.opencoach.mobile.ui.components.SetApartAction
 import dev.opencoach.mobile.ui.components.SkeletonPanels
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.theme.Gc
 
 // Instellingen › Meldingen (ADR 0031, design D79 sections 1, 2 and the app column): the root group, the page, the device page and the weigh
-// picker. The app cannot receive pushes (free Apple team): no "turn on" button, no banner, one hint line. Every control saves on its own;
+// picker. Turning on for this phone is the block "In deze app" (ADR 0050 A2). Every control saves on its own;
 // a failed save puts the control back and says `action.notSaved` in its section's footer.
 
 /** Test tags of the page. */
@@ -88,37 +103,115 @@ object NotifyTags {
     const val WEIGH_DAYS = "notify-weigh-days"
     /** ADR 0033 E52: the paragraphs under Soorten that say where a hidden kind comes back (`fn.notify.hidden`, then `fn.notify.hidden.garmin`). */
     const val HIDDEN_NOTE_PREFIX = "notify-hidden-note-"
+    /** ADR 0050 A2: the block "In deze app", its sentence (one polite live region), its one button, the "twice" note and the second privacy paragraph. */
+    const val APP_BLOCK = "notify-app-block"
+    const val APP_SENTENCE = "notify-app-sentence"
+    const val APP_BUTTON = "notify-app-button"
+    const val APP_TWICE = "notify-app-twice"
+    const val PRIVACY_APP = "notify-privacy-app"
+    const val APP_BLOCKED = "notify-app-blocked"
+    const val APP_LOGOUT_NOTE = "notify-app-logout-note"
+    /** The Energie door to the block (`energy.push.setup`). */
+    const val ENERGY_DOOR = "notify-energy-door"
 }
 
 /** The root group of Instellingen (design D79 section 1: the Coach group's grammar, one row): `Meldingen › ` with its value. */
 @Composable
-internal fun ColumnScope.NotificationsGroup(store: NotificationStore, open: (String, String) -> Unit) {
+internal fun ColumnScope.NotificationsGroup(store: NotificationStore, push: AppPushStore? = null, open: (String, String) -> Unit) {
     val lang = LocalLang.current
     LaunchedEffect(store) { store.reloadIfStale() }
+    LaunchedEffect(push) { push?.refresh() }
+    val ps = push?.state?.collectAsState()?.value
     val settings = (store.settings.state.collectAsState().value as? LoadState.Data)?.value
-    val devices = (store.devices.state.collectAsState().value as? LoadState.Data)?.value
+    val devices = (store.devices.state.collectAsState().value as? LoadState.Data)?.value?.let { shownDevices(it, ps) }
     val value = NotifyText.rootValue(settings, devices, store.nowEpoch(), lang)
     GcListSection(header = lang.notify["notify.title"]) {
         GcListItem(lang.notify["notify.title"], value = value ?: "—", onClick = { open("notifications", "") })
     }
 }
 
-/** `settings-notifications`: the page of design D79 section 2, top to bottom. [debug] `notsaved` starts a failed save for the JVM snapshots. */
+/** The device list as it is drawn and counted: this phone's row first and off while iOS refuses (pure: [PushRules.devicesFor]). */
+private fun shownDevices(devices: List<NotificationDevice>, ps: PushState?): List<NotificationDevice> =
+    if (ps == null) devices else PushRules.devicesFor(devices, ps.deviceId, ps.permission == PushPermission.REFUSED)
+
+/**
+ * `settings-notifications`: the page of design D79 section 2, top to bottom. [debug] `notsaved` starts a failed save for the JVM snapshots.
+ * [push] (ADR 0050 A2) adds the block "In deze app"; null = a page without it (tests of the rest).
+ */
 @Composable
-internal fun NotificationsPage(store: NotificationStore, open: (String, String) -> Unit, onBack: () -> Unit, debug: String? = null) {
+internal fun NotificationsPage(store: NotificationStore, open: (String, String) -> Unit, onBack: () -> Unit, debug: String? = null, push: AppPushStore? = null) {
     val lang = LocalLang.current
     val w = lang.notify
     LaunchedEffect(store) { store.reloadIfStale() }
     LaunchedEffect(debug) { if (debug == "notsaved") store.markFailed(NotifySection.TYPES) }
+    // The page opened and left: the store reads the permission and `app-push` now, and forgets "in this visit" when it is left.
+    DisposableEffect(push) {
+        push?.pageOpened()
+        onDispose { push?.pageClosed() }
+    }
     val state by store.settings.state.collectAsState()
     val devicesState by store.devices.state.collectAsState()
+    val ps = push?.state?.collectAsState()?.value
+    // The skeleton stays until settings, devices and app-push have each answered or failed: the block does not appear after the rest.
+    val pushKnown = push == null || ps == null || push.known(ps)
     Column(Modifier.fillMaxSize()) {
         SubBar(w["notify.title"], onBack)
         Page(maxWidth = 580.dp) {
             when (val s = state) {
                 LoadState.Loading -> SkeletonPanels(w["notify.title"], listOf(60, 200, 160))
                 is LoadState.Error -> LoadFailed { store.reload() }
-                is LoadState.Data -> NotificationsBody(store, s.value, devicesState, open)
+                is LoadState.Data ->
+                    if (devicesState is LoadState.Loading || !pushKnown) SkeletonPanels(w["notify.title"], listOf(60, 200, 160))
+                    else NotificationsBody(store, s.value, devicesState, open, push)
+            }
+        }
+    }
+}
+
+/**
+ * The block "In deze app" (design section 2): a section with the sentence slot and at most one button. States 1, 6, 7 and 8 draw the same
+ * button call, so it keeps its place; the slot keeps the height of the tallest of its sentences so nothing under it moves.
+ */
+@Composable
+private fun AppBlock(push: AppPushStore, devices: List<NotificationDevice>, cap: Int) {
+    val lang = LocalLang.current
+    val w = lang.notify
+    val ps by push.state.collectAsState()
+    val block = PushRules.block(push.inputs(devices, ps))
+    val label = push.deviceLabel
+    val sentence = PushText.sentence(block, cap, ps.wasOn, label, lang)
+    val reserved = PushText.reserved(block, cap, ps.wasOn, label, lang)
+    val button = PushText.button(block, label, lang)
+    // Focus goes to the sentence when the button goes or changes (it would be a button that is no longer there).
+    val focus = remember { FocusRequester() }
+    var seen by remember { mutableStateOf<PushButton?>(null) }
+    LaunchedEffect(block.button) {
+        val before = seen
+        seen = block.button
+        if (before != null && before != block.button) runCatching { focus.requestFocus() }
+    }
+    GcListSection(header = w["notify.app.title"], modifier = Modifier.testTag(NotifyTags.APP_BLOCK)) {
+        Column(Modifier.padding(horizontal = LocalListInset.current, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box {
+                // The sentences that are not shown are laid out (the slot keeps the tallest height) but invisible and without semantics.
+                reserved?.filter { it != sentence }?.forEach { other ->
+                    dev.opencoach.mobile.ui.components.BreakText(other, style = Gc.type.body, color = Gc.colors.ink, modifier = Modifier.alpha(0f).clearAndSetSemantics { })
+                }
+                dev.opencoach.mobile.ui.components.BreakText(
+                    sentence, style = Gc.type.body, color = Gc.colors.ink,
+                    modifier = Modifier.testTag(NotifyTags.APP_SENTENCE).focusRequester(focus).focusable().semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            when (block.button) {
+                PushButton.ENABLE -> GcButton(
+                    button.orEmpty(), { push.turnOn() }, Modifier.testTag(NotifyTags.APP_BUTTON),
+                    kind = ActionKind.Primary, busy = block == PushBlock.BUSY, fill = Gc.a11y.accessibilitySize,
+                )
+                PushButton.TO_SETTINGS -> GcButton(
+                    button.orEmpty(), { push.openSettings() }, Modifier.testTag(NotifyTags.APP_BUTTON),
+                    kind = ActionKind.Secondary, fill = Gc.a11y.accessibilitySize,
+                )
+                PushButton.NONE -> Unit
             }
         }
     }
@@ -132,7 +225,9 @@ private fun LoadFailed(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun NotificationsBody(store: NotificationStore, s: NotificationSettings, devicesState: LoadState<List<NotificationDevice>>, open: (String, String) -> Unit) {
+private fun NotificationsBody(
+    store: NotificationStore, s: NotificationSettings, devicesState: LoadState<List<NotificationDevice>>, open: (String, String) -> Unit, push: AppPushStore?,
+) {
     val lang = LocalLang.current
     val w = lang.notify
     val c = Gc.colors
@@ -140,11 +235,17 @@ private fun NotificationsBody(store: NotificationStore, s: NotificationSettings,
     val devices = (devicesState as? LoadState.Data)?.value
     val now = store.nowEpoch()
     val notSaved = lang.plan["action.notSaved"]
+    val ps = push?.state?.collectAsState()?.value
+    // One spoken line per change: the status line stays quiet while the block is busy and until the list was read again after the attempt.
+    val spoken = push == null || ps == null || PushRules.statusSpoken(ps.phase, ps.listPending)
 
-    // 2.0 The status line: will anything arrive?
-    NotifyText.status(s, devices, now, lang)?.let { status ->
+    // 2.0 The status line: will anything arrive? (It does not announce itself while the block below is busy or settling: one announcement at a time.)
+    NotifyText.status(s, devices?.let { shownDevices(it, ps) }, now, lang)?.let { status ->
         Column {
-            Text(status.text, style = Gc.type.body, color = c.ink, modifier = Modifier.padding(horizontal = 16.dp).testTag(NotifyTags.STATUS).semantics { liveRegion = LiveRegionMode.Polite })
+            Text(
+                status.text, style = Gc.type.body, color = c.ink,
+                modifier = Modifier.padding(horizontal = 16.dp).testTag(NotifyTags.STATUS).then(if (spoken) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier),
+            )
             when (status.action) {
                 StatusAction.RESUME -> GcButton(w["notify.resume"], { store.pause(null) }, Modifier.padding(horizontal = 16.dp))
                 StatusAction.ALL_ON -> GcButton(w["notify.allOn"], { store.setEnabled(true) }, Modifier.padding(horizontal = 16.dp))
@@ -153,10 +254,10 @@ private fun NotificationsBody(store: NotificationStore, s: NotificationSettings,
         }
     }
 
-    // 2.1 This device: the app has no block, only one ink2 line (no banner, no button, no link to the browser).
-    dev.opencoach.mobile.ui.components.BreakText(w["notify.app.hint"], style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(horizontal = 16.dp))
+    // 2.1 This device (ADR 0050 A2, design 2026-12-23): the block "In deze app", only while Meldingen is on and the list could be read.
+    if (push != null && devices != null && PushText.showBlock(s.enabled)) AppBlock(push, devices, s.dailyCap)
 
-    // 2.2 Apparaten
+    // 2.2 Apparaten: this phone's row first (and Uit while iOS refuses).
     Column {
         GcSectionHeader(w["notify.devices.title"])
         when {
@@ -166,16 +267,20 @@ private fun NotificationsBody(store: NotificationStore, s: NotificationSettings,
                     if (devices.isEmpty()) {
                         Text(w["notify.devices.empty"], style = Gc.type.body, color = c.ink2, modifier = Modifier.padding(horizontal = Gc.spacing.panel, vertical = 12.dp))
                     }
-                    devices.forEach { d ->
+                    shownDevices(devices, ps).forEach { d ->
+                        val mine = PushRules.isThisPhone(d.id, ps?.deviceId)
                         GcListItem(
                             d.label, Modifier.testTag(NotifyTags.DEVICE_PREFIX + d.id),
-                            supporting = NotifyText.deviceSupporting(d, lang),
+                            supporting = if (mine) PushRules.thisPhoneSupporting(NotifyText.failing(d), lang) else NotifyText.deviceSupporting(d, lang),
                             value = if (d.enabled) w["notify.on"] else w["notify.off"],
                             onClick = { open("notifications-device", d.id) },
                         )
                     }
                 }
                 if (failed == NotifySection.DEVICES) GroupNote(notSaved, polite = true)
+                if (push != null && PushRules.twice(shownDevices(devices, ps), ps?.deviceId, push.deviceLabel)) {
+                    GroupNote(w.w("notify.app.twice", "device" to push.deviceLabel), modifier = Modifier.padding(bottom = 8.dp).testTag(NotifyTags.APP_TWICE))
+                }
                 GroupNote(w["notify.devices.note"])
             }
         }
@@ -216,7 +321,7 @@ private fun NotificationsBody(store: NotificationStore, s: NotificationSettings,
         GcListSection(header = w["notify.quiet.title"]) {
             QuietStepper(w["notify.quiet.from"], s.quietFrom, lang,
                 { store.setQuiet(NotifyText.step(s.quietFrom, up = false), s.quietTo) }, { store.setQuiet(NotifyText.step(s.quietFrom, up = true), s.quietTo) })
-            Hairline(Modifier.padding(start = LocalListInset.current))
+            Hairline(Modifier.padding(horizontal = LocalListInset.current))
             QuietStepper(w["notify.quiet.to"], s.quietTo, lang,
                 { store.setQuiet(s.quietFrom, NotifyText.step(s.quietTo, up = false)) }, { store.setQuiet(s.quietFrom, NotifyText.step(s.quietTo, up = true)) })
         }
@@ -281,6 +386,9 @@ private fun NotificationsBody(store: NotificationStore, s: NotificationSettings,
 
     // 2.7 End: the privacy line and the master switch (no confirm: the same button undoes it).
     dev.opencoach.mobile.ui.components.BreakText(w["notify.privacy"], style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(horizontal = 16.dp))
+    dev.opencoach.mobile.ui.components.BreakText(
+        w["notify.privacy.app"], style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(horizontal = 16.dp).testTag(NotifyTags.PRIVACY_APP),
+    )
     GcButton(
         if (s.enabled) w["notify.allOff"] else w["notify.allOn"], { store.setEnabled(!s.enabled) },
         Modifier.testTag(NotifyTags.ALL_OFF), kind = ActionKind.Secondary, fill = true,
@@ -292,7 +400,7 @@ private fun NotificationsBody(store: NotificationStore, s: NotificationSettings,
 @Composable
 private fun ColumnScope.TypeRow(key: String, on: Boolean, first: Boolean = false, onChange: (Boolean) -> Unit) {
     val w = LocalLang.current.notify
-    if (!first) Hairline(Modifier.padding(start = LocalListInset.current))
+    if (!first) Hairline(Modifier.padding(horizontal = LocalListInset.current))
     Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(NotifyTags.TYPE_PREFIX + key)) {
         GcToggleRow(w["notify.type.$key"], on, onChange, supporting = w["notify.type.$key.sub"])
     }
@@ -312,7 +420,7 @@ private fun QuietStepper(label: String, time: String, lang: dev.opencoach.mobile
  * with a confirm.
  */
 @Composable
-internal fun NotificationDevicePage(store: NotificationStore, id: String, onBack: () -> Unit) {
+internal fun NotificationDevicePage(store: NotificationStore, id: String, onBack: () -> Unit, push: AppPushStore? = null, debug: String? = null) {
     val lang = LocalLang.current
     val w = lang.notify
     LaunchedEffect(store) { store.reloadIfStale() }
@@ -320,7 +428,12 @@ internal fun NotificationDevicePage(store: NotificationStore, id: String, onBack
     val tests by store.tests.collectAsState()
     val testing by store.testing.collectAsState()
     val failed by store.failed.collectAsState()
-    val found = (devicesState as? LoadState.Data)?.value?.firstOrNull { it.id == id }
+    LaunchedEffect(push) { push?.refresh() }
+    val ps = push?.state?.collectAsState()?.value
+    // This phone while iOS refuses: Uit, no test button, and the sentence that says why (ADR 0050 A2 state 5).
+    val mine = push != null && PushRules.isThisPhone(id, ps?.deviceId)
+    val refused = mine && ps?.permission == PushPermission.REFUSED
+    val found = (devicesState as? LoadState.Data)?.value?.firstOrNull { it.id == id }?.let { if (refused) it.copy(enabled = false) else it }
     // A device that "was gone" leaves the list, but its page stays to say so.
     var last by remember(id) { mutableStateOf<NotificationDevice?>(null) }
     if (found != null) last = found
@@ -331,6 +444,20 @@ internal fun NotificationDevicePage(store: NotificationStore, id: String, onBack
     LaunchedEffect(devicesState, outcome) {
         if (devicesState is LoadState.Data && found == null && last == null) onBack()
     }
+    // This phone: the body says what stops here, and once the row is gone the phone forgets its keys (ADR 0050 A4).
+    val askRemove: () -> Unit = {
+        if (device != null) {
+            val body = if (mine) w["notify.app.removeBody"] else w["notify.device.removeBody"]
+            confirmer.ask(w.w("notify.device.removeTitle", "label" to device.label), w["notify.device.remove"], body) {
+                store.removeDevice(device.id) {
+                    if (mine) push.removedHere()
+                    onBack()
+                }
+            }
+        }
+    }
+    // The JVM snapshots: `confirm` opens the question as a tap on Verwijderen would.
+    LaunchedEffect(debug, found != null) { if (debug == "confirm" && found != null) askRemove() }
     Column(Modifier.fillMaxSize()) {
         SubBar(device?.label ?: w["notify.title"], onBack)
         Page(maxWidth = 580.dp) {
@@ -339,12 +466,20 @@ internal fun NotificationDevicePage(store: NotificationStore, id: String, onBack
                 Box(Modifier.padding(horizontal = LocalListInset.current).testTag(NotifyTags.RECEIVE)) {
                     GcToggleRow(
                         w["notify.device.receive"], device.enabled, { store.setDeviceEnabled(device.id, it) },
-                        enabled = found != null,
+                        // While iOS refuses, this switch could not turn anything on: the button below leads to where it can.
+                        enabled = found != null && !refused,
                     )
                 }
             }
             if (failed == NotifySection.DEVICES) GroupNote(lang.plan["action.notSaved"], polite = true)
-            if (device.enabled && found != null) {
+            if (refused) {
+                GroupNote(w.w("notify.app.blocked", "device" to push.deviceLabel), modifier = Modifier.testTag(NotifyTags.APP_BLOCKED))
+                GcButton(
+                    w.w("notify.app.toSettings", "device" to push.deviceLabel), { push.openSettings(goOn = false) }, Modifier.testTag(NotifyTags.APP_BUTTON),
+                    kind = ActionKind.Secondary, fill = true,
+                )
+            }
+            if (device.enabled && found != null && !refused) {
                 GcButton(w["notify.test"], { store.test(device.id) }, Modifier.testTag(NotifyTags.TEST), kind = ActionKind.Secondary, busy = device.id in testing, fill = true)
             }
             if (outcome != null) {
@@ -358,7 +493,7 @@ internal fun NotificationDevicePage(store: NotificationStore, id: String, onBack
                 Box(Modifier.testTag(NotifyTags.REMOVE)) {
                     SetApartAction(
                         w["notify.device.remove"], null,
-                        { confirmer.ask(w.w("notify.device.removeTitle", "label" to device.label), w["notify.device.remove"], w["notify.device.removeBody"]) { store.removeDevice(device.id, onBack) } },
+                        askRemove,
                     )
                 }
             }
@@ -427,11 +562,11 @@ private fun ChoiceRow(label: String, chosen: Boolean, tag: String, onClick: () -
     Row(
         Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).testTag(tag)
             .gcClickable(role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = label + if (chosen) ", ✓" else "" }
+            .spokenOnce(label) { selected = chosen }
             .padding(horizontal = Gc.spacing.panel),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = Gc.type.body, color = c.ink, modifier = Modifier.weight(1f))
-        if (chosen) Text("✓", style = Gc.type.body.copy(fontWeight = FontWeight(640)), color = c.ink)
+        RowTick(chosen)
     }
 }

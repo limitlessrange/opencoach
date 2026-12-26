@@ -3,12 +3,13 @@ package dev.opencoach.app.config
 import dev.opencoach.app.feedback.GitHubIssueClient
 import dev.opencoach.app.food.AppVersion
 import dev.opencoach.app.integrations.OutboundHttp
+import dev.opencoach.app.settings.FeedbackProperties
 import dev.opencoach.core.feedback.FeedbackService
 import dev.opencoach.core.feedback.FeedbackSettings
 import dev.opencoach.core.feedback.port.FeedbackRepository
 import dev.opencoach.core.feedback.port.IssueResult
 import dev.opencoach.core.feedback.port.IssueTracker
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean

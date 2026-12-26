@@ -1,0 +1,22 @@
+{
+  "account": {
+    "allowed": {"delete": "ALLOWED"},
+    "owner": {"delete": "OWNER"},
+    "lastAdmin": {"delete": "LAST_ADMIN"}
+  },
+  "exportRequest": {"password": "a-long-password", "lang": "nl"},
+  "exportTicket": {"ticket": "q0Zt3m9Yk1p7uVbX2sQeR5wLhN8cJdGfA4iToBzKx6E", "expiresAt": "2026-12-22T19:31:00Z"},
+  "deleteRequest": {"password": "a-long-password"},
+  "refusals": [
+    {"status": 401, "code": "INVALID_CREDENTIALS", "retryAfter": null, "word": "account.wrongPassword"},
+    {"status": 429, "code": "TOO_MANY_ATTEMPTS", "retryAfter": 540, "word": "account.tooMany"},
+    {"status": 429, "code": "EXPORT_LIMIT", "retryAfter": 43200, "word": "err.EXPORT_LIMIT"},
+    {"status": 409, "code": "EXPORT_BUSY", "retryAfter": null, "word": "err.EXPORT_BUSY"},
+    {"status": 404, "code": "EXPORT_TICKET_GONE", "retryAfter": null, "word": "export.failed"},
+    {"status": 409, "code": "OWNER_PROTECTED", "retryAfter": null, "word": "delete.owner"},
+    {"status": 409, "code": "LAST_ADMIN", "retryAfter": null, "word": "delete.lastAdmin"},
+    {"status": 403, "code": "DEMO_READ_ONLY", "retryAfter": null, "word": "demo.readOnly"},
+    {"status": 404, "code": null, "retryAfter": null, "word": "account.oldServer"},
+    {"status": 500, "code": null, "retryAfter": null, "word": "account.failed"}
+  ]
+}

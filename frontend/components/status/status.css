@@ -18,8 +18,12 @@
 .v3-date-sep { position: absolute; right: 100%; width: var(--date-gap); text-align: center; white-space: nowrap; }
 .v3-date .v4-sync:focus-visible { outline-offset: -2px; }
 .v4-date { font-weight: 560; color: var(--ink); }
+.v4-date[data-short] { display: none; } /* the phone's date (below): "Donderdag 24 dec" */
 .v3-notes { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-3); }
 .v3-skel-verdict { height: 200px; margin-top: 8px; }
+/* a load that takes long says so in words, on the date's place; a quick one is over before the line shows */
+.v3-loading { font-size: var(--fs-sub); color: var(--ink2); animation: v4-fade 200ms ease-out 1500ms both; }
+@media (prefers-reduced-motion: reduce) { .v3-loading { animation-duration: 1ms; } }
 .v3-skel-answers { height: 420px; margin-top: 18px; }
 .v3-panel { background: var(--surface); border-radius: var(--r-panel); min-width: 0; }
 .v3-block { margin-top: 22px; display: block; }
@@ -35,20 +39,24 @@
 .v4-sync { display: inline-flex; vertical-align: middle; align-items: center; gap: 5px; min-height: var(--tap-min); padding: 0 4px; margin: 0 0 0 -4px; border: 0; border-radius: 10px;
   background: transparent; font-size: var(--fs-sub); font-weight: 400; color: var(--ink2); white-space: nowrap; }
 .v4-sync:hover, .v4-sync:active { background: var(--surface2); }
-.v3-date .v4-sync { white-space: normal; text-align: start; min-width: 0; flex-wrap: wrap; } /* large text: the label wraps, the glyph is never clipped */
-.v4-sync-ic { width: 14px; height: 14px; color: var(--ink3); flex: none; }
-/* V5-2 (the app's phone header): "Dinsdag 1 december · Bijgewerkt 07:12 ↻" on ONE line with the two round buttons at its right end.
-   The line steps down one type role (`foot`) and tightens its gaps so it fits a 393 px phone beside the 44 px buttons; where it
-   still does not (a narrower phone, large text) the second unit wraps whole and the separator never dangles (rules above).
-   The phone gap 0.85em is the narrowest whose centred "·" still clears the 4 px clip edge when the unit wraps; it fits
-   "Dinsdag 1 december · Bijgewerkt 07:12" at 393 px with ~1 px to spare. */
-@media (max-width: 699.98px) {
+.v3-date .v4-sync { white-space: normal; text-align: start; min-width: 0; } /* large text, a failed refresh: the label wraps, the glyph stays beside it */
+.v3-date .v4-sync > span { min-width: 0; }
+.v4-sync-when { display: inline-block; } /* #281: the age of the data wraps as one; wider than the line it still wraps inside itself */
+.v4-sync-ic { width: calc(14 * var(--gl)); height: calc(14 * var(--gl)); color: var(--ink3); flex: none; }
+/* V5-2 (the app's phone header): "Donderdag 24 dec · Bijgewerkt 07:12 ↻" on ONE line with the two round buttons at its right end.
+   The line steps down one type role (`foot`), shortens the month (owner, 2026-12-24, #175: "Donderdag 24 december" did not fit) and
+   tightens its gaps so the longest day fits a 390 px phone beside the 44 px buttons; where it still does not (at 375 px the longest day
+   by 4 px, a narrower phone, large text) the second unit wraps whole and the separator never dangles (rules above).
+   The phone gap 0.85em is the narrowest whose centred "·" still clears the 4 px clip edge when the unit wraps. */
+@media (max-width: 43.749rem) {
   .v3-top .v3-date { font-size: var(--fs-foot); --date-gap: 0.85em; }
   .v3-top .v4-sync { font-size: inherit; }
   .v3-top .v4-date { white-space: nowrap; } /* the date never breaks mid-unit (320 px, large text) */
   .v3-top .ui-actions { gap: var(--sp-1); }
+  .v3-top .v4-date:not([data-short]) { display: none; }
+  .v3-top .v4-date[data-short] { display: inline; }
 }
-.v4-spin { width: 15px; height: 15px; color: var(--ink); flex: none; }
+.v4-spin { width: calc(15 * var(--gl)); height: calc(15 * var(--gl)); color: var(--ink); flex: none; }
 @media (prefers-reduced-motion: no-preference) { .v4-spin { animation: v3-spin 0.9s steps(8) infinite; } }
 
 /* ---------------------------------------------------------------- stair glyph (§6): one connected staircase */
@@ -74,15 +82,17 @@
 .v3-eyebrow { display: flex; flex-wrap: wrap; row-gap: 0; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); }
 /* every rule below that reads a `--day-*` role starts with `.v3-verdict` (the hero), so none can apply outside it */
 /* the day word: 20 / 760, wdth 88, nowrap, in `sig` (v5 §4); the stair beside it is 52 wide (Glyphs size) */
-.v3-verdict .v3-day { min-height: var(--tap-min); display: inline-flex; align-items: center; gap: 12px; font-size: 1.25rem; line-height: 1.2; font-weight: 760; font-stretch: 88%; white-space: nowrap; color: var(--day-sig); }
+.v3-verdict .v3-day { min-height: var(--tap-min); display: inline-flex; align-items: center; gap: 12px; font-size: 1.25rem; line-height: 1.2; font-weight: 760; font-stretch: 88%; max-width: 100%; color: var(--day-sig); }
 .v3-verdict .v3-day.v3-wait { color: var(--day-ink2); font-weight: 560; font-size: var(--fs-sub); font-stretch: 100%; }
 .v3-verdict .v3-score { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap-min); margin: -4px -8px; padding: 0 8px; border-radius: 10px; font-size: var(--fs-sub); font-weight: 600; color: var(--day-ink2); }
 .v3-verdict .v3-score b { color: var(--day-ink); font-weight: 640; }
-.v3-verdict .v3-score .ui-chev { width: 16px; height: 16px; color: var(--day-ink2); }
+.v3-verdict .v3-score .ui-chev { width: calc(16 * var(--gl)); height: calc(16 * var(--gl)); color: var(--day-ink2); }
 /* V5-3 review: the -8px margin pushes the link to the panel's edge, so the 2px-offset global ring ran past the rounded corner; draw it inside the box (hit area unchanged) */
 .v3-verdict .v3-score:focus-visible { outline-offset: -2px; }
 .v3-verdict a.v3-score:hover { text-decoration: underline; text-underline-offset: 3px; }
 .v3-verdict h1 { font-size: var(--fs-verdict); line-height: var(--lh-verdict); letter-spacing: -0.012em; margin-top: 8px; max-width: 20ch; text-wrap: balance; font-weight: 440; color: var(--day-ink); }
+/* #321: "vanavond." and "rusthartslag" at 200 % text stay in the card on a 320 px phone, as `.v3-lede h1`; a longer word (a body part) gets a hyphen */
+@media (max-width: 18rem) { .v3-verdict h1 { font-size: min(var(--fs-verdict), 16vw); overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 13; } }
 .v4-s1 { display: block; font-weight: 760; font-stretch: 86%; }
 .v3-verdict .v3-act { display: block; font-weight: 440; color: var(--day-ink); letter-spacing: -0.02em; margin-top: 2px; }
 /* ADR 0014 S31 / system.md §4: the reason line, the hero's third line: ONE link (or plain text), 15 as "Gereedheid", `ink2` with the facts in
@@ -110,8 +120,9 @@
 .v3-note { margin-top: 14px; border-left: 2px solid var(--ink); padding: 2px 0 2px 12px; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); max-width: 46ch; }
 .v3-note b { color: var(--ink); font-weight: 640; }
 .v3-fetch { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: var(--fs-sub); color: var(--ink2); max-width: 46ch; }
-.v3-fetch-note { flex-basis: 100%; color: var(--ink); }
-.v3-spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--surface); border-right-color: transparent; display: inline-block; margin-right: 8px; }
+.v3-fetch-note { flex-basis: 100%; color: var(--ink); overflow-wrap: anywhere; }
+.v3-fetch-note:empty { position: absolute; } /* it waits for its words without taking a row */
+.v3-spin { width: calc(14 * var(--gl)); height: calc(14 * var(--gl)); border-radius: 50%; border: 2px solid var(--surface); border-right-color: transparent; display: inline-block; margin-right: 8px; }
 @media (prefers-reduced-motion: no-preference) { .v3-spin { animation: v3-spin 0.8s linear infinite; } }
 @keyframes v3-spin { to { transform: rotate(360deg); } }
 .v3-learn { margin-top: 14px; display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; max-width: 420px; font-size: var(--fs-sub); }
@@ -160,13 +171,19 @@
 .v5-why .v3-fits { max-width: none; }
 .v5-why .v5-why-fits { padding-top: 12px; border-top: 1px solid var(--hair); }
 .v5-why .v3-fits:first-child { padding-top: 0; border-top: 0; }
+/* #321, a phone with a much bigger text: "Trainen met belasting" ran out of the card beside "Liever niet"; it goes under it */
+@media (max-width: 18rem) {
+  .v5-why .v3-fits { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .v5-why .v3-fits dd { overflow-wrap: anywhere; }
+  .v5-why .v3-fit:not(:last-child) dd { margin-bottom: 10px; }
+}
 /* the plan: its one row in a card; the tiles: Eten │ Gewicht side by side, each its own tint (V5-1 look), stacked when the
    column is narrower than two tiles or only one function is on */
 .v5-plan-sec { display: grid; gap: 0; }
 .v5-sec-h { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; } /* its height is the link's (var(--tap-min) less the 6 px margins) */
 .v5-sec-h h2 { font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); margin: 0; }
 .v5-sec-link { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap-min); margin-block: -6px; font-weight: 640; color: var(--accent-text); }
-.v5-sec-link .ui-chev { width: 18px; height: 18px; flex: none; }
+.v5-sec-link .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); flex: none; }
 .v5-plan { padding: 0 16px; }
 .v5-plan .v3-fit-link { align-items: center; min-height: max(52px, var(--tap-min)); }
 .v5-plan .v3-fit-link .ui-chev { margin-top: 0; }
@@ -174,8 +191,13 @@
 /* V5-2 (the app's Gepland row): a 36 x 36 sport badge (`load-tint`, glyph in `load`), "19:30 Basketbal" over the stair, the intensity
    word (`load`) and "90 min · vaste training", the chevron at the end; the whole row is the one link */
 .v5-plan .v5-plan-one { gap: var(--sp-3); padding: var(--sp-2) 0; }
-.v5-plan-badge { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--load-tint); color: var(--load); }
-.v5-plan-badge svg { width: 22px; height: 22px; }
+.v5-plan-badge { display: grid; place-items: center; flex: none; width: calc(36 * var(--gl)); height: calc(36 * var(--gl)); border-radius: 12px; background: var(--load-tint); color: var(--load); }
+.v5-plan-badge svg { width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); }
+/* a small phone with 200 % text: the tile around the sign stays small, so "Basketbal" stays whole (#320) */
+@media (max-width: 12rem) {
+  .v5-plan-badge { width: max(36px, calc(24 * var(--gl))); height: max(36px, calc(24 * var(--gl))); }
+  .v5-plan-badge svg { width: max(22px, calc(18 * var(--gl))); height: max(22px, calc(18 * var(--gl))); }
+}
 .v5-plan-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
 .v5-plan-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .v5-plan-sub { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sub); color: var(--ink2); min-width: 0; }
@@ -189,8 +211,8 @@
 .v5-plan-sign { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sub); font-weight: 600; color: var(--ink); min-width: 0; }
 .v5-plan-sign > span { min-width: 0; }
 .v5-plan-sign > :first-child { margin-top: 0.2em; }
-.v5-plan-sign > span:only-child { margin-top: 0; padding-inline-start: 27px; }
-.v5-plan-sign > .sev { flex: none; margin-inline: 4px 5px; }
+.v5-plan-sign > span:only-child { margin-top: 0; padding-inline-start: calc(6px + 21 * var(--gl)); }
+.v5-plan-sign > .sev { flex: none; margin-inline: calc(4 * var(--gl)) calc(5 * var(--gl)); }
 .v5-plan-sign .v3-stair-on { fill: var(--ink); }
 .v5-plan-sign .v3-stair-out { fill: none; stroke: var(--ink2); }
 .v5-plan-sign .v3-stair-base { stroke: var(--ink2); }
@@ -223,7 +245,8 @@
 html[data-display="large"] .v5-tile-big { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .v5-stack .v5-tiles, .v5-col-r .v5-tiles { container: v5tiles / inline-size; }
 .v5-card > .v4-sec { border: 0; padding-bottom: 0; }
-@container v5tiles (max-width: 319px) { .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1; } }
+/* 319 px at the default size; in rem, so at 200 % text the tiles stand under each other before a number breaks ("Nog 8 / 20 kca / l", #216) */
+@container v5tiles (max-width: 19.9375rem) { .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1; } }
 html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1; }
 .v3-la { display: grid; gap: 12px; min-width: 0; }
 .v3-la:empty { display: none; }
@@ -243,10 +266,10 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v5-new > span { flex: 1; min-width: 0; }
 .v5-new b { display: block; font-size: var(--fs-title); line-height: 1.35; font-weight: 600; }
 .v5-new small { display: block; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
-.v5-new .ui-chev { width: 18px; height: 18px; flex: none; color: var(--ink3); } /* every arrow on Vandaag ends on the same edge: no negative margin (design review 2026-12-18) */
+.v5-new .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); flex: none; color: var(--ink3); } /* every arrow on Vandaag ends on the same edge: no negative margin (design review 2026-12-18) */
 .v4-check-done:not(.v4-check-askonly) .v5-new:last-child { margin-bottom: 6px; } /* the open card's 6 under its last row */
 .v5-new small.v5-new-done { display: flex; align-items: flex-start; gap: 6px; } /* "Vandaag gemeld": the drawn tick on the first line, as the other lines */
-.v5-new-done > .v4-tick { margin-top: calc((1.4em - 12px) / 2); }
+.v5-new-done > .v4-tick { margin-top: calc((1.4em - 12 * var(--gl)) / 2); }
 .v5-new:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .v5-new:first-child { border-top: 0; }
 .v4-check-done .v5-new { margin: 0 16px; } /* the answered card has no padding of its own: the row keeps the 16 side padding */
@@ -259,7 +282,7 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v4-group { min-width: 0; }
 .v4-group + .v4-group { box-shadow: inset 0 1px 0 var(--hair); }
 .v4-ans {
-  display: grid; grid-template-columns: minmax(0, 1fr) 120px 20px; grid-template-areas: "lab trend ch" "word trend ch" "line line ch";
+  display: grid; grid-template-columns: minmax(0, 1fr) 120px calc(20 * var(--gl)); grid-template-areas: "lab trend ch" "word trend ch" "line line ch";
   column-gap: 12px; padding: 12px 12px 13px 16px; border-radius: inherit; color: var(--ink);
 }
 .v4-group:first-child .v4-ans { border-radius: var(--r-panel) var(--r-panel) 0 0; }
@@ -275,7 +298,7 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v3-trend { grid-area: trend; align-self: start; margin-top: 4px; min-width: 0; }
 .v3-trend svg { display: block; overflow: visible; }
 .v3-t-w { display: none; }
-.v4-ans > .ui-chev { grid-area: ch; align-self: center; justify-self: end; width: 18px; height: 18px; }
+.v4-ans > .ui-chev { grid-area: ch; align-self: center; justify-self: end; width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
 .v4-extra { display: none; }
 .v4-measure { display: block; width: 100%; }
 .v4-capt { display: flex; justify-content: flex-end; gap: 8px; font-size: var(--fs-cap); line-height: 1.2; font-weight: 560; color: var(--ink3); margin-top: 2px; white-space: nowrap; }
@@ -288,9 +311,9 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
    hue (`--mt` / `--m` come from the row's m-<metric> class); neutral bands (day rail, session blocks) = `surface2` + `edge` */
 .v3-mini { overflow: visible; --ring: var(--surface); }
 .v3-mini .v3-band, .v3-mini .v3-sess { fill: var(--mt, var(--surface2)); } /* v5 §4: Body Battery training blocks are bb-tint (v3-sess only exists in the m-bb mini) */
-.v3-healmini .v3-band, .v4-rail .v3-band { fill: var(--surface2); }
+.v3-healmini .v3-band { fill: var(--surface2); }
 .v3-mini .v3-edge { stroke: var(--m, var(--edge)); stroke-width: var(--edge-w); stroke-dasharray: var(--edge-dash); vector-effect: non-scaling-stroke; }
-.v3-healmini .v3-edge, .v4-rail .v3-edge { stroke: var(--edge); stroke-width: var(--edge-w); stroke-dasharray: var(--edge-dash); vector-effect: non-scaling-stroke; }
+.v3-healmini .v3-edge { stroke: var(--edge); stroke-width: var(--edge-w); stroke-dasharray: var(--edge-dash); vector-effect: non-scaling-stroke; }
 .v3-mini .v3-fill { fill: var(--m); }
 .v3-mini .v3-stroke { fill: none; stroke: var(--m); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .v3-mini .v3-mark { fill: var(--m); stroke: var(--ring); stroke-width: 2; }
@@ -312,15 +335,15 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v3-spot-t b { font-weight: 600; }
 .v4-spot-d { color: var(--ink2); }
 .v3-hw { font-weight: 600; white-space: nowrap; }
-.v3-spot .ui-chev, .v3-more .ui-chev { width: 18px; height: 18px; margin-left: auto; }
-.v3-more { color: var(--ink2); font-weight: 560; padding-left: 38px; }
+.v3-spot .ui-chev, .v3-more .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); margin-left: auto; }
+.v3-more { color: var(--ink2); font-weight: 560; padding-left: calc(26px + 12 * var(--gl)); }
 /* ADR 0020 D27: the week row under the Presteren answer (phone): dashed hair rule, one line 600 ink, own ›, 36 visual / 44 hit */
 .v4-wkrow { margin: 0 12px 0 16px; border-top: 1px dashed var(--hair); padding: 2px 0 4px; }
 .v4-wk { position: relative; display: flex; align-items: center; gap: 9px; min-height: max(36px, var(--tap-min)); margin: 0 -12px 0 -16px; padding: 0 12px 0 16px; font-size: var(--fs-sub); line-height: 1.4; font-weight: 600; color: var(--ink); }
 .v4-wk::after { content: ""; position: absolute; inset: -4px 0; }
 .v4-wk:hover { background: var(--surface2); }
 .v4-wk > span { flex: 1; min-width: 0; text-wrap: pretty; }
-.v4-wk .ui-chev { width: 18px; height: 18px; margin-left: auto; color: var(--ink3); }
+.v4-wk .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); margin-left: auto; color: var(--ink3); }
 /* the week's word (Verloop rows, the 8-week list): FITTER / WATCH 640 ink, STABLE 400 ink, null ink3 */
 .v4-wword { font-size: var(--fs-sub); line-height: 1.4; text-align: right; font-weight: 400; color: var(--ink); }
 .v4-wword[data-tone="strong"] { font-weight: 640; }
@@ -338,6 +361,13 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v4-evt { grid-area: t; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); text-wrap: pretty; }
 .v4-evt b { font-weight: 640; color: var(--ink); font-variant-numeric: tabular-nums lining-nums; }
 .v4-evd { grid-area: d; font-size: var(--fs-cap); line-height: 1.5; color: var(--ink3); }
+.v4-ev[data-unmarked] .v4-evr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n p" "t t" "d d"; } /* #312: no mark, no mark column */
+/* #319: on a phone with a much bigger text the word goes under the name; "neutraal" lay over "Rusthartslag" */
+@media (max-width: 18rem) {
+  .v4-evr { grid-template-columns: 16px minmax(0, 1fr); grid-template-areas: "m n" ". p" ". t" ". d"; }
+  .v4-ev[data-unmarked] .v4-evr { grid-template-columns: minmax(0, 1fr); grid-template-areas: "n" "p" "t" "d"; }
+  .v4-evp { text-align: left; }
+}
 .v4-evr[data-muted] .v4-evn, .v4-evr[data-muted] .v4-evt { color: var(--ink3); }
 .v4-ev-key { font-size: var(--fs-cap); line-height: 1.5; color: var(--ink2); margin-top: 10px; }
 .v4-ev-foot { font-size: var(--fs-cap); line-height: 1.5; color: var(--ink2); margin-top: 8px; max-width: 60ch; }
@@ -366,6 +396,9 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
   .v4-evr { grid-column: 1 / -1; grid-template-columns: subgrid; grid-template-areas: "m n t p" ". . d d"; }
   .v4-evp { padding-left: 16px; }
   .v4-evd { grid-column: 3 / 5; }
+  .v4-ev[data-unmarked] { grid-template-columns: 10.5rem minmax(0, 1fr) auto; }
+  .v4-ev[data-unmarked] .v4-evr { grid-template-columns: subgrid; grid-template-areas: "n t p" ". d d"; }
+  .v4-ev[data-unmarked] .v4-evd { grid-column: 2 / 4; }
 }
 /* D28 states: loading blocks at the final positions (lede 2 lines, 6 rows x 52, 8 rows x 44); error under the eyebrow */
 .v4-wkskel-lede { height: 64px; margin-top: 10px; max-width: 32rem; }
@@ -390,28 +423,29 @@ html[data-display="large"] .v5-tiles .v3-fit[data-domain] { grid-column: 1 / -1;
 .v3-sev-gone { fill: var(--ink3); }
 
 /* ---------------------------------------------------------------- 3. Even checken (box 2 of 2; D1-D5) */
-.v4-check { background: var(--surface); border-radius: var(--r-panel); padding: 16px 16px 6px; }
+.v4-check { background: var(--surface); border-radius: var(--r-panel); padding: 16px 16px 6px; min-width: 0; } /* #74: a grid child never wider than its column (the answer track's words made it 204 px at a 200 px viewport) */
 .v4-check-done { padding: 0; }
 .v4-taken, .v4-saved-in { display: inline-flex; align-items: center; gap: 6px; }
 .v4-taken { color: var(--ink); font-weight: 560; }
 /* the tick has a class of its own: `.v4-check` is the card (surface, radius, padding) */
-svg.v4-tick { width: 12px; height: 12px; color: var(--ink); flex: none; }
+svg.v4-tick { width: calc(12 * var(--gl)); height: calc(12 * var(--gl)); color: var(--ink); flex: none; }
 /* §13.5: the title row (the question left, "Vertel het de coach ›" right, the look of "Je week ›"), the five words, ONE status line
    with its full height from the first view (a tap never changes the card's height); 44 when it holds the spots link */
 .v5-feel-h { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
 .v5-feel-h h2 { font-size: var(--fs-title); line-height: 1.35; font-weight: 680; }
 .v5-feel-coach { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap-min); margin-block: -11px; font-size: var(--fs-sub); font-weight: 640; color: var(--accent-text); }
-.v5-feel-coach .ui-chev, .v5-feel-spots .ui-chev { width: 18px; height: 18px; flex: none; color: var(--ink3); }
+.v5-feel-coach .ui-chev, .v5-feel-spots .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); flex: none; color: var(--ink3); }
 .v5-feel-coach:hover, .v5-feel-spots:hover { text-decoration: underline; text-underline-offset: 3px; }
 .v5-feel .ui-track { margin-top: 10px; }
 /* the line's full height from the first view: the box of "Opnieuw" (its 44 / 56 target minus the -13px it gives back above and below) */
-.v5-feel-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: calc(var(--tap-min) - 26px); margin-top: 7px; }
+.v5-feel-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: calc(var(--tap-min) - 26px); margin-top: 7px; }
 .v5-feel-foot[data-linked] { min-height: var(--tap-min); margin-top: 0; }
 .v5-feel-foot[data-linked] + .v5-new, .v5-feel .v4-q + .v5-new { margin-top: 0; }
 .v5-feel-st > .v4-taken { align-items: flex-start; text-wrap: balance; } /* a wrapped "Meegenomen" line: the tick on the first line, no word alone */
 .v5-feel-st > .v4-taken > svg { margin-top: 3px; }
 .v5-feel-st > .v4-taken, .v5-feel-st > .v4-saved-in { display: flex; } /* block level: an inline-flex box in the line adds ~2 px to the 18 px line, so "Meegenomen" made the card grow */
-.v5-feel-st { min-width: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
+/* 6 em beside the spots link, else the link goes under the line (#311: at large text the line stood in a strip under the link) */
+.v5-feel-st { flex: 1 1 6em; min-width: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
 .v5-feel-spots { display: inline-flex; align-items: center; gap: 2px; flex: none; white-space: nowrap; min-height: var(--tap-min); margin: 0; padding: 0; border: 0; background: transparent; font: inherit; font-size: var(--fs-sub); font-weight: 640; color: var(--accent-text); cursor: pointer; }
 .v5-feel-foot + .v4-q { border-top: 1px solid var(--hair); }
 /* the evening journal row sits inside the card padding like its neighbours (dividers inset, §13.2) */
@@ -433,13 +467,23 @@ svg.v4-tick { width: 12px; height: 12px; color: var(--ink); flex: none; }
 .v5-feel .v5-all-track { margin-top: 8px; background: transparent; box-shadow: inset 0 0 0 var(--edge-w) var(--edge); }
 /* the stored line: the drawn tick on the first line, centred on it as in .v5-new-done; the hidden room lines keep it, so the reserve is the tallest line */
 .v5-all-line > .v5-all-ticked { display: flex; align-items: flex-start; gap: 6px; }
-.v5-all-ticked > .v4-tick { margin-top: calc((1.4em - 12px) / 2); }
-/* a selected word and its tick must fit the box at 360 and at large text: the tick stands above the word */
-.v5-feel .ui-track > button { gap: 3px; }
-@media (max-width: 389px) { .v5-feel .ui-track > button svg { position: absolute; top: 3px; left: calc(50% - 5px); width: 10px; height: 10px; } }
-@media (max-width: 389px) { .v5-feel .ui-track { min-height: 56px; } }
-@media (max-width: 389px) { html[data-display="large"] .v5-feel .ui-track > button { font-size: 1.0625rem; } }
-@media (max-width: 479px) { html[data-display="large"] .v5-feel .ui-track > button svg { position: absolute; top: 3px; left: calc(50% - 5px); width: 10px; height: 10px; } }
+.v5-all-ticked > .v4-tick { margin-top: calc((1.4em - 12 * var(--gl)) / 2); }
+/* a selected word and its tick must fit the box on a phone and at large text: the tick stands above the word (the card on Vandaag and the
+   spot page). Asked of the track's own width in `rem` (19 = a 382 px phone, 25 = 480), so the browser's text size counts too (#311). */
+:is(.v5-feel, .v3-panel) .ui-track > button { gap: max(3px, 0.2em); }
+@container track (max-width: 19rem) {
+  :is(.v5-feel, .v3-panel) .ui-track > button { min-height: 3.125rem; } /* the track 56: room for the tick */
+  :is(.v5-feel, .v3-panel) .ui-track > button svg { position: absolute; top: 3px; left: calc(50% - 5 * var(--gl)); width: calc(10 * var(--gl)); height: calc(10 * var(--gl)); }
+  html[data-display="large"] :is(.v5-feel, .v3-panel) .ui-track > button { font-size: 1.0625rem; }
+}
+@container track (max-width: 25rem) {
+  html[data-display="large"] :is(.v5-feel, .v3-panel) .ui-track > button svg { position: absolute; top: 3px; left: calc(50% - 5 * var(--gl)); width: calc(10 * var(--gl)); height: calc(10 * var(--gl)); }
+}
+/* one under the other (ui.css): the word has the whole row, so its tick stands beside it again */
+@container track (max-width: 15rem) {
+  :is(.v5-feel, .v3-panel) .ui-track > button { min-height: var(--tap-min); }
+  html :is(.v5-feel, .v3-panel) .ui-track.ui-track > button svg { position: static; width: max(13px, 0.8em); height: max(13px, 0.8em); }
+}
 /* the failed line beside "Nog 3 zere plekken":"Opnieuw" aligns with the line above; two lines stay inside the 44 */
 .ui-shell .v5-feel-st .v4-textbtn { margin-inline: -2px; }
 .v5-feel-foot[data-linked] .v5-feel-st { padding-block: 3px; }
@@ -447,8 +491,8 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-q { padding: 14px 0 12px; }
 .v4-q + .v4-q { border-top: 1px solid var(--hair); }
 .v4-q-h { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; font-size: var(--fs-sub); line-height: 1.4; margin-bottom: 8px; }
-.v5-feel .v4-q-h { padding-inline-start: 20px; }
-.v5-feel .v4-q-h > .sev { margin-inline-start: -20px; }
+.v5-feel .v4-q-h { padding-inline-start: calc(8px + 12 * var(--gl)); }
+.v5-feel .v4-q-h > .sev { margin-inline-start: calc(-8px - 12 * var(--gl)); }
 .v4-q-name { display: inline-flex; align-items: center; gap: 6px; min-height: var(--tap-min); margin: -11px 0; font-weight: 600; color: var(--ink); }
 .v4-q-name span { color: var(--ink3); }
 .v4-q-name:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -459,7 +503,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v3-spot-q { margin-top: 0; align-items: flex-start; font-size: var(--fs-title); line-height: 1.35; }
 .v3-spot-q-t { flex: 1; min-width: 0; font-weight: 680; color: var(--ink); }
 /* indented by the mark (12) and the gap (8): the caption starts under the question's first letter */
-.v4-q-sub { font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); margin: -4px 0 8px 20px; }
+.v4-q-sub { font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); margin: -4px 0 8px calc(8px + 12 * var(--gl)); }
 /* the spot page's question has no mark: its caption starts at the edge */
 .v3-spot-q + .v4-q-sub { margin-left: 0; }
 .v4-q-rail { display: none; }
@@ -470,21 +514,43 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 /* §13.5: in the Vandaag card a spot's own line is reserved from the moment its track is open (answering never moves the next track);
    the line elsewhere (SpotView, DoneToggle, strength) stays as it is */
 .v5-feel .v4-saved, .v5-feel .v4-saved:empty { min-height: calc(var(--tap-min) - 26px); margin-top: 7px; }
+/* #318, a phone with a much bigger text: the saved lines take two or more lines, the tick stands on the first */
+@media (max-width: 18rem) {
+  .v3-sechead { flex-wrap: wrap; } /* #319: a heading and the words behind it, never wider than the page */
+  .v5-sec-h { flex-wrap: wrap; column-gap: var(--sp-2); }
+  .v5-feel-spots { flex: 0 1 auto; white-space: normal; text-align: left; } /* #321: "Nog 3 zere plekken" and its arrow ran out of the card */
+  .v5-sec-link { white-space: nowrap; } /* with its bigger arrow (#320) it goes to the next row whole */
+  .v4-saved, .v5-feel-st > .v4-saved-in { align-items: flex-start; }
+  .v4-saved > svg.v4-tick, .v4-saved-in > svg.v4-tick, .v5-feel-st > .v4-taken > svg { margin-top: calc((1.4em - 12 * var(--gl)) / 2); }
+  /* #321: a spot's mark beside its name, the words under each other at one edge (the mark stood on a line of its own) */
+  .v5-feel .v4-q-h { display: grid; grid-template-columns: calc(12 * var(--gl)) minmax(0, 1fr); padding-inline-start: 0; }
+  .v5-feel .v4-q-h > * { grid-column: 2; }
+  .v5-feel .v4-q-h > .sev { grid-column: 1; align-self: start; margin: calc(var(--tap-min) / 2 - 11px) 0 -1em; translate: 0 -50%; } /* the middle of the name's first line: half its tap height, less its own margin */
+  .v3-spot > .sev { align-self: flex-start; margin-top: calc((1.4em - 12 * var(--gl)) / 2); }
+}
 /* .v4-textbtn / .v3-linkbtn / .v3-btn are button roles (Plain, Plain, Primary) drawn in app/ui.css; here only where they sit. */
 .ui-shell .v4-textbtn { margin: -13px 0; padding: 0 2px; }
-.v4-rail { position: relative; display: block; padding: 14px 0 16px; }
+.v4-rail { position: relative; display: block; width: max-content; padding-bottom: 16px; }
 .v4-rail svg { display: block; overflow: visible; }
-.v4-rail-usual { position: absolute; top: 0; font-size: var(--fs-chart); line-height: 1.1; font-weight: 560; color: var(--ink3); white-space: nowrap; }
+/* its box ends at the bracket's right end; words wider than the rail so far start at the rail's left edge and run on */
+.v4-rail-usual { display: block; min-width: max-content; margin-bottom: 2px; text-align: right; font-size: var(--fs-chart); line-height: 1.1; font-weight: 560; color: var(--ink2); white-space: nowrap; }
+.v4-rail-bracket { fill: none; stroke: var(--edge); stroke-width: 1; }
 .v4-rail-day { position: absolute; bottom: 0; transform: translateX(-50%); font-size: var(--fs-chart); line-height: 1.1; font-weight: 640; color: var(--ink); white-space: nowrap; }
 .v3-qs-done { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; font-size: var(--fs-sub); color: var(--ink2); line-height: 1.4; }
 .v3-qs-done b { color: var(--ink); font-weight: 640; }
-.v3-ok { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); display: grid; place-items: center; font-size: 12px; font-weight: 760; margin-top: 1px; }
+.v3-ok { flex: none; width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); border-radius: 50%; background: var(--ink); color: var(--surface); display: grid; place-items: center; font-size: calc(12 * var(--gl)); font-weight: 760; margin-top: 1px; }
 .ui-shell .v3-linkbtn { margin-left: auto; padding: 0 4px; white-space: nowrap; margin-top: -12px; margin-bottom: -12px; }
+/* #321, a phone with a much bigger text: "Wijzig" stood outside the card; it goes under the words, on their edge */
+@media (max-width: 18rem) {
+  .v3-qs-done { flex-wrap: wrap; }
+  .v3-qs-done > span:not(.v3-ok) { flex: 1 1 calc(100% - 20 * var(--gl) - 10px); min-width: 0; overflow-wrap: anywhere; }
+  .ui-shell .v3-qs-done > .v3-linkbtn { margin: -6px 0 -10px calc(20 * var(--gl) + 6px); }
+}
 .v3-btn { white-space: nowrap; flex: none; }
 .v3-fit-cap { margin-inline-start: var(--sp-2); font-size: var(--fs-cap); line-height: 1.2; color: var(--ink3); } /* the flow preview's fn.example caption (D94) */
 .v3-extra { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); border-top: 1px solid var(--hair); padding: 12px 16px; min-height: max(52px, var(--tap-min)); font-size: var(--fs-sub); margin: 0 -16px; }
 .v4-check-done .v3-extra { margin: 0; }
-.v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev { width: 18px; height: 18px; flex: none; }
+.v5-feel .v3-extra .ui-chev, .v4-check-done .v3-extra .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); flex: none; }
 .v3-extra span { color: var(--ink2); } .v3-extra span b { color: var(--ink); font-weight: 640; }
 .v3-extra:first-child { border-top: 0; }
 /* the answered card: its dividers are inset by 16 like the open card's (§13.2) */
@@ -494,7 +560,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 /* the door sits in the answered card with a 16 px margin on each side (`.v4-check-done .v3-extra`): its width is the card minus those two, never 100% + the margin (BL-268: the arrow stuck out of the card) */
 .v4-check-edit { box-sizing: border-box; width: calc(100% - 32px); border-width: 0; border-radius: var(--r-panel); background: transparent; font: inherit; font-size: var(--fs-sub); color: var(--ink); text-align: left; cursor: pointer; }
 .v4-check-edit:hover span b { text-decoration: underline; text-underline-offset: 3px; }
-.v4-check-edit .ui-chev { width: 18px; height: 18px; flex: none; color: var(--ink3); }
+.v4-check-edit .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); flex: none; color: var(--ink3); }
 /* the card around that door is the row itself (no card padding on top of the row's own 16/24 px inset at any width) */
 .v4-check.v4-check-door { padding: 0; }
 
@@ -526,7 +592,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-door small { display: block; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
 .v4-door:hover { background: var(--surface); }
 .v4-door-hold { pointer-events: none; visibility: hidden; } /* the Kracht row's reserved height while its read is out (V5-2); inert, hidden from assistive tech */
-.v4-door .ui-chev { width: 18px; height: 18px; }
+.v4-door .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
 .v4-doors-box { border-top: 0; background: var(--surface); border-radius: var(--r-panel); padding: 0 16px; }
 .v4-doors-box .v4-door { border-bottom: 0; }
 .v4-doors-box .v4-door + .v4-door { border-top: 1px solid var(--hair); }
@@ -541,7 +607,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-more-btn .ui-chev { transform: rotate(90deg); transition: transform 200ms ease-out; }
 .v4-more-btn[aria-expanded="true"] .ui-chev { transform: rotate(-90deg); }
 .v4-more-body { display: grid; gap: 12px; margin-top: 12px; }
-.v5-stack { max-width: 720px; }
+.v5-stack { max-width: max(720px, 45rem); } /* #314: grows with the browser's text, so the column above the tab bar stays full */
 /* until the client has measured (data-layout set on mount), a wide window must not show the server's phone stack and then jump */
 @media (min-width: 1176px) { .v5-today:not([data-layout]) { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .v4-more-btn .ui-chev { transition: none; } }
@@ -550,10 +616,12 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v3-back { display: inline-flex; align-items: center; min-height: var(--tap-min); font-size: var(--fs-body); font-weight: 560; color: var(--ink2); }
 .v3-back:hover { color: var(--ink); }
 .v3-lede { padding: 4px 0 22px; }
-.v3-eyebrow2 { font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.v3-eyebrow2 { font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); display: flex; gap: 8px; align-items: baseline; } /* the mark stands on the first line of its text, never alone above it (#318) */
+.v3-eyebrow2 > i { position: relative; top: 1px; }
 .v3-eyebrow2 .v3-w { color: var(--ink); font-weight: 640; }
 /* v4 §3 lede (tab roots, domain pages, spot, Cijfers): 28 / 32 (wide 36 / 40), 760 wdth 86 + a 440 tail in the SAME ink */
 .v3-lede h1 { font-size: var(--fs-lede); line-height: var(--lh-lede); letter-spacing: -0.01em; font-weight: 760; font-stretch: 86%; margin-top: 6px; max-width: 22em; text-wrap: balance; }
+@media (max-width: 18rem) { .v3-lede h1 { font-size: min(var(--fs-lede), 16vw); } } /* "rusthartslag" at 200 % text fits a 320 px phone */
 .v3-lede h1 b { font-weight: 760; }
 .v3-soft { color: var(--ink); font-weight: 440; font-stretch: 100%; }
 .v3-lede .v3-sub { font-size: var(--fs-body); color: var(--ink2); margin-top: 10px; max-width: 44ch; line-height: 1.4; }
@@ -594,15 +662,29 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v3-kv dt { color: var(--ink2); display: flex; gap: 7px; align-items: center; }
 .v3-kv dd { margin: 0; text-align: right; font-weight: 600; }
 .v3-kv dd span { font-weight: 400; color: var(--ink2); }
+/* #318, a phone with a much bigger text: each value under its name */
+@media (max-width: 18rem) {
+  .v3-kv { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .v3-kv dt { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14; } /* #321: "Intensiteitsminuten" broke without a hyphen */
+  .v3-kv dd { text-align: left; margin-bottom: 10px; }
+}
 .v3-grp { margin-top: 24px; }
 .v3-grp:first-child { margin-top: 0; }
 .v3-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab val" "strip strip" "note note"; gap: 2px 12px; padding: 12px 16px; border-top: 1px solid var(--hair); }
 .v3-row:first-child { border-top: 0; }
 .v3-row-lab { grid-area: lab; display: flex; align-items: center; gap: 8px; font-size: var(--fs-subhead); font-weight: 600; }
 .v3-row-val { grid-area: val; font-size: 1.25rem; font-weight: 640; text-align: right; }
+@media (max-width: 18rem) { .v3-row { grid-template-areas: "lab lab" "val val" "strip strip" "note note"; } .v3-row-val { text-align: left; } } /* #318: a much bigger text on a phone */
 .v3-row-val small { font-size: var(--fs-footnote); font-weight: 560; color: var(--ink2); margin-left: 3px; font-stretch: 100%; }
 .v3-row-strip { grid-area: strip; margin-top: 6px; }
 .v3-row-nt { grid-area: note; font-size: var(--fs-footnote); color: var(--ink2); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 2px; }
+/* #321, a phone with a much bigger text: the source under the note (beside it the note had a column of one word), a mark beside the first line of a
+   name or a heading, also when that takes two (its middle on that line's middle, whatever the mark's own height) */
+@media (max-width: 18rem) {
+  .v3-row-nt { flex-direction: column; gap: 4px; }
+  .v3-row-lab, .v3-sechead h2, .v3-kv dt { align-items: flex-start; }
+  :is(.v3-row-lab, .v3-sechead h2, .v3-kv dt) > :is(.mk, .sev) { margin-block: 0.7em -0.7em; translate: 0 -50%; }
+}
 .v3-src { flex: none; font-size: var(--fs-chart); font-weight: 640; color: var(--ink2); border: 1px solid var(--hair); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
 .v3-strip { position: relative; display: block; height: 22px; }
 .v3-strip::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: var(--surface2); }
@@ -617,10 +699,18 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v3-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .v3-big b { font-size: 3rem; line-height: 1; font-weight: 640; }
 .v3-big span { font-size: var(--fs-body); color: var(--ink2); }
-.v3-thr { display: grid; grid-template-columns: 50fr 25fr 25fr; margin-top: 14px; font-size: var(--fs-caption); color: var(--ink2); gap: 2px; }
-.v3-thr > div { border-top: 3px solid var(--surface2); padding-top: 4px; position: relative; }
-.v3-thr > div.v3-on { border-top-color: var(--ink); color: var(--ink); font-weight: 640; }
-.v3-thr-dot { position: absolute; top: -8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+.v3-thr { display: grid; grid-template-columns: 50fr 25fr 25fr; margin-top: 14px; font-size: var(--fs-caption); color: var(--ink2); gap: 4px 2px; }
+.v3-thr > i { height: 3px; background: var(--surface2); position: relative; }
+.v3-thr > i.v3-on { background: var(--ink); }
+.v3-thr > span.v3-on { color: var(--ink); font-weight: 640; }
+/* #318: with a bigger text, and on a phone of 320, the three words ran together as one sentence; they stand under each other below the bar */
+.v3-sum { container-type: inline-size; }
+@container (max-width: 16rem) {
+  .v3-thr { row-gap: 0; }
+  .v3-thr > i { margin-bottom: 4px; }
+  .v3-thr > span { grid-column: 1 / -1; }
+}
+.v3-thr-dot { position: absolute; top: -5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
 .v3-cap { font-size: var(--fs-subhead); margin-top: 12px; color: var(--ink2); line-height: 1.4; }
 .v3-cap b { color: var(--ink); font-weight: 640; }
 .v3-method { padding: 4px 16px; font-size: var(--fs-subhead); color: var(--ink2); line-height: 1.4; }
@@ -663,12 +753,12 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v3-chev { color: var(--ink3); }
 
 /* the spot page */
-.v3-reports li { display: grid; grid-template-columns: 72px 16px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 16px; font-size: var(--fs-subhead); }
+.v3-reports li { display: grid; grid-template-columns: 72px calc(16 * var(--gl)) minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 16px; font-size: var(--fs-subhead); }
 .v3-reports li + li { border-top: 1px solid var(--hair); }
 .v3-reports .v3-d { font-weight: 640; font-size: var(--fs-footnote); padding-top: 2px; }
 .v3-reports .sev, .v3-pend { margin-top: 4px; }
 .v3-reports .v3-s { display: block; color: var(--ink2); font-size: var(--fs-footnote); }
-.v3-pend { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1.5px dashed var(--ink3); }
+.v3-pend { display: inline-block; width: calc(12 * var(--gl)); height: calc(12 * var(--gl)); border-radius: 50%; border: 1.5px dashed var(--ink3); }
 .v3-assoc p { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
 .v3-assoc p + p { margin-top: 10px; }
 .v3-assoc small { display: block; font-size: var(--fs-footnote); color: var(--ink2); font-weight: 400; margin-top: 2px; }
@@ -677,10 +767,27 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v3-eps li + li { border-top: 1px solid var(--hair); }
 .v3-eps b { font-weight: 640; }
 .v3-eps span { color: var(--ink2); text-align: right; }
+@media (max-width: 18rem) { .v3-eps li { flex-direction: column; gap: 2px; } .v3-eps span { text-align: left; } } /* #319 */
+.v3-curve { position: relative; } /* the labels are placed on the drawing, so nothing but the drawing stands in it */
 .v3-curve-y { position: absolute; left: 0; font-size: var(--fs-chart); color: var(--ink2); line-height: 1; transform: translateY(-50%); }
 .v3-curve-x { position: absolute; font-size: var(--fs-chart); color: var(--ink2); transform: translateX(-50%); }
 .v3-curve-x[data-today] { color: var(--ink); font-weight: 640; }
 .v3-curve-tag { position: absolute; font-size: var(--fs-chart); font-weight: 640; color: var(--ink); transform: translate(-50%, -100%); white-space: nowrap; }
+/* #318, a drawing that is narrow for its text (measured by its own width: a phone of 320 at ordinary text too, on purpose, and a column of a wide page): room for the words left of
+   it, every second day under it (today always), and its two tags in a line below it instead of on the line and the band */
+.v3-curve-box { container-type: inline-size; font-size: var(--fs-chart); } /* the size of its words: 25 em below counts "Grote letters" too, which leaves rem as it is */
+.v3-curve-key { display: none; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: var(--fs-chart); font-weight: 640; color: var(--ink); }
+.v3-curve-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.v3-curve-key i { flex: none; box-sizing: border-box; width: 14px; height: 14px; }
+.v3-curve-band { background: var(--surface2); border-inline: var(--edge-w) dashed var(--edge); }
+.v3-curve-ask { border: 1.5px dashed var(--ink); border-radius: 50%; }
+@container (max-width: 25em) {
+  .v3-curve { margin-left: 1.5rem; }
+  .v3-curve-y { left: -1.5rem; }
+  .v3-curve-x[data-between] { display: none; }
+  .v3-curve-tag { display: none; }
+  .v3-curve-key { display: flex; }
+}
 .v3-cols > .v3-col > * + * { margin-top: 22px; }
 .v3-cols > .v3-col + .v3-col { margin-top: 22px; }
 .v3-col > :first-child { margin-top: 0; }
@@ -688,7 +795,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 /* ---------------------------------------------------------------- detail pages (v4 §5, D23/D24) */
 .v4-navbar { display: flex; align-items: center; gap: 8px; min-height: 52px; padding-top: 4px; }
 .v4-back { display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); flex: none; margin-left: -12px; border-radius: 22px; color: var(--ink); }
-.v4-back svg { width: 11px; height: 18px; }
+.v4-back svg { width: calc(11 * var(--gl)); height: calc(18 * var(--gl)); }
 .v4-back:hover { background: var(--surface2); }
 .v4-switcher { flex: 1; min-width: 0; max-width: 420px; flex-wrap: wrap; } /* intrinsic segments wrap to a second row rather than overflow (large text, 320) */
 .v4-switcher > a { padding: 0 12px; font-size: var(--fs-foot); min-width: max-content; } /* a type role: it scales with data-display=large */
@@ -698,8 +805,14 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-l1 { font-weight: 760; font-stretch: 86%; }
 .v4-l2 { font-weight: 440; }
 .v4-range { margin-top: 20px; }
-.v4-cards { display: grid; gap: 14px; margin-top: 16px; align-items: start; }
+.v4-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 16px; align-items: start; }
 .v4-cards > .v4-doors-box { margin-top: 14px; }
+.v4-cards > .v3-card + .v3-card { border-top: 0; } /* loose cards with room between them: the line of a stacked list drew an arc on their top edge */
+/* as high as the weight card that takes its place, so the doors below it do not jump; from 512 px of its own width (WeightRow: 480 inside the
+   padding) that card has its chart under the sentence */
+.v4-cards > .wk-weight-skel { height: auto; container-type: inline-size; }
+.v4-cards > .wk-weight-skel::before { content: ""; display: block; height: 11rem; }
+@container (min-width: 512px) { .v4-cards > .wk-weight-skel::before { height: 15.25rem; } }
 .v4-card-h { font-size: var(--fs-title); line-height: 1.35; font-weight: 640; display: flex; align-items: center; gap: 8px; }
 .v4-take { font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); margin-top: 4px; }
 .v4-take b { color: var(--ink); font-weight: 640; }
@@ -710,6 +823,12 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-chart-gap > .v4-band-lab { top: -18px; } /* an absolutely placed label has an explicit edge: it never lands on the caption above */
 .v4-endlab { position: absolute; transform: translateY(-50%); font-size: var(--fs-foot); line-height: 1; font-weight: 640; color: var(--ink); white-space: nowrap; }
 .v4-band-lab { position: absolute; left: 4px; font-size: var(--fs-cap); line-height: 1.2; font-weight: 560; color: var(--ink3); }
+/* #321, a phone with a much bigger text: the word of the band is taller than the band and stood across its line; it becomes the key above the chart */
+@media (max-width: 18rem) {
+  .v4-chart-box:has(> .v4-band-key) { margin-top: calc(1.2 * var(--fs-cap) + 20px); }
+  .v4-chart-box > .v4-band-key { top: auto !important; bottom: calc(100% + 6px); left: 0; display: inline-flex; align-items: center; gap: 5px; }
+  .v4-band-key::before { content: ""; width: calc(14 * var(--gl)); height: calc(8 * var(--gl)); background: var(--mt, var(--surface2)); border: 1px solid var(--m, var(--edge)); box-sizing: border-box; }
+}
 .v4-capt-left { justify-content: flex-start; }
 .v4-chart .v4-capt { justify-content: space-between; }
 .v4-chart .v4-capt-span { display: inline; }
@@ -726,13 +845,18 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-sec-b { font-weight: 640; color: var(--ink); }
 .v4-sec-gap { margin-top: 32px; }
 .v4-slope { margin-top: 8px; padding: 4px 16px; }
-.v4-srow { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-areas: "name name dir" "then track now"; gap: 4px 10px; align-items: center; padding: 10px 0; }
+.v4-srow { display: grid; grid-template-columns: max(44px, 2.25rem) minmax(0, 1fr) max(44px, 2.25rem); grid-template-areas: "name name dir" "then track now"; gap: 4px 10px; align-items: center; padding: 10px 0; }
 .v4-srow + .v4-srow { border-top: 1px solid var(--hair); }
 .v4-sname { grid-area: name; display: flex; align-items: center; gap: 8px; font-size: var(--fs-sub); font-weight: 600; }
 .v4-sdir { grid-area: dir; justify-self: end; font-size: var(--fs-foot); font-weight: 560; color: var(--ink2); white-space: nowrap; }
 .v4-sthen { grid-area: then; font-size: var(--fs-sub); color: var(--ink2); text-align: right; font-weight: 400; }
 .v4-snow { grid-area: now; font-size: var(--fs-sub); font-weight: 640; }
 .v4-strk { grid-area: track; min-width: 0; }
+/* #319: on a phone with a much bigger text the word goes under the name; "lager" lay over "Rusthartslag" */
+@media (max-width: 18rem) {
+  .v4-srow { grid-template-areas: "name name name" "dir dir dir" "then track now"; }
+  .v4-sdir { justify-self: start; }
+}
 .v4-track { display: block; overflow: visible; }
 .v4-tr-band { fill: var(--mt, var(--surface2)); }
 .v4-tr-edge { stroke: var(--m, var(--edge)); stroke-width: var(--edge-w); stroke-dasharray: var(--edge-dash); }
@@ -749,7 +873,13 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v4-dmain { flex: 1; min-width: 0; }
 .v4-dmain .v3-d { display: block; font-weight: 600; }
 .v3-days .v3-r { color: var(--ink2); font-weight: 400; white-space: nowrap; }
-.v3-days .ui-chev { width: 18px; height: 18px; }
+.v3-days .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
+/* #319: on a phone with a much bigger text the score goes under the day ("22gereedheid 57") */
+@media (max-width: 18rem) {
+  .v3-days a { display: grid; grid-template-columns: minmax(0, 1fr) calc(18 * var(--gl)); gap: 0 12px; }
+  .v3-days .v3-r { grid-column: 1; grid-row: 2; }
+  .v3-days .ui-chev { grid-column: 2; grid-row: 1 / span 2; }
+}
 .v4-verloop .v3-lede { padding-top: 8px; }
 .v4-verloop .v4-nog-lede { padding-top: 12px; margin: 0; }
 /* O3 fix 2 W1: Verloop NONE is one column at every width (lede, then Per week), the 40rem column of the no-Garmin pages */
@@ -759,7 +889,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 .v3-wk-empty { grid-column: 1 / -1; margin: 4px 0 0; font-size: var(--fs-subhead); color: var(--ink3); }
 
 /* ---------------------------------------------------------------- from 700 px: sidebar room */
-@media (min-width: 700px) {
+@media (min-width: 43.75rem) {
   .v3-today, .v3-page { padding: 12px var(--gutter) 64px; }
 }
 
@@ -774,7 +904,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
   .v4-ledger { margin-top: 0; padding: 0; overflow: hidden; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(6, auto); }
   .v4-group { grid-row: span 6; display: grid; grid-template-rows: subgrid; }
   .v4-group + .v4-group { box-shadow: inset 1px 0 0 var(--hair); }
-  .v4-ans { grid-row: span 5; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr) 20px; grid-template-areas: none; padding: 16px 28px 4px; border-radius: 0; }
+  .v4-ans { grid-row: span 5; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr) calc(20 * var(--gl)); grid-template-areas: none; padding: 16px 28px 4px; border-radius: 0; }
   .v4-group:first-child .v4-ans, .v4-group:last-child .v4-ans { border-radius: 0; }
   .v4-ans:hover { background: var(--surface2); }
   .v3-dom, .v3-word, .v3-line, .v3-trend, .v4-extra { grid-area: auto; grid-column: 1; }
@@ -813,8 +943,10 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
   .v4-verloop .v3-col > .v3-block:first-child .v4-sec-gap { margin-top: 0; }
   /* V5-2: next to the back chevron, its left edge on the content column's (the cards' grid starts where the chevron's box does), never centred over both columns */
   .v4-switcher { margin: 0; justify-content: flex-start; }
-  .v4-cards { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 28px; }
-  .v4-cards > .v4-doors-box { margin-top: 0; }
+  /* two columns that each run on by themselves: in a grid a short card left a hole beside a tall one (#180). Reading and keyboard order go down the
+     first column, then the second. */
+  .v4-cards { display: block; columns: 2; column-gap: 28px; margin-bottom: -20px; }
+  .v4-cards > *, .v4-cards > .v4-doors-box { margin: 0 0 20px; break-inside: avoid; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -827,7 +959,7 @@ html[data-display="large"] .v5-feel-foot[data-linked] .v5-feel-st { padding-bloc
 /* v4 D40: the Gepland row navigates, the chevron in a fixed right column, 44 pt hit, pressed surface */
 .v3-fit-link { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--tap-min); color: var(--ink); }
 .v3-fit-link:hover { background: var(--surface); }
-.v3-fit-link .ui-chev { flex: none; width: 18px; height: 18px; color: var(--ink3); }
+.v3-fit-link .ui-chev { flex: none; width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }
 /* W10: the Gepland label and value share the first baseline; the hit area grows below, not around, the text */
 .v3-fit-link { align-items: flex-start; }
 .v3-fit-link .ui-chev { margin-top: 2px; }

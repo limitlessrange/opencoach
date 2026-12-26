@@ -4,16 +4,20 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { DomainBand, EmptyFrame } from "@/components/status/DomainBand";
+import { CameraIcon } from "@/components/ui/CameraIcon";
 import { Chevron } from "@/components/ui/Chevron";
 import { GlobalActions } from "@/components/ui/GlobalActions";
+import { useSidebar } from "@/components/ui/useSidebar";
 import { useWidth } from "@/components/week/useWidth";
+import { useDayChange } from "@/components/useDayChange";
 import { ApiError, COPY_STALE, copyFood, getFoodDay, patchFoodEntry, putFoodDay, type FoodDay, type FoodEntry, type FoodPlannedMeal, type FoodSlot } from "@/lib/api";
-import { addDays, isIsoDate, localToday } from "@/lib/dates";
+import { addDays, localToday } from "@/lib/dates";
 import { dateLabel, dayLede, garminGroups, kcalN, kcalOrDash, knownSource, lowerFirst, macroLine, mealNames, meter, nb, pendingPlanned, SLOTS, sameCandidates, sameRows, slotGroups, slotMacroParts, unknownMacrosLine, weekLine, type SameRow } from "@/lib/food";
 import { loadError } from "@/lib/errors";
 import { saveableOf } from "@/lib/savedMeals";
 import { onRefresh } from "@/lib/refresh";
 import { AddPanel } from "./AddPanel";
+import { hasKeptInput, draftFor } from "./addDraft";
 import { useDescribeAvailable } from "./DescribePane";
 import { EntryEditor, EntryRow, GarminRow } from "./Entries";
 import { Attribution, Nums } from "./FoodBits";
@@ -28,20 +32,12 @@ import { UndoVerb } from "./UndoVerb";
 import { useF } from "./useF";
 import { useFoodDay } from "./useFoodDay";
 import { useSavedMeals } from "./useSavedMeals";
+import { useShownDay, useStayed } from "./useShownDay";
 import "@/components/week/week.css";
 import "./food.css";
 
 /** Content width from which the add flow docks beside the day (food.md 3.2; px = pt like the app). */
 export const DOCK_MIN = 940;
-
-function CameraIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 8h3l1.5-2h7L17 8h3v11H4z" />
-      <circle cx="12" cy="13" r="3.5" />
-    </svg>
-  );
-}
 
 /** Eyebrow, then the day stepper: ‹ = previous day, › = next day (hidden on today, its width kept), no future days. */
 function Stepper({ date, isToday }: { date: string; isToday: boolean }) {
@@ -65,6 +61,8 @@ function Stepper({ date, isToday }: { date: string; isToday: boolean }) {
 function Top({ date, isToday, asH1 = false, bare = false }: { date: string; isToday: boolean; asH1?: boolean; bare?: boolean }) {
   const { f } = useF();
   const Eyebrow = asH1 ? "h1" : "p";
+  // "Eten · vandaag" is one line: where the stepper leaves no room for both, only "Eten" shows (the stepper names the day; #192)
+  const [word, day] = (isToday ? f("food.eyebrow.today") : f("food.title")).split(" · ");
   return (
     <>
       {/* Eten is a tab root (ADR 0028): no back link, only the global actions. */}
@@ -73,7 +71,14 @@ function Top({ date, isToday, asH1 = false, bare = false }: { date: string; isTo
       </div>
       <div className="fd-top">
         {/* `bare`: the empty page's header band holds the eyebrow (its shape and word); only the stepper stays here */}
-        {bare ? <span /> : <Eyebrow className="fd-eyebrow">{isToday ? f("food.eyebrow.today") : f("food.title")}</Eyebrow>}
+        {bare ? (
+          <span />
+        ) : (
+          <Eyebrow className="fd-eyebrow fd-eyebrow-1">
+            <span>{word}</span>
+            {day && <> <span>· {day}</span></>}
+          </Eyebrow>
+        )}
         <Stepper date={date} isToday={isToday} />
       </div>
     </>
@@ -121,10 +126,17 @@ function Meter({ day }: { day: FoodDay }) {
   );
 }
 
-function IncompleteToggle({ day }: { day: FoodDay }) {
+function IncompleteToggle({ day, onSaved }: { day: FoodDay; onSaved: () => void }) {
   const { f } = useF();
   const [local, setLocal] = useState<boolean | null>(null);
   const [failed, setFailed] = useState<boolean | null>(null);
+  // a read that says something else takes over; the box itself stays (and its focus with it)
+  const [seen, setSeen] = useState(day.incomplete);
+  if (seen !== day.incomplete) {
+    setSeen(day.incomplete);
+    setLocal(null);
+    setFailed(null);
+  }
   const checked = local ?? day.incomplete;
 
   async function save(value: boolean) {
@@ -135,7 +147,9 @@ function IncompleteToggle({ day }: { day: FoodDay }) {
     } catch {
       setLocal(null); // the box reverts
       setFailed(value);
+      return;
     }
+    onSaved();
   }
 
   return (
@@ -234,11 +248,12 @@ function useYesterday(want: boolean, today: string | null): FoodDay | null {
 }
 
 /** Eten, the day page (food.md 3): lede, meter, macro line, the target door, the log by slot, Garmin groups, the incomplete toggle. */
-function FoodDayPage({ date }: { date: string | null }) {
+function FoodDayPage({ date, keepDay }: { date: string | null; keepDay: (day: string) => void }) {
   const { f, w, t } = useF();
   const router = useRouter();
   const { state, refreshFailed, reread, rereadDay, retry } = useFoodDay(date);
   const [rootRef, width] = useWidth();
+  const docked = useSidebar() && width >= DOCK_MIN;
   const [openId, setOpenId] = useState<number | null>(null);
   // `undo` (F20): the ids a copy created; it belongs to its notice and goes when the notice is replaced (no timer, D3)
   const [notice, setNotice] = useState<{ slot: FoodSlot | null; text: string; focus: boolean; undo?: { ids: number[]; name: string } } | null>(null);
@@ -270,6 +285,36 @@ function FoodDayPage({ date }: { date: string | null }) {
   const isToday = date === null;
   const base = date ?? (state.kind === "ready" ? state.day.date : localToday());
   const readyDay = state.kind === "ready" ? state.day : null;
+  // ADR 0048 R27: today's page left open over midnight reads the new day, quietly. Typed text is never thrown away: while an entry editor,
+  // a meal being saved, a quick add or a typed draft in the docked panel is open, the new day waits (`due`) and is read when they have
+  // closed (checked after every render). A chosen date keeps its date and only draws its stepper and "today" again. When something was
+  // SAVED on the old day meanwhile, that day stays in view instead (`stayed`, #280): on the new day it could not be seen.
+  const due = useRef(false);
+  const quickOpen = useRef(false); // `quick` itself stays set after its add: the panel tells two requests apart by its number
+  const formOpen = () =>
+    openId !== null || saveSlot !== null || (docked && (quickOpen.current || hasKeptInput(draftFor(readyDay?.date ?? base))));
+  useDayChange(() => {
+    if (date !== null) return;
+    if (formOpen()) due.current = true;
+    else void reread();
+  });
+  const readDue = () => {
+    if (!due.current || formOpen()) return;
+    due.current = false;
+    void reread();
+  };
+  useEffect(readDue);
+  /** After a save on this page: true when it was made on yesterday's day after midnight, so the page goes on as that day's (which reads it). */
+  const stays = useStayed({ date, onScreen: readyDay?.date ?? null, reread, keepDay });
+  const stayed = (): boolean => {
+    const kept = stays();
+    if (kept) due.current = false;
+    return kept;
+  };
+  /** The read after a write on this page: the day it was written on. */
+  const rereadSaved = async () => {
+    if (!stayed()) await reread();
+  };
   // the slot times come from the page clock (food.md 4.2); yesterday is read once a copy row is possible at all
   const yesterday = useYesterday(isToday && readyDay !== null && sameCandidates(readyDay, new Date()).length > 0, readyDay?.date ?? null);
 
@@ -289,7 +334,6 @@ function FoodDayPage({ date }: { date: string | null }) {
   }
 
   const { day } = state;
-  const docked = width >= DOCK_MIN;
   const lede = dayLede(f, day, isToday);
   const macros = macroLine(f, day);
   const unknownLine = unknownMacrosLine(f, day);
@@ -311,7 +355,7 @@ function FoodDayPage({ date }: { date: string | null }) {
   const toggleGarmin = async (entry: FoodEntry, hide: boolean): Promise<boolean> => {
     try {
       await patchFoodEntry(entry.id, { hidden: hide });
-      await reread();
+      await rereadSaved();
       return true;
     } catch {
       return false;
@@ -319,11 +363,11 @@ function FoodDayPage({ date }: { date: string | null }) {
   };
   const added = (name: string, slot: FoodSlot) => {
     setNotice({ slot, text: f("food.added", { name: name.trim() || f("food.entry.unnamed"), slot: slotName(slot) }), focus: true });
-    void reread();
+    void rereadSaved();
   };
   const made = (slot: FoodSlot, text: string) => {
     setNotice({ slot, text, focus: true });
-    void reread();
+    void rereadSaved();
   };
   // F20 / D75: "Ook vandaag" = one POST (one transaction), re-read, say what was added with the undo; 409 = changed meanwhile
   const copy = async (row: SameRow) => {
@@ -331,12 +375,12 @@ function FoodDayPage({ date }: { date: string | null }) {
     setCopyFailed(null);
     try {
       const { entries } = await copyFood(day.date, addDays(day.date, -1), row.slot);
-      await reread();
+      await rereadSaved();
       const names = mealNames(f, entries);
       setNotice({ slot: row.slot, text: f("food.added", { name: names, slot: slotName(row.slot) }), focus: true, undo: { ids: entries.map((e) => e.id), name: names } });
     } catch (e) {
       if (e instanceof ApiError && (e.code === COPY_STALE || e.status === 409)) {
-        await reread();
+        await rereadSaved();
         setNotice({ slot: row.slot, text: f("error.COPY_STALE"), focus: true });
       } else setCopyFailed(row.slot);
     } finally {
@@ -344,9 +388,11 @@ function FoodDayPage({ date }: { date: string | null }) {
     }
   };
   const undone = async (slot: FoodSlot, name: string) => {
-    await reread();
-    setNotice({ slot, text: f("food.deleted", { name }), focus: false });
-    setFocusSame((p) => ({ slot, n: (p?.n ?? 0) + 1 }));
+    // the day that stays after midnight has no "Ook vandaag" row to go back to: there the line takes the focus
+    const kept = stayed();
+    if (!kept) await reread();
+    setNotice({ slot, text: f("food.deleted", { name }), focus: kept || !isToday });
+    if (!kept && isToday) setFocusSame((p) => ({ slot, n: (p?.n ?? 0) + 1 }));
   };
   const open = (id: number) => {
     setFocusId(null);
@@ -362,12 +408,14 @@ function FoodDayPage({ date }: { date: string | null }) {
   };
   // A planned meal without calories cannot be one tap (F1.6): Snel with the name, docked in the panel or on the add page.
   const noKcal = (meal: FoodPlannedMeal) => {
-    if (docked) setQuick((q) => ({ n: (q?.n ?? 0) + 1, form: { name: meal.recipeName } }));
-    else router.push(`/food/add?${isToday ? "" : `date=${day.date}&`}name=${encodeURIComponent(meal.recipeName)}`);
+    if (docked) {
+      quickOpen.current = true;
+      setQuick((q) => ({ n: (q?.n ?? 0) + 1, form: { name: meal.recipeName } }));
+    } else router.push(`/food/add?${isToday ? "" : `date=${day.date}&`}name=${encodeURIComponent(meal.recipeName)}`);
   };
   const closeAndReread = (id: number) => {
     closeEditor(id);
-    void reread();
+    void rereadSaved();
   };
   const noticeEl = notice && (
     <>
@@ -416,7 +464,7 @@ function FoodDayPage({ date }: { date: string | null }) {
           <ul className="fd-entries">
             {/* ADR 0022 F31.3 (D95): an unlogged planned or fixed meal is the first row of its slot */}
             {g.planned.map((p) => (
-              <PlannedRow key={p.fixedMealId ?? p.plannedMealId} meal={p} date={day.date} variant="page" onAdded={added} onNoKcal={noKcal} onChanged={reread} />
+              <PlannedRow key={p.fixedMealId ?? p.plannedMealId} meal={p} date={day.date} variant="page" onAdded={added} onNoKcal={noKcal} onChanged={rereadSaved} />
             ))}
             {/* F35.5d: a slot that only holds skipped meals still offers the copy row */}
             {s && <SameRowView row={s} busy={copying === slot} error={copyFailed === slot} onCopy={() => void copy(s)} />}
@@ -432,12 +480,12 @@ function FoodDayPage({ date }: { date: string | null }) {
                   onDeleted={(del) => {
                     setNotice({ slot: del.slot, text: f("food.deleted", { name: del.name.trim() || f("food.entry.unnamed") }), focus: true });
                     setOpenId(null);
-                    void reread();
+                    void rereadSaved();
                   }}
                   onGone={(gone) => {
                     setNotice({ slot: gone.slot, text: f("error.ENTRY_NOT_FOUND"), focus: true });
                     setOpenId(null);
-                    void reread();
+                    void rereadSaved();
                   }}
                 />
               ) : (
@@ -451,7 +499,8 @@ function FoodDayPage({ date }: { date: string | null }) {
                 <SaveMealForm
                   slot={g.slot}
                   entries={g.entries}
-                  reread={rereadDay}
+                  // after midnight the dated page reads its own day; when nothing is left to save there, this page ends the form (above)
+                  reread={async () => (stayed() ? null : rereadDay())}
                   onClose={() => {
                     setSaveSlot(null);
                     setStaleSlot(null); // Annuleren: no old stale line comes back later
@@ -460,6 +509,7 @@ function FoodDayPage({ date }: { date: string | null }) {
                   onStored={() => void saved.reload()}
                   onStale={(on) => setStaleSlot(on ? g.slot : null)}
                   onSaved={(name) => {
+                    stayed(); // its line and its slot are on the day it was made from (R27); before midnight there is nothing to read
                     setSaveSlot(null);
                     setNotice({ slot: g.slot, text: f("food.meals.saved", { name }), focus: true });
                     setMealSavedN((n) => n + 1);
@@ -580,7 +630,7 @@ function FoodDayPage({ date }: { date: string | null }) {
           onToggle={toggleGarmin}
         />
       )}
-      {day.intakeSource !== "NONE" && <IncompleteToggle key={`${day.date}-${day.incomplete}`} day={day} />}
+      {day.intakeSource !== "NONE" && <IncompleteToggle key={day.date} day={day} onSaved={stayed} />}
       {/* ADR 0041 section 8: vitamins and minerals after the meals (the meter, "Je dagdoel" and the add row stay the first read), before the OFF credit */}
       {/* ADR 0042 section 8: the ultra-processed share goes directly before the vitamins and minerals */}
       <NovaDay day={day} />
@@ -606,8 +656,12 @@ function FoodDayPage({ date }: { date: string | null }) {
           <aside className="fd-dock" aria-label={f("food.add")}>
             <AddPanel date={day.date} isToday={isToday} planned={unloggedPlanned} docked savedMeals={saved} mealSavedN={mealSavedN} pageUndo={notice?.undo ? notice.undo.ids.join(",") : null} onChanged={() => {
               setNotice(null); // an add in the panel is a newer result line: the page's undo goes (one result line per page)
-              void reread();
-            }} onCancel={() => undefined} quick={quick} />
+              quickOpen.current = false;
+              void rereadSaved();
+            }} onCancel={() => undefined} quick={quick} onQuickLeft={() => {
+              quickOpen.current = false; // another way to add was picked: the new day no longer waits for this form
+              readDue();
+            }} />
           </aside>
         </div>
       ) : (
@@ -619,7 +673,7 @@ function FoodDayPage({ date }: { date: string | null }) {
 
 export function FoodView() {
   const param = useSearchParams().get("date");
-  // ?date=<today> is today (no parameter), so the stepper and the lede treat it as today
-  const date = param && isIsoDate(param) && param !== localToday() ? param : null;
-  return <FoodDayPage key={date ?? "today"} date={date} />;
+  const today = useDayChange(); // draws "today" again after midnight
+  const { date, pageKey, keep } = useShownDay(param, today, "/food");
+  return <FoodDayPage key={pageKey} date={date} keepDay={keep} />;
 }

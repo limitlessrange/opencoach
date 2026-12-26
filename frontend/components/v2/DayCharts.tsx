@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { getHistory, type History } from "@/lib/api";
 import { loadError } from "@/lib/errors";
+import { nb } from "@/lib/food";
 import { Section } from "@/components/ui/Section";
 import { ExplainedChart } from "./ExplainedChart";
 import { SmallMultiples } from "./SmallMultiples";
@@ -15,12 +16,21 @@ type Read = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "r
  * from ONE /api/history?days=28 read that both share; the chart reads other ranges itself. The focus night is the
  * viewed day when it is in the series, else the server's today.
  */
-export function DayCharts({ focusDate, className = "", multiplesClassName = "" }: { focusDate: string | null; className?: string; multiplesClassName?: string }) {
-  const { v2, home } = useT();
+export interface DayHistory {
+  read: Read;
+  retry: () => void;
+}
+
+/**
+ * The one 28-day read of the charts. A page that redraws its blocks (Dagen crosses 1100 px: one or two columns) holds it above them and
+ * passes it as `source`, so the charts come back from the page's copy and read nothing again; `enabled` false = the page holds none.
+ */
+export function useDayHistory(enabled = true): DayHistory {
   const [read, setRead] = useState<Read>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     getHistory(28).then(
       (history) => live && setRead({ kind: "ready", history }),
@@ -29,16 +39,33 @@ export function DayCharts({ focusDate, className = "", multiplesClassName = "" }
     return () => {
       live = false;
     };
-  }, [attempt]);
+  }, [attempt, enabled]);
+  return { read, retry: () => setAttempt((n) => n + 1) };
+}
+
+export function DayCharts({
+  focusDate,
+  className = "",
+  multiplesClassName = "",
+  source,
+}: {
+  focusDate: string | null;
+  className?: string;
+  multiplesClassName?: string;
+  source?: DayHistory;
+}) {
+  const { v2, home } = useT();
+  const own = useDayHistory(source === undefined);
+  const { read, retry } = source ?? own;
 
   return (
     <>
-      <Section title={v2.hrvChart.section} className={className}>
+      <Section title={nb(v2.hrvChart.section)} className={className}>
         {read.kind === "error" ? (
           <div className="v2-xc-state">
             <div>
               <p role="alert">{loadError(read.error, v2.hrvChart.error)}</p>
-              <button type="button" className="ui-btn2" onClick={() => setAttempt((n) => n + 1)}>
+              <button type="button" className="ui-btn2" onClick={retry}>
                 {home.retry}
               </button>
             </div>
@@ -50,7 +77,7 @@ export function DayCharts({ focusDate, className = "", multiplesClassName = "" }
         )}
       </Section>
       {read.kind === "ready" && (
-        <Section title={v2.multiples.title} className={multiplesClassName}>
+        <Section title={nb(v2.multiples.title)} className={multiplesClassName}>
           <SmallMultiples history={read.history} focusDate={focusDate} />
         </Section>
       )}

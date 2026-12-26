@@ -56,6 +56,48 @@ describe("saves that overlap (B1)", () => {
     expect(row(word("fn.weight"))).not.toBeChecked();
   });
 
+  it("R26: an older save of ANOTHER switch that answers last still ends its row, but the done line stays the newest tap's", async () => {
+    const food = defer();
+    const weight = defer();
+    serve({
+      "GET /api/functions": json(functionsAllOn()),
+      "GET /api/food/body": json({ body: null }),
+      "PUT /api/functions/food": () => food.promise,
+      "PUT /api/functions/weight": () => weight.promise,
+    });
+    render(<FunctionsSettings />);
+    await screen.findByText(word("fn.settings.lede"));
+    await userEvent.click(row(word("fn.food")));
+    await userEvent.click(row(word("fn.weight"))); // the newest tap
+    await act(async () => weight.resolve(json(withOff("food", "weight"))));
+    expect(await screen.findByText(word("fn.done.weight.off"))).toBeInTheDocument();
+    await act(async () => food.resolve(json(withOff("food")))); // the older save answers last
+    expect(screen.getByText(word("fn.done.weight.off"))).toBeInTheDocument();
+    expect(screen.queryByText(word("fn.done.food.off"))).toBeNull();
+    expect(row(word("fn.food"))).not.toBeChecked(); // its own row ended all the same
+  });
+
+  it("R26: an older save of another switch that FAILS last does not write its failure line over the newest tap's done line", async () => {
+    const weight = defer();
+    let rejectFood: (e: Error) => void = () => undefined;
+    const food = new Promise<Response>((_, rej) => (rejectFood = rej)) as unknown as Response;
+    serve({
+      "GET /api/functions": json(functionsAllOn()),
+      "GET /api/food/body": json({ body: null }),
+      "PUT /api/functions/food": () => food,
+      "PUT /api/functions/weight": () => weight.promise,
+    });
+    render(<FunctionsSettings />);
+    await screen.findByText(word("fn.settings.lede"));
+    await userEvent.click(row(word("fn.food")));
+    await userEvent.click(row(word("fn.weight")));
+    await act(async () => weight.resolve(json(withOff("weight"))));
+    expect(await screen.findByText(word("fn.done.weight.off"))).toBeInTheDocument();
+    await act(async () => rejectFood(new TypeError("Failed to fetch")));
+    expect(screen.getByText(word("fn.done.weight.off"))).toBeInTheDocument();
+    expect(screen.queryByText(word("fn.saveFailed"))).toBeNull();
+  });
+
   it("only the newest save of a switch clears its optimistic value: no flicker while a newer tap is open", async () => {
     const first = defer();
     const second = defer();

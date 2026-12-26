@@ -7,7 +7,7 @@ import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.answer
 import dev.opencoach.core.body.rating
-import dev.opencoach.core.status.HealingRules
+import dev.opencoach.core.body.HealingRules
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate

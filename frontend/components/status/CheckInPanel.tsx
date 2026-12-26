@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { peekCheckinQueue, type SaverValue } from "@/lib/checkinSaver";
+import { isOffline, peekCheckinQueue, type SaverValue } from "@/lib/checkinSaver";
 import { ENERGY_ID, useCheckinSaver } from "./useCheckinSaver";
 import { useT } from "@/components/i18n/LangProvider";
 import { useNog } from "@/components/nogarmin/useNog";
@@ -11,43 +11,17 @@ import { Chevron } from "@/components/ui/Chevron";
 import { Track } from "@/components/ui/Track";
 import type { BodyAnswer, BodyKind, BodySeverity, Home, Spot, Status } from "@/lib/api";
 import { partPhrase } from "@/lib/bodyParts";
+import { nb } from "@/lib/food";
 import { ANSWERS } from "@/lib/followUps";
 import { isCheckin } from "@/lib/checkinVerdict";
 import { fill } from "@/lib/planWords";
 import { callWord, doneSummary, healingWord, kindWord, stripQuestions } from "@/lib/status";
-import { NBSP, allMembers, allSpotsStands, allSpotsState, allTargets, isSilent, leavingAt, scrollDelta } from "@/lib/allSpotsRow";
+import { NBSP, allMembers, allSpotsStands, allSpotsState, allTargets, isSilent, leavingAt } from "@/lib/allSpotsRow";
+import { scrollClearOfDock } from "@/lib/clearDock";
 import { DayRail } from "./Glyphs";
 import { AllSpotsRow } from "./AllSpotsRow";
 import { Tick } from "./Tick";
 import { NEW_SPOT_HREF } from "./Answers";
-
-/** The page keeps this much between the row (or the first spot) with its answers and the phone dock when the spots open (v5 §13.5 "When it opens"). */
-const SCROLL_MARGIN = 8;
-
-/**
- * The room the phone dock takes at the bottom of the viewport (it floats over the page), 0 where there is none (wide: the bar is a sidebar).
- * Measured from the bar itself, never assumed.
- */
-function dockClearance(): number {
-  const nav = document.querySelector(".ui-nav")?.getBoundingClientRect();
-  return nav && nav.top > window.innerHeight / 2 ? Math.max(0, window.innerHeight - nav.top) : 0;
-}
-
-/**
- * When the spots open the page moves up just enough that `top`..`bottom` (the all-spots row, or with one or two spots the first spot with its
- * answers) stands at least 8 above the dock; at large text its title comes to the top. Reduce motion: without movement. Measured in the
- * viewport the page scrolls in; the focus has been placed with `preventScroll`, so this is the only movement.
- */
-function scrollSpotsIntoView(top: Element, bottom: Element): void {
-  if (typeof window.scrollBy !== "function") return;
-  const a = top.getBoundingClientRect();
-  const b = bottom.getBoundingClientRect();
-  const large = document.documentElement.dataset.display === "large";
-  const delta = scrollDelta(a.top, b.bottom, window.innerHeight, dockClearance(), SCROLL_MARGIN, large);
-  if (delta === 0) return;
-  const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-  window.scrollBy({ top: delta, behavior: calm ? "auto" : "smooth" });
-}
 
 type Question = { id: string; part: string | null; severity: BodySeverity | null; kind: BodyKind | null };
 type Value = SaverValue;
@@ -210,7 +184,7 @@ export function CheckInPanel({
     (row ?? firstSpot)?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')?.focus({ preventScroll: true });
     const top = row ?? firstSpot;
     const bottom = row ?? firstSpot?.querySelector(".ui-track");
-    if (top && bottom) scrollSpotsIntoView(top, bottom);
+    if (top && bottom) scrollClearOfDock(top, bottom);
   }, [opened, allRow]);
 
   const journalRow =
@@ -276,7 +250,7 @@ export function CheckInPanel({
   const dueSpots = questions.filter((q) => q.part !== null).length;
   const spotsLink = !opened && dueSpots > 0;
   const word = callWord(t, s.verdict.call.level);
-  const savedLine = (long: boolean) => (long ? (provisional ? t.checkin.savedProvisional : t.checkin.saved) : t.checkin.savedShort);
+  const savedLine = (long: boolean) => nb(long ? (provisional ? t.checkin.savedProvisional : t.checkin.saved) : t.checkin.savedShort);
   const energyWord = (v: Value) => (typeof v === "number" ? (v2.energyWords[v - 1] ?? "") : "");
 
   // a spot tapped or retried by itself speaks for itself again (after a tap in the row only the row's line speaks)
@@ -315,13 +289,13 @@ export function CheckInPanel({
     status = (
       <span className="v4-taken">
         <Tick />
-        {t.checkin.taken(word, word !== null && s.verdict.call.level !== initialCall)}
+        {nb(t.checkin.taken(word, word !== null && s.verdict.call.level !== initialCall))}
       </span>
     );
   } else if (energy?.kind === "failed") {
     status = (
       <>
-        {fill(t.checkin.failed, { answer: energyWord(energy.value) })}{NBSP}· {retryButton(ENERGY_ID, energy.retrying)}
+        {fill(isOffline(energy.error) ? t.checkin.failedOffline : t.checkin.failed, { answer: energyWord(energy.value) })}{NBSP}· {retryButton(ENERGY_ID, energy.retrying)}
       </>
     );
   } else if (energyValue !== undefined && energy?.kind !== "pending") {
@@ -393,7 +367,7 @@ export function CheckInPanel({
               </Link>
               <span className="v4-q-d">
                 {kindWord(t, spot?.kind ?? q.kind)}
-                {spot && t.spot.line(spot.day).trimEnd()}
+                {spot && nb(t.spot.line(spot.day)).trimEnd()}
               </span>
               {spot && <span className="v4-q-w">{healingWord(t, spot)}</span>}
             </p>
@@ -429,7 +403,7 @@ export function CheckInPanel({
               {state?.kind === "refused" && t.checkin.refused /* §13.5 "Refused for good": no "Opnieuw", gone at the next visit */}
               {state?.kind === "failed" && (
                 <>
-                  {fill(t.checkin.failed, { answer: t.strip.answers[state.value as BodyAnswer] })}{NBSP}· {retryButton(q.id, state.retrying)}
+                  {fill(isOffline(state.error) ? t.checkin.failedOffline : t.checkin.failed, { answer: t.strip.answers[state.value as BodyAnswer] })}{NBSP}· {retryButton(q.id, state.retrying)}
                 </>
               )}
             </p>

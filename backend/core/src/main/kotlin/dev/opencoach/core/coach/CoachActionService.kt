@@ -20,12 +20,12 @@ import dev.opencoach.core.notify.FeelClosedException
 import dev.opencoach.core.notify.InvalidFeelException
 import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.planner.OccurrenceService
-import dev.opencoach.core.planner.PlanStatus
-import dev.opencoach.core.planner.PlannerError
-import dev.opencoach.core.planner.PlannerException
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
 import dev.opencoach.core.planner.WeekPlannerService
-import dev.opencoach.core.port.BackgroundWork
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.shared.BackgroundWork
+import dev.opencoach.core.planner.port.WeekPlanQueries
 import dev.opencoach.core.food.FoodSource
 import dev.opencoach.core.food.InvalidFoodSourceException
 import dev.opencoach.core.food.InvalidNutritionException
@@ -33,15 +33,15 @@ import dev.opencoach.core.food.NutritionCandidate
 import dev.opencoach.core.food.NutritionOrigin
 import dev.opencoach.core.food.NutritionValidator
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.FixedMeal
-import dev.opencoach.core.planner.FixedMeals
-import dev.opencoach.core.planner.InvalidProfileException
-import dev.opencoach.core.planner.ProfileFields
-import dev.opencoach.core.port.CoachActionRepository
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.FocusRepository
-import dev.opencoach.core.port.NestedTransaction
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.food.FixedMeal
+import dev.opencoach.core.food.FixedMeals
+import dev.opencoach.core.profile.InvalidProfileException
+import dev.opencoach.core.profile.ProfileFields
+import dev.opencoach.core.coach.port.CoachActionRepository
+import dev.opencoach.core.profile.CoachProfiles
+import dev.opencoach.core.builder.port.FocusQueries
+import dev.opencoach.core.shared.NestedTransaction
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.Instant
@@ -74,21 +74,21 @@ sealed interface ActionOutcome {
 class CoachActionService(
     private val actions: CoachActionRepository,
     private val food: FoodService,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfiles,
     private val clock: Clock,
     private val zone: ZoneId,
     /** The execution runs in a savepoint rolled back on failure, before the card turns FAILED (ADR 0025 A6). */
     private val nested: NestedTransaction,
     /** ADR 0026: what the workout and focus cards execute; null = this server has no workout builder (such a card is FAILED). */
     private val builder: WorkoutService? = null,
-    private val focuses: FocusRepository? = null,
+    private val focuses: FocusQueries? = null,
     /** ADR 0025 A10: what the CHECKIN and BODY_SPOT cards save through (the same services as `PUT /api/checkin/today` and `PUT /api/body/today/{part}`); null = such a card is FAILED. */
     private val checkins: CheckinService? = null,
     private val body: BodyService? = null,
     /** ADR 0025 A11: what the JOURNAL, WORKOUT_STATUS and WEEK_DRAFT cards execute (the Dagboek's PUT, the Week's PATCH and `POST /api/week/draft`); null = such a card is FAILED. */
     private val journal: JournalService? = null,
     private val planner: WeekPlannerService? = null,
-    private val plans: WeekPlanRepository? = null,
+    private val plans: WeekPlanQueries? = null,
     /** Runs the draft's generation after the tap's transaction committed (the app's coach executor); a draft card is FAILED without it. */
     private val background: BackgroundWork? = null,
     /** ADR 0025 A15: what a WORKOUT_STATUS card for a session without a plan row and a WORKOUT_NEW card with a schedule execute; null = such a card is FAILED. */
@@ -204,7 +204,7 @@ class CoachActionService(
         for (c in p.changes) updated = ProfileFields.apply(updated, c.field, c.value)
         updated.validated()
         val fields = p.changes.map { it.field }.toSet()
-        if (stored == null) profiles.save(userId, updated, now) else profiles.patch(userId, updated, fields, now)
+        profiles.change(userId, stored, updated, fields, now)
     }
 
     /**
@@ -219,7 +219,7 @@ class CoachActionService(
             FixedMeals.withIds(FixedMeals.with(base.fixedMeals, FixedMeal("", p.slot, p.name, p.weekdays, p.items))), base.fixedMeals, today,
         ) { food.holdsEntries(userId, today, it) }
         val updated = base.copy(fixedMeals = meals).validated()
-        if (stored == null) profiles.save(userId, updated, now) else profiles.patch(userId, updated, setOf("fixedMeals"), now)
+        profiles.change(userId, stored, updated, setOf("fixedMeals"), now)
         p.fillDate?.let { food.fillMicros(userId, it, p.slot, p.items) } // ADR 0041 V18: what the card said it also does
     }
 

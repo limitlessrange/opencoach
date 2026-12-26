@@ -6,6 +6,11 @@ import { WeightView } from "@/components/weight/WeightView";
 import { setActiveLang } from "@/lib/i18n";
 import { day, history, json, pageWidth, plain, serve, type Routes } from "../food/fixtures";
 import { NO_WEIGHT, profile, weight } from "../week/fixtures";
+import { announceRefresh } from "@/lib/refresh";
+
+const adrFixture = (name: string) => JSON.parse(readFileSync(resolve(__dirname, `../../../docs/adr/0048-fixtures/${name}.json`), "utf8"));
+const toGoalFixture = adrFixture("weight-to-goal");
+const beyondFixture = adrFixture("weight-beyond-goal");
 
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/gewicht", useSearchParams: () => nav.params }));
@@ -156,10 +161,55 @@ describe("Gewicht (ADR 0028 item 8, redesign 8.2)", () => {
   });
 
   it("at the goal the sentence says so instead of 'Nog ... tot'", async () => {
-    serve(routes({ "GET /api/weight": json(weight({ goalKg: 84.2 })) }));
+    serve(routes({ "GET /api/weight": json(weight({ goalKg: 84.2, toGoalKg: 0, goalReached: true })) }));
     render(<WeightView />);
     await settle();
-    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Je zit op je streefgewicht van 84,2 kg.");
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Je hebt je streefgewicht van 84,2 kg bereikt.");
+  });
+
+  it("ADR fixture weight-to-goal (R35): the distance as the server gives it", async () => {
+    serve(routes({ "GET /api/weight": json(toGoalFixture) }));
+    render(<WeightView />);
+    await settle();
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Nog 4,1 kg tot 90,0 kg.");
+  });
+
+  it("ADR fixture weight-beyond-goal (R35): below the goal of a person who loses = reached, no 'nog 0,6'", async () => {
+    serve(routes({ "GET /api/weight": json(beyondFixture) }));
+    render(<WeightView />);
+    await settle();
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Je hebt je streefgewicht van 90,0 kg bereikt.");
+  });
+
+  it("an older server (no toGoalKg, goalReached): no goal sentence, the goal row and the rest stay", async () => {
+    const { toGoalKg: _d, goalReached: _r, ...older } = weight();
+    serve(routes({ "GET /api/weight": json(older) }));
+    render(<WeightView />);
+    await settle();
+    expect(screen.queryByTestId("to-goal")).toBeNull();
+    expect(screen.getByTestId("trend")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^Streefgewicht/ })).toBeInTheDocument();
+  });
+
+  it("HOLD: the weight page still says the sentence (the server's goalReached, whatever the direction)", async () => {
+    serve(routes({ "GET /api/coach/profile": json(profile({ weightDirection: "HOLD" })), "GET /api/weight": json(weight({ toGoalKg: 4.2, goalReached: false })) }));
+    render(<WeightView />);
+    await settle();
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Nog 4,2 kg tot 80,0 kg.");
+  });
+
+  it("a saved profile (the 'profile' refresh) re-reads the weight: the sentence follows the new goal without a reload", async () => {
+    let body = weight();
+    serve(routes({ "GET /api/weight": () => json(body) }));
+    render(<WeightView />);
+    await settle();
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Nog 4,2 kg tot 80,0 kg.");
+    body = weight({ goalKg: 90, goalSource: "PROFILE", toGoalKg: 5.8, goalReached: false });
+    await act(async () => {
+      announceRefresh(["profile"]);
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(plain(screen.getByTestId("to-goal").textContent)).toBe("Nog 5,8 kg tot 90,0 kg.");
   });
 
   it("the weight source line (weight.source, ADR 0021 R41.3) stands on the page with data", async () => {

@@ -1,7 +1,7 @@
 package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.notify.PlannedPush
@@ -19,7 +19,7 @@ fun interface NotificationHook {
 
 /**
  * One push evaluation of one user (ADR 0031 section 2, A13) in that user's [UserScope]. The service opens its own short
- * transaction to claim the push (under the user's advisory lock, namespace 29e9, `JdbcNotificationLedger`), so the end of a
+ * transaction to claim the push (under the user's advisory lock, `AdvisoryLock.NOTIFICATIONS`), so the end of a
  * sync run and the 5-minute tick never send twice, and sends after the commit. A failure is logged and swallowed.
  */
 class NotificationRunner(private val service: NotificationService) : NotificationHook {

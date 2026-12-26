@@ -24,19 +24,19 @@ import dev.opencoach.app.support.loopbackWireMock
 import dev.opencoach.app.support.rawJson
 import dev.opencoach.app.support.testUser
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.LanguageModels
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.WeightGoal
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlanContent
-import dev.opencoach.core.planner.PlanSource
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.garmin.ApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -543,7 +543,7 @@ class WeekEndToEndTest {
 
     @Test
     fun `an opted-in user whose model fails gets a FALLBACK with reason FAILED, one without a model NOT_CONFIGURED`() {
-        models.model = FakeLanguageModel { _, _ -> throw dev.opencoach.core.coach.port.ModelException.Unavailable("down") }
+        models.model = FakeLanguageModel { _, _ -> throw dev.opencoach.core.shared.ModelException.Unavailable("down") }
         enableCoach()
         call("POST", "/api/week/draft", """{"week":"2026-W49"}""")
         settle()
@@ -896,8 +896,8 @@ class WeekEndToEndTest {
         sunday.failStaleAtStartup()
         settle()
 
-        assertThat(plans.plan(user, stuck)?.status).isEqualTo(dev.opencoach.core.planner.PlanStatus.FAILED)
-        assertThat(plans.plan(user, done)?.status).isEqualTo(dev.opencoach.core.planner.PlanStatus.DRAFT)
+        assertThat(plans.plan(user, stuck)?.status).isEqualTo(dev.opencoach.core.plan.PlanStatus.FAILED)
+        assertThat(plans.plan(user, done)?.status).isEqualTo(dev.opencoach.core.plan.PlanStatus.DRAFT)
     }
 
     // ------------------------------------------------------------------------------------------------ ADR 0021 R44 move

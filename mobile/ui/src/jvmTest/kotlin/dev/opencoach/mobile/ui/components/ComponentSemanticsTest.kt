@@ -25,6 +25,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.ui.LocalLang
@@ -93,38 +95,51 @@ class ComponentSemanticsTest {
         assertEquals(ToggleableState.On, onNodeWithContentDescription("Coach. De coach denkt mee.").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ToggleableState))
     }
 
+    // #89: a stepper is ONE adjustable node (name, value, range, setProgress, the two actions); the buttons and the drawn value leave the tree.
+    private fun androidx.compose.ui.test.ComposeUiTest.stepperNode() = onNodeWithContentDescription("Minuten").fetchSemanticsNode()
+
     @Test
-    fun `a stepper at its bound drops the button from the tree and keeps the other named`() = runDesktopComposeUiTest(393, 852) {
-        setContent { GcTheme(darkOverride = false) { GcStepper("Minuten", "120", {}, null) } }
+    fun `a stepper is one adjustable node with name value range and set progress and no node of its buttons`() = runDesktopComposeUiTest(393, 852) {
+        setContent { GcTheme(darkOverride = false) { GcStepper("Minuten", "120", {}, {}) } }
         waitForIdle()
+        val cfg = stepperNode().config
+        assertEquals("120", cfg.getOrNull(SemanticsProperties.StateDescription))
+        val range = cfg.getOrNull(SemanticsProperties.ProgressBarRangeInfo)
+        assertEquals(0f..2f, range?.range)
+        assertEquals(2, range?.steps)
+        assertTrue(cfg.getOrNull(androidx.compose.ui.semantics.SemanticsActions.SetProgress) != null, "an adjustable control has SetProgress")
+        // The default (merged) tree is the spoken one: clearAndSetSemantics leaves the children out of it (they stay in the unmerged tree).
         onNodeWithContentDescription("Minuten verhogen").assertDoesNotExist()
-        onNodeWithContentDescription("Minuten verlagen").assertExists()
-        onNodeWithContentDescription("Minuten, 120").assertExists()
+        onNodeWithContentDescription("Minuten verlagen").assertDoesNotExist()
+        assertEquals(1, onAllNodes(hasContentDescription("Minuten") or SemanticsMatcher("speaks 120") { n -> n.config.getOrNull(SemanticsProperties.StateDescription) == "120" }).fetchSemanticsNodes().size, "one stop")
+        assertEquals(null, cfg.getOrNull(SemanticsProperties.LiveRegion), "no live region: iOS says the new value itself")
     }
 
     @Test
-    fun `a stepper names its buttons with the ADR 0024 words in English too`() = runDesktopComposeUiTest(393, 852) {
+    fun `a swipe moves one step in the direction of the target and at a limit nothing moves`() = runDesktopComposeUiTest(393, 852) {
+        var downs = 0
+        var ups = 0
+        setContent { GcTheme(darkOverride = false) { GcStepper("Minuten", "120", { downs++ }, null) } } // the upper end: no increment
+        waitForIdle()
+        val set = androidx.compose.ui.semantics.SemanticsActions.SetProgress
+        onNodeWithContentDescription("Minuten").performSemanticsAction(set) { it(2f) } // up at the upper end
+        onNodeWithContentDescription("Minuten").performSemanticsAction(set) { it(0f) } // down
+        onNodeWithContentDescription("Minuten").performSemanticsAction(set) { it(-37.5f) } // any target below is one step
+        assertEquals(0, ups)
+        assertEquals(2, downs, "down twice moved twice, up at the end moved nothing")
+        assertEquals(2f, stepperNode().config.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current)
+    }
+
+    @Test
+    fun `a stepper keeps its two custom actions named with the ADR 0024 words in English too`() = runDesktopComposeUiTest(393, 852) {
         setContent {
             GcTheme(darkOverride = false) {
                 CompositionLocalProvider(LocalLang provides Lang.EN) { GcStepper("Minutes", "60", {}, {}) }
             }
         }
         waitForIdle()
-        onNodeWithContentDescription("Minutes, decrease").assertExists()
-        onNodeWithContentDescription("Minutes, increase").assertExists()
-    }
-
-    @Test
-    fun `a stepper speaks its value once in one live label`() = runDesktopComposeUiTest(393, 852) {
-        setContent { GcTheme(darkOverride = false) { GcStepper("Minuten", "120", {}, {}) } }
-        waitForIdle()
-        // One node carries the value (the label "Minuten, 120"); the drawn number is not a second stop.
-        val withValue = onAllNodes(SemanticsMatcher("speaks 120") { n ->
-            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains("120") } ||
-                n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.contains("120") }
-        }, useUnmergedTree = true).fetchSemanticsNodes()
-        assertEquals(1, withValue.size, "nodes that speak the value: ${withValue.map { it.config }}")
-        assertEquals(LiveRegionMode.Polite, withValue.single().config.getOrNull(SemanticsProperties.LiveRegion))
+        val actions = onNodeWithContentDescription("Minutes").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.CustomActions).orEmpty()
+        assertEquals(listOf("Minutes, decrease", "Minutes, increase"), actions.map { it.label })
     }
 
     @Test

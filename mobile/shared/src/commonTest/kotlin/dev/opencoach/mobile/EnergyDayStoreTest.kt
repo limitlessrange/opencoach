@@ -125,6 +125,84 @@ class EnergyDayStoreTest {
         advanceUntilIdle()
     }
 
+    // ---- ADR 0048 R25 (#61): a read dropped for a write is read again once, after the last write ended ----
+
+    private val put1 = "PUT /api/energy/moments/id-1"
+    private val put2 = "PUT /api/energy/moments/id-2"
+
+    @Test
+    fun `a read dropped during a write that succeeds is read again once after the write`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.server.delays[put1] = 1000
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(100)
+        r.store.read()
+        advanceTimeBy(100)
+        assertEquals(2, r.server.count(dayLine), "the first read and the dropped one; nothing owed while the write is on its way")
+        advanceUntilIdle()
+        assertEquals(3, r.server.count(dayLine), "one read after the write ended")
+    }
+
+    @Test
+    fun `a write that fails answers its dropped read with its own one read and owes nothing to the next write`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to (500 to "{}"), put2 to saved("id-2", "NAP", "2026-12-07T13:51:00Z")))
+        r.server.delays[put1] = 1000
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceTimeBy(100)
+        r.store.read()
+        advanceUntilIdle()
+        assertEquals(3, r.server.count(dayLine), "first read, the dropped one and the failure's one read")
+        r.store.logNow(LogTarget(EnergyCategory.NAP, null))
+        advanceUntilIdle()
+        assertEquals(3, r.server.count(dayLine), "the failed write's owed read was settled by its own read: the next write adds none")
+    }
+
+    @Test
+    fun `a write that succeeds with no read dropped sends no read`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceUntilIdle()
+        assertEquals(1, r.server.count(dayLine), "only the first read: none was dropped")
+    }
+
+    @Test
+    fun `two writes at once with a dropped read send one read after the last`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z"), put2 to saved("id-2", "VISIT", "2026-12-07T13:51:00Z")))
+        r.server.delays[put1] = 1000
+        r.server.delays[put2] = 3000
+        r.store.load()
+        advanceUntilIdle()
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        r.store.logNow(LogTarget(EnergyCategory.NAP, null))
+        advanceTimeBy(100)
+        r.store.read()
+        advanceTimeBy(1500)
+        assertEquals(2, r.server.count(dayLine), "the first write ended, the second is still under way: nothing yet")
+        advanceUntilIdle()
+        assertEquals(3, r.server.count(dayLine), "one read after the last write")
+    }
+
+    @Test
+    fun `a read sent before a write that answers after it ended is read at once`() = runTest {
+        val r = rig(mapOf(dayLine to (200 to day), put1 to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))
+        r.server.delays[dayLine] = 2000
+        r.store.load()
+        advanceUntilIdle()
+        val before = r.server.count(dayLine)
+        r.store.load()
+        advanceTimeBy(100)
+        r.server.delays.remove(dayLine)
+        r.store.logNow(LogTarget(EnergyCategory.VISIT, null))
+        advanceUntilIdle()
+        assertEquals(before + 2, r.server.count(dayLine), "the slow read was dropped (sent before the write ended) and one read followed")
+    }
+
     @Test
     fun `one tap logs at now with a client id and the row appears at once`() = runTest {
         val r = rig(mapOf(dayLine to (200 to day), "PUT /api/energy/moments/id-1" to saved("id-1", "VISIT", "2026-12-07T13:50:00Z")))

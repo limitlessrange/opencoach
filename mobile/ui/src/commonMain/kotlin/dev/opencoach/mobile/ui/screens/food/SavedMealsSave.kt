@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +60,7 @@ import dev.opencoach.mobile.ui.LocalNativeNav
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcTextField
+import dev.opencoach.mobile.ui.components.gcFocusRing
 import dev.opencoach.mobile.ui.theme.Gc
 
 // "Bewaar maaltijd" on the day page (D97 2): the verb row under a slot, the result line under the slot head and the save form. Which verbs show, the ticks, the
@@ -236,7 +237,7 @@ private fun TickRowView(row: TickRow, words: List<dev.opencoach.mobile.api.Porti
     val line = remember(row.entry, lang, words) { SavedMealText.tickLine(row.entry, lang, words) }
     val stacked = Gc.a11y.accessibilitySize
     Row(
-        modifier.fillMaxWidth().heightIn(min = 44.dp)
+        modifier.fillMaxWidth().heightIn(min = 44.dp).gcFocusRing(enabled)
             .toggleable(value = row.ticked, enabled = enabled, role = Role.Checkbox, onValueChange = { onToggle() })
             .clearAndSetSemantics {
                 contentDescription = line.spoken

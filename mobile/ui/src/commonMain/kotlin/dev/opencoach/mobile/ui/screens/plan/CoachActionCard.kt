@@ -4,7 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.spokenWithoutTick
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,7 +60,7 @@ internal fun CoachActionCard(
                 )
                 if (failed && !busy) ResultLine("${lang.v4.notSaved} · ${lang.v4.retry}", rule = false)
             }
-            ActionStatus.DONE -> a.doneText?.let { Text("✓ $it", style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+            ActionStatus.DONE -> a.doneText?.let { Text("✓ $it", style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(top = 8.dp).spokenWithoutTick("✓ $it") { liveRegion = LiveRegionMode.Polite }) }
             ActionStatus.DISMISSED, ActionStatus.FAILED ->
                 a.doneText?.let { Text(it, style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
             ActionStatus.UNKNOWN -> Unit

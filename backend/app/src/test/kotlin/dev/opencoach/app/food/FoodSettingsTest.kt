@@ -1,6 +1,6 @@
 package dev.opencoach.app.food
 
-import dev.opencoach.app.config.FoodProperties
+import dev.opencoach.app.settings.FoodProperties
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

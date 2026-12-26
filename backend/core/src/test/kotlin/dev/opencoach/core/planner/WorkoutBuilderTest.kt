@@ -9,6 +9,7 @@ import dev.opencoach.core.bodycoach.ExerciseRole
 import dev.opencoach.core.bodycoach.LibraryExercise
 import dev.opencoach.core.bodycoach.LibrarySource
 import dev.opencoach.core.bodycoach.Mappings
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.bodycoach.SuggestionMode
 import dev.opencoach.core.builder.BuilderPorts
 import dev.opencoach.core.builder.Focus
@@ -20,6 +21,9 @@ import dev.opencoach.core.builder.WorkoutKind
 import dev.opencoach.core.builder.WorkoutService
 import dev.opencoach.core.builder.WorkoutStep
 import dev.opencoach.core.builder.WorkoutValidator
+import dev.opencoach.core.chat.CoachChatService
+import dev.opencoach.core.chat.FakeChatTurnStore
+import dev.opencoach.core.chat.FakeCoachMessages
 import dev.opencoach.core.coach.ActionKind
 import dev.opencoach.core.coach.ActionOutcome
 import dev.opencoach.core.coach.ActionStatus
@@ -29,21 +33,25 @@ import dev.opencoach.core.coach.FocusPayload
 import dev.opencoach.core.coach.WorkoutChangePayload
 import dev.opencoach.core.coach.WorkoutNewPayload
 import dev.opencoach.core.coach.WorkoutSchedulePayload
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ToolCall
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ToolCall
 import dev.opencoach.core.food.FakeFoodRepository
 import dev.opencoach.core.food.FakePlannedMeals
 import dev.opencoach.core.food.FakeProductSource
 import dev.opencoach.core.food.FoodProductService
 import dev.opencoach.core.food.FoodService
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FocusRepository
-import dev.opencoach.core.port.NestedTransaction
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WorkoutRepository
+import dev.opencoach.core.builder.port.FocusRepository
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.shared.NestedTransaction
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.builder.port.WorkoutRepository
 import dev.opencoach.core.weight.WeightService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -362,10 +370,10 @@ class WorkoutBuilderTest {
             world.plans, world.profiles, messages, store, actions, contexts, world.sig, FakeReads(), world.models, world.clock, ZONE,
             builder = ports.takeIf { withBuilder },
         )
-        val service = WorkoutService(workouts, focuses, world.profiles, validator, library, world.sig, inline, world.clock, ZONE)
+        val service = WorkoutService(workouts, focuses, world.profiles.changes, validator, library, { world.sig.signals(it).spots }, inline, world.clock, ZONE)
         val foodRepo = FakeFoodRepository()
         val food = FoodService(foodRepo, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), world.clock), world.clock, ZONE, world.profiles)
-        val taps = CoachActionService(actions, food, world.profiles, world.clock, ZONE, NestedTransaction { it() }, service, focuses)
+        val taps = CoachActionService(actions, food, world.profiles.changes, world.clock, ZONE, NestedTransaction { it() }, service, focuses)
         return Setup(world, model, chat, actions, workouts, focuses, taps, service, contexts)
     }
 
@@ -715,6 +723,20 @@ class WorkoutBuilderTest {
 
         assertThat(nl.steps[0]).matches { it.photos == 2 && it.instructions == listOf("Stap een van Hamstring_Stretch.") }
         assertThat(en.steps[0].instructions).containsExactly("Step one of Hamstring_Stretch in English.")
+    }
+
+    @Test
+    fun `without a language asked every workout is in the language of the profile, and in Dutch without a profile`() {
+        val s = setup(call("noop", "{}"))
+        repeat(2) { stored(s) }
+        val first = s.workouts.of(TEST_USER).first().id
+        fun instructions() = (s.service.list(TEST_USER) + checkNotNull(s.service.get(TEST_USER, first))).map { it.steps[0].instructions.single() }
+
+        s.world.profiles.rows[TEST_USER] = s.world.profiles.rows.getValue(TEST_USER).copy(language = "en")
+        assertThat(instructions()).hasSize(3).containsOnly("Step one of Hamstring_Stretch in English.")
+
+        s.world.profiles.rows.remove(TEST_USER)
+        assertThat(instructions()).hasSize(3).containsOnly("Stap een van Hamstring_Stretch.")
     }
 
     @Test

@@ -8,7 +8,7 @@ import dev.opencoach.core.energy.EnergyConsentRequiredException
 import dev.opencoach.core.energy.StartScreen
 import dev.opencoach.core.garmin.GarminConnectedException
 import dev.opencoach.core.garmin.GarminMode
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

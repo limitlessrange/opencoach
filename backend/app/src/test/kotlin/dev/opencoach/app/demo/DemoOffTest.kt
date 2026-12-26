@@ -59,7 +59,7 @@ class DemoOffTest {
         exit.statuses.clear()
         job.restart()
         assertThat(exit.statuses).isEmpty()
-        assertThat(context.getBean(dev.opencoach.app.config.DemoProperties::class.java).enabled).isFalse()
+        assertThat(context.getBean(dev.opencoach.app.settings.DemoProperties::class.java).enabled).isFalse()
     }
 
     @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)

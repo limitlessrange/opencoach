@@ -3,8 +3,8 @@ package dev.opencoach.core.coach
 import dev.opencoach.core.builder.StepDiff
 import dev.opencoach.core.builder.WorkoutKind
 import dev.opencoach.core.builder.WorkoutStep
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
 import java.time.DayOfWeek
 import java.time.LocalTime
 import dev.opencoach.core.food.EstimatedItem
@@ -348,7 +348,7 @@ class CoachActionWordsTest {
 
     @Test
     fun `a workout status card names the workout and its day and the new status`() {
-        val p = WorkoutStatusPayload(7, "Rustige duurloop", LocalDate.parse("2026-11-28"), dev.opencoach.core.planner.WorkoutStatus.SKIPPED)
+        val p = WorkoutStatusPayload(7, "Rustige duurloop", LocalDate.parse("2026-11-28"), dev.opencoach.core.plan.WorkoutStatus.SKIPPED)
 
         assertThat(card(p).title).isEqualTo("Training bijwerken · Rustige duurloop, 28 november")
         assertThat(card(p).lines).containsExactly("Overgeslagen")
@@ -395,7 +395,7 @@ class CoachActionWordsTest {
         val payloads = listOf(
             JournalPayload(LocalDate.parse("2026-11-30"), dev.opencoach.core.journal.JournalItem.PHYSIO, LocalTime.of(9, 5), listOf(dev.opencoach.core.model.BodyPart.KNEE_LEFT)),
             JournalPayload(LocalDate.parse("2026-11-29"), dev.opencoach.core.journal.JournalItem.ALCOHOL, null, emptyList()),
-            WorkoutStatusPayload(7, "Duurloop", LocalDate.parse("2026-11-28"), dev.opencoach.core.planner.WorkoutStatus.DONE),
+            WorkoutStatusPayload(7, "Duurloop", LocalDate.parse("2026-11-28"), dev.opencoach.core.plan.WorkoutStatus.DONE),
             FoodEditPayload(9, snapshot, FoodPatch(1.0, FoodUnit.GRAM, 160.5, 8.0, null, 5.0, FoodSlot.SNACK), snapshot.copy(amount = 1.0, kcal = 160.5, slot = FoodSlot.SNACK)),
             FoodEditPayload(9, snapshot.copy(proteinG = null), FoodPatch(null, null, null, null, null, null, FoodSlot.DINNER), snapshot.copy(slot = FoodSlot.DINNER)),
             FoodDeletePayload(9, snapshot),

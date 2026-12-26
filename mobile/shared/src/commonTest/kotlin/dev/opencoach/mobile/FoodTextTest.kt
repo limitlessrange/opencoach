@@ -307,6 +307,20 @@ class FoodTextTest {
     }
 
     @Test
+    fun `the sparse grip says too short only for the reason SHORT`() {
+        val target = foodDay(Fixtures.foodTargetSparse).target!!
+        fun key(reason: String?, state: WeightGripState = WeightGripState.SPARSE) = FoodText.gripKey(target.copy(weightGrip = WeightGrip(state, 4, reason)))
+        assertEquals("target.grip.SPARSE.SHORT", key("SHORT"))
+        assertEquals("target.grip.SPARSE", key("FEW"))
+        assertEquals("target.grip.SPARSE", key(null), "an older server sends no reason")
+        assertEquals("target.grip.SPARSE", key("SOMETHING_NEW"), "a word this app does not know")
+        assertEquals("target.grip.NOISY", key("SHORT", WeightGripState.NOISY), "the reason belongs to SPARSE only")
+        val lines = FoodText.learnLines(target.copy(weightGrip = WeightGrip(WeightGripState.SPARSE, 4, "SHORT")), history(Fixtures.foodHistoryNone), nl)
+        assertTrue(FoodText.nb(nl.food["target.grip.SPARSE.SHORT"]) in lines, "the sentence of the reason is on the page")
+        assertTrue(FoodText.nb(nl.food["target.grip.SPARSE"]) !in lines)
+    }
+
+    @Test
     fun `the grip line shows for SPARSE and NOISY and not for OK UNKNOWN or an older server`() {
         val base = history(Fixtures.foodHistoryNone)
         fun lines(json: String, lang: Lang = nl) = FoodText.learnLines(foodDay(json).target, base, lang)

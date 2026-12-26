@@ -3,7 +3,7 @@ package dev.opencoach.core.checkin
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.CheckinRepository
+import dev.opencoach.core.checkin.port.CheckinRepository
 import java.time.LocalDate
 import java.util.SortedMap
 

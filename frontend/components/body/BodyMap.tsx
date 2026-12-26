@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from "react";
 import {
   HANDS,
   HEAD,
@@ -20,6 +20,7 @@ import {
 import type { Box } from "./body-geometry";
 import type { BodyKind, BodySeverity, OpenPart, TodayEntry } from "@/lib/api";
 import { Note } from "@/components/Note";
+import { Chevron } from "@/components/ui/Chevron";
 import { useT } from "@/components/i18n/LangProvider";
 import { formatDayShort, formatWeekdayShort } from "@/lib/format";
 import { T } from "@/lib/i18n";
@@ -84,6 +85,8 @@ interface Props {
   /** Extra class on the root, for per-direction sizing and placement. */
   className?: string;
   heading?: string;
+  /** The page's own title says it already ("Er doet iets pijn"): the heading stays for a screen reader only. */
+  headingHidden?: boolean;
   headingLevel?: 2 | 3;
 }
 
@@ -93,14 +96,7 @@ const describe = (e: Mark | undefined) => {
   const h = T().home;
   return e ? `${h.kind[e.kind]}, ${h.severity[e.severity]}` : h.map.nothingMarked;
 };
-const SEV_N: Record<BodySeverity, number> = { MILD: 1, MODERATE: 2, BAD: 3 };
 const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-/** Overview figure: about 1.5 px per drawing unit at phone width. Zoom: as big as the 328 x 560 px window allows. */
-const OVERVIEW_PX = 1.5;
-export const ZOOM_MAX_W = 328;
-export const ZOOM_MAX_H = 560;
-export const zoomScale = (r: Region) => Math.min(ZOOM_MAX_W / r.box.w, ZOOM_MAX_H / r.box.h);
 
 const WIDE = "(min-width: 64rem)";
 const hasMq = () => typeof window !== "undefined" && typeof window.matchMedia === "function";
@@ -112,34 +108,39 @@ const subscribeWide = (cb: () => void) => {
 };
 const getWide = () => hasMq() && window.matchMedia(WIDE).matches;
 
-/** Kind patterns (stiff = lines, pain = dots, sore = plain) for one scale, per severity so the mark contrasts. */
-function Patterns({ prefix, px }: { prefix: string; px: number }) {
-  const s = 5.5 / px; // about 5.5 px between marks at any zoom
-  const w = 1.1 / px;
-  return (
-    <>
-      {[1, 2, 3].map((n) => (
-        <g key={n}>
-          <pattern id={`${prefix}-stiff-${n}`} patternUnits="userSpaceOnUse" width={s} height={s} patternTransform="rotate(45)">
-            <line x1={0} y1={0} x2={0} y2={s} className={`bm-mark-${n}`} strokeWidth={w * 1.3} />
-          </pattern>
-          <pattern id={`${prefix}-pain-${n}`} patternUnits="userSpaceOnUse" width={s} height={s}>
-            <circle cx={s / 2} cy={s / 2} r={w * 1.25} className={`bm-dot-${n}`} />
-          </pattern>
-        </g>
-      ))}
-    </>
-  );
+/** The drawing units a figure shows (its viewBox), and how far beside a muscle a tap still counts for it: a finger on a half-width figure. */
+const FIGURE = { x: 10, y: 4, w: 180, h: 434 };
+const SLOP = 10; // as the app's SpotAddPage
+
+/** The shape nearest to a point of a figure, within SLOP drawing units of its box (inside several boxes: the nearest centre); undefined beside the body. */
+export function nearestShape(view: View, x: number, y: number): Shape | undefined {
+  const away = (b: Box) =>
+    Math.hypot(Math.max(b.x - x, 0, x - b.x - b.w), Math.max(b.y - y, 0, y - b.y - b.h)) + Math.hypot(b.x + b.w / 2 - x, b.y + b.h / 2 - y) / 1000;
+  let best: Shape | undefined;
+  let least = SLOP;
+  for (const s of SHAPES) {
+    const d = s.view === view ? away(s.box) : Infinity;
+    if (d < least) [best, least] = [s, d];
+  }
+  return best;
 }
 
-/** A 16 px sample of how a logged part is drawn: fill = severity, pattern = kind, outline weight = severity. */
-function Swatch({ entry, prefix }: { entry: Mark; prefix: string }) {
-  const n = SEV_N[entry.severity];
+/** A 16 px sample of how a logged part is drawn: outline = licht, hatch = matig, solid = ernstig. The kind is in the words beside it. */
+function Swatch({ entry }: { entry: Mark }) {
   return (
     <svg className="bm-swatch" viewBox="0 0 18 18" aria-hidden="true">
       <rect x={2} y={2} width={14} height={14} rx={4} className="bm-swatch-fill" data-severity={lc(entry.severity)} />
-      {entry.kind !== "SORE" && <rect x={2} y={2} width={14} height={14} rx={4} fill={`url(#${prefix}-sw-${lc(entry.kind)}-${n})`} />}
       <rect x={2} y={2} width={14} height={14} rx={4} className="bm-swatch-line" data-severity={lc(entry.severity)} />
+    </svg>
+  );
+}
+
+/** The sample of a picked muscle ("Where?"), as the map draws it, with a check so it never rests on colour alone (#320). */
+function PickedSwatch() {
+  return (
+    <svg className="bm-swatch" data-picked viewBox="0 0 18 18" aria-hidden="true">
+      <rect x={2} y={2} width={14} height={14} rx={4} className="bm-picked-box" />
+      <path d="M5.5 9.5 8 12l4.5-5.5" className="bm-picked-check" />
     </svg>
   );
 }
@@ -165,6 +166,7 @@ export function BodyMap({
   initialZoom,
   className = "",
   heading,
+  headingHidden = false,
   headingLevel = 2,
 }: Props) {
   const h = useT().home;
@@ -173,7 +175,6 @@ export function BodyMap({
   const todayRated = new Set(entries.filter((e) => e.kind).map((e) => e.part));
   const [failed, setFailed] = useState(false);
   const startRegion = initialZoom ? regionById(initialZoom) : undefined;
-  const [view, setView] = useState<View>(startRegion?.view ?? "back");
   const [zoom, setZoom] = useState<string | null>(startRegion?.id ?? null);
   const [open, setOpen] = useState<string | null>(null);
   const [kind, setKind] = useState<BodyKind | null>(null);
@@ -206,7 +207,6 @@ export function BodyMap({
 
   function zoomTo(r: Region, then: "zoom" | "picker" = "zoom") {
     setZoom(r.id);
-    setView(r.view);
     pendingFocus.current = then;
   }
 
@@ -280,22 +280,41 @@ export function BodyMap({
     else zoomTo(r);
   }
 
+  /** A region's own button: Enter, Space, or the click a screen reader or switch sends (a mouse never hits it). */
+  function openRegion(r: Region) {
+    if (r.parts.length === 1) openPart(r.parts[0], r.view);
+    else zoomTo(r);
+  }
+
   function regionKey(ev: KeyboardEvent, r: Region) {
     if (ev.key === "Enter" || ev.key === " ") {
       ev.preventDefault();
-      if (r.parts.length === 1) openPart(r.parts[0], r.view);
-      else zoomTo(r);
+      openRegion(r);
     }
   }
 
   const marked = PARTS.filter((p) => log[p.id]);
   const shown = hover ?? (focusRegion ? null : open);
 
-  const shapeEls = (v: View, prefix: string, inZoom: Region | undefined) =>
-    SHAPES.filter((s) => s.view === v && (!inZoom || overlaps(s.box, inZoom.box))).map((s, i) => {
+  /** A tap on a figure beside every muscle: the nearest one, as in the app (a finger is wider than a wrist on a half-width figure). */
+  function tapBeside(ev: MouseEvent<SVGSVGElement>, v: View) {
+    if ((ev.target as Element).closest(".bm-muscle")) return; // the muscle's own tap
+    const box = ev.currentTarget.getBoundingClientRect();
+    if (box.width === 0 || box.height === 0) return;
+    const s = nearestShape(v, FIGURE.x + ((ev.clientX - box.left) / box.width) * FIGURE.w, FIGURE.y + ((ev.clientY - box.top) / box.height) * FIGURE.h);
+    if (s) tap(s);
+  }
+
+  /**
+   * A marked muscle is drawn after its neighbours and the open one last, so its outline is whole (for licht the outline is the only sign). In a zoomed
+   * region only its own muscles come forward: a marked neighbour is quiet there and takes no tap, so it must not cover one that does.
+   */
+  const layer = (s: Shape, inZoom: Region | undefined) =>
+    inZoom && !inZoom.parts.includes(s.id) ? 0 : open === s.id ? 2 : log[s.id] || picked.has(s.id) || highlights.has(s.id) ? 1 : 0;
+  const shapeEls = (v: View, inZoom: Region | undefined) =>
+    SHAPES.filter((s) => s.view === v && (!inZoom || overlaps(s.box, inZoom.box))).map((s, i) => ({ s, i })).sort((a, b) => layer(a.s, inZoom) - layer(b.s, inZoom)).map(({ s, i }) => {
       const e = log[s.id];
       const member = inZoom ? inZoom.parts.includes(s.id) : true;
-      const n = e ? SEV_N[e.severity] : 0;
       const inFocus = !inZoom && focusRegion ? regionById(focusRegion)?.parts.includes(s.id) && regionById(focusRegion)?.view === v : false;
       return (
         <g
@@ -318,7 +337,6 @@ export function BodyMap({
           {s.fibres.map((d, k) => (
             <path key={k} d={d} className="bm-fibre" />
           ))}
-          {e && e.kind !== "SORE" && member && <path d={s.d} className="bm-kind" fill={`url(#${prefix}-${lc(e.kind)}-${n})`} />}
           <path d={s.d} className="bm-line" />
         </g>
       );
@@ -334,16 +352,13 @@ export function BodyMap({
     </g>
   );
 
+  // front and back side by side, as in the app: no switch hides half of the body (#210)
   const figure = (v: View) => {
-    const prefix = `${uid}-${v}`;
     return (
-      <figure className={`bm-figure bm-fig-${v}`} data-active={view === v || undefined}>
-        <svg viewBox="10 4 180 434" className="bm-svg" role="group" aria-label={m.figureLabel(v)}>
-          <defs>
-            <Patterns prefix={prefix} px={OVERVIEW_PX} />
-          </defs>
+      <figure className={`bm-figure bm-fig-${v}`}>
+        <svg viewBox={`${FIGURE.x} ${FIGURE.y} ${FIGURE.w} ${FIGURE.h}`} className="bm-svg" role="group" aria-label={m.figureLabel(v)} onClick={(ev) => tapBeside(ev, v)}>
           {silhouette}
-          <g aria-hidden="true">{shapeEls(v, prefix, undefined)}</g>
+          <g aria-hidden="true">{shapeEls(v, undefined)}</g>
           {ZOOM_REGIONS.filter((r) => r.view === v).map((r) => {
             const hits = r.parts.filter((p) => log[p]);
             return (
@@ -362,6 +377,10 @@ export function BodyMap({
                 onFocus={() => setFocusRegion(r.id)}
                 onBlur={() => setFocusRegion((f) => (f === r.id ? null : f))}
                 onKeyDown={(ev) => regionKey(ev, r)}
+                onClick={(ev) => {
+                  ev.stopPropagation(); // not a tap beside a muscle
+                  openRegion(r);
+                }}
               />
             );
           })}
@@ -376,20 +395,47 @@ export function BodyMap({
   };
 
   const zoomFigure = (r: Region) => {
-    const prefix = `${uid}-z`;
     const { x, y, w, h } = r.box;
     return (
       <figure className="bm-zoom" style={{ ["--ar" as string]: `${w / h}` }}>
         <svg viewBox={`${x} ${y} ${w} ${h}`} className="bm-svg" aria-hidden="true" key={r.id}>
-          <defs>
-            <Patterns prefix={prefix} px={zoomScale(r)} />
-          </defs>
           {silhouette}
-          {shapeEls(r.view, prefix, r)}
+          {shapeEls(r.view, r)}
         </svg>
       </figure>
     );
   };
+
+  const markedList = labels && (
+    <div className="bm-marked">
+      <p className="bm-marked-title">{m.marked}</p>
+      {marked.length === 0 ? (
+        <p className="bm-none">{m.markedNone}</p>
+      ) : (
+        <ul>
+          {marked.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                onClick={() => openPart(p.id)}
+                data-marked-part={p.id}
+                className="bm-marked-item"
+                onPointerEnter={() => setHover(p.id)}
+                onPointerLeave={() => setHover((h) => (h === p.id ? null : h))}
+              >
+                <Swatch entry={log[p.id]} />
+                <span className="bm-marked-name">{p.name}</span>
+                <span className="bm-marked-meta">
+                  {m.markedMeta(describe(log[p.id]), sinceLabel(log[p.id].since))}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="bm-key">{m.key}</p>
+    </div>
+  );
 
   const readout = shown ? `${partName(shown)}${partInfo(shown)?.plain ? ` (${partInfo(shown)?.plain})` : ""}: ${describe(log[shown])}` : "";
   const ZH = headingLevel === 2 ? "h3" : "h4";
@@ -410,7 +456,6 @@ export function BodyMap({
     >
       <svg className="bm-defs" aria-hidden="true" focusable="false">
         <defs>
-          <Patterns prefix={`${uid}-sw`} px={1} />
           {/* v2 §7 SeverityMark on the map: matig = a diagonal ink hatch (licht = outline, ernstig = solid ink). */}
           <pattern id="bm-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="4" height="4" className="bm-hatch-bg" />
@@ -418,18 +463,7 @@ export function BodyMap({
           </pattern>
         </defs>
       </svg>
-      <div className="bm-head-row">
-        <H id={`${uid}-h`} className="bm-title">{heading ?? m.heading}</H>
-        {!zoom && (
-          <div className="bm-switch" role="group" aria-label={m.view}>
-            {(["front", "back"] as View[]).map((v) => (
-              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>
-                {v === "front" ? m.front : m.back}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      <H id={`${uid}-h`} className={headingHidden ? "ui-sr" : "bm-title"}>{heading ?? m.heading}</H>
 
       <div className="bm-stage">
         <div className="bm-figures-col">
@@ -459,7 +493,7 @@ export function BodyMap({
                         onFocus={() => setHover(id)}
                         onBlur={() => setHover((h) => (h === id ? null : h))}
                       >
-                        {e ? <Swatch entry={e} prefix={uid} /> : <span className="bm-swatch" data-picked={picked.has(id) || undefined} aria-hidden="true" />}
+                        {e ? <Swatch entry={e} /> : picked.has(id) ? <PickedSwatch /> : <span className="bm-swatch" aria-hidden="true" />}
                         <span className="bm-chip-name">{p?.name}</span>
                         <span className="bm-chip-state">{pick ? (picked.has(id) ? m.selectedState : p?.plain ?? "") : e ? describe(e) : p?.plain ?? ""}</span>
                       </button>
@@ -493,7 +527,7 @@ export function BodyMap({
                   {PARTS.filter((p) => picked.has(p.id)).map((p) => (
                     <li key={p.id}>
                       <button type="button" className="bm-marked-item" onClick={() => pick.onToggle(p.id)} aria-label={m.removeLabel(p.name)}>
-                        <span className="bm-swatch" data-picked aria-hidden="true" />
+                        <PickedSwatch />
                         <span className="bm-marked-name">{p.name}</span>
                       </button>
                     </li>
@@ -537,36 +571,7 @@ export function BodyMap({
               </div>
             </div>
           ) : (
-            labels && (
-              <div className="bm-marked">
-                <p className="bm-marked-title">{m.marked}</p>
-                {marked.length === 0 ? (
-                  <p className="bm-none">{m.markedNone}</p>
-                ) : (
-                  <ul>
-                    {marked.map((p) => (
-                      <li key={p.id}>
-                        <button
-                          type="button"
-                          onClick={() => openPart(p.id)}
-                          data-marked-part={p.id}
-                          className="bm-marked-item"
-                          onPointerEnter={() => setHover(p.id)}
-                          onPointerLeave={() => setHover((h) => (h === p.id ? null : h))}
-                        >
-                          <Swatch entry={log[p.id]} prefix={uid} />
-                          <span className="bm-marked-name">{p.name}</span>
-                          <span className="bm-marked-meta">
-                            {m.markedMeta(describe(log[p.id]), sinceLabel(log[p.id].since))}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="bm-key">{m.key}</p>
-              </div>
-            )
+            region && markedList
           )}
           {flagged.length > 0 && (
             <div className="bm-flags">
@@ -582,7 +587,10 @@ export function BodyMap({
       </div>
 
       <details className="bm-list">
-        <summary>{m.listSummary(PARTS.length)}</summary>
+        <summary>
+          <span>{m.listSummary(PARTS.length)}</span>
+          <Chevron />
+        </summary>
         <ul>
           {MUSCLES.map((mu) => (
             <li key={mu.key} className="bm-list-row" data-single={mu.single || undefined}>
@@ -604,6 +612,8 @@ export function BodyMap({
           ))}
         </ul>
       </details>
+      {/* under the whole body the list comes first: it is the way in for who cannot aim (#210); beside a zoomed region the marks stand in its column */}
+      {!pick && !open && !region && markedList}
     </section>
   );
 }

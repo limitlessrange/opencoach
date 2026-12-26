@@ -2,7 +2,7 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.ProgressSnapshot
-import dev.opencoach.core.port.ProgressSnapshotRepository
+import dev.opencoach.core.sync.port.ProgressSnapshotRepository
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate

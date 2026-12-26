@@ -21,6 +21,17 @@ describe("page layout CSS", () => {
   });
 });
 
+// #216: at 200 % text a 228 px column cut "OpenCoach" and "Instellingen". The column grows with the text, and what stands beside it follows.
+describe("the sidebar's column", () => {
+  const weekCss = readFileSync(join(__dirname, "../components/week/week.css"), "utf8");
+  it("is 228 px at the default size, grows with the text, and the week's bar starts where it ends", () => {
+    const [, px, sign, rem] = /--rail: calc\((\d+)px \+ (\d+) \* var\(--gl\) \+ (\d+)rem\)/.exec(css) ?? [];
+    expect(Number(px) + Number(sign) + Number(rem) * 16).toBe(228); // --gl is 1 px at the default size (signSize.test.ts)
+    expect(uiCss).toMatch(/\.ui-shell \{ display: grid; grid-template-columns: var\(--rail\) minmax\(0, 1fr\); \}/);
+    expect(weekCss).toMatch(/\.wk-bar \{ left: var\(--rail\); \}/);
+  });
+});
+
 const dayCss = readFileSync(join(__dirname, "../components/dashboard/day.css"), "utf8");
 const metricsCss = readFileSync(join(__dirname, "../components/dashboard/metrics.css"), "utf8");
 
@@ -100,14 +111,15 @@ describe("shared shell (app/ui.css)", () => {
     expect(uiCss).toMatch(/\n  \.ui-content \{ padding-bottom: calc\(var\(--dock-h\) \+ 20px\); \}/); // room above the dock
     expect(rule(".ui-tabs")).not.toMatch(/box-shadow|border-radius/);
     expect(uiCss).toMatch(/\.ui-tabs a\[aria-current\] \{[^}]*background: var\(--accent\); color: var\(--on-accent\);[^}]*font-weight: 640/); // v5 §2.7: the selected tab is the accent fill
-    expect(rule(".ui-tabs a")).toMatch(/min-height: max\(52px, var\(--tap-min\)\)/);
+    expect(rule(".ui-tabs a")).toMatch(/min-height: var\(--tab-h\)/);
+    expect(css).toMatch(/--tab-h: max\(52px, var\(--tap-min\), calc\(10px \+ 24 \* var\(--gl\) \+ 1\.1 \* min\(var\(--fs-tab\), 4\.75vw\)\)\);/); // #314: the icon and a much bigger word fit in the pill
     expect(rule(".ui-tabs a")).toMatch(/font-size: var\(--fs-tab\)/); // 11 px, 16 px with large text (ADR 0034 section 1.5)
     expect(css).toMatch(/--fs-tab: 0\.6875rem;/);
   });
 
   it("turns the same nav into the floating 220 px sidebar from 700 px with a wordmark, and hides the corner Settings button there", () => {
-    const side = /@media \(min-width: 700px\)\s*\{([\s\S]*?)\n\}/.exec(uiCss)?.[1] ?? "";
-    expect(side).toMatch(/\.ui-shell \{[^}]*grid-template-columns: 228px/);
+    const side = /@media \(min-width: 43\.75rem\)\s*\{([\s\S]*?)\n\}/.exec(uiCss)?.[1] ?? "";
+    expect(side).toMatch(/\.ui-shell \{[^}]*grid-template-columns: var\(--rail\)/);
     expect(side).toMatch(/\.ui-nav \{[^}]*position: sticky/);
     expect(side).toMatch(/\.ui-nav \{[^}]*margin: 8px 0 8px 8px/);
     expect(side).toMatch(/\.ui-nav \{[^}]*border-radius: var\(--r-sheet\)/);

@@ -5,8 +5,8 @@ import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.FakeDashboardInputs
 import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.insights.FakeInsightsQueries
-import dev.opencoach.core.insights.Strength
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Strength
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository

@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,8 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.StrengthAdvice
 import dev.opencoach.mobile.api.StrengthExercise
@@ -45,8 +43,11 @@ import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.SectionHeader
 import dev.opencoach.mobile.ui.components.SkeletonPanels
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.screens.coach.BodyForYouSection
+import dev.opencoach.mobile.ui.components.FailedRetry
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 
 /**
  * Kracht (ADR 0015 section 6, design v4): the open advice with Gedaan (outline) and Negeren (text), then the exercises,
@@ -130,26 +131,28 @@ internal fun AdviceList(store: StrengthStore, advice: List<StrengthAdvice>) {
 }
 
 @Composable
-private fun AdviceBlock(a: StrengthAdvice, failed: Boolean, onDone: () -> Unit, onDismiss: () -> Unit, onRetry: () -> Unit) {
+internal fun AdviceBlock(a: StrengthAdvice, failed: Boolean, onDone: () -> Unit, onDismiss: () -> Unit, onRetry: () -> Unit) {
     val lang = LocalLang.current
     val t = lang.strength
     val c = Gc.colors
     val m = remember(a, lang) { StrengthText.advice(a, lang) }
     Column(Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.s16, vertical = Gc.spacing.s12)) {
-        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = m.spoken }) {
+        Column(Modifier.spokenOnce(m.spoken)) {
             Text(m.head, style = Gc.type.subhead, color = c.ink2)
             Text(m.change, style = Gc.type.takeaway, color = c.ink, modifier = Modifier.padding(top = 2.dp))
             if (m.why.isNotEmpty()) Text(m.why, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
         }
-        Row(Modifier.padding(top = Gc.spacing.s12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+        // At an accessibility size the two buttons stand under each other, on the left edge (#327).
+        if (Gc.a11y.accessibilitySize) Column(Modifier.padding(top = Gc.spacing.s12), horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
+            OutlineAction(t.done, onDone)
+            // "Negeren" is the word of a button too: at most the button size ("Gedaan" is 40 in its outline), and it starts at the edge, not 12 in.
+            TextAction(t.dismiss, onDismiss, style = Gc.type.subheadRegular.inShape(), flush = true)
+        } else Row(Modifier.padding(top = Gc.spacing.s12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {
             OutlineAction(t.done, onDone)
             TextAction(t.dismiss, onDismiss)
         }
         if (failed) {
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${t.notSaved} · ", style = Gc.type.footnote, color = c.ink)
-                TextAction(t.retry, onRetry, style = Gc.type.footnoteStrong)
-            }
+            FailedRetry(t.notSaved, Modifier.padding(top = 2.dp), polite = false) { flush -> TextAction(t.retry, onRetry, style = Gc.type.footnoteStrong, flush = flush) }
         }
     }
 }
@@ -159,16 +162,17 @@ private fun AdviceBlock(a: StrengthAdvice, failed: Boolean, onDone: () -> Unit, 
 private fun OutlineAction(text: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = Gc.spacing.target).widthIn(min = 96.dp).clip(Gc.shapes.control).border(BorderStroke(1.dp, Gc.colors.edge), Gc.shapes.control)
-            .gcClickable(role = Role.Button, onClick = onClick).padding(horizontal = Gc.spacing.s16),
+            .gcClickable(role = Role.Button, shape = Gc.shapes.control, onClick = onClick).padding(horizontal = Gc.spacing.s16),
         contentAlignment = Alignment.Center,
-    ) { Text(text, style = Gc.type.subhead, color = Gc.colors.ink) }
+    ) { Text(text, style = Gc.type.subhead.inShape(), color = Gc.colors.ink) }
 }
 
 /** Negeren / Opnieuw: ink text, 44 pt target, no fill. */
 @Composable
-internal fun TextAction(text: String, onClick: () -> Unit, style: androidx.compose.ui.text.TextStyle = Gc.type.subheadRegular) {
+internal fun TextAction(text: String, onClick: () -> Unit, style: androidx.compose.ui.text.TextStyle = Gc.type.subheadRegular, flush: Boolean = false) {
+    // [flush]: the word starts at the edge of the column it stands in (under a name, or under another button), the 44 pt height stays.
     Box(
-        Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button, onClick = onClick).padding(horizontal = Gc.spacing.s12),
+        Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button, onClick = onClick).padding(horizontal = if (flush) 0.dp else Gc.spacing.s12),
         contentAlignment = Alignment.Center,
     ) { Text(text, style = style, color = Gc.colors.ink) }
 }
@@ -188,14 +192,13 @@ private fun PinnedRow(e: StrengthExercise, onClick: () -> Unit) {
     val m = remember(e, lang) { StrengthText.pinnedRow(e, lang) }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(PINNED_ROW_TAG + e.exerciseKey).gcClickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = m.spoken }
+            .spokenOnce(m.spoken)
             .padding(horizontal = Gc.spacing.s16, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(m.label, style = Gc.type.bodyStrong, color = c.ink)
-            // The estimate uses the uncapped subhead role (`subhead` stops growing at AX3, so at AX5 it was smaller than the recent line).
-            m.e1rm?.let { Text(it, style = Gc.type.subheadRegular.copy(fontWeight = FontWeight(600)), color = c.ink, modifier = Modifier.padding(top = 2.dp)) }
+            m.e1rm?.let { Text(it, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink, modifier = Modifier.padding(top = 2.dp)) }
             if (m.recent.isNotEmpty()) {
                 if (Gc.a11y.accessibilitySize) m.recent.forEach { Text(it, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 2.dp)) }
                 else Text(m.recent.joinToString("${Char(0xA0)}· "), style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 2.dp))
@@ -207,22 +210,24 @@ private fun PinnedRow(e: StrengthExercise, onClick: () -> Unit) {
 
 /** One exercise: name, "18 kg", sessions and trend, "Voorstel open"; ends in › (at least 56 pt). */
 @Composable
-private fun ExerciseRow(e: StrengthExercise, onClick: () -> Unit) {
+internal fun ExerciseRow(e: StrengthExercise, onClick: () -> Unit) {
     val lang = LocalLang.current
     val c = Gc.colors
     val m = remember(e, lang) { StrengthText.exerciseRow(e, lang) }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = m.spoken }
+            .spokenOnce(m.spoken)
             .padding(horizontal = Gc.spacing.s16, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(m.label, style = Gc.type.bodyStrong, color = c.ink)
+            // At an accessibility size the weight stands under the name (#327): beside it the name was a column of one word.
+            if (Gc.a11y.accessibilitySize) Text(m.top, style = Gc.type.subhead, color = c.ink)
             Text(m.meta, style = Gc.type.footnote, color = c.ink2)
             m.adviceOpen?.let { Text(it, style = Gc.type.footnoteStrong, color = c.ink) }
         }
-        Text(m.top, style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(start = Gc.spacing.s12))
+        if (!Gc.a11y.accessibilitySize) Text(m.top, style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(start = Gc.spacing.s12))
         Text("›", style = Gc.type.takeaway, color = c.ink3, modifier = Modifier.padding(start = Gc.spacing.s12))
     }
 }

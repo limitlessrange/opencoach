@@ -16,7 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
@@ -61,6 +61,9 @@ fun bottomClearance(safeDrawing: WindowInsets, ime: WindowInsets, density: Densi
 
 /** Debug: a sub-page to open at start (launch argument `-initialDetail`: a workout id or an effect card id). */
 val LocalInitialDetail = compositionLocalOf<String?> { null }
+
+/** #90: under the native shell, the shell says the domain switcher stands in the page (not in the bar); see `SwitcherPlace`. */
+val LocalDomainSwitcherInPage = compositionLocalOf { false }
 
 /** Debug: the scroll offset a page starts at (launch argument `-initialScroll`, for screenshots of long pages). */
 val LocalInitialScroll = compositionLocalOf { 0 }

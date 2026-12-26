@@ -7,12 +7,14 @@ import dev.opencoach.mobile.api.SyncRun
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.text.OnboardingText
+import dev.opencoach.mobile.text.Strip
 import dev.opencoach.mobile.text.StripInput
 import dev.opencoach.mobile.text.StripKind
 import dev.opencoach.mobile.text.StripWhere
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -28,7 +30,8 @@ class OnboardingTextTest {
         running: Boolean = false,
         lastRun: SyncRun? = null,
         where: StripWhere = StripWhere.FLOW,
-    ) = StripInput(mode, backfill, running, lastRun, where)
+        never: Boolean = false,
+    ) = StripInput(mode, backfill, running, lastRun, where, never)
 
     private fun strip(i: StripInput) = OnboardingText.strip(Lang.NL, i)
     private val failedRun = SyncRun(1, "MANUAL", "FAILED", "2026-12-05T09:00:00Z")
@@ -146,6 +149,113 @@ class OnboardingTextTest {
         assertTrue(OnboardingText.stripShown(strip(flowDone), flowDone, false), "the flow draws every connected state")
         val none = input(null, GarminMode.NONE, where = StripWhere.TODAY)
         assertFalse(OnboardingText.stripShown(strip(none), none, true))
+    }
+
+    // ---- ADR 0048 R22 (#54): nothing was ever fetched and the first sync is not active ----
+
+    private fun never(backfill: Backfill?, running: Boolean = false, lastRun: SyncRun? = null, mode: GarminMode = GarminMode.CONNECTED, where: StripWhere = StripWhere.TODAY) =
+        input(backfill, mode, running, lastRun, where, never = true)
+
+    private fun waiting(i: StripInput): Strip {
+        val s = assertNotNull(strip(i))
+        assertEquals(StripKind.WAITING, s.kind)
+        assertEquals(Lang.NL.onboarding["strip.waiting"], s.line)
+        assertNull(s.sub, "no sub line")
+        assertEquals(0, s.ticks, "no ticks")
+        assertEquals(0, s.filled)
+        assertFalse(s.announce)
+        return s
+    }
+
+    @Test
+    fun `a server whose sync is off and that never ran shows the waiting line`() {
+        val i = never(null)
+        waiting(i)
+        assertTrue(OnboardingText.stripShown(strip(i), i, false))
+        assertTrue(OnboardingText.stripOwnsFetching(strip(i), i, true))
+    }
+
+    @Test
+    fun `a backfill that is not active and not complete with no run shows the waiting line`() {
+        val i = never(b(daysIn = 0, withData = 0, active = false))
+        waiting(i)
+        assertTrue(OnboardingText.stripShown(strip(i), i, false))
+    }
+
+    @Test
+    fun `a failed last run of a day with nothing fetched is the failed strip without ticks when there is no backfill`() {
+        val i = never(null, lastRun = failedRun)
+        val s = assertNotNull(strip(i))
+        assertEquals(StripKind.FAILED, s.kind)
+        assertEquals(Lang.NL.onboarding["strip.failed"], s.line)
+        assertEquals(0, s.ticks)
+        assertTrue(OnboardingText.stripShown(s, i, false))
+        assertTrue(OnboardingText.stripOwnsFetching(s, i, true))
+    }
+
+    @Test
+    fun `a failed last run with an inactive backfill keeps the ticks of the failed strip`() {
+        val i = never(b(daysIn = 40, withData = 0, active = false), lastRun = failedRun)
+        val s = assertNotNull(strip(i))
+        assertEquals(StripKind.FAILED, s.kind)
+        assertEquals(26, s.ticks)
+        assertTrue(OnboardingText.stripShown(s, i, false))
+    }
+
+    @Test
+    fun `a failed last run while a new run is under way is the waiting line again`() {
+        waiting(never(null, running = true, lastRun = failedRun))
+    }
+
+    @Test
+    fun `a first sync that is active keeps its progress strip and is not the waiting one`() {
+        val i = never(b(daysIn = 5, withData = 0))
+        assertEquals(StripKind.PROGRESS, strip(i)?.kind)
+        assertFalse(OnboardingText.stripOwnsFetching(strip(i), i, true), "the fetching statement of the progress strip is its own")
+    }
+
+    @Test
+    fun `a day with a sync time is not the waiting state and shows nothing when the first sync is not active`() {
+        val i = input(b(daysIn = 5, withData = 2, active = false), where = StripWhere.TODAY)
+        assertNotEquals(StripKind.WAITING, strip(i)?.kind)
+        assertFalse(OnboardingText.stripShown(strip(i), i, false))
+        val none = input(null, where = StripWhere.TODAY)
+        assertNull(strip(none))
+        assertFalse(OnboardingText.stripShown(strip(none), none, false))
+    }
+
+    @Test
+    fun `a complete backfill is never the waiting state`() {
+        val i = never(b(planned = 10, daysIn = 10, withData = 20, complete = true, active = false))
+        assertEquals(StripKind.DONE, strip(i)?.kind)
+        assertFalse(OnboardingText.stripOwnsFetching(strip(i), i, true))
+    }
+
+    @Test
+    fun `the waiting state is for Vandaag and a connected mode only`() {
+        assertNull(strip(never(null, mode = GarminMode.NONE)))
+        assertNull(strip(never(null, mode = GarminMode.PENDING)))
+        assertNull(strip(never(null, mode = GarminMode.PENDING, where = StripWhere.FLOW)).takeIf { it?.kind == StripKind.WAITING })
+        assertNull(strip(never(null, where = StripWhere.FLOW)), "the flow keeps its own states")
+    }
+
+    @Test
+    fun `Vandaag keeps its own fetch line when the strip is not the one of a day with nothing fetched`() {
+        val i = input(b(daysIn = 5, withData = 2, active = false), where = StripWhere.TODAY)
+        assertFalse(OnboardingText.stripOwnsFetching(strip(i), i, true))
+        val w = never(null)
+        assertFalse(OnboardingText.stripOwnsFetching(strip(w), w, false), "a strip that is not drawn owns nothing")
+    }
+
+    // ---- ADR 0048 R21 (#53): the preview's Gepland row ----
+
+    @Test
+    fun `the preview draws today's plan row when there is one and the example otherwise`() {
+        val w = dev.opencoach.mobile.api.PlannedWorkout(id = 1, kind = dev.opencoach.mobile.api.PlannedKind.RUN, start = "07:30", minutes = 45, intensity = dev.opencoach.mobile.api.PlanIntensity.EASY)
+        val row = assertNotNull(OnboardingText.previewPlanned(listOf(w), false, Lang.NL))
+        assertTrue(row.startsWith("07:30"), row)
+        assertNull(OnboardingText.previewPlanned(emptyList(), false, Lang.NL), "no row today: the example")
+        assertNull(OnboardingText.previewPlanned(null, false, Lang.NL), "no week read: the example")
     }
 
     @Test

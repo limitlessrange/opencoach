@@ -12,7 +12,10 @@ interface RouteBackfillRepository {
     /** The stored FIT bytes; null when none are stored. */
     fun fitBytes(userId: UserId, activityId: Long): ByteArray?
 
-    /** REPLACES the route points (delete + insert, one transaction) and sets route_status DONE. */
+    /**
+     * REPLACES the route points (delete + insert, one transaction) with [points], which the decoder has already cut (ADR 0046 section 2.4), and sets
+     * route_status DONE; OFF (no points kept) when the person's routes are off, NONE when fewer than two points are given.
+     */
     fun saveRoute(userId: UserId, activityId: Long, points: List<RoutePoint>)
 
     /** Sets route_status to NONE or FAILED and removes any points. */
@@ -21,6 +24,9 @@ interface RouteBackfillRepository {
 
 /** Decodes the route of a FIT file; implemented in app/garmin with the garmin-client decoder. Throws on a corrupt file. */
 fun interface RouteDecoder {
-    /** At most 500 points in time order; empty when fewer than two positioned records. */
+    /**
+     * At most 500 points in time order, ALREADY CUT at both ends by `RouteTrim` on the points before they were thinned (ADR 0046 section 2.4): the
+     * repository stores what it gets. Empty when fewer than two positioned records, or fewer than two are left after the cut.
+     */
     fun decode(fit: ByteArray): List<RoutePoint>
 }

@@ -61,8 +61,11 @@ class PersonaWordsTest {
         assertEquals("No weigh-ins in Garmin Connect yet.", Lang.EN.plan["weight.none"])
         assertTrue(Lang.NL.plan["weight.source"].startsWith("Je gewicht komt uit Garmin Connect."))
         assertTrue(Lang.EN.plan["weight.source"].startsWith("Your weight comes from Garmin Connect."))
-        assertTrue(Lang.NL.food["target.learn.weight"].contains("op je weegschaal of in Garmin Connect."))
-        assertTrue(Lang.EN.food["target.learn.weight"].contains("on your scale or in Garmin Connect."))
+        assertTrue(Lang.NL.food["target.learn.weight"].contains("van je weegschaal of zelf ingevuld in Garmin Connect."))
+        assertTrue(Lang.EN.food["target.learn.weight"].contains("from your scale or entered in Garmin Connect."))
+        // #281: how often is said once, by the grip line right under it.
+        assertFalse(Lang.NL.food["target.learn.weight"].contains("per week"))
+        assertFalse(Lang.EN.food["target.learn.weight"].contains("a week"))
     }
 
     @Test

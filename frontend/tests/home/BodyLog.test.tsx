@@ -62,7 +62,7 @@ describe("BodyLog", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Mild" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Cannot reach the backend right now. Your choice is kept; try again.");
+    expect(alert).toHaveTextContent("Can't reach the server. Your choice is kept; try again.");
     expect(alert).not.toHaveTextContent("Network error");
   });
 

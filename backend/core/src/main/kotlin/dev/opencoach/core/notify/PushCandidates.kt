@@ -1,7 +1,7 @@
 package dev.opencoach.core.notify
 
 import dev.opencoach.core.energy.CurvePoint
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.core.weight.WeightGrip
 import java.time.DayOfWeek
 import java.time.Duration

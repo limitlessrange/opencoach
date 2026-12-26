@@ -90,8 +90,13 @@ describe("refresh layer", () => {
     await act(async () => announceRefresh(["food"]));
     expect(await screen.findByRole("status")).toBeInTheDocument();
 
+    // a retry that fails too keeps the day that is on screen and still says so (#280); one that lands clears it
     await userEvent.click(screen.getByRole("button", { name: "retry" }));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(screen.getByTestId("food")).toHaveTextContent("ready");
+    ok = true;
+    await userEvent.click(screen.getByRole("button", { name: "retry" }));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
 
     ok = false;
     await act(async () => announceRefresh(["food"]));

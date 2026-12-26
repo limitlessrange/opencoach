@@ -1,6 +1,6 @@
 package dev.opencoach.core.sync
 
-import dev.opencoach.core.port.GarminSourceException
+import dev.opencoach.core.sync.port.GarminSourceException
 
 /** Failures that end the whole run: bad credentials, throttling, or the thread being interrupted. */
 internal fun Throwable.abortsRun(): Boolean =
@@ -20,3 +20,9 @@ internal fun Throwable.isInterruption(): Boolean =
  * from Garmin data, so unlike other non-Garmin exceptions it may be persisted into `last_error`.
  */
 internal class SyncLimitExceeded(message: String) : IllegalStateException(message)
+
+/**
+ * Fetched details or files could not be saved (ADR 0048 R13). The message is built from counts and class names only,
+ * never from a message of the cause (a database message can quote a stored value), so it may go into `last_error`.
+ */
+internal class ActivitiesNotStored(message: String) : IllegalStateException(message)

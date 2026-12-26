@@ -10,7 +10,7 @@ import { AppShell } from "@/components/ui/AppShell";
 import type { FunctionsView } from "@/lib/api";
 import { dictionaries } from "@/lib/i18n";
 import { functionsEvidence } from "../functions/fixtures";
-import { connection, json, profile, serve } from "../week/fixtures";
+import { connection, json, profile, serve, weekResponse, workout } from "../week/fixtures";
 import * as f from "../fixtures/status";
 import { stubWidth } from "./ro";
 
@@ -58,6 +58,19 @@ describe("W2 the preview iframe is mounted only when two columns fit", () => {
     await waitFor(() => expect(document.querySelector("iframe")).toHaveAttribute("src", "/welkom/preview"));
   });
 
+  it("with a browser text twice as big no iframe at 1100 px: the columns would not fit (#314)", async () => {
+    document.documentElement.style.fontSize = "32px";
+    try {
+      stubWidth(1100);
+      serve(base());
+      render(<Welkom />);
+      await screen.findByRole("switch", { name: O["fn.food"] });
+      expect(document.querySelector("iframe")).toBeNull();
+    } finally {
+      document.documentElement.style.fontSize = "";
+    }
+  });
+
   it("a switch tap sends no GET /api/functions (the frame is fed, not re-read)", async () => {
     stubWidth(1200);
     const off = { ...connected(), food: { on: false, why: null } };
@@ -103,6 +116,15 @@ describe("W10 the Gepland example row in the preview", () => {
     push(connected());
     expect((await screen.findAllByText("Walk · Easy")).length).toBeGreaterThan(0); // Vandaag draws its fits twice (phone and wide)
     expect(container.querySelector(".v3-fit-cap")).toHaveTextContent(O["fn.example"]);
+  });
+
+  it("R21 (#53) draws today's real plan row, not the example, once today has one", async () => {
+    serve({ ...routes(), "GET /api/week": json(weekResponse({ acceptedToday: [workout({ id: 82, kind: "BASKETBALL", title: "Basketbal", intensity: "HARD", start: "19:30", minutes: 90 })] })) });
+    const { container } = render(<WelkomPreview />);
+    push(connected());
+    expect((await screen.findAllByText(/19:30/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Walk · Easy")).toBeNull();
+    expect(container.querySelector(".v3-fit-cap")).toBeNull();
   });
 
   it("is not drawn when Weekplan is off", async () => {

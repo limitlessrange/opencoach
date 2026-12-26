@@ -1,9 +1,9 @@
 package dev.opencoach.app.garmin
 
-import dev.opencoach.core.port.StrengthDecoder
 import dev.opencoach.core.strength.StrengthSession
 import dev.opencoach.core.strength.StrengthSet
 import dev.opencoach.core.strength.StrengthStep
+import dev.opencoach.core.sync.port.StrengthDecoder
 import dev.opencoach.garmin.fit.FitStrengthDecoder
 import org.springframework.stereotype.Component
 

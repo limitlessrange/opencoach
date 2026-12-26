@@ -11,9 +11,9 @@ import dev.opencoach.core.food.GarminTotals
 import dev.opencoach.core.food.PaceCap
 import dev.opencoach.core.food.RefWeight
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.DayBurn
-import dev.opencoach.core.port.StoredTarget
-import dev.opencoach.core.port.TargetQueries
+import dev.opencoach.core.food.port.DayBurn
+import dev.opencoach.core.food.port.StoredTarget
+import dev.opencoach.core.food.port.TargetQueries
 import dev.opencoach.core.weight.WeightDirection
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository

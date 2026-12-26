@@ -128,6 +128,29 @@ class V52FixRoundUiTest {
         assertTrue(Regex("\\d\\p{Zs}u\\p{Zs}\\d\\d").containsMatchIn(texts(end)), "the end label: ${texts(end)}")
     }
 
+    // ---- a head with its mark (design review app-46 item 6) ----
+
+    private fun markedHead(a11y: PlatformA11y?) = page("herstel", height = if (a11y == null) 2600 else 12000, a11y = a11y, statusJson = BehindNormal.json()) {
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.MARKED_HEAD_MARK).isNotEmpty() }
+        waitForIdle()
+        val mark = tagged(TodayTags.MARKED_HEAD_MARK).first()
+        val word = tagged(TodayTags.MARKED_HEAD_TEXT).first()
+        val m = mark.boundsInRoot
+        val w = word.boundsInRoot
+        val density = mark.layoutInfo.density.density
+        assertEquals(m.right + 8f * density, w.left, 1.5f, "an 8 dp spacer, not typed spaces")
+        val layouts = mutableListOf<TextLayoutResult>()
+        word.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+        val first = layouts.first()
+        assertEquals(w.top + (first.getLineTop(0) + first.getLineBottom(0)) / 2f, (m.top + m.bottom) / 2f, 2f, "the mark stands level with the first line (${first.lineCount} lines)")
+    }
+
+    @Test
+    fun `a head with a mark has an 8 dp gap and the mark level with its first line at the default size`() = markedHead(null)
+
+    @Test
+    fun `a head with a mark has an 8 dp gap and the mark level with its first line at AX5`() = markedHead(PlatformA11y.Ax5)
+
     // ---- je normaal ----
 
     @Test
@@ -189,9 +212,12 @@ class V52FixRoundUiTest {
     }
 
     @Test
-    fun `at AX5 the tile sub-line stays smaller than the value`() {
+    fun `at AX5 the tile sub-line is the footnote itself, 44, where the tiles stand under each other, and still smaller than the value`() {
         runDesktopComposeUiTest(393, 1200) {
-            tile(PlatformA11y.Ax5) { value, line -> assertTrue(line <= value * 0.7f + 0.01f, "sub-line $line against value $value") }
+            tile(PlatformA11y.Ax5) { value, line ->
+                assertEquals(44f, line, 0.01f, "C18: the sub-line is the footnote (44), not 0.7 of the value ($value)")
+                assertTrue(line < value, "sub-line $line against value $value")
+            }
         }
         runDesktopComposeUiTest(393, 900) {
             tile(null) { value, line -> assertTrue(line < value, "sub-line $line against value $value at the default size") }
@@ -275,7 +301,7 @@ class V52FixRoundUiTest {
                 }
             }
         }
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Licht · Pulse", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Licht${Char(0xA0)}· Pulse", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, tagged(SettingsRootTags.DISPLAY).size)
     }
 }

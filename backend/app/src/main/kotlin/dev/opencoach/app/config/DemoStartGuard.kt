@@ -3,6 +3,9 @@ package dev.opencoach.app.config
 import dev.opencoach.app.auth.AuthProperties
 import dev.opencoach.app.auth.isValidBootstrapPassword
 import dev.opencoach.app.auth.normalizeUsername
+import dev.opencoach.app.settings.CoachProperties
+import dev.opencoach.app.settings.FeedbackProperties
+import dev.opencoach.app.settings.GarminProperties
 
 /**
  * ADR 0044 section 5.1 D2: with demo mode on, start fails with one fixed message naming the first unmet condition, so the

@@ -1,0 +1,27 @@
+{
+  "everything": {"history": null, "chats": null},
+  "chosen": {"history": 24, "chats": 3},
+  "preview": {"history": {"keepFrom": "2025-12-22", "days": 412, "workouts": 130}, "chats": {"keepFrom": "2026-09-22", "messages": 210}},
+  "previewHistoryOnly": {"history": {"keepFrom": "2025-12-22", "days": 1, "workouts": 1}, "chats": null},
+  "previewNothing": {"history": {"keepFrom": "2021-12-22", "days": 0, "workouts": 0}, "chats": null},
+  "put": {"history": 12, "confirmed": true},
+  "putOneGroup": [
+    {"stored": {"history": null, "chats": null}, "put": {"chats": 3, "confirmed": true}, "after": {"history": null, "chats": 3}},
+    {"stored": {"history": 24, "chats": 3}, "put": {"history": null, "confirmed": false}, "after": {"history": null, "chats": 3}},
+    {"stored": {"history": 24, "chats": 3}, "put": {"history": 12, "confirmed": true}, "after": {"history": 12, "chats": 3}}
+  ],
+  "needsConfirmation": [
+    {"stored": {"history": null, "chats": null}, "put": {"history": 60, "chats": null}, "needed": true},
+    {"stored": {"history": 24, "chats": null}, "put": {"history": 12, "chats": null}, "needed": true},
+    {"stored": {"history": 24, "chats": null}, "put": {"history": 60, "chats": null}, "needed": false},
+    {"stored": {"history": 24, "chats": 3}, "put": {"history": null, "chats": 3}, "needed": false},
+    {"stored": {"history": 24, "chats": 3}, "put": {"history": 24, "chats": 3}, "needed": false},
+    {"stored": {"history": 12, "chats": null}, "put": {"history": 60, "chats": 12}, "needed": true}
+  ],
+  "keepFrom": [
+    {"today": "2026-12-22", "months": 12, "keepFrom": "2025-12-22"},
+    {"today": "2028-02-29", "months": 12, "keepFrom": "2027-02-28"},
+    {"today": "2026-05-31", "months": 3, "keepFrom": "2026-02-28"},
+    {"today": "2026-12-22", "months": 60, "keepFrom": "2021-12-22"}
+  ]
+}

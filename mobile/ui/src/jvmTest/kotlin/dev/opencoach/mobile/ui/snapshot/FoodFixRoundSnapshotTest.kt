@@ -65,6 +65,8 @@ class FoodFixRoundSnapshotTest {
     fun `the add sheet at AX5 in every method`() {
         val ax5 = listOf(Variant("iphone-ax5", 393, 3000, ax5 = true))
         shoot("ax5-add-planned", "food-add::PLANNED", vs = ax5)
+        shoot("ax5-add-search", "food-add::SEARCH", vs = ax5 + Variant("se-320-ax5", 320, 3000, ax5 = true))
+        Snapshots.render("food-fix/ax5-add-search-en", "today", ax5, detail = "food-add::SEARCH", lang = "en")
         shoot("ax5-add-search-results", "food-add::SEARCH:results", vs = ax5)
         shoot("ax5-add-describe", "food-add::DESCRIBE:describe", vs = ax5)
         shoot("ax5-add-confirm", "food-add::DESCRIBE:confirm-open", vs = listOf(Variant("iphone-ax5", 393, 4200, ax5 = true)))

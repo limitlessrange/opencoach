@@ -249,7 +249,7 @@ class SoreSpotPagesLayoutUiTest {
         spotPage(393, 6000, ax5 = true) {
             val node = onAllNodes(hasText("fysiotherapeut", substring = true), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull() ?: error("no physio line")
             val shown = node.layout()?.layoutInput?.text?.text ?: error("no layout")
-            assertTrue(shown.contains("fysio" + Char(0xAD) + "therapeut"), "the word carries its soft hyphen at AX5 (a line is narrower than the word): $shown")
+            assertTrue(shown.contains("fysio" + dev.opencoach.mobile.text.TextFit.DRAWN + "therapeut"), "the word breaks with a drawn hyphen at AX5 (a line is narrower than the word): $shown")
             assertEquals(false, node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text }?.contains(Char(0xAD)), "what is read stays the dictionary string")
         }
     }

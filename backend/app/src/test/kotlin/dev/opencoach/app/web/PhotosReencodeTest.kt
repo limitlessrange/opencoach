@@ -2,7 +2,7 @@ package dev.opencoach.app.web
 
 import dev.opencoach.app.feedback.FeedbackImages
 import dev.opencoach.app.feedback.containsBytes
-import dev.opencoach.core.coach.port.ModelImage
+import dev.opencoach.core.shared.ModelImage
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

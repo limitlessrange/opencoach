@@ -7,6 +7,8 @@
   "goalKg" : null,
   "goalSource" : null,
   "garminGoalKg" : null,
+  "toGoalKg" : null,
+  "goalReached" : null,
   "points" : [ {
     "date" : "2026-11-12",
     "kg" : 72.15,

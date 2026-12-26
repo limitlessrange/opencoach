@@ -3,17 +3,17 @@ package dev.opencoach.core.notify
 import dev.opencoach.core.food.TargetLearning
 import dev.opencoach.core.food.TargetLearningSource
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.port.NotificationLedger
-import dev.opencoach.core.port.NotificationReads
-import dev.opencoach.core.port.NotificationSettingsRepository
-import dev.opencoach.core.port.PushDeviceRepository
-import dev.opencoach.core.port.PushMessage
-import dev.opencoach.core.port.PushResult
-import dev.opencoach.core.port.PushSender
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WeighInRefresh
-import dev.opencoach.core.port.WeighInRefresher
+import dev.opencoach.core.notify.port.ActivityFeelRepository
+import dev.opencoach.core.notify.port.NotificationLedger
+import dev.opencoach.core.notify.port.NotificationReads
+import dev.opencoach.core.notify.port.NotificationSettingsRepository
+import dev.opencoach.core.notify.port.PushDeviceRepository
+import dev.opencoach.core.notify.port.PushMessage
+import dev.opencoach.core.notify.port.PushResult
+import dev.opencoach.core.notify.port.PushSender
+import dev.opencoach.core.notify.port.WeighInRefresher
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.sync.WeighInRefresh
 import dev.opencoach.core.weight.WeightGrip
 import dev.opencoach.core.weight.WeightSlope
 import dev.opencoach.core.weight.port.WeightQueries
@@ -51,7 +51,9 @@ class FakePushDevices : PushDeviceRepository {
 
     override fun all(userId: UserId) = rows.values.filter { it.first == userId }.map { it.second }.sortedBy { it.id }
     override fun find(userId: UserId, id: Long) = rows[id]?.takeIf { it.first == userId }?.second
-    override fun upsert(userId: UserId, endpoint: String, p256dh: String, auth: String, label: String, origin: String?, now: Instant): PushDevice {
+    /** The session each device (by id) was stored with (ADR 0050 P5). */
+    val sessions = mutableMapOf<Long, Long?>()
+    override fun upsert(userId: UserId, endpoint: String, p256dh: String, auth: String, label: String, origin: String?, sessionId: Long?, now: Instant): PushDevice {
         val existing = all(userId).firstOrNull { it.endpoint == endpoint }
         val device = existing?.copy(
             p256dh = p256dh, auth = auth, label = label, origin = origin, enabled = true,
@@ -59,6 +61,7 @@ class FakePushDevices : PushDeviceRepository {
         )
             ?: PushDevice(nextId++, endpoint, p256dh, auth, label, origin, true, now, null, null)
         rows[device.id] = userId to device
+        sessions[device.id] = sessionId
         return device
     }
     override fun update(userId: UserId, id: Long, enabled: Boolean?, label: String?): PushDevice? {
@@ -90,10 +93,13 @@ class FakeLedger : NotificationLedger {
         locks += userId
     }
     override fun all(userId: UserId) = rows.filter { it.first == userId }.map { it.second }
+    /** Runs at the end of every [record]: what happens right after a push was claimed. */
+    var afterRecording: () -> Unit = {}
     override fun record(userId: UserId, rows: List<SentPush>) {
         for (row in rows) {
             if (all(userId).none { it.type == row.type && it.subject == row.subject }) this.rows += userId to row
         }
+        afterRecording()
     }
     /** Runs at the start of every release: what goes wrong while a claim is given back. */
     var whileReleasing: () -> Unit = {}
@@ -182,6 +188,11 @@ class FakePushSender : PushSender {
     /** Runs at the start of every send: what is true, or what goes wrong, while the push service answers. */
     var whileSending: (PushDevice) -> Unit = {}
     override fun accepts(endpoint: String, p256dh: String, auth: String) = acceptAll && endpoint.startsWith("https://")
+    /** ADR 0050 P4: an address under [RELAY] is the relay's. */
+    override fun viaRelay(endpoint: String) = endpoint.startsWith(RELAY)
+    companion object {
+        const val RELAY = "https://relay.example/v1/push/"
+    }
     override fun send(device: PushDevice, message: PushMessage): PushResult {
         whileSending(device)
         sent += device to message

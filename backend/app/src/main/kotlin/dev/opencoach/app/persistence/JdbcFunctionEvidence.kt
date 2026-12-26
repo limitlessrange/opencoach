@@ -2,8 +2,9 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.Evidence
-import dev.opencoach.core.port.FunctionEvidence
-import dev.opencoach.core.port.SyncStateRepository
+import dev.opencoach.core.onboarding.FunctionDefaults
+import dev.opencoach.core.onboarding.port.FunctionEvidence
+import dev.opencoach.core.sync.port.SyncStateRepository
 import dev.opencoach.core.sync.SyncStream
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -43,6 +44,8 @@ class JdbcFunctionEvidence(
 
     private fun covers(userId: UserId, stream: SyncStream, windowStart: LocalDate): Boolean {
         val state = syncState.find(userId, stream) ?: return false
+        // ADR 0048 R41: days Garmin refused are covered but not stored. So many that they could turn the food function on leave it unknown.
+        if (state.refusedDays.count { !it.date.isBefore(windowStart) } >= FunctionDefaults.FOOD_MIN_DAYS) return false
         return state.backfillComplete || state.oldestSyncedDate?.let { !it.isAfter(windowStart) } == true
     }
 

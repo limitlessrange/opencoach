@@ -1,0 +1,15 @@
+{
+  "$extends": "_base/GET_home.json",
+  "$merge": {
+    "body": {
+      "open": [],
+      "followUps": [],
+      "tagOptions": [],
+      "today": [
+        { "part": "soleus-left", "kind": "PAIN", "severity": "MILD", "answer": null, "ratingTagActivityId": null, "answerTagActivityId": null, "updatedAt": "2026-12-01T06:00:00Z" },
+        { "part": "knee-left", "kind": "PAIN", "severity": "MODERATE", "answer": null, "ratingTagActivityId": null, "answerTagActivityId": null, "updatedAt": "2026-12-01T06:00:00Z" },
+        { "part": "knee-right", "kind": "PAIN", "severity": "BAD", "answer": null, "ratingTagActivityId": null, "answerTagActivityId": null, "updatedAt": "2026-12-01T06:00:00Z" }
+      ]
+    }
+  }
+}

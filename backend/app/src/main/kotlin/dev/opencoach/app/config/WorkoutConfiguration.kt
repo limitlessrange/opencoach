@@ -1,7 +1,8 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.dashboard.DashboardService
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.workout.WorkoutResponseService
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

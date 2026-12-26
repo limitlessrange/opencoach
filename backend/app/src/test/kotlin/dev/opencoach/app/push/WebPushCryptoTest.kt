@@ -52,13 +52,13 @@ class WebPushCryptoTest {
     }
 
     @Test
-    fun `A4_1 by default every plaintext is padded to 3072 bytes, so a short and a long message give the same body length`() {
+    fun `A4_1 by default every plaintext is padded to 2048 bytes, so a short and a long message give the same body length`() {
         val short = WebPushCrypto.encrypt(byteArrayOf(1), uaPublic, authSecret, serverKeys = serverKeys(), salt = salt)
         val long = WebPushCrypto.encrypt(ByteArray(WebPushCrypto.MAX_MESSAGE) { 7 }, uaPublic, authSecret, serverKeys = serverKeys(), salt = salt)
-        assertThat(short).hasSize(86 + 3072 + 16)
+        assertThat(short).hasSize(86 + 2048 + 16)
         assertThat(long).hasSize(short.size)
         assertThat(short.copyOf(86)).describedAs("the same header").isEqualTo(header)
-        assertThatThrownBy { WebPushCrypto.encrypt(ByteArray(3072), uaPublic, authSecret, serverKeys = serverKeys(), salt = salt) }
+        assertThatThrownBy { WebPushCrypto.encrypt(ByteArray(2048), uaPublic, authSecret, serverKeys = serverKeys(), salt = salt) }
             .describedAs("no room for the delimiter").isInstanceOf(IllegalArgumentException::class.java)
     }
 

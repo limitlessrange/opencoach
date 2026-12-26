@@ -377,7 +377,7 @@ describe("Week: proposal cards", () => {
     expect(c.getByText("19:30 Basketbal · Rustig · 30 min")).toBeInTheDocument();
     expect(c.getByText("in plaats van Zwaar · 90 min")).toBeInTheDocument();
     expect(c.getByText("Je gaf aan weinig energie te hebben.")).toBeInTheDocument();
-    expect(c.getByRole("button", { name: /^Doe maar/ })).toBeInTheDocument();
+    expect(c.getByRole("button", { name: /^Pas het plan aan/ })).toBeInTheDocument();
     expect(c.getByRole("button", { name: "Hou het plan" })).toBeInTheDocument();
     expect(c.getByRole("link", { name: /Bespreek het met de coach/ })).toHaveAttribute("href", "/coach");
   });
@@ -423,7 +423,7 @@ describe("Week: proposal cards", () => {
     serve(base(withProposal(), nextWeek(), { "POST /api/coach/proposals/7/accept": json(after) }));
     const { container } = render(<WeekView />);
     await ready();
-    await userEvent.click(screen.getByRole("button", { name: /^Doe maar/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pas het plan aan/ }));
     expect(await screen.findByText("Je plan is aangepast.")).toHaveAttribute("role", "status");
     expect(container.querySelector(".wk-prop")).toBeNull();
     expect(plain(container.querySelector("[data-workout='82'] .wk-line")?.textContent)).toBe("Rustig · 30 min · verplaatst");
@@ -442,7 +442,7 @@ describe("Week: proposal cards", () => {
     const fetch = serve(base(withProposal(), nextWeek(), { "POST /api/coach/proposals/7/accept": problem(409, "PROPOSAL_CLOSED") }));
     render(<WeekView />);
     await ready();
-    await userEvent.click(screen.getByRole("button", { name: /^Doe maar/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pas het plan aan/ }));
     expect(await screen.findByText("Dit voorstel is niet meer nodig.")).toBeInTheDocument();
     await waitFor(() => expect(fetch.calls().filter((c) => c === "GET /api/week").length).toBe(2));
     // the line stays for the visit although the re-read no longer lists the proposal
@@ -453,9 +453,9 @@ describe("Week: proposal cards", () => {
     serve(base(withProposal(), nextWeek(), { "POST /api/coach/proposals/7/accept": problem(500, "X") }));
     render(<WeekView />);
     await ready();
-    await userEvent.click(screen.getByRole("button", { name: /^Doe maar/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Pas het plan aan/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Niet opgeslagen");
-    expect(screen.getByRole("button", { name: /^Doe maar/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Pas het plan aan/ })).toBeInTheDocument();
   });
 });
 
@@ -481,6 +481,16 @@ describe("Week: layout by the page's own width", () => {
     expect(container.querySelector("[data-wide]")).not.toBeNull();
     expect(container.querySelectorAll(".wk-days > li")).toHaveLength(7);
     expect(screen.queryByRole("heading", { name: "Eerder deze week" })).toBeNull();
+  });
+
+  it("above the tab bar the page keeps its phone layout however wide it is (#314)", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    widths({ "wk-page": 1240, "wk-root": 1700 });
+    serve(base());
+    const { container } = render(<WeekView />);
+    await ready();
+    expect(container.querySelector("[data-wide]")).toBeNull();
+    expect(screen.queryByTestId("dock-chat")).toBeNull();
   });
 
   it("from 1560 px the chat is docked beside the plan and the 'Coach ›' link is gone", async () => {

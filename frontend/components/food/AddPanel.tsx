@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Segmented } from "@/components/ui/Segmented";
 import type { FoodEntry, FoodEstimate, FoodPlannedMeal, FoodProduct, FoodSlot, SavedMeal } from "@/lib/api";
 import { defaultAmount, lowerFirst, slotByClock } from "@/lib/food";
@@ -64,6 +64,7 @@ export function AddPanel({
   onChanged,
   onCancel,
   quick = null,
+  onQuickLeft,
   photoRequest = null,
   pageUndo = null,
   savedMeals = null,
@@ -82,6 +83,8 @@ export function AddPanel({
   onCancel: () => void;
   /** A request from outside to open Snel with these values (a planned meal without calories); a new `n` is a new request. */
   quick?: { n: number; form: Partial<NutritionForm> } | null;
+  /** The panel went from Snel to another method: the form of a `quick` request is gone (ADR 0048 R27: it held the page's day). */
+  onQuickLeft?: () => void;
   /** A request from outside (the "Foto" button) to open Beschrijven and ask for the picture at once; a new `n` is a new request. */
   photoRequest?: { n: number } | null;
   /** The page's own undo (a copy row), as a key; when a new one appears this panel's "+" undo goes (one undo at a time). */
@@ -214,6 +217,11 @@ export function AddPanel({
   // F31.2(a): unknown availability counts as available. (b): the first interaction freezes what the person sees.
   const fallback: Method = describeState === "unavailable" ? "SEARCH" : "DESCRIBE";
   const method: Method = chosen === "PLANNED" && !hasPlanned ? fallback : (chosen ?? (hasPlanned ? "PLANNED" : fallback));
+  const quickLeft = useEffectEvent(() => onQuickLeft?.());
+  const onQuick = method === "QUICK";
+  useEffect(() => {
+    if (!onQuick) quickLeft();
+  }, [onQuick]);
   // D97 3: the door never jumps in. A later answer of the list adds or removes it only before the first interaction; after that it waits for the next return to the root.
   const liveDoor: DoorKind = savedMeals ? doorOf(savedMeals) : null;
   // only the PRESENCE of the door is frozen: a door that shows always shows the live count

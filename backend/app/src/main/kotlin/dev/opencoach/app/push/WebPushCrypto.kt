@@ -131,9 +131,10 @@ object WebPushCrypto {
 
     /**
      * ADR 0031 A4.1: every record's plaintext is padded to this many bytes (the message, the 0x02 delimiter, zeros), so every
-     * push has the same size on the wire. The record is 3072 + 16 bytes, the body 3174: inside the 4 KB of the push services.
+     * push has the same size on the wire. The record is 2048 + 16 bytes, the body 2150 (2868 in base64): inside the 4 KB of the push
+     * services, and of Apple's message once the relay has wrapped it (ADR 0050 P2, which amends A4.1: it was 3072).
      */
-    const val PADDED_PLAINTEXT = 3072
+    const val PADDED_PLAINTEXT = 2048
 
     /** The longest message that fits [PADDED_PLAINTEXT] with its delimiter. */
     const val MAX_MESSAGE = PADDED_PLAINTEXT - 1

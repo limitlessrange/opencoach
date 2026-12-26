@@ -4,7 +4,7 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.HeartRateSample
 import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.model.RoutePoint
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.workout.TypeCount
 import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.workout.WorkoutCursor
@@ -47,15 +47,17 @@ class JdbcWorkoutQueries(private val jdbc: NamedParameterJdbcTemplate) : Workout
         mapOf("userId" to userId.value),
     ) { rs, _ -> TypeCount(checkNotNull(rs.getString("type_key")), rs.getInt("n")) }
 
-    override fun earlierOfType(userId: UserId, typeKey: String, before: Instant, limit: Int): List<WorkoutActivity> = jdbc.query(
+    override fun earlierOfType(userId: UserId, typeKey: String, before: Instant, beforeId: Long, limit: Int): List<WorkoutActivity> = jdbc.query(
         """
         $SELECT_ACTIVITY
-        WHERE a.user_id = :userId AND a.type_key = :type AND a.start_time < :before
+        WHERE a.user_id = :userId AND a.type_key = :type
+          AND a.start_time <= :before
+          AND (a.start_time < :before OR (a.start_time = :before AND a.activity_id < :beforeId))
         ORDER BY a.start_time DESC, a.activity_id DESC
         LIMIT :limit
         """.trimIndent(),
         MapSqlParameterSource().addValue("userId", userId.value).addValue("type", typeKey)
-            .addValue("before", before.toUtc()).addValue("limit", limit),
+            .addValue("before", before.toUtc()).addValue("beforeId", beforeId).addValue("limit", limit),
     ) { rs, _ -> rs.toWorkoutActivity() }
 
     override fun startingBetween(userId: UserId, from: Instant, toExclusive: Instant): List<WorkoutActivity> = jdbc.query(

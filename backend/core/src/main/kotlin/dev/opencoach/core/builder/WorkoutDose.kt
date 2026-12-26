@@ -1,6 +1,6 @@
 package dev.opencoach.core.builder
 
-import dev.opencoach.core.coach.ActionCards
+import dev.opencoach.core.model.numberText
 
 /**
  * The dose of a step as ADR 0026 section 6 and ruling B11 spell it, for the cards and the tool results: reps `{sets} × {reps}`,
@@ -11,7 +11,7 @@ import dev.opencoach.core.coach.ActionCards
 object WorkoutDose {
     fun format(step: WorkoutStep, language: String): String {
         val lang = if (language == "en") "en" else "nl"
-        fun n(v: Int) = ActionCards.number(v.toDouble(), lang, 0)
+        fun n(v: Int) = numberText(v.toDouble(), lang, 0)
         val base = when {
             step.reps != null -> "${n(step.sets)} $TIMES ${n(step.reps)}"
             step.holdSeconds != null -> "${n(step.sets)} $TIMES ${n(step.holdSeconds)} s"
@@ -22,7 +22,7 @@ object WorkoutDose {
             else -> n(step.sets)
         }
         val side = if (step.perSide) " " + (if (lang == "en") "per side" else "per kant") else ""
-        val weight = step.weightKg?.let { " · ${ActionCards.number(it, lang)} kg" }.orEmpty()
+        val weight = step.weightKg?.let { " · ${numberText(it, lang)} kg" }.orEmpty()
         return base + side + weight
     }
 

@@ -1,8 +1,11 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.profile.port.CoachProfileQueries
 import java.time.Clock
 import java.time.ZoneId
 
@@ -16,7 +19,7 @@ enum class SundayOutcome { DRAFTED, SKIPPED_NOT_ENABLED, SKIPPED_WEEK_OFF, SKIPP
  */
 class SundayDraftJob(
     private val planner: WeekPlannerService,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfileQueries,
     private val plans: WeekPlanRepository,
     private val clock: Clock,
     private val zone: ZoneId,

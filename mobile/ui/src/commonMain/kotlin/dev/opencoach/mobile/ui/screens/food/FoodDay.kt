@@ -18,9 +18,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -341,8 +345,8 @@ private fun DayMacros(parts: List<String>, line: String, modifier: Modifier) {
     val c = Gc.colors
     val strong = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight(640), color = c.ink)
     val spoken = FoodText.plain(FoodText.upperFirst(parts.joinToString(", ")))
-    if (Gc.a11y.accessibilitySize && parts.size > 1) Column(modifier.testTag(FOOD_DAY_MACROS).clearAndSetSemantics { contentDescription = spoken }) {
-        parts.forEach { Text(numbersStrong(FoodText.upperFirst(it), strong), style = Gc.type.subheadRegular, color = c.ink2) }
+    if (Gc.a11y.accessibilitySize && parts.size > 1) Column(modifier.testTag(FOOD_DAY_MACROS).clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = PartGap) {
+        parts.forEach { Text(numbersStrong(FoodText.upperFirst(it), strong), style = partStyle(Gc.type.subheadRegular), color = c.ink2) }
     } else Text(numbersStrong(line, strong), style = Gc.type.subheadRegular, color = c.ink2, modifier = modifier.testTag(FOOD_DAY_MACROS))
 }
 
@@ -354,8 +358,8 @@ private fun SlotMacros(g: SlotGroup) {
     val spoken = remember(g, lang) { FoodText.slotMacroSpoken(g, lang).orEmpty() }
     val style = Gc.type.footnote.copy(fontFeatureSettings = "tnum, lnum")
     val m = Modifier.padding(bottom = 4.dp).testTag(slotMacrosTag(g.slot))
-    if (Gc.a11y.accessibilitySize) Column(m.clearAndSetSemantics { contentDescription = spoken }) {
-        FoodText.slotMacroLines(g, lang).forEach { Text(it, style = style, color = Gc.colors.ink2) }
+    if (Gc.a11y.accessibilitySize) Column(m.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = PartGap) {
+        FoodText.slotMacroLines(g, lang).forEach { Text(it, style = partStyle(style), color = Gc.colors.ink2) }
     } else Text(line, style = style, color = Gc.colors.ink2, modifier = m.semantics { contentDescription = spoken })
 }
 
@@ -460,8 +464,8 @@ private fun EntryLine(row: dev.opencoach.mobile.text.EntryRow, onClick: () -> Un
     val stacked = Gc.a11y.accessibilitySize
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(onClick = onClick)
-                .clearAndSetSemantics { testTag = entryRowTag(row.entry.id); contentDescription = row.spoken; role = androidx.compose.ui.semantics.Role.Button }.padding(vertical = 6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(role = Role.Button, onClick = onClick)
+                .clearAndSetSemantics { testTag = entryRowTag(row.entry.id); contentDescription = row.spoken; role = Role.Button }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.Top,
         ) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -506,10 +510,10 @@ private fun GarminRow(food: FoodStore, e: FoodEntry, hide: Boolean, marker: Bool
         // S4 (food.md 7): an invalid item is not a disclosure and has no verb; it reads "name, amount, note" (no dash for its missing kcal).
         val spoken = FoodText.plain((if (e.invalid) listOfNotNull(row.name, row.amount, row.note) else listOfNotNull(row.name, row.amount, row.kcal, row.note)).joinToString(", "))
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (e.invalid) Modifier else Modifier.gcClickable { open = !open })
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (e.invalid) Modifier else Modifier.gcClickable(role = Role.Button) { open = !open })
                 .clearAndSetSemantics {
                     contentDescription = spoken
-                    if (!e.invalid) { role = androidx.compose.ui.semantics.Role.Button; if (open) collapse { open = false; true } else expand { open = true; true } }
+                    if (!e.invalid) { role = Role.Button; stateDescription = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]; if (open) collapse { open = false; true } else expand { open = true; true } }
                 }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.Top,
         ) {
@@ -545,18 +549,18 @@ private fun GarminGroup(food: FoodStore, items: List<FoodEntry>, counted: Boolea
     val head = if (counted) lang.food["food.garmin.notCounted"] + " · " + FoodText.w(lang, "food.garmin.notCountedCount", "n" to items.size.toString())
     else if (items.size == 1) lang.food["food.garmin.hidden.one"] else FoodText.w(lang, "food.garmin.hidden.other", "n" to items.size.toString())
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable { open = !open }
+        dev.opencoach.mobile.ui.components.DisclosureRow(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(role = Role.Button) { open = !open }
                 .clearAndSetSemantics {
                     contentDescription = FoodText.plain(head)
-                    role = androidx.compose.ui.semantics.Role.Button
-                    // Expanded or collapsed is said by the action the group offers (the words table has no word for it).
+                    role = Role.Button
+                    stateDescription = lang.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
+                    // Expanded or collapsed is also said by the action the group offers.
                     if (open) collapse { open = false; true } else expand { open = true; true }
                 },
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(head, style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.weight(1f))
-            Text(if (open) "⌃" else "⌄", style = Gc.type.takeaway, color = Gc.colors.ink3, modifier = Modifier.clearAndSetSemantics { })
+            DisclosureArrowAtFirstLine(open, Gc.type.subhead)
         }
         if (open) {
             Foot(lang.food[if (counted) "food.garmin.notCountedNote" else "food.garmin.hideNote"], Modifier.padding(bottom = 6.dp))

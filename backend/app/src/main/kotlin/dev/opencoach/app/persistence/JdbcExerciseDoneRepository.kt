@@ -1,8 +1,8 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ExerciseDone
-import dev.opencoach.core.port.ExerciseDoneRepository
+import dev.opencoach.core.bodycoach.port.ExerciseDone
+import dev.opencoach.core.bodycoach.port.ExerciseDoneRepository
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository

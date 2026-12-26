@@ -11,8 +11,8 @@ import dev.opencoach.core.insights.InsightCard
 import dev.opencoach.core.insights.InsightsResult
 import dev.opencoach.core.insights.MetricEffect
 import dev.opencoach.core.insights.RecoveredBy
-import dev.opencoach.core.insights.Strength
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Strength
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.journal.JournalInsights
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired

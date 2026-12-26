@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
@@ -21,11 +22,13 @@ import dev.opencoach.mobile.settings.InMemoryStore
 import dev.opencoach.mobile.state.AddMethod
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.SearchState
+import dev.opencoach.mobile.ui.components.placeholderTag
 import dev.opencoach.mobile.ui.screens.food.AddHooks
 import dev.opencoach.mobile.ui.screens.food.AddMode
 import dev.opencoach.mobile.ui.screens.food.AddPanel
 import dev.opencoach.mobile.ui.snapshot.Snapshots
 import dev.opencoach.mobile.ui.theme.GcTheme
+import dev.opencoach.mobile.ui.theme.PlatformA11y
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -42,14 +45,14 @@ class FoodSearchKcalUiTest {
     private fun coachOff() = java.io.File(System.getProperty("gc.fixtures") ?: "../shared/src/commonTest/fixtures", "plan-profile.json").readText().replace("\"enabled\": true", "\"enabled\": false")
 
     @Composable
-    private fun Panel(routes: Map<String, String>, onHost: (AppHost) -> Unit) {
+    private fun Panel(routes: Map<String, String>, query: String? = "bier", a11y: PlatformA11y? = null, onHost: (AppHost) -> Unit) {
         val scope = rememberCoroutineScope()
         val host = remember {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
             val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", routes = routes))
             AppHost(settings, { api }, scope, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 }).also(onHost)
         }
-        GcTheme(regular = false, darkOverride = false) {
+        GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
             CompositionLocalProvider(LocalLang provides Lang.NL, LocalNativeNav provides NativeNav({ _, _ -> }, {})) {
                 LaunchedEffect(host) {
                     host.stores.food.open(null)
@@ -61,8 +64,10 @@ class FoodSearchKcalUiTest {
                     kotlinx.coroutines.delay(300)
                     host.stores.foodAdd.selectMethod(AddMethod.SEARCH)
                     kotlinx.coroutines.delay(300)
-                    host.stores.foodAdd.setQuery("bier")
-                    host.stores.foodAdd.submit()
+                    if (query != null) {
+                        host.stores.foodAdd.setQuery(query)
+                        host.stores.foodAdd.submit()
+                    }
                 }
                 Page(maxWidth = 580.dp) { AddPanel(host.stores.foodAdd, host.stores.food, AddHooks({}, {}), AddMode.DOCKED) }
             }
@@ -125,4 +130,22 @@ class FoodSearchKcalUiTest {
         waitForIdle()
         assertTrue(onAllNodes(estimate).fetchSemanticsNodes().isEmpty(), "no estimate link with the coach off")
     }
+
+    private val fullHint = "Zoek een product of typ een barcode"
+    private val shortHint = "Naam of barcode"
+
+    /** The empty field at one text size draws [drawn] and not [absent], and is spoken as the full sentence. */
+    private fun hintAt(a11y: PlatformA11y?, drawn: String, absent: String) = runDesktopComposeUiTest(393, 3000) {
+        setContent { Panel(emptyMap(), query = null, a11y = a11y) {} }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(placeholderTag(drawn), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(onAllNodesWithTag(placeholderTag(absent), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(), "one hint at a time")
+        assertEquals(1, onAllNodes(hasContentDescription(fullHint)).fetchSemanticsNodes().size, "the spoken name is the full sentence")
+        assertTrue(onAllNodes(hasContentDescription(shortHint)).fetchSemanticsNodes().isEmpty(), "the short hint is never spoken")
+    }
+
+    @Test
+    fun `the search field draws the full hint at the normal text size`() = hintAt(null, drawn = fullHint, absent = shortHint)
+
+    @Test
+    fun `the search field draws the short hint at the largest text and is still spoken in full`() = hintAt(PlatformA11y.Ax5, drawn = shortHint, absent = fullHint)
 }

@@ -37,7 +37,7 @@ describe("ExplainedChart (v2 §7, §8)", () => {
     let fail = true;
     vi.stubGlobal("fetch", vi.fn(() => (fail ? Promise.reject(new TypeError("down")) : Promise.resolve(json(history(28))))));
     render(<ExplainedChart focusDate="2026-11-20" />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Cannot reach the backend/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Can't reach the server/);
     fail = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/^Today 46 ms/)).toBeInTheDocument();

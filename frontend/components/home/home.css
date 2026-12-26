@@ -52,8 +52,13 @@
 .ui-spot-name .ui-sub { font-weight: 400; }
 .ui-spot-val { flex: none; display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--ink2); font-weight: 500; font-size: var(--fs-subhead); }
 .ui-spot-val[data-set] { color: var(--ink); font-weight: 650; }
-.ui-spot-val::after { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: -3px 2px 0 0; }
-.ui-spot[aria-expanded="true"] .ui-spot-val::after { transform: rotate(-135deg); margin-top: 3px; }
+.ui-spot-val::after { content: ""; flex: none; width: calc(7 * var(--gl)); height: calc(7 * var(--gl)); border: solid var(--ink3); border-width: 0 calc(2 * var(--gl)) calc(2 * var(--gl)) 0; transform: rotate(45deg); margin: calc(-3 * var(--gl)) 2px 0 0; }
+.ui-spot[aria-expanded="true"] .ui-spot-val::after { transform: rotate(-135deg); margin-top: calc(3 * var(--gl)); }
+/* #318, a phone with a much bigger text: the question under the moment, never beside it */
+@media (max-width: 18rem) {
+  .ui-spot { flex-wrap: wrap; row-gap: 2px; }
+  .ui-spot-name { flex: 1 0 100%; }
+}
 .ui-why { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-3); }
 
 /* Patterns */

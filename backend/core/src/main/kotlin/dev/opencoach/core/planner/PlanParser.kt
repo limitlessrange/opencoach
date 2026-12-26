@@ -1,7 +1,16 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.json.MiniJson
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.model.cleanLine
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.Words
 import java.math.BigDecimal
 import java.time.DateTimeException
 import java.time.LocalDate
@@ -25,11 +34,6 @@ object PlanParser {
     const val MAX_MEALS = 28
     const val MAX_ISSUES = 30
 
-    private val CONTROL = Regex("\\p{Cntrl}")
-
-    /** Model text as one clean line: control characters (a NUL cannot be stored) become spaces. */
-    internal fun clean(text: String): String = text.replace(CONTROL, " ").trim()
-
     fun parse(text: String, g: GuardrailInput): ParsedPlan {
         val root = MiniJson.parseObjectLeniently(text) ?: return ParsedPlan(null, listOf("the reply is not a JSON object"))
         val rawWorkouts = root["workouts"] as? List<*> ?: return ParsedPlan(null, listOf("\"workouts\" must be an array"))
@@ -40,7 +44,7 @@ object PlanParser {
         val rawMeals = root["meals"] as? List<*> ?: emptyList<Any?>()
         val meals = rawMeals.take(MAX_MEALS).mapIndexedNotNull { i, raw -> meal(i, raw, g, issues) }
         if (rawMeals.size > MAX_MEALS) issues += "at most $MAX_MEALS meals are read"
-        val focus = clean((root["focus"] as? String).orEmpty()).take(MAX_FOCUS)
+        val focus = cleanLine((root["focus"] as? String).orEmpty()).take(MAX_FOCUS)
         return ParsedPlan(PlanContent(PlanSource.MODEL, null, focus, workouts, meals), issues.take(MAX_ISSUES))
     }
 
@@ -62,8 +66,8 @@ object PlanParser {
         if (intensity == Intensity.REST) return null // a rest day is the absence of a workout
         return PlanWorkout(
             date = date, kind = kind, intensity = intensity, start = start, minutes = minutes,
-            title = (m["title"] as? String)?.let { clean(it) }?.take(MAX_TITLE)?.takeIf { it.isNotEmpty() } ?: Words.kind(kind, language),
-            why = (m["why"] as? String)?.let { clean(it) }?.take(MAX_WHY)?.takeIf { it.isNotEmpty() },
+            title = (m["title"] as? String)?.let { cleanLine(it) }?.take(MAX_TITLE)?.takeIf { it.isNotEmpty() } ?: Words.kind(kind, language),
+            why = (m["why"] as? String)?.let { cleanLine(it) }?.take(MAX_WHY)?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -71,7 +75,7 @@ object PlanParser {
         val m = raw as? Map<*, *> ?: return null.also { issues += "meals[$i] must be an object" }
         val date = date(m["date"])
         val slot = enumOf<MealSlot>(m["slot"])
-        val recipeId = (m["recipeId"] as? String)?.let { clean(it) }?.take(MAX_RECIPE_ID)
+        val recipeId = (m["recipeId"] as? String)?.let { cleanLine(it) }?.take(MAX_RECIPE_ID)
         val servings = int(m["servings"])
         if (date == null || slot == null || recipeId.isNullOrBlank() || servings == null) {
             issues += "meals[$i]: date YYYY-MM-DD, slot, recipeId and servings are required"
@@ -100,7 +104,7 @@ object PlanParser {
         }
         // A rest day is only that: kind, time and length next to it are ignored (R25.1).
         val change = if (root["rest"] == true) ProposalChange(rest = true) else ProposalChange(intensity, kind, start, minutes, false)
-        return ParsedChange(change, clean((root["why"] as? String).orEmpty()).take(MAX_WHY))
+        return ParsedChange(change, cleanLine((root["why"] as? String).orEmpty()).take(MAX_WHY))
     }
 
     private fun date(v: Any?): LocalDate? = (v as? String)?.let { try { LocalDate.parse(it) } catch (_: DateTimeException) { null } }

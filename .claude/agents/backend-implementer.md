@@ -35,19 +35,22 @@ If a section is missing and you cannot infer it safely, say so in your hand-back
 
 ## Verification
 ```bash
-cd backend && ./gradlew :core:test --rerun --tests '*A*' --tests '*ArchitectureTest' :app:test --rerun --tests '*B*' --tests '*ArchitectureTest' :app:scenarioTest --rerun --tests '*C*' --max-workers=2 --console=plain
-# each changed class; options bind to the task just before them (retro 024). Can't run tests: :<module>:compileTestKotlin.
-# *ArchitectureTest always (3 s; it reads every class: a new package, SQL, a repository's use; retro 057). A class with
-# @Tag("scenario") runs only under :<module>:scenarioTest (`:app:test` leaves no XML for it); drop a task without a class.
-# The full build is the lead's, once, serially, on the merged tree (CLAUDE.md "Machine resources").
+# while building and per revert check: only the changed classes
+cd backend && ./gradlew :core:test --rerun --tests '*A*' :app:test --rerun --tests '*B*' --max-workers=2 --console=plain
+# the FINAL run: all of core, your app classes, and the guards that read every table, statement, route or class (retro 063):
+# guardTest runs every test tagged "guard"; a new test that judges the whole tree or every table gets @Tag("guard") (#290)
+cd backend && ./gradlew --continue :core:test --rerun :app:test --rerun --tests '*B*' :core:guardTest :app:guardTest --max-workers=2 --console=plain
+# Options bind to the task just before them (retro 024). Can't run tests: :<module>:compileTestKotlin. Your own
+# @Tag("scenario") classes join :app:scenarioTest (`:app:test` leaves no XML for them). A changed test-support file
+# (DataTables.kt) adds every class that names it. The full build is the lead's, once, serially, on the merged tree.
 ```
 A new `/api` route also needs its `Foreign` case in `CrossUserIsolationTest` (add that class to the targeted run).
-A changed response body of an existing route (a new nullable field counts) adds every test class that calls that route to
-the targeted run (`grep -rln '<route>' backend/*/src/test`): exact-key maps and strict fixtures there pin the body (retro
-029: `WeightEndToEndTest` failed only in the lead's full build).
+Add to the targeted run, also when the brief lists fewer: for a changed response body (a new nullable field counts) every
+test class that calls the route (`grep -rln '<route>' backend/*/src/test`; retro 029); for a changed constructor or a renamed
+class every test class that names it (`grep -rlw '<old name>' backend/*/src/test`: also `::class` and file names in strings; retro 065).
 Report counts from `*/build/test-results/test/*.xml`. Order: fixes, then the revert checks (logged), then ONE final run
 that names every test class changed since the ADR SHA in your brief, an earlier task's in this tree included
-(`git diff --name-only <sha> -- 'backend/*/src/test'`), in one command; nothing is edited after it. Copy its XMLs with `cp -p` (keeps the run's mtime, which the reviewer audits) to
+(`git diff --name-only <sha> -- 'backend/*/src/test/*'`), in one command; nothing is edited after it. Copy its XMLs with `cp -p` (keeps the run's mtime, which the reviewer audits) to
 `<scratch>/xml-<area>-<round>/` at once and name that folder: the next run, another builder's too, deletes them, and the
 reviewer audits those (retros 026, 040, 050). Stop only your own pid, never `pkill` by pattern (retro 050). UP-TO-DATE/FROM-CACHE test tasks are not a pass. Before the
 first app test run: `docker info >/dev/null 2>&1; echo $?`; non-zero -> don't start Docker or Gradle, hand back at once:

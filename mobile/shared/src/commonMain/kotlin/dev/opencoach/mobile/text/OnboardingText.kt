@@ -16,7 +16,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Which state of the week strip a person sees (ADR 0033 section 4, first match). */
-enum class StripKind { NO_KEY, FAILED, PROGRESS, REST, DONE }
+enum class StripKind { NO_KEY, FAILED, PROGRESS, REST, DONE, WAITING }
 
 /** Where the strip is drawn: steps 2-3 of the flow, or Vandaag. */
 enum class StripWhere { FLOW, TODAY }
@@ -28,8 +28,18 @@ enum class StripWhere { FLOW, TODAY }
  */
 data class Strip(val kind: StripKind, val line: String, val sub: String?, val ticks: Int, val filled: Int, val announce: Boolean)
 
-/** What the strip is decided from: the mode, `GET /api/sync/status` (`backfill`, `running`, `lastRun`) and where it is drawn. */
-data class StripInput(val mode: GarminMode, val backfill: Backfill?, val running: Boolean, val lastRun: SyncRun?, val where: StripWhere)
+/**
+ * What the strip is decided from: the mode, `GET /api/sync/status` (`backfill`, `running`, `lastRun`) and where it is drawn.
+ * [neverFetched] (ADR 0048 R22): Vandaag's status has `lastSyncedAt` null AND the sync status has answered (an unanswered read is not "never").
+ */
+data class StripInput(
+    val mode: GarminMode,
+    val backfill: Backfill?,
+    val running: Boolean,
+    val lastRun: SyncRun?,
+    val where: StripWhere,
+    val neverFetched: Boolean = false,
+)
 
 /** The four states of step 1 below the heading (ADR 0033 section 2.3), derived from `GET /api/functions` and the key saved in this flow. */
 enum class GarminSub { ASK, KEY, NONE, CONNECTED }
@@ -53,6 +63,16 @@ object OnboardingText {
         if (i.mode == GarminMode.NONE) return null
         if (i.mode == GarminMode.PENDING) {
             return if (i.where == StripWhere.FLOW) Strip(StripKind.NO_KEY, o["strip.noKey"], null, 0, 0, false) else null
+        }
+        // ADR 0048 R22 (amends section 4): on Vandaag, CONNECTED, nothing ever fetched and the first sync not active (sync off, never ran, or the
+        // last run failed): a failed last run is `strip.failed` (no ticks without a backfill), anything else `strip.waiting` (no sub line, no ticks).
+        if (neverFetchedCase(i)) {
+            val failed = i.lastRun?.status == "FAILED" && !i.running
+            if (!failed) return Strip(StripKind.WAITING, o["strip.waiting"], null, 0, 0, false)
+            val bf = i.backfill
+            val ticks = bf?.let { tickCount(it.daysPlanned) } ?: 0
+            val filled = bf?.let { min(ticks, max(0, ((it.daysIn.toDouble() / max(1, it.daysPlanned)) * ticks).roundToInt())) } ?: 0
+            return Strip(StripKind.FAILED, o["strip.failed"], null, ticks, filled, false)
         }
         val b = i.backfill ?: return null
         val ticks = tickCount(b.daysPlanned)
@@ -85,8 +105,23 @@ object OnboardingText {
         strip ?: return false
         if (i.where == StripWhere.FLOW) return true
         if (i.mode != GarminMode.CONNECTED) return false
+        if (neverFetchedStrip(strip, i)) return true
         return i.backfill?.active == true || (sawDone && strip.kind == StripKind.DONE)
     }
+
+    /** ADR 0048 R22: the strip on Vandaag is the "nothing was ever fetched" one (`strip.waiting`, or `strip.failed` of a never-fetched day). */
+    fun neverFetchedStrip(strip: Strip?, i: StripInput): Boolean =
+        strip != null && neverFetchedCase(i) && (strip.kind == StripKind.WAITING || strip.kind == StripKind.FAILED)
+
+    /** Vandaag, CONNECTED, nothing ever fetched, the first sync not active and not complete (a complete one fetched, whatever the status says yet). */
+    private fun neverFetchedCase(i: StripInput): Boolean =
+        i.where == StripWhere.TODAY && i.mode == GarminMode.CONNECTED && i.neverFetched && i.backfill?.active != true && i.backfill?.complete != true
+
+    /**
+     * R22: while that strip shows, Vandaag has one statement about fetching: the strip's. The verdict's own "Nu ophalen" and the Garmin
+     * Connect hint (the pending night block) stay away.
+     */
+    fun stripOwnsFetching(strip: Strip?, i: StripInput, shown: Boolean): Boolean = shown && neverFetchedStrip(strip, i)
 
     /** Vandaag during the first sync (ADR 0033 section 4): CONNECTED, active, fewer days with data than the normal needs. */
     fun firstSyncHeadline(b: Backfill?, mode: GarminMode): Boolean = mode == GarminMode.CONNECTED && b != null && b.active && b.daysWithData < b.normalNeeds
@@ -150,6 +185,13 @@ object OnboardingText {
         }
         return o.fill("fn.today", "parts" to parts.joinToString(" · "))
     }
+
+    /**
+     * ADR 0048 R21 (#53): the preview's Gepland row. Today's plan row when the plan store holds a week with a session today (the same text as
+     * the Gepland row of Vandaag, [PlanText.plannedToday]); null = no plan row today, and the example (`fn.example`) is drawn instead.
+     */
+    fun previewPlanned(today: List<dev.opencoach.mobile.api.PlannedWorkout>?, fallbackPlan: Boolean, lang: Lang): String? =
+        today?.takeIf { it.isNotEmpty() }?.let { PlanText.plannedToday(it, lang, fallbackPlan) }
 
     /** At an accessibility size the bar becomes a sentence: "Je tabbladen: Vandaag, Coach, Week en Verloop". */
     fun tabsSpoken(labels: List<String>, lang: Lang): String = lang.onboarding.fill("fn.tabs.spoken", "list" to FunctionsText.joinList(labels, lang))

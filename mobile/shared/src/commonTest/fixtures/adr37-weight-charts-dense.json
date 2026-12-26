@@ -7,6 +7,8 @@
   "goalKg" : 80.0,
   "goalSource" : "GARMIN",
   "garminGoalKg" : 80.0,
+  "toGoalKg" : 4.1,
+  "goalReached" : false,
   "points" : [ {
     "date" : "2026-09-09",
     "kg" : 87.3,

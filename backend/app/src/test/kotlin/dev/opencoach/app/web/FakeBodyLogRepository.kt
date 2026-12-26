@@ -4,7 +4,7 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyActivity
 import dev.opencoach.core.body.BodyLogRow
 import dev.opencoach.core.model.BodyPart
-import dev.opencoach.core.port.BodyLogRepository
+import dev.opencoach.core.body.port.BodyLogRepository
 import java.time.LocalDate
 
 /** In-memory [BodyLogRepository] for the web slice tests. */

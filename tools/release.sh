@@ -12,7 +12,9 @@
 # CFBundleShortVersionString is X.Y.Z (the TestFlight upload of the release has the same version); CHANGELOG.md has
 # "## X.Y.Z" with text; backend and frontend CI green on main at this commit; the public check (tools/public-check.sh);
 # the upgrade check (tools/upgrade-check.sh) from the newest release, or from :latest before the first, to this commit's
-# image. That is a heavy job: the script asks tools/verify.sh --machine first.
+# image; and the speed check (tools/performance-check.sh) of the same two: a page that got clearly slower stops the release.
+# The owner takes a slower page anyway? SLOWER_OK=1 in front: it still measures and shows. Both are heavy jobs: the script
+# asks tools/verify.sh --machine first.
 # Exit 0 = done, 1 = a check failed or a step stopped (it says what is left), 2 = wrong arguments, 75 = the machine is busy.
 set -euo pipefail
 
@@ -128,6 +130,13 @@ echo "ok    public check"
 rc=0; "$ROOT/tools/verify.sh" --machine >/dev/null || rc=$?
 [ "$rc" = 0 ] || { echo "release: the machine is busy (tools/verify.sh --machine): try again later" >&2; exit 75; }
 "$ROOT/tools/upgrade-check.sh" "$public_prefix" "${newest:-latest}" "$private_prefix" "$sha" || stop "the upgrade check failed"
+rc=0; "$ROOT/tools/performance-check.sh" "$public_prefix" "${newest:-latest}" "$private_prefix/opencoach-backend:$sha" || rc=$?
+case "$rc" in
+  0) ;;
+  3) [ "${SLOWER_OK:-}" = 1 ] || stop "a page got slower: fix it, or ask the owner (SLOWER_OK=1 takes it)"
+     echo "ok    slower pages taken (SLOWER_OK=1)" ;;
+  *) stop "the speed check did not finish" ;;
+esac
 
 # --- prepare: the sync commit and the tags, all local; a stop halfway puts the clone back ---
 prepared=""

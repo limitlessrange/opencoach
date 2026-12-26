@@ -30,7 +30,7 @@ import dev.opencoach.core.model.BodyBatteryEvent
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.Vo2MaxSport
-import dev.opencoach.core.port.GarminSourceException
+import dev.opencoach.core.sync.port.GarminSourceException
 import dev.opencoach.garmin.ApiKeySupplier
 import dev.opencoach.garmin.GarminClientConfig
 import dev.opencoach.garmin.GarminPersonalApiClient
@@ -781,6 +781,27 @@ class GarminClientDataSourceTest {
         assertThat(result[2].date).isEqualTo(day2)
         assertThat(result[2].bmi).isNull()
         assertThat(result[2].muscleMass).isNull()
+    }
+
+    /** D12, ADR 0048 R42 (issue #303). */
+    @Test
+    fun `a body measurement of zero is not measured, per value, and the weigh-in itself is kept`() {
+        server.stubFor(
+            get(urlPathMatching("/weight-service/weight/range/.*")).willReturn(
+                aResponse().withBody(
+                    """{"dailyWeightSummaries":[{"allWeightMetrics":[
+                        {"timestampGMT":1794810600000,"calendarDate":"2026-11-16","weight":84000.0,"bodyFat":0.0,"bodyWater":0.0,"muscleMass":0},
+                        {"timestampGMT":1794814200000,"calendarDate":"2026-11-16","weight":83900.0,"bodyFat":19.8,"bodyWater":0.0,"muscleMass":38900}]}]}""",
+                ),
+            ),
+        )
+
+        val (none, partly) = dataSource().weight(range)
+
+        assertThat(listOf(none.bodyFatPct, none.muscleMass, none.bodyWaterPct)).containsOnlyNulls()
+        assertThat(none.weightKg).isEqualTo(84.0)
+        assertThat(none.raw.json).contains("\"bodyFat\":0.0")
+        assertThat(listOf(partly.bodyFatPct, partly.muscleMass, partly.bodyWaterPct)).containsExactly(19.8, 38900.0, null)
     }
 
     @Test

@@ -6,6 +6,8 @@ import dev.opencoach.mobile.state.CheckinAnswer
 import dev.opencoach.mobile.state.CheckinSaver
 import dev.opencoach.mobile.state.SaverView
 import dev.opencoach.mobile.state.TrackState
+import dev.opencoach.mobile.text.CheckinCard
+import dev.opencoach.mobile.text.CheckinLine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -98,10 +100,25 @@ class CheckinTableTest {
     }
 
     @Test
-    fun `no connection is a failed save with Opnieuw`() = runTest {
+    fun `no connection is a failed save with Opnieuw that names the cause`() = runTest {
         val t = h()
         t.saver.tap(spot, word(BodyAnswer.WORSE)); runCurrent()
         with(t) { fail(0, ApiException(ApiException.Kind.NETWORK)) }
+        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false, offline = true), t.view.tracks[spot])
+        // the line passes the cause on, on the card and on a page
+        assertEquals(CheckinLine.Failed(word(BodyAnswer.WORSE), retrying = false, offline = true), CheckinCard.spotLine(t.view, spot, provisional = false))
+        assertEquals(CheckinLine.Failed(word(BodyAnswer.WORSE), retrying = false, offline = true), CheckinCard.pageSpotLine(t.view, spot, provisional = false, hasAnswer = false))
+        // "Opnieuw" reaches the server this time and it answers an error: the cause is another one now
+        t.saver.retry(spot); runCurrent()
+        with(t) { fail(1, ApiException(ApiException.Kind.HTTP, 500, "BOOM")) }
+        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false), t.view.tracks[spot])
+    }
+
+    @Test
+    fun `an unreadable answer is no missing connection`() = runTest {
+        val t = h()
+        t.saver.tap(spot, word(BodyAnswer.WORSE)); runCurrent()
+        with(t) { fail(0, ApiException(ApiException.Kind.INVALID_RESPONSE, 200)) }
         assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false), t.view.tracks[spot])
     }
 
@@ -110,7 +127,7 @@ class CheckinTableTest {
         val t = H(this, emptyMap(), spot, hang = true)
         t.saver.tap(spot, word(BodyAnswer.WORSE)); runCurrent()
         advanceTimeBy(CheckinSaver.SAVE_TIMEOUT_MS + 100); runCurrent()
-        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false), t.view.tracks[spot])
+        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false, offline = true), t.view.tracks[spot])
     }
 
     @Test
@@ -267,7 +284,7 @@ class CheckinTableTest {
         with(t) { fail(0, ApiException(ApiException.Kind.NETWORK)) }
         t.saver.serve(mapOf(spot to word(BodyAnswer.SAME)), t.saver.readStarted())
         assertEquals(word(BodyAnswer.SAME), t.view.picked[spot])
-        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false), t.view.tracks[spot])
+        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false, offline = true), t.view.tracks[spot])
     }
 
     @Test
@@ -277,7 +294,7 @@ class CheckinTableTest {
         with(t) { fail(0, ApiException(ApiException.Kind.NETWORK)) }
         t.saver.retry(spot); runCurrent()
         t.saver.serve(mapOf(spot to word(BodyAnswer.SAME)), t.saver.readStarted())
-        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = true), t.view.tracks[spot])
+        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = true, offline = true), t.view.tracks[spot])
     }
 
     @Test
@@ -328,7 +345,7 @@ class CheckinTableTest {
         t.saver.tap(spot, word(BodyAnswer.WORSE)); runCurrent()
         t.saver.attach("visit 2", { listOf(spot) }, { true })
         with(t) { fail(0, ApiException(ApiException.Kind.NETWORK)) }
-        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false), t.view.tracks[spot])
+        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = false, offline = true), t.view.tracks[spot])
         assertNull(t.view.picked[spot])
     }
 
@@ -339,7 +356,7 @@ class CheckinTableTest {
         with(t) { fail(0, ApiException(ApiException.Kind.NETWORK)) }
         t.saver.retry(spot); runCurrent()
         t.saver.attach("visit 2", { listOf(spot) }, { true })
-        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = true), t.view.tracks[spot])
+        assertEquals(TrackState.Failed(word(BodyAnswer.WORSE), retrying = true, offline = true), t.view.tracks[spot])
     }
 
     @Test

@@ -1,5 +1,7 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.scope.ScopedDataSource
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.testUser
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.get

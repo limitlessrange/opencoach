@@ -69,4 +69,20 @@ subprojects {
     }
     tasks.named<Test>("test") { useJUnitPlatform { excludeTags("scenario") } }
     tasks.named("check") { dependsOn(scenarioTest) }
+
+    // `guardTest` (core and app only, #290): the tests that judge the WHOLE tree (every class, migration, table, route or
+    // main source file; JUnit tag "guard") in one task, for a builder's last run. The guards stay in `test` (and `scenarioTest` for a
+    // class that keeps both tags): this task is a second way to run them, so it is NOT part of `check`. Never up to date, never cached.
+    // `GuardTagTest` fails a test class that looks at the whole tree without the tag.
+    if (name == "core" || name == "app") {
+        tasks.register<Test>("guardTest") {
+            group = "verification"
+            description = "Runs the tests tagged 'guard' (the tests that judge the whole source tree, all migrations, tables and routes)."
+            testClassesDirs = testSources.output.classesDirs
+            classpath = testSources.runtimeClasspath
+            useJUnitPlatform { includeTags("guard") }
+            outputs.upToDateWhen { false }
+            shouldRunAfter(tasks.named("test"))
+        }
+    }
 }

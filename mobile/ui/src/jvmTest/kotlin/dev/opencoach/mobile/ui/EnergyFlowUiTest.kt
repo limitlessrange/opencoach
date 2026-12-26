@@ -13,6 +13,8 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -195,6 +197,38 @@ class EnergyFlowUiTest {
         waitUntil(timeoutMillis = 10_000) { onNodeWithTag(EnergyTags.PUSH, useUnmergedTree = true).performClick(); puts(writes, "PUT /api/notifications/settings").isNotEmpty() }
         val before = ApiJson.decodeFromString(NotificationSettings.serializer(), notify).types.energyLow
         assertTrue(puts(writes, "PUT /api/notifications/settings").first().contains("\"energyLow\":${!before}"), "the stored value is switched: $writes")
+    }
+
+    @Test
+    fun `Jouw grens is one adjustable node and a swipe up saves five more while the buttons have no node of their own`() = runDesktopComposeUiTest(393, 1800) {
+        val writes = mutableListOf<String>()
+        setContent {
+            val scope = rememberCoroutineScope()
+            val h = remember {
+                val s = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
+                val a = api(mapOf("/api/functions" to withEnergy, "/api/energy/consent" to consentDone, "/api/energy/settings" to settings, "PUT /api/energy/settings" to settings), writes)
+                AppHost(s, { a }, scope, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 })
+            }
+            LaunchedEffect(h) { h.stores.functions.onForeground() }
+            GcTheme(regular = false, darkOverride = false) {
+                CompositionLocalProvider(
+                    LocalLang provides nl, LocalNativeNav provides null,
+                    LocalNoGarmin provides remember(h) { NoGarminEnv(h.stores.functions, h.stores.manual) { _, _ -> } },
+                ) { EnergySettingsPage(h.stores, { _, _ -> }, {}) }
+            }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(hasContentDescription("Jouw grens")).fetchSemanticsNodes().isNotEmpty() }
+        val node = onNode(hasContentDescription("Jouw grens")).fetchSemanticsNode().config
+        assertEquals(25f, node.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.current)
+        assertEquals(5f..60f, node.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.range)
+        assertEquals(11, node.getOrNull(SemanticsProperties.ProgressBarRangeInfo)?.steps)
+        // VoiceOver says the name and then the value: the value does not repeat the name (#83).
+        assertEquals("25", node.getOrNull(SemanticsProperties.StateDescription))
+        onNode(hasContentDescription("Lager")).assertDoesNotExist()
+        onNode(hasContentDescription("Hoger")).assertDoesNotExist()
+        onNode(hasContentDescription("Jouw grens")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(26f) }
+        waitUntil(timeoutMillis = 10_000) { puts(writes, "PUT /api/energy/settings").isNotEmpty() }
+        assertTrue(puts(writes, "PUT /api/energy/settings").last().contains("\"threshold\":30"), "one step is 5: $writes")
     }
 
     // ---- the first-login flow ----

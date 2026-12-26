@@ -1,7 +1,7 @@
 package dev.opencoach.core.notify
 
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.Words
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.Words
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.format.DateTimeFormatter

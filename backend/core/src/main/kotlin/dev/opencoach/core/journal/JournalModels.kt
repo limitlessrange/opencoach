@@ -4,8 +4,8 @@ import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.insights.CardStatus
 import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.MetricEffect
-import dev.opencoach.core.insights.Strength
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Strength
+import dev.opencoach.core.effect.Valence
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime

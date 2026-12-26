@@ -13,10 +13,11 @@ wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 00
 ```
 backend/                      Gradle (Kotlin DSL) multi-module, versions in backend/gradle/libs.versions.toml
   garmin-client/  dev.opencoach.garmin     Typed Garmin Personal API client, token handling, FIT decoding. NO Spring.
-  core/           dev.opencoach.core       One package per feature, its ports in <feature>/port (ADR 0045; the old port/ is being emptied). NO Spring/HTTP/SQL.
+  core/           dev.opencoach.core       One package per feature, its ports in <feature>/port, no cycles (ADR 0045). NO Spring/HTTP/SQL.
   app/            dev.opencoach.app        Spring Boot: adapters only (garmin/, persistence/, web/, scheduling/, config/)
   garmin-stub/    dev.opencoach.stub       Synthetic Garmin server for dev/design/CI (ADR 0006). NO Spring. -> garmin-client
-    src/main/resources/db/migration/       Flyway migrations (the schema is defined ONLY here)
+  push-relay/     dev.opencoach.relay      Push relay: Web Push body to Apple APNs (ADR 0050 §3). JDK only, no Spring, no database, no other module.
+  app/src/main/resources/db/migration/     Flyway migrations (the schema is defined ONLY here)
 frontend/                     Next.js 16 App Router + TypeScript (single status page in level 1)
 mobile/                       iPhone/iPad app: KMP + Compose in a SwiftUI shell (ADR 0012); own Gradle build, see mobile/README.md
 site/                         Public site opencoach.nl: static HTML/CSS, no JS, NL + /en/, privacy from PRIVACY.md; nginx image (ADR 0044 amendment), see site/README.md
@@ -56,7 +57,8 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
 
 - Kotlin: constructor injection, immutable data classes, nullable = "Garmin did not report it". No `!!`.
   `allWarningsAsErrors` is on.
-- Every Garmin record is stored as parsed columns + the untouched JSON in `raw jsonb`. Writes are idempotent
+- Every Garmin record is stored as parsed columns + the untouched JSON in `raw jsonb`, which is cleared after 90 days, as a
+  FIT file is a day after decoding (ADR 0046 §2): what the app shows has its own column. Writes are idempotent
   `INSERT ... ON CONFLICT DO UPDATE` on the natural key. Plain SQL via `JdbcClient`/`NamedParameterJdbcTemplate`, no JPA.
 - Schema changes = a NEW Flyway file `V<n>__<description>.sql`. Never edit an applied migration.
 - Time: inject `java.time.Clock`; never call `Instant.now()`/`LocalDate.now()` without it. Garmin calendar dates are
@@ -76,7 +78,8 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
   from the spec? Only for an OBSERVED case: add one entry to `garmin/spec-deviations.md` + the patch (no speculative
   workarounds).
 - Keep the module boundaries above. If a change seems to need a boundary violation, stop and say so.
-- Verify with `tools/verify.sh` (the lead) or your agent file's commands (a builder) and report the real result.
+- Verify with `tools/verify.sh` (the lead, before main) and the module's agent file (whoever builds, a lead too: read it
+  before the first edit there) and report the real result.
 
 **Never**
 - Read, print, log, store or commit a Garmin API key or bearer token yourself. Keys come only from
@@ -130,9 +133,10 @@ three-lead roles). Implementers follow their agent file (incl. Hand-back).
 **Machine resources (owner, 2026-12-06: "you're burning my mac"; every session and every agent).** One Mac, limited RAM
 and CPU; overload rebooted it.
 - At most ONE heavy job on the machine at a time: a full Gradle build (backend or mobile), `xcodebuild`, a
-  Testcontainers run, a Docker stack, `npm run build`. Check first, alone in its own call,
-  never behind `|`, `;` or `&&` (a chained command can match itself, and loses exit 75: retro 057, two runs on a busy Mac):
-  `tools/verify.sh --machine` (any session's heavy job, load, ≥ 15 GiB free; exit 75 prints why); start the job in the next call. When: the first call of every task AND every resumed round, before any edit, and before each heavy job; the
+  Testcontainers run, a Docker stack, `npm run build`. Start every `gradlew`, `xcodebuild` and
+  `npm run build` as `tools/verify.sh --run <command>`, also where an agent file or standard gives the bare command: on a busy machine it starts nothing (exit 75
+  prints why; retros 057, 067, 069), never behind `|` or `;` (that loses the 75). `tools/verify.sh --machine` only checks (any session's heavy job, load, ≥ 15 GiB free),
+  alone in its own call: the first call of every task AND every resumed round, before any edit, and before a Docker stack; the
   lead before it sends either (retro 050: two fix rounds written at 11 GiB, nothing compiled for 55 min). Busy: do something
   light, or wait with this one line, also alone in its own call (the check skips the shell that waits; retro 054):
   `timeout 590 bash -c 'while :; do <worktree>/tools/verify.sh --machine; rc=$?; [ $rc -eq 75 ] || exit $rc; sleep 30; done'`

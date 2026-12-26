@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -89,6 +90,15 @@ internal fun gcFieldColors(focused: Boolean = false, fill: androidx.compose.ui.g
 }
 
 /**
+ * The look of a labelled field. [Standard]: grey fill, the label 16 in and 4 above the field (forms and settings). [Form]: the login's own `Field`
+ * (design S9): `surface` fill, the label at the field's edge and 6 above it, so the code step looks like the first step one tap earlier.
+ */
+enum class FieldLook(val labelStart: Dp, val labelGap: Dp, val surfaceFill: Boolean) {
+    Standard(16.dp, 4.dp, false),
+    Form(0.dp, 6.dp, true),
+}
+
+/**
  * A labelled text field on a value the caller owns. Label above (spoken as the field's name, never twice), [placeholder] never spoken
  * as a value, [suffix] for a unit (kg, kcal, min), [error] (a polite live region and `error()` semantics; shown as words with a 2 pt ink
  * border, never red) above [help] (both show). A [lines] range above one line makes a growing text area (96 pt high when it starts at three lines or
@@ -124,6 +134,17 @@ fun GcTextField(
     valueDescription: String? = null,
     /** A value above 0 moves focus into the field when it changes (a screen's answer to an action, ADR 0022 F34.6e); 0 = never. */
     focusKey: Int = 0,
+    look: FieldLook = FieldLook.Standard,
+    /** A test tag for the visible label (the label is not in the semantics tree); null = none. */
+    labelTag: String? = null,
+    /** The label's text style; null = `subhead`. An Energie sheet passes its own role (`ET.smallStrong`), as it uses no other text role (#327). */
+    labelStyle: androidx.compose.ui.text.TextStyle? = null,
+    /** The style of the help, the error and the counter under the field; null = `footnote`. With [labelStyle] an Energie sheet keeps the whole field in its own roles. */
+    supportStyle: androidx.compose.ui.text.TextStyle? = null,
+    /** The style of the typed value and its placeholder; null = `body`. An Energie sheet passes `ET.text` at the accessibility sizes (C12). */
+    valueStyle: androidx.compose.ui.text.TextStyle? = null,
+    /** The label's start padding; null = the [look]'s (16). The label stands at the field's edge where a caller says 0 (C12). */
+    labelIndent: Dp? = null,
 ) {
     val c = Gc.colors
     val focus = LocalFocusManager.current
@@ -135,8 +156,12 @@ fun GcTextField(
     val multi = lines.last > 1
     val secure = secret != Secret.None
     val type = fieldContentType(secret, contentType)
+    val colors = gcFieldColors(focused, if (look.surfaceFill) c.surface else c.surface2)
     Column(modifier.fillMaxWidth()) {
-        if (showLabel) Text(label, style = Gc.type.subhead, color = c.ink2, modifier = Modifier.padding(start = Gc.spacing.s16, bottom = Gc.spacing.s4).clearAndSetSemantics { })
+        if (showLabel) Text(
+            label, style = labelStyle ?: Gc.type.subhead, color = c.ink2,
+            modifier = Modifier.padding(start = labelIndent ?: look.labelStart, bottom = look.labelGap).clearAndSetSemantics { if (labelTag != null) testTag = labelTag },
+        )
         BasicTextField(
             value = value,
             onValueChange = { v -> onValueChange(if (maxLength != null) FoodText.capCodePoints(v, maxLength) else v) },
@@ -144,7 +169,7 @@ fun GcTextField(
             singleLine = !multi,
             minLines = lines.first,
             maxLines = lines.last,
-            textStyle = Gc.type.body.copy(color = if (enabled) c.ink else c.ink3),
+            textStyle = (valueStyle ?: Gc.type.body).copy(color = if (enabled) c.ink else c.ink3),
             cursorBrush = SolidColor(c.ink),
             visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = fieldKeyboard(secret, keyboard, capitalization, ime, multi).withGcIme(),
@@ -163,15 +188,15 @@ fun GcTextField(
                     visualTransformation = if (secure) PasswordVisualTransformation() else VisualTransformation.None,
                     interactionSource = interaction, isError = error != null,
                     // A placeholder is never spoken as the field's value.
-                    placeholder = placeholder?.let { { Text(it, style = Gc.type.body, modifier = Modifier.testTag(placeholderTag(it)).clearAndSetSemantics { }) } },
+                    placeholder = placeholder?.let { { Text(it, style = valueStyle ?: Gc.type.body, modifier = Modifier.testTag(placeholderTag(it)).clearAndSetSemantics { }) } },
                     suffix = suffix?.let { { Text(it, style = Gc.type.body) } },
-                    supportingText = supporting(error, help, fieldCounter(value, maxLength, counterFrom)),
-                    colors = gcFieldColors(focused),
+                    supportingText = supporting(error, help, fieldCounter(value, maxLength, counterFrom), supportStyle ?: Gc.type.footnote, flush = labelIndent == 0.dp),
+                    colors = colors,
                     contentPadding = OutlinedTextFieldDefaults.contentPadding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 12.dp),
                     container = {
                         val thickness = if (error != null) 2.dp else if (focused) 1.5.dp else 1.dp
                         OutlinedTextFieldDefaults.Container(
-                            enabled = enabled, isError = error != null, interactionSource = interaction, colors = gcFieldColors(focused), shape = Gc.shapes.control,
+                            enabled = enabled, isError = error != null, interactionSource = interaction, colors = colors, shape = Gc.shapes.control,
                             focusedBorderThickness = thickness, unfocusedBorderThickness = thickness,
                         )
                     },
@@ -220,15 +245,20 @@ internal fun fieldCounter(value: String, maxLength: Int?, counterFrom: Int?): St
  * hint stays readable while a password error is shown), and the counter at the end; null when there is none of them.
  */
 @Composable
-private fun supporting(error: String?, help: String?, counter: String?): (@Composable () -> Unit)? {
+private fun supporting(error: String?, help: String?, counter: String?, style: androidx.compose.ui.text.TextStyle, flush: Boolean = false): (@Composable () -> Unit)? {
     if (error == null && help == null && counter == null) return null
     return {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        // [flush]: a label at the field's edge (labelIndent 0) has its help there too; Material pads the supporting text 16 in (D6, "Hooguit 24 tekens" stood 16 right of "Naam").
+        Row(Modifier.fillMaxWidth().then(if (flush) Modifier.layout { m, c ->
+            val shift = 16.dp.roundToPx()
+            val p = m.measure(c.copy(maxWidth = c.maxWidth + shift, minWidth = c.maxWidth + shift))
+            layout(c.maxWidth, p.height) { p.place(-shift, 0) }
+        } else Modifier), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
-                if (error != null) Text(error, style = Gc.type.footnote, color = Gc.colors.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                if (help != null) Text(help, style = Gc.type.footnote, color = Gc.colors.ink2)
+                if (error != null) Text(error, style = style, color = Gc.colors.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                if (help != null) Text(help, style = style, color = Gc.colors.ink2)
             }
-            if (counter != null) Text(counter, style = Gc.type.footnote, color = Gc.colors.ink2, modifier = Modifier.padding(start = Gc.spacing.s8).clearAndSetSemantics { })
+            if (counter != null) Text(counter, style = style, color = Gc.colors.ink2, modifier = Modifier.padding(start = Gc.spacing.s8).clearAndSetSemantics { })
         }
     }
 }
@@ -277,7 +307,8 @@ internal fun searchStartPadding(glyph: Boolean): Dp = if (glyph) 4.dp else 14.dp
 /**
  * The search field: the same field with a search glyph at the start and a [trailing] slot (a scan button, a "Zoek" verb). The query is
  * submitted on the keyboard's search key (never as you type); the keyboard is dismissed first so results are not half under it.
- * [loading] shows the spinner before the trailing slot; a non-zero [focusKey] asks for focus when it changes. [placeholder] names it.
+ * [loading] shows the spinner before the trailing slot; a non-zero [focusKey] asks for focus when it changes. [placeholder] names it, unless
+ * the caller gives a [spokenName] (a hint that is shorter on the screen than the field's name).
  */
 @Composable
 fun GcSearchField(
@@ -292,6 +323,7 @@ fun GcSearchField(
     maxLength: Int = FoodText.MAX_QUERY,
     /** The search glyph at the start; off where a long placeholder needs the room (the food add pane). */
     glyph: Boolean = true,
+    spokenName: String = placeholder,
 ) {
     val c = Gc.colors
     val focus = LocalFocusManager.current
@@ -313,12 +345,12 @@ fun GcSearchField(
         keyboardActions = KeyboardActions(onSearch = { submit() }),
         interactionSource = interaction,
         // A trailing 44 pt control needs a field of 52 pt around it (4 pt of border room each side).
-        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = if (trailing != null) 52.dp else 44.dp).focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = placeholder },
+        modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = if (trailing != null) 52.dp else 44.dp).focusRequester(requester).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = spokenName },
         decorationBox = { inner ->
             OutlinedTextFieldDefaults.DecorationBox(
                 value = text, innerTextField = inner, enabled = true, singleLine = true, visualTransformation = VisualTransformation.None,
                 interactionSource = interaction,
-                placeholder = { Text(placeholder, style = Gc.type.body, maxLines = if (Gc.a11y.accessibilitySize) 4 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { }) },
+                placeholder = { Text(placeholder, style = Gc.type.body, maxLines = if (Gc.a11y.accessibilitySize) 4 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(placeholderTag(placeholder)).clearAndSetSemantics { }) },
                 leadingIcon = if (glyph) { { Icon(GcIcons.Search, contentDescription = null, modifier = Modifier.size(gcIconSize(20.dp))) } } else null,
                 trailingIcon = if (loading || trailing != null) {
                     {

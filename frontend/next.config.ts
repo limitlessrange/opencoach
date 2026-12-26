@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
   ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" as const } : {}),
   // v4 D22: no dev indicator, so dev-server screenshots show only the product.
   devIndicators: false,
+  // `next dev` must not write its upgrade instructions into AGENTS.md: a file nobody changed showed up in every diff (#219).
+  experimental: { agentUpgrade: false },
   // Old links "/?date=YYYY-MM-DD" are Day details now (ADR 0009 section 8). A well-formed date is redirected by the
   // server at once, without the JS bundle; HomeView still redirects any other value on the client.
   // ADR 0031 section 7: the service worker (public/sw.js, served from the root so it controls the whole origin) is

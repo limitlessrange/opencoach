@@ -7,19 +7,18 @@ import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 import dev.opencoach.core.architecture.PackageCycles
-import dev.opencoach.core.architecture.Ratchet
 import dev.opencoach.core.architecture.TIME_COMES_FROM_THE_INJECTED_CLOCK
+import dev.opencoach.core.architecture.noSystemClockOutside
 import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.core.annotation.AnnotatedElementUtils
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * The rules of agent-os/standards/global/module-boundaries.md for the adapters in `app`, read from the compiled classes.
- * A rule with a list of known violations is a [Ratchet]: the list only gets shorter.
- */
+/** The rules of agent-os/standards/global/module-boundaries.md for the adapters in `app`, read from the compiled classes. No rule has an exception list. */
+@Tag("guard")
 class AppArchitectureTest {
 
     @Test
@@ -31,15 +30,19 @@ class AppArchitectureTest {
     }
 
     @Test
-    fun `no new dependency joins the package cycles of app`() = onlyKnown(
+    fun `the packages of app have no cycle`() = none(
         PackageCycles.cyclic(PackageCycles.dependencies(app, ROOT)),
-        Ratchet.baseline("architecture/app-package-cycles.txt"),
         "Each line is a dependency between packages of $ROOT that closes a cycle: turn it around with an interface, or move the shared type.",
     )
 
     @Test
     fun `app takes the time from the injected clock`() {
         TIME_COMES_FROM_THE_INJECTED_CLOCK.check(app)
+    }
+
+    @Test
+    fun `only the configuration makes a system clock`() {
+        noSystemClockOutside("$ROOT.config..").check(app)
     }
 
     @Test
@@ -50,32 +53,31 @@ class AppArchitectureTest {
     }
 
     @Test
-    fun `SQL is in persistence only`() = onlyKnown(
+    fun `SQL is in persistence only`() = none(
+        // These two of `scope` hold the one statement that puts the user on a connection (ADR 0045 R6).
         usersOf { it.packageName.startsWith("org.springframework.jdbc") || it.packageName == "java.sql" }
-            .filterNot { it.startsWith("persistence.") || it.startsWith("config.") }.toSet(),
-        known = setOf("connection.JdbcGarminConnectionRepository"),
+            .filterNot { it.startsWith("persistence.") || it.startsWith("config.") }.toSet() - setOf("scope.UserScope", "scope.ScopedDataSource"),
         fix = "Move the statement to a repository in $ROOT.persistence, behind a port.",
     )
 
     @Test
-    fun `a repository class is wired in config and used through its interface`() = onlyKnown(
+    fun `a repository class is wired in config and used through its interface`() = none(
         usersOf { it.packageName == "$ROOT.persistence" && it.simpleName.startsWith("Jdbc") }
             .filterNot { it.startsWith("persistence.") || it.startsWith("config.") }.toSet(),
-        known = setOf(
-            "coach.CoachConnectionService", "coach.MealieDefaultService", "coach.SetupService", "integrations.IntegrationsService", "push.VapidKeyStore",
-        ),
         fix = "Depend on an interface next to the user of it, as auth.AuthRepository does.",
     )
 
     @Test
-    fun `a controller calls a service or a read port, not a port that writes`() = onlyKnown(
-        controllers().filter { controller ->
-            controller.directDependenciesFromSelf.map { it.targetClass }
-                .any { CORE_PORTS.matches(it.packageName) && it.isInterface && !it.simpleName.endsWith("Queries") }
-        }.map(::shortName).toSet(),
-        known = setOf("web.WorkoutController"),
-        fix = "Put the write behind a service in core.",
-    )
+    fun `a controller calls a service or a read port, not a port that writes or the language model`() {
+        val repositories = app.filter { it.packageName == "$ROOT.persistence" }.flatMap { it.allRawInterfaces }.filter { it.packageName.startsWith("$ROOT.") }.toSet()
+        assertThat(repositories.map(::shortName)).describedAs("interfaces of app for a repository").contains("auth.AuthRepository", "integrations.IntegrationRepository")
+        val ports = { type: JavaClass -> type.isInterface && (CORE_PORTS.matches(type.packageName) || type in repositories) && !type.simpleName.endsWith("Queries") }
+        val model = { type: JavaClass -> type.packageName == "dev.opencoach.core.shared" && type.simpleName in setOf("LanguageModel", "LanguageModels") }
+        none(
+            controllers().filter { controller -> controller.directDependenciesFromSelf.map { it.targetClass }.any { ports(it) || model(it) } }.map(::shortName).toSet(),
+            fix = "Put it behind a service.",
+        )
+    }
 
     @Test
     fun `a controller answers with web DTOs, never with a core type`() {
@@ -86,16 +88,15 @@ class AppArchitectureTest {
                 .map { "${shortName(controller)}.${it.name}" }
         }.toSet()
         assertThat(answersFrom("$ROOT.web")).describedAs("answers seen, also inside a List").contains("web.HomeController.home", "web.DataController.days")
-        onlyKnown(answersFrom("dev.opencoach.core"), known = emptySet(), fix = "Map it to a response class in $ROOT.web.")
+        none(answersFrom("dev.opencoach.core"), fix = "Map it to a response class in $ROOT.web.")
     }
 
     @Test
-    fun `a transaction is opened in persistence or in a class named Transactions`() = onlyKnown(
+    fun `a transaction is opened in persistence or in a class named Transactions`() = none(
         (
             transactionalClasses() +
                 usersOf { it.packageName == "org.springframework.transaction.support" && it.simpleName in setOf("TransactionTemplate", "TransactionOperations") }
             ).filterNot { it.startsWith("persistence.") || it.startsWith("config.") || it.substringBefore('$').endsWith("Transactions") }.toSet(),
-        known = emptySet(),
         fix = "Keep the transaction short and visible: a repository method, or a small class <Something>Transactions.",
     )
 
@@ -126,8 +127,8 @@ class AppArchitectureTest {
         assertThat(usersOf { it.name == "$ROOT.outbound.OutsideCalls" }).describedAs("classes that refuse inside a transaction").containsAll(doors + "coach.model.FakeLanguageModel")
     }
 
-    private fun onlyKnown(actual: Set<String>, known: Set<String>, fix: String) {
-        assertThat(Ratchet.problem(actual, known, fix)).isNull()
+    private fun none(found: Set<String>, fix: String) {
+        assertThat(found).describedAs(fix).isEmpty()
     }
 
     private fun controllers(): List<JavaClass> = app.filter { it.isAnnotatedWith(RestController::class.java) }
@@ -146,8 +147,8 @@ class AppArchitectureTest {
     private companion object {
         const val ROOT = "dev.opencoach.app"
 
-        /** The old `core.port` and the `port` of each feature (ADR 0045). */
-        val CORE_PORTS = Regex("""dev\.opencoach\.core\.(\w+\.)?port""")
+        /** The `port` package of each feature (ADR 0045). */
+        val CORE_PORTS = Regex("""dev\.opencoach\.core\.\w+\.port""")
 
         val OUTSIDE_PACKAGES = setOf(
             "java.net.http", "javax.net", "org.apache.hc", "org.springframework.http.client", "org.springframework.web.client",

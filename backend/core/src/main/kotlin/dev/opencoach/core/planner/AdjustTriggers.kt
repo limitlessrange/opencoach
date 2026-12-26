@@ -2,6 +2,11 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.checkin.Tier
 import dev.opencoach.core.checkin.YouVsGarmin
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.plan.WorkoutStatus
 
 /** What the triggers read: the guardrail input (today's call, spots, calendar) and today's check-in energy. */
 class AdjustInput(val g: GuardrailInput, val energyToday: Int?)
@@ -22,7 +27,7 @@ object AdjustTriggers {
         if (w.date == g.today && w.start <= g.nowLocal) return emptyList() // started: nothing to change any more (R26.2)
         return buildList {
             val call = g.callLevel
-            if (w.date == g.today && call != null && w.intensity > Intensity.of(call)) add(ProposalTrigger.T1)
+            if (w.date == g.today && call != null && w.intensity > call.toIntensity()) add(ProposalTrigger.T1)
             if (Guardrails.clashesBusy(w, g)) add(ProposalTrigger.T2)
             val energy = input.energyToday
             if (w.date == g.today && energy != null && YouVsGarmin.energyTier(energy) == Tier.LOW && w.intensity >= Intensity.NORMAL) add(ProposalTrigger.T3)

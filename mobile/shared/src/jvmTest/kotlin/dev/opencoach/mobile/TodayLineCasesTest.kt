@@ -61,7 +61,7 @@ import kotlin.test.fail
 
 /**
  * ADR 0014 amendment 2026-12-16 (S29 to S32): the client rules of Vandaag run against the shared case file
- * docs/adr/0014-today-line-cases.json, all 72 cases of the four groups, in Dutch and in English. The file is the contract of both clients (the
+ * docs/adr/0014-today-line-cases.json, all 78 cases of the four groups, in Dutch and in English. The file is the contract of both clients (the
  * web runs the same one): a failing case is a finding for the lead, never a value to adjust here. The test FAILS (never skips) when the file is
  * missing or a group is empty.
  */
@@ -116,7 +116,7 @@ class TodayLineCasesTest {
     fun `the case file holds the four groups and every one is filled`() {
         assertEquals(21, group("planSign").size)
         assertEquals(11, group("plannedHeadline").size)
-        assertEquals(34, group("heroReason").size)
+        assertEquals(40, group("heroReason").size)
         assertEquals(6, group("lastSevenDays").size)
     }
 
@@ -223,12 +223,13 @@ class TodayLineCasesTest {
                 metrics = metricsOrder.map { metricRow(it, metrics[it.name]!!.jsonPrimitive.content) },
                 spots = emptyList(),
             ),
-            performing = s.performing.copy(todaySessions = if ((c["todaySessions"]?.jsonPrimitive?.int ?: 0) > 0) listOf(session) else emptyList()),
+            performing = s.performing.copy(todaySessions = List(c["todaySessions"]?.jsonPrimitive?.int ?: 0) { session }),
+            sleepStress = s.sleepStress.copy(bodyBattery = c.str("bodyBattery")?.let { s.sleepStress.bodyBattery?.copy(latest = it.toDouble()) ?: fail("no Body Battery in the base fixture") }),
         )
     }
 
     @Test
-    fun `all 34 reason cases draw the hero line the link and the why card slot in NL and EN`() {
+    fun `all 40 reason cases draw the hero line the link and the why card slot in NL and EN`() {
         for (c in group("heroReason")) {
             val why = c.str("why")
             val s = heroStatus(c)
@@ -262,9 +263,13 @@ class TodayLineCasesTest {
                     assertNotNull(card?.target, "the card's line is a link ($key): $why")
                 }
                 if (wanted == "OWN") {
-                    // each client keeps the why card it has today: no hero line, and the card draws what the model's own line is
+                    // S31.6: no hero line, and the state decides what the card says: the same sentence on both clients where the file gives one
                     assertNull(hero, "own card, no hero line ($key): $why")
                     assertEquals(model.because, card?.rich, "own card ($key): $why")
+                    c.str(if (key == "nl") "cardNl" else "cardEn")?.let { text ->
+                        assertEquals(text, card?.rich?.plain(), "card text ($key): $why")
+                        assertEquals(c["cardLinked"]?.jsonPrimitive?.boolean ?: false, card?.target != null, "a link only on the movers ($key): $why")
+                    }
                 }
             }
         }

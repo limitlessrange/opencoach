@@ -1,10 +1,11 @@
 package dev.opencoach.core.status
 
+import dev.opencoach.core.body.HealingRules
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyEpisodes
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodyService
-import dev.opencoach.core.port.BodyLogRepository
+import dev.opencoach.core.body.port.BodyLogQueries
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -14,7 +15,7 @@ class InvalidPartException : RuntimeException("Unknown body part")
 
 /** ADR 0014 section 3 `GET /api/healing/{part}`: one part's open episode, its past episodes and its patterns. */
 class HealingService(
-    private val bodyLog: BodyLogRepository,
+    private val bodyLog: BodyLogQueries,
     private val body: BodyService,
     private val clock: Clock,
     private val zone: ZoneId,

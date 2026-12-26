@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.spokenOnce
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -28,9 +29,7 @@ import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.WeightResponse
@@ -65,16 +64,20 @@ private fun WeightContent(r: WeightResponse, card: Boolean, wide: Boolean, modif
     // ADR 0033 `nog.weight.none` replaces the "no weigh-in" sentence when the person can enter one.
     val view = remember(r, lang, noneText) { PlanText.weight(r, lang).let { v -> if (v.none != null && noneText != null) v.copy(none = noneText) else v } }
     val body: @Composable () -> Unit = {
-        Column(Modifier.semantics(mergeDescendants = true) { contentDescription = view.spoken ?: view.none.orEmpty() }) {
-            Text(lang.plan["weight.title"], style = Gc.type.subhead, color = c.ink2, modifier = Modifier.semantics { heading() })
+        val title = lang.plan["weight.title"]
+        Column(Modifier.spokenOnce(view.spoken ?: "$title. ${view.none.orEmpty()}") { heading() }) {
+            Text(title, style = Gc.type.subhead, color = c.ink2)
             val none = view.none
             if (none != null) {
                 Text(none, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
             } else {
-                Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f)) {
-                        Text(view.latest.orEmpty(), style = Gc.type.stat.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(640)), color = c.ink)
-                    }
+                val number: @Composable () -> Unit = { Text(view.latest.orEmpty(), style = Gc.type.stat.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(640)), color = c.ink) }
+                // At an accessibility size the mini stands under the number: beside it "84,2 kg" broke inside "kg" on 320 pt (#283).
+                if (Gc.a11y.accessibilitySize) {
+                    number()
+                    if (!wide) Box(Modifier.padding(top = 4.dp)) { WeightMini(r, 120.dp, 36.dp) }
+                } else Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
+                    Column(Modifier.weight(1f)) { number() }
                     // Phone: the mini beside the number (120 x 36 plus its caption row); wide: under the sentence (D49).
                     if (!wide) WeightMini(r, 120.dp, 36.dp)
                 }
@@ -104,9 +107,9 @@ internal object WeightMiniStyle {
 internal const val WEIGHT_GOAL_LABEL_TAG = "weight.mini.goal"
 
 /**
- * The mini (chart grammar, D46): `avg7Kg` as a 2 pt weight line, the daily weights as filled `ink3` dots (r 1.5, ADR 0038 F8), now as the
- * standard mark (r 5, ring, 1.5 pt ink outline), the goal as a 1.5 pt dashed ink rule labelled "doel 80" at its right
- * end. y-domain = union(goal, data) ± 12 %. Fewer than 3 points: no mini.
+ * The mini (chart grammar, D46): `avg7Kg` as a 2 pt weight line, the daily weights as filled `ink3` dots (r 1.5, ADR 0038 F8), the latest
+ * weigh-in as the standard now mark (r 5, ring, 1.5 pt ink outline; #296), the goal as a 1.5 pt dashed ink rule labelled "doel 80" under its
+ * left end. y-domain = union(goal, data) ± 12 %. Fewer than 3 points: no mini.
  */
 @Composable
 internal fun WeightMini(r: WeightResponse, width: Dp, height: Dp, showGoalLabel: Boolean = true) {
@@ -115,8 +118,9 @@ internal fun WeightMini(r: WeightResponse, width: Dp, height: Dp, showGoalLabel:
     val c = Gc.colors
     val goal = r.goalKg
     val label = goal?.let { PlanText.w(lang, "weight.goalRef", "goal" to formatNumber(it, lang, if (it % 1.0 == 0.0) 0 else 1)) }
-    // The goal label sits in a caption row under the plot, right-aligned: never beside the now mark, where it reads as the current value.
-    Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.End) {
+    // The goal label sits in a caption row under the plot, at the left end: the now mark is always at the right end, and beside or under it the label
+    // reads as the current value (ADR 0048 R40).
+    Column(Modifier.clearAndSetSemantics { }, horizontalAlignment = Alignment.Start) {
         Canvas(Modifier.width(width).height(height)) {
             val days = r.points.map { CalendarDate.parse(it.date)?.epochDay?.toFloat() ?: 0f }
             val values = r.points.map { it.kg.toFloat() } + r.points.mapNotNull { it.avg7Kg?.toFloat() } + listOfNotNull(goal?.toFloat())
@@ -129,7 +133,9 @@ internal fun WeightMini(r: WeightResponse, width: Dp, height: Dp, showGoalLabel:
             val d1 = days.max().coerceAtLeast(d0 + 1f)
             val inset = 6.dp.toPx()
             fun px(day: Float) = inset + (day - d0) / (d1 - d0) * (size.width - 2 * inset)
-            fun py(kg: Float) = size.height - (kg - lo) / (hi - lo) * size.height
+            // 4 above and below (as on the web): the latest weigh-in is often the lowest value, and its mark stays in the plot.
+            val vInset = 4.dp.toPx()
+            fun py(kg: Float) = vInset + (hi - kg) / (hi - lo) * (size.height - 2 * vInset)
             goal?.let {
                 drawLine(c.ink3, Offset(0f, py(it.toFloat())), Offset(size.width, py(it.toFloat())), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
             }
@@ -151,8 +157,9 @@ internal fun WeightMini(r: WeightResponse, width: Dp, height: Dp, showGoalLabel:
             }
             // v5 §5: the trend is the domain's hue; the goal line is dashed ink3.
             drawPath(path, c.weight, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            val last = r.points.last()
-            val now = Offset(px(days.last()), py((last.avg7Kg ?: last.kg).toFloat()))
+            // #296: the big dot is the latest weigh-in, the same number the readout and the goal sentence use; on the average it stood on the other
+            // side of the goal line than the sentence said. The average line ends without a mark.
+            val now = Offset(px(days.last()), py(r.points.last().kg.toFloat()))
             drawCircle(c.weight, 5.dp.toPx(), now)
             drawCircle(c.ink, 5.dp.toPx(), now, style = Stroke(1.5.dp.toPx()))
         }

@@ -23,9 +23,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import dev.opencoach.mobile.ui.CheckinHarness.edit
+import dev.opencoach.mobile.ui.CheckinHarness.energyWord
 import dev.opencoach.mobile.ui.CheckinHarness.read
 import dev.opencoach.mobile.ui.CheckinHarness.statusWith
 import dev.opencoach.mobile.ui.CheckinHarness.tagged
+import dev.opencoach.mobile.ui.CheckinHarness.tap
 import dev.opencoach.mobile.ui.CheckinHarness.textOf
 import dev.opencoach.mobile.ui.screens.today.TodayTags
 import dev.opencoach.mobile.ui.theme.PlatformA11y
@@ -66,9 +68,9 @@ class CheckinCardRowsUiTest {
 
     private fun run(
         status: String, width: Int = 393, height: Int = 4000, ax5: Boolean = false, routes: MutableMap<String, String> = mutableMapOf(),
-        waitFor: String = TodayTags.SPOT_NEW, steps: ComposeUiTest.() -> Unit,
+        waitFor: String = TodayTags.SPOT_NEW, a11y: PlatformA11y? = null, steps: ComposeUiTest.() -> Unit,
     ) = runDesktopComposeUiTest(width, height) {
-        setContent { CheckinHarness.Today(status, routes, mutableListOf(), a11y = if (ax5) PlatformA11y.Ax5 else null) }
+        setContent { CheckinHarness.Today(status, routes, mutableListOf(), a11y = a11y ?: if (ax5) PlatformA11y.Ax5 else null) }
         waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.CHECKIN_CARD).isNotEmpty() && tagged(waitFor).isNotEmpty() }
         waitForIdle()
         steps()
@@ -202,6 +204,57 @@ class CheckinCardRowsUiTest {
     }
 
     @Test
+    fun `at the largest text size the tick of the answered sentence is as high as its text with 8 before the word`() = run(answered(), ax5 = true, waitFor = TodayTags.CHECKIN_SAVED) {
+        val tick = box(TodayTags.CHECKIN_SAVED + ".tick")
+        val saved = box(TodayTags.CHECKIN_SAVED)
+        assertEquals(44f, tick.bottom - tick.top, 1f, "0.9 x the 49 pt of a subheadline at AX5")
+        assertEquals(8f, saved.left - tick.right, 1f, "8 between tick and word")
+    }
+
+    @Test
+    fun `at the default size the tick of the answered sentence is 12 with 6 before the word`() = run(answered(), waitFor = TodayTags.CHECKIN_SAVED) {
+        val tick = box(TodayTags.CHECKIN_SAVED + ".tick")
+        val saved = box(TodayTags.CHECKIN_SAVED)
+        assertEquals(12f, tick.bottom - tick.top, 0.5f)
+        assertEquals(6f, saved.left - tick.right, 1f)
+    }
+
+    private fun ComposeUiTest.openEnergyTick(): Rect {
+        onAllNodes(hasText("Wijzig") and hasClickAction()).onFirst().performClick()
+        waitUntil(timeoutMillis = 10_000) { tagged(TodayTags.ENERGY).isNotEmpty() && tagged(dev.opencoach.mobile.ui.components.SEGMENT_TICK_TAG).isNotEmpty() }
+        waitForIdle()
+        return box(dev.opencoach.mobile.ui.components.SEGMENT_TICK_TAG)
+    }
+
+    @Test
+    fun `the tick of the chosen answer in the segmented control is 12 at the default size`() = run(answered(), waitFor = TodayTags.CHECK_JOURNAL) {
+        assertEquals(12f, openEnergyTick().let { it.right - it.left }, 0.5f)
+    }
+
+    @Test
+    fun `at the largest text size the tick of the chosen answer grows with the label`() = run(answered(), ax5 = true, waitFor = TodayTags.CHECK_JOURNAL) {
+        val tick = openEnergyTick()
+        // The width is the drawn size (the node's height follows its row).
+        assertTrue(tick.right - tick.left in 30f..44f, "0.9 x the label's size, not 12: ${tick.right - tick.left}")
+    }
+
+    private fun ComposeUiTest.tickToWord(): Float {
+        val tick = openEnergyTick()
+        val word = box(dev.opencoach.mobile.ui.components.SEGMENT_WORD_TAG)
+        return word.left - tick.right
+    }
+
+    @Test
+    fun `at the largest text size the tick of a chosen answer has 8 before its word`() = run(answered(), ax5 = true, waitFor = TodayTags.CHECK_JOURNAL) {
+        assertEquals(8f, tickToWord(), 1f, "8 between tick and word at AX5")
+    }
+
+    @Test
+    fun `at the first accessibility size the tick of a chosen answer has 8 before its word`() = run(answered(), a11y = PlatformA11y.Ax1, waitFor = TodayTags.CHECK_JOURNAL) {
+        assertEquals(8f, tickToWord(), 1f, "8 between tick and word at AX1")
+    }
+
+    @Test
     fun `at the largest text size the tick of Vandaag gemeld is centred on the first line of its words`() = run(read("adr-t4-morning-healing"), ax5 = true, waitFor = TodayTags.SPOT_NEW_SUB + ".tick") {
         val node = onAllNodesWithTag(TodayTags.SPOT_NEW_SUB, useUnmergedTree = true).onFirst().fetchSemanticsNode()
         val layout = node.layout() ?: error("no text layout")
@@ -255,6 +308,35 @@ class CheckinCardRowsUiTest {
             assertTrue(box(TodayTags.CHECK_SPOTS).right <= box(TodayTags.CHECKIN_CARD).right + 1f, "$width: the link and its arrow are inside the card")
         }
     }
+
+    /** #211: beside the link the longer words had 75 pt and took four lines; they have the width now, with "Opnieuw" and the link in one row under them. */
+    @Test
+    fun `without a connection the line has the width of the card and Opnieuw and the spots link share the row under it`() {
+        for (width in listOf(375, 393)) run(statusWith(listOf(ankle, knee)), width = width, routes = mutableMapOf("PUT /api/checkin/today" to "NETWORK"), waitFor = TodayTags.CHECK_SPOTS) {
+            tap(energyWord("Moe"))
+            waitUntil(timeoutMillis = 10_000) { textOf(TodayTags.CHECK_STATUS)?.contains("geen verbinding") == true }
+            waitForIdle()
+            assertEquals(1, textUnder(TodayTags.CHECK_STATUS).layout()?.lineCount, "$width: one line")
+            val words = box(TodayTags.CHECK_STATUS)
+            val retry = box(TodayTags.CHECK_STATUS + ".retry")
+            val link = box(TodayTags.CHECK_SPOTS)
+            assertTrue(retry.top >= words.bottom - 1f, "$width: Opnieuw ${retry.top} is under the words ${words.bottom}")
+            assertEquals(retry.center.y, link.center.y, 1f, "$width: Opnieuw and the link in one row")
+            assertTrue(retry.right < link.left, "$width: the link stands at the right")
+            assertTrue(box(TodayTags.CHECK_STATUS + ".row").height <= 72f, "$width: the row is ${box(TodayTags.CHECK_STATUS + ".row").height} high")
+        }
+    }
+
+    @Test
+    fun `at the largest text size the words of a failed save have no dot (F2) and Opnieuw is under them`() =
+        run(statusWith(listOf(ankle, knee)), ax5 = true, routes = mutableMapOf("PUT /api/checkin/today" to "NETWORK"), waitFor = TodayTags.CHECK_SPOTS) {
+            tap(energyWord("Moe"))
+            waitUntil(timeoutMillis = 10_000) { textOf(TodayTags.CHECK_STATUS)?.contains("geen verbinding") == true }
+            waitForIdle()
+            val layout = textUnder(TodayTags.CHECK_STATUS).layout() ?: error("no layout")
+            val words = layout.layoutInput.text.text
+            assertTrue('·' !in words, "no dot in the words of the failed save: $words")
+        }
 
     // ---- the open spots ----
 

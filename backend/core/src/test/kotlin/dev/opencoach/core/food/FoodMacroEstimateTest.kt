@@ -4,12 +4,12 @@ import dev.opencoach.core.OTHER_USER
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.FakeLanguageModels
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.FakeRecipes
 import dev.opencoach.core.planner.ZONE

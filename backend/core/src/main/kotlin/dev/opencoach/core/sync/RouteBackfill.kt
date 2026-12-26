@@ -16,17 +16,19 @@ internal class RouteBackfill(
     private val decoder: RouteDecoder,
     private val settings: SyncSettings,
 ) {
-    /** Backfills [userId]'s routes; returns the number of routes stored (DONE). */
+    /**
+     * Backfills [userId]'s routes; returns the number of routes handed to `saveRoute` (two points or more). The repository stores them as DONE, or
+     * as OFF when the person's routes are off (it keeps no points then): the count is what was decoded, not what was kept.
+     */
     fun run(userId: UserId): Int {
         var stored = 0
         for (id in repository.pendingRouteIds(userId, settings.maxRouteDecodesPerRun)) {
             // Up to maxRouteDecodesPerRun CPU-bound decodes: do not delay a shutdown.
             if (Thread.currentThread().isInterrupted) break
             val fit = repository.fitBytes(userId, id)
-            if (fit == null) {
-                repository.markRoute(userId, id, RouteStatus.FAILED)
-                continue
-            }
+            // ADR 0046 section 2.1: a file the server no longer has is no failure. The status stays and so do the points there are
+            // (the pending query only lists activities whose file exists, so this is a file that went between the query and the read).
+            if (fit == null) continue
             val points = try {
                 decoder.decode(fit)
             } catch (e: Exception) {

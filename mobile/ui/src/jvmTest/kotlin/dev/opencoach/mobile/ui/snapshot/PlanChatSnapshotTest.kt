@@ -16,6 +16,7 @@ import dev.opencoach.mobile.api.ApiJson
 import dev.opencoach.mobile.api.ChatMessage
 import dev.opencoach.mobile.api.ChatReply
 import dev.opencoach.mobile.api.ChatRole
+import dev.opencoach.mobile.api.CoachMessages
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.api.ReplyKind
 import dev.opencoach.mobile.i18n.Lang
@@ -53,9 +54,30 @@ class PlanChatSnapshotTest {
         Variant("ipad-light", 1180, 820),
     )
 
-    private fun api(post: suspend () -> Pair<HttpStatusCode, String>): OpenCoachApi = OpenCoachApi(
+    /** The open proposal of the week fixture hangs under the last of ten messages: a chat longer than a phone (#209). */
+    private val longChat = ApiJson.encodeToString(
+        CoachMessages.serializer(),
+        CoachMessages(
+            (1L..10L).map { i ->
+                val coach = i % 2 == 0L
+                ChatMessage(
+                    i, if (coach) ChatRole.COACH else ChatRole.USER,
+                    if (coach) "Ik heb je training rustiger gemaakt, omdat je weinig hebt geslapen. Morgen kun je weer gewoon trainen als je je goed voelt." else "Kan ik vandaag gewoon trainen?",
+                    "2026-12-01T0${i / 2 + 1}:00:00Z", proposalIds = if (i == 10L) listOf(7L) else emptyList(),
+                )
+            },
+            hasMore = true,
+        ),
+    )
+
+    /** [weekDelay]: the week answers that much later than the messages, as on a phone where the two are read apart. */
+    private fun api(messages: String? = null, weekDelay: Long = 0, post: suspend () -> Pair<HttpStatusCode, String>): OpenCoachApi = OpenCoachApi(
         "http://fixtures",
         HttpClient(MockEngine { req ->
+            if (req.url.encodedPath == "/api/week") delay(weekDelay)
+            if (messages != null && req.method == HttpMethod.Get && req.url.encodedPath == "/api/coach/messages") {
+                return@MockEngine respond(messages, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
             val json = headersOf(HttpHeaders.ContentType, "application/json")
             if (req.method == HttpMethod.Post) {
                 val (status, body) = post()
@@ -75,14 +97,14 @@ class PlanChatSnapshotTest {
     )
 
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun render(state: String, api: OpenCoachApi): List<File> = variants.map { v ->
+    private fun render(state: String, api: OpenCoachApi, send: Boolean = true, looks: List<Variant> = variants): List<File> = looks.map { v ->
         val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             val regular = v.width >= 700
             val scope = rememberCoroutineScope()
             val stores = remember { AppStores(scope, api, { "2026-12-01" }, { "nl" }) }
             LaunchedEffect(stores) {
                 stores.chat.open()
-                stores.chat.send("Kan kracht van woensdag naar de avond?")
+                if (send) stores.chat.send("Kan kracht van woensdag naar de avond?")
             }
             GcTheme(regular = regular, darkOverride = v.dark) {
                 CompositionLocalProvider(LocalLang provides Lang.NL, LocalRegular provides regular, LocalBottomClearance provides 16.dp) {
@@ -104,6 +126,11 @@ class PlanChatSnapshotTest {
     }
 
     private fun check(files: List<File>) = assertTrue(files.all { it.length() > 5_000 }, "every snapshot has content: ${files.map { "${it.name}=${it.length()}" }}")
+
+    /** #209: the card came after its message and stood half behind the composer. */
+    @Test
+    fun `a longer chat opens at the end of the proposal card that arrives after its message`() =
+        check(render("late-proposal", api(longChat, weekDelay = 700) { HttpStatusCode.OK to "{}" }, send = false, looks = variants + Variant("iphone-small", 320, 568)))
 
     @Test
     fun `chat while the coach is thinking shows the typing line`() = check(render("typing", api { delay(120_000); HttpStatusCode.OK to "{}" }))

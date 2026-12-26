@@ -2,6 +2,7 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.app.OpenCoachApplication
 import dev.opencoach.app.main
+import dev.opencoach.app.scope.ScopedDataSource
 import dev.opencoach.app.support.TestPostgres
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

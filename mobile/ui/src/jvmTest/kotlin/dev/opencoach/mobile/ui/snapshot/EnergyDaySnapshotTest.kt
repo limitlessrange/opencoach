@@ -42,7 +42,7 @@ class EnergyDaySnapshotTest {
 
     // AX5 (the largest system size), design review E11b S10: ok-mixed, the grid and the moment sheet
     private val ax5Long = full + Variant("iphone-ax5", 393, 6000, ax5 = true)
-    private val ax5Sheet = sheet + Variant("iphone-ax5", 393, 852, ax5 = true)
+    private val ax5Sheet = sheet + Variant("iphone-ax5", 393, 852, ax5 = true) + Variant("320-ax5", 320, 852, ax5 = true)
 
     private var zone: TimeZone? = null
     @BeforeTest fun pinZone() { zone = TimeZone.getDefault(); TimeZone.setDefault(TimeZone.getTimeZone("Europe/Amsterdam")) }

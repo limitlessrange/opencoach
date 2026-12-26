@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.ui.theme.Gc
@@ -112,11 +113,14 @@ fun DrawScope.drawMetricShape(metric: Metric, center: Offset, size: Float, color
     }
 }
 
+/** The test tag of a [MetricMark] (a position test finds it by it; it is no spoken part). */
+internal const val METRIC_MARK_TAG = "metric-mark"
+
 /** MetricMark: a 10 pt shape in the metric's colour; decorative (the text next to it names the metric). */
 @Composable
 fun MetricMark(metric: Metric, modifier: Modifier = Modifier, size: Dp = 10.dp) {
     val color = metric.color(Gc.colors)
-    Canvas(modifier.size(size + 2.dp).clearAndSetSemantics { }) {
+    Canvas(modifier.size(size + 2.dp).clearAndSetSemantics { testTag = METRIC_MARK_TAG }) {
         drawMetricShape(metric, Offset(this.size.width / 2, this.size.height / 2), size.toPx(), color)
     }
 }

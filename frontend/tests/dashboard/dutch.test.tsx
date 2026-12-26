@@ -119,8 +119,9 @@ describe("Dutch formatters and errors", () => {
   it("errors are Dutch and the unreachable case is still recognised", () => {
     setActiveLang("nl");
     const unreachable = new ApiError("x", null);
-    expect(plainError(unreachable, "Mislukt.")).toBe("De backend is nu niet bereikbaar.");
-    expect(loadError(unreachable, "Mislukt.")).toBe("De backend is nu niet bereikbaar. Controleer of hij draait en laad de pagina opnieuw.");
+    // ADR 0048 §3 (R31): in words for anyone, the hint once
+    expect(plainError(unreachable, "Mislukt.")).toBe("Kan de server niet bereiken.");
+    expect(loadError(unreachable, "Mislukt.")).toBe("Kan de server niet bereiken. Probeer het zo nog eens.");
     expect(loadError(new ApiError("x", 500), "Mislukt.")).toBe("Mislukt.");
   });
 });

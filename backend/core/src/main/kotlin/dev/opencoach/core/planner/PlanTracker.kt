@@ -3,8 +3,10 @@ package dev.opencoach.core.planner
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.journal.port.JournalEntryQueries
-import dev.opencoach.core.port.WeekPlanRepository
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.workout.port.WorkoutQueries
 import java.time.Clock
 import java.time.ZoneId
 

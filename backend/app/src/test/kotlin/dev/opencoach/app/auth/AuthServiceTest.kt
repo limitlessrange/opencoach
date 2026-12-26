@@ -112,6 +112,46 @@ class AuthServiceTest {
         service.login("alex", password, ClientType.WEB, null, "1.1.1.1")
     }
 
+    // --- confirmPassword (ADR 0049 rule 2): the one function that asks for the password again ---
+
+    @Test
+    fun `confirmPassword accepts the right password and a wrong one is 401 INVALID_CREDENTIALS`() {
+        val user = service.authenticate(login())!!.user
+        service.confirmPassword(user, password)
+        assertThatThrownBy { service.confirmPassword(user, "wrong wrong wrong") }
+            .isInstanceOf(AuthException::class.java).hasFieldOrPropertyWithValue("code", "INVALID_CREDENTIALS")
+            .hasFieldOrPropertyWithValue("status", org.springframework.http.HttpStatus.UNAUTHORIZED)
+    }
+
+    @Test
+    fun `a wrong password in confirmPassword counts in the username limit shared with login, and ten wrong ones lock the eleventh`() {
+        val user = service.authenticate(login())!!.user
+        repeat(9) { assertThatThrownBy { service.confirmPassword(user, "wrong wrong wrong") }.hasFieldOrPropertyWithValue("code", "INVALID_CREDENTIALS") }
+        // The tenth wrong one is a wrong login attempt as well: nine in confirmPassword plus one at the door make ten.
+        assertThatThrownBy { service.login("alex", "wrong wrong wrong", ClientType.WEB, null, "9.9.9.9") }
+            .hasFieldOrPropertyWithValue("code", "INVALID_CREDENTIALS")
+        assertThatThrownBy { service.confirmPassword(user, password) }
+            .hasFieldOrPropertyWithValue("code", "TOO_MANY_ATTEMPTS")
+            .hasFieldOrPropertyWithValue("status", org.springframework.http.HttpStatus.TOO_MANY_REQUESTS)
+        assertThat((runCatching { service.confirmPassword(user, password) }.exceptionOrNull() as AuthException).retryAfterSeconds).isEqualTo(3600L)
+        clock.now = t0.plus(Duration.ofHours(1)).plusSeconds(1)
+        service.confirmPassword(user, password)
+    }
+
+    @Test
+    fun `a right password in confirmPassword gives its attempt back`() {
+        val user = service.authenticate(login())!!.user
+        repeat(30) { service.confirmPassword(user, password) }
+        repeat(9) { assertThatThrownBy { service.confirmPassword(user, "wrong wrong wrong") }.hasFieldOrPropertyWithValue("code", "INVALID_CREDENTIALS") }
+        service.confirmPassword(user, password)
+    }
+
+    @Test
+    fun `confirmPassword of a user who is gone or whose id is another one is 401 UNAUTHENTICATED`() {
+        val user = service.authenticate(login())!!.user
+        assertThatThrownBy { service.confirmPassword(user.copy(id = user.id + 99), password) }.hasFieldOrPropertyWithValue("code", "UNAUTHENTICATED")
+    }
+
     @Test
     fun `the session carries the user's must-change flag, and a successful change clears it`() {
         repo.mustChangePassword += repo.users.single().id

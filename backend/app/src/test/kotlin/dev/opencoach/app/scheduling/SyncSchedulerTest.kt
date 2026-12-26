@@ -1,9 +1,8 @@
 package dev.opencoach.app.scheduling
 
-import dev.opencoach.app.config.SyncAvailabilityCheck
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.sync.SnapshotOutcome
 import dev.opencoach.core.sync.SyncAvailability
@@ -27,8 +26,10 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -43,6 +44,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 private const val OWNER_ID = 7L
 private const val NO_SCOPE = -1L
+private val CLOCK: Clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)
 private val OWNER = UserId(OWNER_ID)
 
 /** `app_user` as the scheduler sees it, without a database. */
@@ -67,7 +69,7 @@ class SyncSchedulerTest {
     private val users = FakeSyncUsers(listOf(OWNER))
 
     private fun scheduler(runOnStartup: Boolean = true, properties: SyncProperties = SyncProperties(runOnStartup = runOnStartup)) =
-        SyncScheduler(syncService, SyncAvailabilityCheck { availability }, executor, properties, users, AuthProperties(), energyPull = EnergyPullGate.NEVER)
+        SyncScheduler(syncService, SyncAvailabilityCheck { availability }, executor, properties, users, AuthProperties(), energyPull = EnergyPullGate.NEVER, clock = CLOCK)
 
     @Test
     fun `the run, the snapshot and the stale-run cleanup all act in the scope of their user, also on the sync executor`() {
@@ -236,7 +238,7 @@ class SyncSchedulerTest {
         )
         val ran = Semaphore(0)
         every { syncService.run(OWNER, SyncTrigger.MANUAL) } answers { outcomes.take().also { ran.release() } }
-        val scheduler = SyncScheduler(syncService, SyncAvailabilityCheck { availability }, executor, SyncProperties(), users, AuthProperties(), coach, energyPull = EnergyPullGate.NEVER)
+        val scheduler = SyncScheduler(syncService, SyncAvailabilityCheck { availability }, executor, SyncProperties(), users, AuthProperties(), coach, energyPull = EnergyPullGate.NEVER, clock = CLOCK)
 
         repeat(3) {
             assertThat(scheduler.requestRun(OWNER, SyncTrigger.MANUAL)).isEqualTo(SyncRequestResult.Started)
@@ -260,7 +262,7 @@ class SyncSchedulerTest {
         val ran = Semaphore(0)
         every { syncService.run(OWNER, SyncTrigger.MANUAL) } answers { outcomes.take().also { ran.release() } }
         val hook = TargetSnapshotHook { userId -> stored += userId; if (stored.size == 2) error("database hiccup") }
-        val scheduler = SyncScheduler(syncService, SyncAvailabilityCheck { availability }, executor, SyncProperties(), users, AuthProperties(), CoachTriggerHook.NONE, hook, energyPull = EnergyPullGate.NEVER)
+        val scheduler = SyncScheduler(syncService, SyncAvailabilityCheck { availability }, executor, SyncProperties(), users, AuthProperties(), CoachTriggerHook.NONE, hook, energyPull = EnergyPullGate.NEVER, clock = CLOCK)
 
         repeat(3) {
             assertThat(scheduler.requestRun(OWNER, SyncTrigger.MANUAL)).isEqualTo(SyncRequestResult.Started)
@@ -287,7 +289,7 @@ class SyncSchedulerTest {
         val hook = NotificationHook { userId -> evaluated += userId; if (evaluated.size == 2) error("push service hiccup") }
         val scheduler = SyncScheduler(
             syncService, SyncAvailabilityCheck { availability }, executor, SyncProperties(), users, AuthProperties(), CoachTriggerHook.NONE, TargetSnapshotHook.NONE, hook,
-            energyPull = EnergyPullGate.NEVER,
+            energyPull = EnergyPullGate.NEVER, clock = CLOCK,
         )
 
         repeat(4) {

@@ -6,8 +6,8 @@ import dev.opencoach.core.builder.Workout
 import dev.opencoach.core.builder.WorkoutJson
 import dev.opencoach.core.builder.WorkoutKind
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FocusRepository
-import dev.opencoach.core.port.WorkoutRepository
+import dev.opencoach.core.builder.port.FocusRepository
+import dev.opencoach.core.builder.port.WorkoutRepository
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.ResultSet

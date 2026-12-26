@@ -35,11 +35,11 @@ import dev.opencoach.core.food.InvalidNutritionException
 import dev.opencoach.core.food.MacroEstimateError
 import dev.opencoach.core.food.MacroEstimateException
 import dev.opencoach.core.journal.InvalidJournalEntryException
-import dev.opencoach.core.planner.ChatError
-import dev.opencoach.core.planner.ChatException
-import dev.opencoach.core.planner.InvalidProfileException
-import dev.opencoach.core.planner.PlannerError
-import dev.opencoach.core.planner.PlannerException
+import dev.opencoach.core.chat.ChatError
+import dev.opencoach.core.chat.ChatException
+import dev.opencoach.core.profile.InvalidProfileException
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
 import dev.opencoach.core.journal.NoJournalEntryException
 import dev.opencoach.core.journal.NoMomentException
 import dev.opencoach.core.status.InvalidPartException
@@ -323,6 +323,11 @@ class ApiExceptionHandler : ResponseEntityExceptionHandler() {
         e.retryAfterSeconds?.let { response.header(HttpHeaders.RETRY_AFTER, it.toString()) }
         return response.body(problem)
     }
+
+    /** ADR 0050 P5: the login ended while a device was being stored for it: the same 401 as the filter's. */
+    @ExceptionHandler(dev.opencoach.core.notify.SessionEndedException::class)
+    fun handleSessionEnded(e: dev.opencoach.core.notify.SessionEndedException): ResponseEntity<ProblemDetail> =
+        handleAuth(AuthException.unauthenticated())
 
     @ExceptionHandler(InvalidDateException::class)
     fun handleInvalidDate(e: InvalidDateException): ProblemDetail =

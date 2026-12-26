@@ -11,7 +11,7 @@ import dev.opencoach.core.bodycoach.BodyCoach
 import dev.opencoach.core.bodycoach.TEST_MAPPINGS
 import dev.opencoach.core.bodycoach.libraryOf
 import dev.opencoach.core.fitness.WeekVerdict
-import dev.opencoach.core.status.HealingRules
+import dev.opencoach.core.body.HealingRules
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Clock

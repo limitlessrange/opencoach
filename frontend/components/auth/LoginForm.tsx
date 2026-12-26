@@ -7,9 +7,15 @@ import { AuthBrand } from "./AuthBrand";
 import { ApiError } from "@/lib/api";
 import { getSession, login } from "@/lib/auth";
 import { resetFunctions } from "@/lib/functions";
+import { forgetLastStatus } from "@/lib/lastStatus";
+import { resetSyncFailure } from "@/lib/syncFailure";
 import { nav, passwordUrl, safeNext } from "@/lib/authRedirect";
 import type { Dict } from "@/lib/i18n";
 import { afterAuthUrl } from "@/lib/onboarding";
+import { normalizeCode } from "@/lib/secondFactor";
+
+/** The password is kept in memory this long while the code is asked (ADR 0049 section 3.6). */
+export const IDLE_MS = 5 * 60 * 1000;
 
 /** One sentence per failure. Unknown user and wrong password share INVALID_CREDENTIALS and so the same words. */
 export function loginErrorText(e: unknown, t: Dict["auth"]["login"]): string {
@@ -24,9 +30,12 @@ export function loginErrorText(e: unknown, t: Dict["auth"]["login"]): string {
 }
 
 export function LoginForm() {
-  const { auth, common } = useT();
+  const { auth, account, common, second } = useT();
   const t = auth.login;
-  const next = safeNext(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  // ADR 0049 section 1.4: a deleted account arrives as /login?deleted=1; the line shows once (the mark leaves the address at once, so a reload is clean)
+  const [deleted] = useState(() => params.get("deleted") === "1");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   // Busy belongs to the button that was tapped (ADR 0044 D11): which one started the login, or null when idle.
@@ -38,10 +47,33 @@ export function LoginForm() {
   // The demo server's shared account (ADR 0044 D3): kept in memory only, used for the login call, never rendered.
   const [demo, setDemo] = useState<{ username: string; password: string } | null>(null);
   const inFlight = useRef(false);
+  const [step, setStep] = useState<"password" | "code">("password");
+  const [recovery, setRecovery] = useState(false);
+  const [code, setCode] = useState("");
+  const [touch, setTouch] = useState(0); // every tap in the code step restarts the 5 minutes
+  const [focusTick, setFocusTick] = useState(0);
+  const codeField = useRef<HTMLInputElement>(null);
+  const passwordField = useRef<HTMLInputElement>(null);
+  const [emptied, setEmptied] = useState(0); // counts the times the page emptied the password: the next thing to do is type it (#200)
+
+  /** Empties the password and puts the cursor in it, after a refusal or a step back. */
+  function clearPassword() {
+    setPassword("");
+    setEmptied((n) => n + 1);
+  }
+
+  useEffect(() => {
+    if (!deleted) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("deleted");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [deleted]);
 
   // An expired session ends here without a logout: the last person's function set must not outlive it (E57).
   useEffect(() => {
     resetFunctions();
+    resetSyncFailure(); // nor a failed refresh of the last person (ADR 0048 R30)
+    forgetLastStatus();
   }, []);
 
   // Nothing to log in to (auth off, or already logged in): go where the user was heading.
@@ -63,9 +95,105 @@ export function LoginForm() {
     };
   }, [next]);
 
+  // The second step (ADR 0049 section 3.6, the login step table). The password stays in this component's memory while the code is asked and goes after
+  // success, "Terug", leaving, and 5 minutes without a tap.
+  useEffect(() => {
+    if (step !== "code") return;
+    const id = setTimeout(() => {
+      if (inFlight.current) return; // an answer is on its way: it ends the step itself (a refusal restarts these minutes, a success leaves the page)
+      setStep("password");
+      clearPassword();
+      setCode("");
+      setRecovery(false);
+      setError(second.expired);
+    }, IDLE_MS);
+    return () => clearTimeout(id);
+  }, [step, touch, second.expired]);
+
+  useEffect(() => {
+    if (step === "code") codeField.current?.focus();
+  }, [step, recovery, focusTick]);
+
+  useEffect(() => {
+    if (emptied > 0) passwordField.current?.focus();
+  }, [emptied]);
+
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (step === "code") return submitCode();
     void attempt(username, password, "form");
+  }
+
+  function submitCode() {
+    if (inFlight.current) return; // busy: nothing
+    setTouch((n) => n + 1);
+    const value = normalizeCode(code);
+    if (value === "") {
+      setError(second.empty);
+      setFocusTick((n) => n + 1);
+      return;
+    }
+    void attempt(username, password, "form", value);
+  }
+
+  /** "Terug": the first step again, the password gone. While a login is on its way it does nothing. */
+  function back() {
+    if (inFlight.current) return;
+    setStep("password");
+    clearPassword();
+    setCode("");
+    setRecovery(false);
+    setError(null);
+  }
+
+  function swapField() {
+    if (inFlight.current) return;
+    setTouch((n) => n + 1);
+    setRecovery((r) => !r);
+    setCode("");
+    setError(null);
+  }
+
+  /** The refusals of the form login. `sentCode`: the call carried a code. Returns true when it was handled here. */
+  function refused(err: unknown, sentCode: boolean): boolean {
+    const c = err instanceof ApiError ? err.code : null;
+    if (!sentCode && c === "SECOND_FACTOR_REQUIRED") {
+      setStep("code"); // nobody has to know beforehand: the same page asks for the code, name and password stay
+      setCode("");
+      setError(null);
+      setTouch((n) => n + 1);
+      return true;
+    }
+    if (!sentCode && (c === "SECOND_FACTOR_INVALID" || c === "SECRETS_KEY_MISSING")) {
+      clearPassword(); // the code was typed behind the password (ADR 0049 section 3.3): the same step, and what was wrong
+      setError(c === "SECOND_FACTOR_INVALID" ? second.wrong : second.serverKey);
+      return true;
+    }
+    if (!sentCode) return false;
+    setTouch((n) => n + 1);
+    if (c === "SECOND_FACTOR_INVALID") {
+      setCode("");
+      setError(recovery ? second.wrongRecovery : second.wrong);
+      setFocusTick((n) => n + 1);
+    } else if (c === "INVALID_CREDENTIALS" || c === "SECOND_FACTOR_NOT_STARTED") {
+      setStep("password"); // the password changed meanwhile, or the start expired: the first step with today's words
+      clearPassword();
+      setCode("");
+      setRecovery(false);
+      setError(c === "INVALID_CREDENTIALS" ? loginErrorText(err, t) : second.expired);
+    } else if (c === "SECRETS_KEY_MISSING") {
+      setCode("");
+      setRecovery(true); // the phone's code cannot be checked: the recovery field opens
+      setError(second.serverKey);
+      setFocusTick((n) => n + 1);
+    } else if (err instanceof ApiError && err.status === null) {
+      setCode(""); // no network: everything stays except the code
+      setError(loginErrorText(err, t));
+    } else {
+      setCode(""); // after every attempt the code is gone: it is single-use whatever the answer was
+      setError(loginErrorText(err, t)); // 429 and anything else: today's words, the step stays
+    }
+    return true;
   }
 
   /** "Probeer de demo" (ADR 0044 D11): the announced account through the same login call; the fields are left as they are. */
@@ -73,7 +201,7 @@ export function LoginForm() {
     if (demo) void attempt(demo.username, demo.password, "demo");
   };
 
-  async function attempt(name: string, secret: string, from: "form" | "demo") {
+  async function attempt(name: string, secret: string, from: "form" | "demo", codeValue?: string) {
     if (inFlight.current) return; // a double tap sends one login
     inFlight.current = true;
     setVia(from);
@@ -81,16 +209,20 @@ export function LoginForm() {
     setDemoFailed(false);
     if (from === "form") setError(null);
     try {
-      await login(name, secret);
+      await login(name, secret, codeValue);
     } catch (err) {
       // Any failed demo attempt (401, 429, network error ...) is the demo's fault, never a login error the person did not cause.
       if (from === "demo") setDemoFailed(true);
-      else setError(loginErrorText(err, t));
-      if (from === "form") setPassword(""); // the demo's login leaves what the person typed alone
+      else if (!refused(err, codeValue !== undefined)) {
+        setError(loginErrorText(err, t));
+        clearPassword();
+      }
       setVia(null);
       inFlight.current = false;
       return;
     }
+    setPassword(""); // the password goes after success
+    setCode("");
     // ADR 0019 U9: an initial password (admin create or reset) must be changed before anything else works.
     const mustChange = await getSession().then(
       (s) => s.user?.mustChangePassword === true,
@@ -107,13 +239,40 @@ export function LoginForm() {
           the lede type of the tab roots. Flat on the canvas, no card: one column, fields carry their own edge. */}
       <AuthBrand name={common.brand} />
       <form className="auth-card" onSubmit={submit} aria-labelledby="auth-title">
-        <h1 id="auth-title">{t.title}</h1>
-        <p className="auth-intro">{t.intro}</p>
-        {demo && (
+        <h1 id="auth-title">{step === "code" ? second.loginTitle : t.title}</h1>
+        {step === "password" && <p className="auth-intro">{t.intro}</p>}
+        {step === "password" && deleted && (
+          <p className="auth-notice auth-notice-ok" role="status">
+            {account.delete.done}
+          </p>
+        )}
+        {step === "password" && demo && (
           <p className="auth-demo-note" id="auth-demo-note">
             {auth.demo.note}
           </p>
         )}
+        {step === "code" && (
+          <div className="auth-field">
+            <label htmlFor="auth-code">{recovery ? second.recoveryCode : second.code}</label>
+            <input
+              id="auth-code"
+              ref={codeField}
+              name="code"
+              type="text"
+              inputMode={recovery ? "text" : "numeric"}
+              autoComplete={recovery ? "off" : "one-time-code"}
+              autoCapitalize={recovery ? "characters" : "none"}
+              autoCorrect="off"
+              spellCheck={false}
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value);
+                setTouch((n) => n + 1);
+              }}
+            />
+          </div>
+        )}
+        {step === "password" && (<>
         <div className="auth-field">
           <label htmlFor="auth-username">{t.username}</label>
           <input
@@ -133,6 +292,8 @@ export function LoginForm() {
           <label htmlFor="auth-password">{t.password}</label>
           <input
             id="auth-password"
+            ref={passwordField}
+            aria-describedby={error ? "auth-login-error" : undefined}
             name="password"
             type="password"
             autoComplete="current-password"
@@ -141,21 +302,32 @@ export function LoginForm() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </div>
+        </>)}
         {error && (
-          <p className="auth-error" role="alert">
+          <p className="auth-error" role="alert" id="auth-login-error">
             {error}
           </p>
         )}
-        {/* aria-disabled, never disabled: the tapped button keeps the focus through busy and failure; inFlight stops a second request */}
+        {/* aria-disabled, never disabled: the tapped button keeps the focus while busy (a refusal moves it to the emptied field); inFlight stops a second request */}
         <button type="submit" className="ui-btn" aria-disabled={busy || undefined}>
           {via === "form" ? t.submitting : t.submit}
         </button>
-        {demo && (
+        {step === "code" && (
+          <>
+            <button type="button" className="auth-link" aria-disabled={busy || undefined} onClick={swapField}>
+              {recovery ? second.usePhone : second.useRecovery}
+            </button>
+            <button type="button" className="auth-link" aria-disabled={busy || undefined} onClick={back}>
+              {second.back}
+            </button>
+          </>
+        )}
+        {step === "password" && demo && (
           <button type="button" className="ui-btn2" aria-disabled={busy || undefined} aria-describedby="auth-demo-note" onClick={tryDemo}>
             {via === "demo" ? t.submitting : auth.demo.try}
           </button>
         )}
-        {demo && demoFailed && (
+        {step === "password" && demo && demoFailed && (
           <p className="auth-error" role="alert">
             {auth.demo.unreachable}
           </p>

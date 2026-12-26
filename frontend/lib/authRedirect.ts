@@ -3,6 +3,8 @@
 
 import { forgetCheckinQueue } from "@/lib/checkinSaver";
 import { clearDisplayCookie } from "@/lib/displayCookie";
+import { forgetLastStatus } from "@/lib/lastStatus";
+import { resetSyncFailure } from "@/lib/syncFailure";
 
 export const LOGIN_PATH = "/login";
 
@@ -47,5 +49,7 @@ export function redirectOnUnauthenticated(): void {
   if (pathname === LOGIN_PATH || pathname.startsWith(`${LOGIN_PATH}/`)) return;
   clearDisplayCookie(); // ADR 0034 section 1.5: a second person on this browser starts in normal text
   forgetCheckinQueue(); // a session that ended sends no waiting check-in tap
+  resetSyncFailure(); // nor does it keep the last refresh's failure (ADR 0048 R30) or status (R28)
+  forgetLastStatus();
   nav.to(loginUrl(pathname + search));
 }

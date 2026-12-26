@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.EnergyLimit
@@ -49,13 +50,17 @@ import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.BreakText
+import dev.opencoach.mobile.ui.components.stepper
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcListItem
+import dev.opencoach.mobile.push.PushRules
+import dev.opencoach.mobile.push.PushText
 import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.components.GcSegmented
 import dev.opencoach.mobile.ui.components.GcToggleRow
 import dev.opencoach.mobile.ui.components.LocalListInset
 import dev.opencoach.mobile.ui.components.ResultLine
+import dev.opencoach.mobile.ui.components.StepGlyph
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.platform.Haptics
 import dev.opencoach.mobile.ui.theme.ET
@@ -63,6 +68,13 @@ import dev.opencoach.mobile.ui.theme.Gc
 
 // Energie in Instellingen (ADR 0034 sections 1, 2 and 12, design 5.1-5.3): the consent and the medication question, Weergave, Instellingen › Energie.
 // Every control saves on its own; a failed save puts the control back and says `energy.saveFailed` (D14).
+
+/**
+ * The style of an explanation under a setting of Instellingen › Energie: Energie's own small role at the usual size, the app's `footnote` at an accessibility
+ * size, where Energie's small stands at 30 and every other explanation of Instellingen at 44 (C17, design S18).
+ */
+@Composable
+internal fun settingsExplainStyle(): androidx.compose.ui.text.TextStyle = if (Gc.a11y.accessibilitySize) Gc.type.footnote else ET.small
 
 /** Test tags of the Energie pages. */
 object EnergyTags {
@@ -78,6 +90,7 @@ object EnergyTags {
     const val LIMIT_UP = "energy-limit-up"
     const val LIMIT_VALUE = "energy-limit-value"
     const val MED_SETTING = "energy-med-setting"
+    const val MED_NOTE = "energy-med-note"
     const val PUSH = "energy-push"
     const val CONSENT_ROW = "energy-consent-row"
     const val WIPE = "energy-wipe"
@@ -179,7 +192,7 @@ private fun MedicationStep(store: EnergyStore, f: EnergyFlow.Medication) {
             BreakText(words["energy.med.unsure.note"], style = ET.text, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             GcButton(words["energy.next"], { store.continueAfterUnsure() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(EnergyTags.NEXT), kind = ActionKind.Primary, fill = true, busy = f.busy)
         } else {
-            BreakText(words["energy.med.why"], style = ET.small, color = c.ink2)
+            BreakText(words["energy.med.why"], style = settingsExplainStyle(), color = c.ink2)
             Row(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) {
                 GcButton(words["energy.med.yes"], { Haptics.selection(); store.answerMedication(true) }, Modifier.weight(1f).heightIn(min = 56.dp).testTag(EnergyTags.MED_YES), kind = ActionKind.Secondary, enabled = !f.busy)
                 GcButton(words["energy.med.no"], { Haptics.selection(); store.answerMedication(false) }, Modifier.weight(1f).heightIn(min = 56.dp).testTag(EnergyTags.MED_NO), kind = ActionKind.Secondary, enabled = !f.busy)
@@ -219,10 +232,10 @@ internal fun DisplayPage(app: AppStores, open: (String, String) -> Unit, onBack:
                         { i -> Haptics.selection(); store.setStartScreen(if (i == 1) StartScreen.ENERGY else StartScreen.TODAY) },
                         Modifier.testTag(EnergyTags.START), question = words["display.start"], headingLook = true,
                     )
-                    BreakText(words["display.start.sub"], style = ET.small, color = Gc.colors.ink2)
+                    BreakText(words["display.start.sub"], style = settingsExplainStyle(), color = Gc.colors.ink2)
                 } else {
                     Text(words["display.start"], style = ET.smallStrong, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
-                    BreakText(words["display.start.needsEnergy"], style = ET.small, color = Gc.colors.ink2)
+                    BreakText(words["display.start.needsEnergy"], style = settingsExplainStyle(), color = Gc.colors.ink2)
                     GcButton(lang.onboarding["fn.hidden.link"], { open("functions", "") }, Modifier.testTag(EnergyTags.OFF_DOOR), kind = ActionKind.Plain)
                 }
             }
@@ -247,7 +260,7 @@ internal fun EnergySettingsPage(app: AppStores, open: (String, String) -> Unit, 
                 if (wipe.step == WipeState.Step.DONE) {
                     Column(Modifier.padding(horizontal = 16.dp)) { ResultLine(words["energy.wipe.done"], Modifier.testTag(EnergyTags.WIPE_DONE), rule = false) }
                 } else {
-                    BreakText(words["fn.hidden.energy"], style = ET.small, color = Gc.colors.ink2, modifier = Modifier.padding(horizontal = 16.dp))
+                    BreakText(words["fn.hidden.energy"], style = settingsExplainStyle(), color = Gc.colors.ink2, modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 GcButton(lang.onboarding["fn.hidden.link"], { open("functions", "") }, Modifier.padding(horizontal = 16.dp).testTag(EnergyTags.OFF_DOOR), kind = ActionKind.Plain)
             } else {
@@ -271,7 +284,13 @@ private fun EnergySettingsBody(app: AppStores, open: (String, String) -> Unit) {
     val notify = (app.notifications.settings.state.collectAsState().value as? LoadState.Data)?.value
     LaunchedEffect(app.notifications) { app.notifications.settings.reloadIfStale() }
 
-    // The low-energy push: the same stored switch as Meldingen (T6), editable here too; the app cannot subscribe to Web Push, the hint says so.
+    // The low-energy push: the same stored switch as Meldingen (T6), editable here too. Under it the door to turning notifications on for this
+    // phone (ADR 0050 A2): in every state but "on" and "busy", and only once the state is known (the row does not appear late).
+    val pushState by app.push.state.collectAsState()
+    val deviceList = (app.notifications.devices.state.collectAsState().value as? LoadState.Data)?.value
+    LaunchedEffect(app.push) { app.push.refresh() }
+    LaunchedEffect(app.notifications) { app.notifications.devices.reloadIfStale() }
+    val door = deviceList != null && PushText.energyDoor(PushRules.block(app.push.inputs(deviceList, pushState)), app.push.known(pushState))
     Column {
         GcListSection(header = words["energy.settings.pushGroup"]) {
             Box(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s4).testTag(EnergyTags.PUSH)) {
@@ -280,21 +299,28 @@ private fun EnergySettingsBody(app: AppStores, open: (String, String) -> Unit) {
                     supporting = words["energy.settings.push.sub"], enabled = notify != null,
                 )
             }
+            if (door) {
+                GcListItem(words["energy.push.setup"], Modifier.testTag(NotifyTags.ENERGY_DOOR), onClick = { open("notifications", "") })
+            }
         }
-        GroupNote(lang.notify["notify.app.hint"])
     }
 
     Column {
         GcListSection(header = words["energy.limit.title"]) {
             val t = settings?.threshold
             Column(Modifier.padding(horizontal = LocalListInset.current, vertical = Gc.spacing.s8)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    StepButton("−", words["energy.limit.lower"], Modifier.testTag(EnergyTags.LIMIT_DOWN)) { Haptics.selection(); store.stepLimit(-EnergyLimit.STEP) }
+                // #89: Jouw grens is one adjustable control (name = the section title, value = the number alone: #83); the − and + stay 56 pt tap targets.
+                val stepsRow = if (t == null) Modifier else Modifier.stepper(
+                    words["energy.limit.title"], t.toString(), t.toFloat(), EnergyLimit.MIN.toFloat()..EnergyLimit.MAX.toFloat(), EnergyLimit.STEP.toFloat(),
+                    // At an end nothing moves and no haptic, but the store still says why (the line under becomes the edge line, as with the visible buttons).
+                    onStep = { dir -> if (dir < 0 && t > EnergyLimit.MIN || dir > 0 && t < EnergyLimit.MAX) Haptics.selection(); store.stepLimit(dir * EnergyLimit.STEP) },
+                )
+                Row(Modifier.fillMaxWidth().then(stepsRow), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    StepButton(up = false, words["energy.limit.lower"], Modifier.testTag(EnergyTags.LIMIT_DOWN)) { Haptics.selection(); store.stepLimit(-EnergyLimit.STEP) }
                     Text(
-                        t?.toString() ?: "—", style = Gc.type.title3, color = c.ink,
-                        modifier = Modifier.testTag(EnergyTags.LIMIT_VALUE).semantics(mergeDescendants = true) { if (t != null) contentDescription = EnergyText.limitSpoken(t, lang) },
+                        t?.toString() ?: "—", style = Gc.type.title3, color = c.ink, modifier = Modifier.testTag(EnergyTags.LIMIT_VALUE),
                     )
-                    StepButton("+", words["energy.limit.higher"], Modifier.testTag(EnergyTags.LIMIT_UP)) { Haptics.selection(); store.stepLimit(EnergyLimit.STEP) }
+                    StepButton(up = true, words["energy.limit.higher"], Modifier.testTag(EnergyTags.LIMIT_UP)) { Haptics.selection(); store.stepLimit(EnergyLimit.STEP) }
                 }
             }
         }
@@ -309,9 +335,12 @@ private fun EnergySettingsBody(app: AppStores, open: (String, String) -> Unit) {
             { i -> Haptics.selection(); store.setMedication(i == 0) },
             Modifier.testTag(EnergyTags.MED_SETTING), question = words["energy.med.label"],
         )
-        BreakText(EnergyText.medicationLine(settings?.heartRateMedication, lang), style = ET.small, color = c.ink2)
+        BreakText(EnergyText.medicationLine(settings?.heartRateMedication, lang), style = settingsExplainStyle(), color = c.ink2, modifier = Modifier.testTag(EnergyTags.MED_NOTE))
         if (failed == EnergySection.MEDICATION) GroupNote(words["energy.saveFailed"], polite = true)
     }
+
+    // #94: between the medication question and Afspraken.
+    OwnActivitiesGroup(app, open)
 
     GcListSection {
         GcListItem(
@@ -324,13 +353,13 @@ private fun EnergySettingsBody(app: AppStores, open: (String, String) -> Unit) {
 }
 
 @Composable
-private fun StepButton(glyph: String, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun StepButton(up: Boolean, label: String, modifier: Modifier, onClick: () -> Unit) {
     // 56 pt round, focusable at the edge too (a tap there says why nothing changed).
     Box(
-        modifier.size(56.dp).clip(CircleShape).border(1.dp, Gc.colors.edge, CircleShape).gcClickable(Role.Button, onClick = onClick)
-            .clearAndSetSemantics { contentDescription = label },
+        modifier.size(56.dp).clip(CircleShape).border(1.dp, Gc.colors.edge, CircleShape).gcClickable(Role.Button, shape = CircleShape, onClick = onClick)
+            .clearAndSetSemantics { contentDescription = label; role = Role.Button },
         contentAlignment = Alignment.Center,
-    ) { Text(glyph, style = Gc.type.title3, color = Gc.colors.ink) }
+    ) { StepGlyph(up) }
 }
 
 @Composable
@@ -346,7 +375,7 @@ private fun WipeBlock(wipe: WipeState, store: EnergyStore) {
             val busy = wipe.step == WipeState.Step.BUSY
             Text(words["energy.wipe"], style = ET.smallStrong, color = c.ink, modifier = Modifier.semantics { heading() })
             BreakText(EnergyText.wipeWhat(lang), style = ET.text, color = c.ink)
-            BreakText(words["energy.wipe.keeps"], style = ET.small, color = c.ink2)
+            BreakText(words["energy.wipe.keeps"], style = settingsExplainStyle(), color = c.ink2)
             // Annuleren first: the safe answer is the first stop.
             GcButton(words["energy.cancel"], { store.cancelWipe() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(EnergyTags.WIPE_CANCEL), kind = ActionKind.Primary, fill = true, enabled = !busy)
             GcButton(words["energy.wipe.confirm"], { store.confirmWipe() }, Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(EnergyTags.WIPE_CONFIRM), kind = ActionKind.Secondary, busy = busy, fill = true)

@@ -9,11 +9,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import dev.opencoach.mobile.i18n.notify
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +37,9 @@ import dev.opencoach.mobile.api.UserRole
 import dev.opencoach.mobile.format.deviceToday
 import dev.opencoach.mobile.i18n.auth
 import dev.opencoach.mobile.i18n.forms
+import dev.opencoach.mobile.i18n.ownData
+import dev.opencoach.mobile.i18n.second
+import androidx.compose.ui.platform.testTag
 import dev.opencoach.mobile.i18n.settingsWords
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.state.SyncStore
@@ -100,10 +104,7 @@ internal fun ServerState(sync: SyncStore) {
         is LoadState.Error -> w.unreachable to false
         LoadState.Loading -> w.checking to null
     }
-    Row(Modifier.padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        StateSquare(ok)
-        Text(word, style = Gc.type.footnote, color = Gc.colors.ink2, modifier = Modifier.padding(start = 6.dp))
-    }
+    StateLine(ok, word, Gc.type.footnote, Gc.colors.ink2, Modifier.padding(start = dev.opencoach.mobile.ui.components.underGroupInset(), top = 8.dp))
 }
 
 /**
@@ -111,7 +112,13 @@ internal fun ServerState(sync: SyncStore) {
  * uitloggen set apart (a native confirm first). Only reached with a session on this device.
  */
 @Composable
-internal fun AccountPage(auth: AuthStore, settings: AppSettings, sync: SyncStore, open: (String, String) -> Unit, onBack: () -> Unit) {
+internal fun AccountPage(
+    auth: AuthStore, settings: AppSettings, sync: SyncStore, open: (String, String) -> Unit, onBack: () -> Unit,
+    /** ADR 0049 (#47): whether the second step is on, for the value of its row; null = no value (nothing read). */
+    second: dev.opencoach.mobile.state.Loader<dev.opencoach.mobile.api.SecondFactorState>? = null,
+    /** ADR 0050 A4: while notifications are on in this app, the logout note says they turn off; null = no such line. */
+    push: dev.opencoach.mobile.state.AppPushStore? = null,
+) {
     val lang = LocalLang.current
     val a = lang.auth
     val f = lang.forms
@@ -122,6 +129,8 @@ internal fun AccountPage(auth: AuthStore, settings: AppSettings, sync: SyncStore
     val serverUrl by settings.serverUrl.collectAsState()
     val confirmer = rememberConfirmer()
     LaunchedEffect(sync) { sync.status.reload() }
+    LaunchedEffect(second) { second?.reload() }
+    val secondRead = second?.state?.collectAsState()?.value
     Column(Modifier.fillMaxSize()) {
         SubBar(a.account, onBack)
         Page(maxWidth = 580.dp) {
@@ -129,15 +138,27 @@ internal fun AccountPage(auth: AuthStore, settings: AppSettings, sync: SyncStore
                 username?.let { GcListItem(a.loggedInAs, value = it) }
                 GcListItem(lang.settingsWords.server, supporting = serverUrl, onClick = { open("server", "") })
                 GcListItem(f["account.changeTitle"], onClick = { open("password", "") })
-                Hairline(Modifier.padding(start = Gc.spacing.s16))
+                // ADR 0049 section 3.6 (#47): "Tweede stap" (value Aan / Uit once read) and "Apparaten", after "Wachtwoord wijzigen"; the page is only reached with a session, so login is on.
+                GcListItem(
+                    lang.second["second.title"], onClick = { open("second-step", "") }, modifier = Modifier.testTag(SecondTags.ROW),
+                    value = (secondRead as? dev.opencoach.mobile.state.LoadState.Data)?.value?.let { lang.second[if (it.on) "second.on" else "second.off"] },
+                )
+                GcListItem(lang.second["devices.title"], onClick = { open("devices", "") }, modifier = Modifier.testTag(DevicesTags.ROW_SETTINGS))
+                Hairline(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current))
                 Box(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current)) { GcButton(a.logOut, { auth.logout() }) }
             }
             ServerState(sync)
             GroupNote(if (changed) f["account.changed"] else a.logOutNote, polite = changed)
+            val pushOn = push?.state?.collectAsState()?.value?.on == true
+            if (pushOn) GroupNote(lang.notify["notify.app.logoutNote"], modifier = Modifier.testTag(NotifyTags.APP_LOGOUT_NOTE))
             ConfirmCard(confirmer)
             // D12: set apart, its consequence under it, a native confirm first.
-            SetApartAction(f["account.logoutAll"], f["account.logoutAllNote"], { confirmer.ask(f["account.logoutAllNote"], f["account.logoutAll"]) { auth.logoutAll() } })
+            SetApartAction(f["account.logoutAll"], f["account.logoutAllNote"], { confirmer.ask(f["account.logoutAllNote"], f["account.logoutAll"]) { auth.logoutAll() } }, Modifier.testTag(OwnDataTags.LOGOUT_ALL_BLOCK))
             if (logoutFailed) ResultLine(dev.opencoach.mobile.text.FormText.logoutAllFailed(logoutRefused, lang), rule = false)
+            // ADR 0049 (#45): the last row, below "Overal uitloggen"; the page is only reached with a session, so login is on.
+            GcListSection(Modifier.padding(top = Gc.spacing.s24)) {
+                GcListItem(lang.ownData["delete.title"], onClick = { open("delete-account", "") }, modifier = Modifier.testTag(OwnDataTags.ROW_DELETE))
+            }
         }
     }
 }
@@ -200,7 +221,7 @@ internal fun PasswordPage(auth: AuthStore, api: OpenCoachApi, onBack: () -> Unit
     val f = lang.forms
     val scope = rememberCoroutineScope()
     val form = remember { PasswordForm(scope, api, initial = false) { auth.notePasswordChanged() } }
-    LaunchedEffect(debug) { if (debug == "error") form.debugState(listOf(dev.opencoach.mobile.state.FormError(Slot.CURRENT, dev.opencoach.mobile.state.Msg.WRONG_CURRENT))) else if (debug == "saving") form.debugState(saving = true) }
+    LaunchedEffect(debug) { if (debug == "error") form.debugState(listOf(dev.opencoach.mobile.state.FormError(Slot.CURRENT, dev.opencoach.mobile.state.Msg.WRONG_CURRENT))) else if (debug == "saving") form.debugState(saving = true) else if (debug == "code") form.ask.debugState() else if (debug == "code-wrong") form.ask.debugState(dev.opencoach.mobile.state.CodeProblem.WRONG) }
     val saving by form.saving.collectAsState()
     FormPage(f["account.changeTitle"], form, onBack) {
         PasswordFields(form, saving, current = f["account.current"], new = f["account.newPassword"], repeat = f["account.repeat"], onBack = onBack, first = false)
@@ -213,6 +234,8 @@ private fun PasswordFields(form: PasswordForm, saving: Boolean, current: String,
     FormTextField(current, form.current, form::setCurrent, enabled = !saving, error = form.errorText(Slot.CURRENT), secret = true, contentType = ContentType.Password, focusOnStart = !first)
     FormTextField(new, form.new, form::setNew, enabled = !saving, error = form.errorText(Slot.NEW), secret = true, contentType = ContentType.NewPassword, help = f.w("account.hint", "min" to MIN_PASSWORD_LENGTH.toString()))
     FormTextField(repeat, form.repeat, form::setRepeat, enabled = !saving, error = form.errorText(Slot.REPEAT), secret = true, contentType = ContentType.NewPassword, ime = ImeAction.Done, onDone = { form.save(done) })
+    // ADR 0049 section 3.6: the code only once the server asked; the forced first password asks none.
+    if (!form.initial) dev.opencoach.mobile.ui.components.CodeAskField(form.ask, enabled = !saving, onDone = { form.save(done) })
 }
 
 /**
@@ -274,7 +297,7 @@ internal fun UsersPage(admin: AdminStore, auth: AuthStore?, open: (String, Strin
                 is LoadState.Data -> GcListSection {
                     s.value.forEach { u ->
                         val you = me != null && u.username.equals(me, ignoreCase = true)
-                        val line = listOfNotNull(FormText.userLine(u, lang) + " · " + lastSync(u, lang, today), f["users.mustChangeBadge"].takeIf { u.mustChangePassword }).joinToString("\n")
+                        val line = (listOf(FormText.userLine(u, lang) + " · " + lastSync(u, lang, today)) + FormText.userNotes(u, lang)).joinToString("\n")
                         GcListItem(
                             u.username + if (you) " · ${f["users.extra.you"]}" else "", supporting = line, onClick = { open("user", u.id.toString()) },
                             spoken = "${u.username}${if (you) ", ${f["users.extra.you"]}" else ""}, ${line.replace("\n", ", ")}",
@@ -287,6 +310,12 @@ internal fun UsersPage(admin: AdminStore, auth: AuthStore?, open: (String, Strin
             note?.let { GroupNote(FormText.adminNote(it, lang), polite = true) }
         }
     }
+}
+
+internal object UsersTags {
+    const val SECOND_ON = "users-second-on"
+    const val MUST_CHANGE = "users-must-change"
+    const val SECOND_RESET = "users-second-reset"
 }
 
 /** One user: facts, then the actions (not on your own row), then Verwijderen last. */
@@ -321,12 +350,20 @@ internal fun UserPage(admin: AdminStore, auth: AuthStore?, id: Long, open: (Stri
                 GcListItem(f["users.col.garmin"], value = f[if (u.hasGarminKey) "users.garmin.linked" else "users.garmin.none"])
                 GcListItem(f["users.col.lastSync"], value = u.lastSyncAt?.let { PlanText.when_(it, today, lang) } ?: f["users.lastSyncNever"])
                 u.createdAt?.let { GcListItem(f["users.col.created"], value = PlanText.when_(it, today, lang)) }
+                FormText.secondFactorFact(u, lang)?.let { GcListItem(lang.second["second.title"], value = it, modifier = Modifier.testTag(UsersTags.SECOND_ON)) }
             }
-            if (u.mustChangePassword) GroupNote(f["users.mustChangeBadge"])
+            FormText.userPageNotes(u, lang).forEach { GroupNote(it, modifier = Modifier.testTag(UsersTags.MUST_CHANGE)) }
             if (!own) {
                 GcListSection {
                     GcListItem(f["users.resetPassword"], onClick = { open("user-password", u.id.toString()) })
-                    Hairline(Modifier.padding(start = Gc.spacing.s16))
+                    if (FormText.mayResetSecondFactor(u, own)) {
+                        Hairline(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current))
+                        GcListItem(
+                            lang.second["second.adminReset"], modifier = Modifier.testTag(UsersTags.SECOND_RESET),
+                            onClick = { if (!busy) confirmer.ask(lang.second.fill("second.adminResetConfirm", "name" to u.username), lang.second["second.adminReset"]) { admin.resetSecondFactor(u.id) } },
+                        )
+                    }
+                    Hairline(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current))
                     Box(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current)) {
                         if (u.disabled) {
                             // Inschakelen gives access back: it commits at once.

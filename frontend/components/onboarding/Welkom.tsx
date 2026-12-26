@@ -8,6 +8,7 @@ import { useW } from "@/components/week/useW";
 import { finishOnboarding, ONBOARDING_STEPS, putOnboardingStep, readOnboarding, type FunctionsView, type OnboardingStep, type SyncStatus } from "@/lib/api";
 import { LargeTextRow } from "@/components/settings/DisplaySettings";
 import { refreshDisplay, useStartScreen } from "@/lib/display";
+import { nb } from "@/lib/food";
 import { refreshFunctions, useFunctions } from "@/lib/functions";
 import { WELKOM_PATH } from "@/lib/onboarding";
 import { fill } from "@/lib/planWords";
@@ -165,7 +166,7 @@ export function Welkom() {
   const todayParts = view
     ? [o["fn.part.advice"], ...(view.week.on ? [o["fn.part.plan"]] : []), ...(view.food.on ? [o["fn.part.food"]] : []), ...(view.weight.on ? [o["fn.part.weight"]] : []), ...(view.coach.on ? [o["fn.part.note"]] : [])]
     : [];
-  const todayLine = fill(o["fn.today"], { parts: todayParts.join(" · ") });
+  const todayLine = fill(o["fn.today"], { parts: todayParts.join(nb(" · ")) }); // no line starts with the dot
 
   const stepBody = () => {
     if (step === "WELCOME") {
@@ -261,8 +262,8 @@ export function Welkom() {
   );
 }
 
-/** True while the flow's content box is two columns wide (900 px, the width of the `ob` container query). */
-export const TWO_COLUMNS_PX = 900;
+/** True while the flow's content box is two columns wide (the width of the `ob` container query, 900 px at the usual text size). */
+export const TWO_COLUMNS_REM = 56.25;
 function useWide(target: React.RefObject<HTMLElement | null>, mounted: boolean): boolean {
   const [wide, setWide] = useState(false);
   useEffect(() => {
@@ -270,7 +271,7 @@ function useWide(target: React.RefObject<HTMLElement | null>, mounted: boolean):
     if (!mounted || !el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver((entries) => {
       const w = entries[0]?.contentRect.width ?? el.clientWidth;
-      setWide(w >= TWO_COLUMNS_PX);
+      setWide(w >= TWO_COLUMNS_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16));
     });
     ro.observe(el);
     return () => ro.disconnect();

@@ -1,14 +1,16 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.builder.BuilderPorts
 import dev.opencoach.core.builder.WorkoutService
 import dev.opencoach.core.builder.WorkoutValidator
 import dev.opencoach.core.planner.PlannerSignalSource
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.ExerciseLibrarySource
-import dev.opencoach.core.port.FocusRepository
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WorkoutRepository
+import dev.opencoach.core.profile.CoachProfiles
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
+import dev.opencoach.core.builder.port.FocusRepository
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.builder.port.WorkoutRepository
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock
@@ -32,7 +34,7 @@ class WorkoutBuilderConfiguration {
         transactions: TransactionRunner,
         clock: Clock,
         sync: SyncProperties,
-    ) = WorkoutService(workouts, focuses, profiles, validator, source.library(), signals, transactions, clock, sync.zone)
+    ) = WorkoutService(workouts, focuses, CoachProfiles(profiles), validator, source.library(), { signals.signals(it).spots }, transactions, clock, sync.zone)
 
     @Bean
     fun builderPorts(workouts: WorkoutRepository, focuses: FocusRepository, validator: WorkoutValidator, source: ExerciseLibrarySource) =

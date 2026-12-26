@@ -1,10 +1,18 @@
 package dev.opencoach.core.planner
 
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.bodycoach.SuggestionMode
 import dev.opencoach.core.call.CallLevel
-import dev.opencoach.core.call.TodayCall
+import dev.opencoach.core.dashboard.ReadinessModel
 import dev.opencoach.core.fitness.WeekVerdict
-import dev.opencoach.core.port.MealieRecipe
+import dev.opencoach.core.food.FixedMeals
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.PlannedMinutes
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.profile.CoachProfile
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -51,8 +59,6 @@ data class Violation(val id: String, val message: String, val workout: Int? = nu
 
 /** ADR 0021 section 3.2: the guardrails G1-G9 and M1-M2 as pure checks over a plan. */
 object Guardrails {
-    const val MIN_MINUTES = 10
-    const val MAX_MINUTES = 120
     const val MAX_PER_DAY = 2
     const val MAX_HARD_DAYS = 3
     const val MAX_HARD_DAYS_HIGH_LOAD = 1
@@ -80,7 +86,7 @@ object Guardrails {
             if (to < w.intensity) ids += id
             if (to < cap) cap = to
         }
-        if (w.date == g.today && g.callLevel != null) limit(Intensity.of(g.callLevel), "G1")
+        if (w.date == g.today && g.callLevel != null) limit(g.callLevel.toIntensity(), "G1")
         if (g.weekWatch) limit(Intensity.NORMAL, "G2")
         for (spot in g.spots) {
             when (spot.mode) {
@@ -106,7 +112,7 @@ object Guardrails {
         c.workouts.filter { it.intensity == Intensity.HARD }.map { it.date }.distinct().sorted()
 
     fun maxHardDays(g: GuardrailInput): Int =
-        if (g.loadRatio != null && g.loadRatio >= TodayCall.SAFE_MAX_LOAD_RATIO) MAX_HARD_DAYS_HIGH_LOAD else MAX_HARD_DAYS
+        if (g.loadRatio != null && g.loadRatio >= ReadinessModel.SAFE_LOAD_MAX) MAX_HARD_DAYS_HIGH_LOAD else MAX_HARD_DAYS
 
     private fun g5(c: PlanContent, g: GuardrailInput): List<Violation> {
         val hard = hardDays(c)
@@ -199,8 +205,8 @@ object Guardrails {
         return placeable
     }
 
-    /** ADR 0022 F22.4: a fixed session of the person (or a one-off) may last up to 300 minutes for RUN, CYCLING, SWIM and WALK; model-placed workouts stay at [MAX_MINUTES]. */
-    fun maxMinutesOf(w: PlanWorkout): Int = if (w.fixed || w.occurrenceId != null) CoachProfile.maxMinutes(w.kind) else MAX_MINUTES
+    /** ADR 0022 F22.4: a fixed session of the person (or a one-off) may last up to 300 minutes for RUN, CYCLING, SWIM and WALK; model-placed workouts stay at [PlannedMinutes.MAX]. */
+    fun maxMinutesOf(w: PlanWorkout): Int = if (w.fixed || w.occurrenceId != null) CoachProfile.maxMinutes(w.kind) else PlannedMinutes.MAX
 
     fun g9(c: PlanContent, g: GuardrailInput): List<Violation> {
         val out = mutableListOf<Violation>()
@@ -211,7 +217,7 @@ object Guardrails {
             if (g.isPast(w.date, w.start)) out += Violation("G9", "${w.date} ${w.start} is in the past", workout = i)
             // A model draft copying a fixed session has fixed = false (PlanParser); it still gets the fixed session's limit.
             val max = if (Triple(w.date, w.start, w.kind) in expected) CoachProfile.maxMinutes(w.kind) else maxMinutesOf(w)
-            if (w.minutes !in MIN_MINUTES..max) out += Violation("G9", "${w.date} ${w.kind}: minutes must be $MIN_MINUTES to $max", workout = i)
+            if (w.minutes !in PlannedMinutes.MIN..max) out += Violation("G9", "${w.date} ${w.kind}: minutes must be ${PlannedMinutes.MIN} to $max", workout = i)
         }
         c.workouts.withIndex().filter { it.value.intensity != Intensity.REST }.groupBy { it.value.date }.filter { it.value.size > MAX_PER_DAY }.forEach { (d, list) ->
             out += Violation("G9", "$d has ${list.size} workouts, at most $MAX_PER_DAY", workout = list.last().index)

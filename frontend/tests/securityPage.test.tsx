@@ -3,7 +3,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "@/app/settings/page";
 import { SecuritySettings } from "@/components/settings/SecuritySettings";
-import { getSecurity, httpsState, type Security } from "@/lib/admin";
+import { getSecurity, httpsState, securityVerdict, type Security } from "@/lib/admin";
+import { NBSP } from "@/lib/allSpotsRow";
 import { formatDateTime } from "@/lib/format";
 import { dictionaries, dictionaryFor, setActiveLang } from "@/lib/i18n";
 import { integrations, json, problem, serve, type Routes } from "./week/fixtures";
@@ -32,7 +33,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Wire = { loginRole: { state: string }; backup: { state: string; lastAt: string | null }; secondFactor: { state: string; admins: number }; version: string };
+type Wire = { loginRole: { state: string }; backup: { state: string; lastAt: string | null }; secondFactor: { state: string; admins: number; adminsWithout?: number }; version: string };
 const wire = (over: Partial<Wire> = {}): Wire => ({
   loginRole: { state: "OK" },
   backup: { state: "ACT", lastAt: LAST },
@@ -58,7 +59,7 @@ describe("httpsState (the Verbinding item)", () => {
 
 describe("getSecurity", () => {
   it("shows a state it does not know as UNKNOWN and says so", async () => {
-    serve(answer(wire({ loginRole: { state: "SOMETHING_NEW" }, secondFactor: { state: "OK", admins: 1 } })));
+    serve(answer(wire({ loginRole: { state: "SOMETHING_NEW" }, secondFactor: { state: "FUTURE", admins: 1 } })));
     const s: Security = await getSecurity();
     expect(s.loginRole).toEqual({ state: "UNKNOWN", unrecognised: true });
     expect(s.secondFactor).toMatchObject({ state: "UNKNOWN", unrecognised: true, admins: 1 });
@@ -116,7 +117,7 @@ describe("Veiligheid page", () => {
   });
 
   it("shows a state the app does not know as Unknown with security.unknownState (not the item's own unknown words)", async () => {
-    serve(answer(wire({ loginRole: { state: "QUARANTINE" }, secondFactor: { state: "ACT", admins: 3 } })));
+    serve(answer(wire({ loginRole: { state: "QUARANTINE" }, secondFactor: { state: "FUTURE", admins: 3 } })));
     render(<SecuritySettings />);
     await screen.findByText(en.intro);
     const role = item(en.loginRole.title);
@@ -149,13 +150,12 @@ describe("Veiligheid page", () => {
     expect(within(item(nl.secondFactor.title)).getByText(nl.secondFactor.notAvailable.replace("{n}", "2"))).toBeInTheDocument();
   });
 
-  it("is read only: no field, no button, no link", async () => {
+  it("is read only: no field and no button (the guides are the only links)", async () => {
     serve(answer(wire()));
     render(<SecuritySettings />);
     await screen.findByText(en.intro);
     expect(screen.queryAllByRole("textbox")).toHaveLength(0);
     expect(screen.queryAllByRole("button")).toHaveLength(0);
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 
   it("a 403 says only an admin can do this, with nothing to retry", async () => {
@@ -184,6 +184,226 @@ describe("Veiligheid page", () => {
     render(<SecuritySettings />);
     expect(await screen.findByRole("alert")).toHaveTextContent(dictionaries.en.settings.somethingWrong);
     expect(screen.getByRole("button", { name: dictionaries.en.home.retry })).toBeInTheDocument();
+  });
+});
+
+const README = "https://github.com/limitlessrange/opencoach/blob/main/deploy/README.md";
+const okWire = (over: Partial<Wire> = {}) => wire({ backup: { state: "OK", lastAt: LAST }, ...over });
+const NEW_TAB = dictionaries.en.week.words["model.keyLink.newTab"];
+
+describe("securityVerdict (ADR 0046 section 5)", () => {
+  const sec = (over: Partial<Security> = {}): Security => ({
+    loginRole: { state: "OK", unrecognised: false },
+    backup: { state: "OK", unrecognised: false, lastAt: LAST },
+    secondFactor: { state: "NOT_AVAILABLE", unrecognised: false, admins: 1, adminsWithout: null },
+    version: "1",
+    ...over,
+  });
+  const act = { state: "ACT", unrecognised: false } as const;
+  it("counts ACT among Verbinding, Rechten and Back-up", () => {
+    expect(securityVerdict(sec(), "OK")).toEqual({ kind: "ok" });
+    expect(securityVerdict(sec({ loginRole: act }), "OK")).toEqual({ kind: "act", n: 1 });
+    expect(securityVerdict(sec(), "ACT")).toEqual({ kind: "act", n: 1 });
+    expect(securityVerdict(sec({ loginRole: act, backup: { ...act, lastAt: LAST } }), "ACT")).toEqual({ kind: "act", n: 3 });
+  });
+  it("is unknown with no ACT but an UNKNOWN, the client's own https and a state the client does not know included", () => {
+    expect(securityVerdict(sec({ loginRole: { state: "UNKNOWN", unrecognised: false } }), "OK")).toEqual({ kind: "unknown" });
+    expect(securityVerdict(sec(), "UNKNOWN")).toEqual({ kind: "unknown" });
+    expect(securityVerdict(sec({ secondFactor: { state: "UNKNOWN", unrecognised: true, admins: 1, adminsWithout: null } }), "OK")).toEqual({ kind: "unknown" });
+  });
+  it("lets an ACT win over an UNKNOWN, and never counts NOT_AVAILABLE", () => {
+    expect(securityVerdict(sec({ loginRole: { state: "UNKNOWN", unrecognised: false }, backup: { ...act, lastAt: LAST } }), "OK")).toEqual({ kind: "act", n: 1 });
+    expect(securityVerdict(sec({ secondFactor: { state: "NOT_AVAILABLE", unrecognised: false, admins: 9, adminsWithout: null } }), "OK")).toEqual({ kind: "ok" });
+  });
+});
+
+describe("Veiligheid overview line", () => {
+  it.each([
+    ["one ACT", wire(), "https://coach.example.org/", en.summary.actOne],
+    ["two ACT", wire({ loginRole: { state: "ACT" } }), "https://coach.example.org/", en.summary.act.replace("{n}", "2")],
+    ["two ACT, one of them the client's own http", okWire({ backup: { state: "ACT", lastAt: LAST } }), "http://192.168.1.20:3000/", en.summary.act.replace("{n}", "2")],
+    ["only UNKNOWN", okWire({ loginRole: { state: "UNKNOWN" } }), "https://coach.example.org/", en.summary.unknown],
+    ["a state the client does not know", okWire({ loginRole: { state: "QUARANTINE" } }), "https://coach.example.org/", en.summary.unknown],
+    ["loopback http (the client's own UNKNOWN)", okWire(), "http://localhost:3000/", en.summary.unknown],
+    ["all OK over https", okWire(), "https://coach.example.org/", en.summary.ok],
+  ])("%s", async (_name, body, href, line) => {
+    page.href = href;
+    serve(answer(body));
+    render(<SecuritySettings />);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(document.querySelectorAll(".sec-summary")).toHaveLength(1);
+  });
+
+  it("sits under the intro and its guide link, above the first item, and says it in Dutch", async () => {
+    setActiveLang("nl");
+    serve(answer(okWire()));
+    render(<SecuritySettings />);
+    const line = await screen.findByText(nl.summary.ok);
+    const lead = line.previousElementSibling as HTMLElement; // ADR 0046 §5: the intro and its link belong together
+    expect(lead).toHaveTextContent(nl.intro);
+    expect(lead).toContainElement(screen.getAllByRole("link")[0]);
+    expect(line.nextElementSibling).toHaveTextContent(nl.https.title);
+  });
+
+  it("is not drawn on a failed read", async () => {
+    serve(answer(problem(500, "BOOM")));
+    render(<SecuritySettings />);
+    await screen.findByRole("alert");
+    expect(document.querySelectorAll(".sec-summary")).toHaveLength(0);
+  });
+});
+
+describe("Veiligheid guides", () => {
+  const guideIn = (title: string) => within(item(title)).queryAllByRole("link");
+  const expectGuide = (link: HTMLElement, text: string, anchor: string) => {
+    expect(link).toHaveAttribute("href", README + anchor);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveAccessibleName(`${text}${NBSP}${NEW_TAB}`); // the no-break space keeps the ↗ on the last word's line
+    expect(link.querySelector('[aria-hidden="true"]')).toHaveTextContent("↗");
+  };
+
+  it("the intro always links to the disk guide", async () => {
+    serve(answer(okWire()));
+    render(<SecuritySettings />);
+    await screen.findByText(en.intro);
+    const intro = screen.getByText(en.intro);
+    expectGuide(within(intro.nextElementSibling as HTMLElement).getByRole("link"), en.guide.disk, "#encrypt-the-servers-disk");
+  });
+
+  it("Verbinding links to the https guide when ACT, and to nothing when OK or UNKNOWN", async () => {
+    serve(answer(okWire()));
+    page.href = "http://192.168.1.20:3000/";
+    const first = render(<SecuritySettings />);
+    await screen.findByText(en.https.act);
+    const links = guideIn(en.https.title);
+    expect(links).toHaveLength(1);
+    expectGuide(links[0], en.guide.https, "#one-time-setup");
+    first.unmount();
+    for (const href of ["https://coach.example.org/", "http://localhost:3000/"]) {
+      page.href = href;
+      const again = render(<SecuritySettings />);
+      await screen.findByText(en.intro);
+      expect(guideIn(en.https.title), href).toHaveLength(0);
+      again.unmount();
+    }
+  });
+
+  it.each([
+    ["loginRole", "ACT", en.loginRole.title, en.guide.loginRole, "#the-apps-rights-in-the-database"],
+    ["loginRole", "UNKNOWN", en.loginRole.title, en.guide.loginRole, "#the-apps-rights-in-the-database"],
+    ["backup", "ACT", en.backup.title, en.guide.backup, "#backups"],
+    ["backup", "UNKNOWN", en.backup.title, en.guide.backup, "#backups"],
+  ])("%s %s links to its guide", async (field, state, title, text, anchor) => {
+    serve(answer(okWire({ [field]: { state, lastAt: state === "UNKNOWN" ? null : LAST } } as Partial<Wire>)));
+    render(<SecuritySettings />);
+    await screen.findByText(en.intro);
+    const links = guideIn(title);
+    expect(links).toHaveLength(1);
+    expectGuide(links[0], text, anchor);
+  });
+
+  it.each([
+    ["loginRole", en.loginRole.title],
+    ["backup", en.backup.title],
+  ])("%s OK has no link, and nor has a state the client does not know", async (field, title) => {
+    serve(answer(okWire()));
+    const ok = render(<SecuritySettings />);
+    await screen.findByText(en.intro);
+    expect(guideIn(title)).toHaveLength(0);
+    ok.unmount();
+    serve(answer(okWire({ [field]: { state: "QUARANTINE", lastAt: null } } as Partial<Wire>)));
+    render(<SecuritySettings />);
+    await screen.findByText(en.unknownState);
+    expect(guideIn(title)).toHaveLength(0);
+  });
+
+  it("Versie always links to the update guide; the second step never links", async () => {
+    serve(answer(okWire()));
+    render(<SecuritySettings />);
+    await screen.findByText(en.intro);
+    const links = guideIn(en.version.title);
+    expect(links).toHaveLength(1);
+    expectGuide(links[0], en.guide.version, "#day-to-day");
+    expect(guideIn(en.secondFactor.title)).toHaveLength(0);
+  });
+
+  it("all OK over https: only the intro and Versie link", async () => {
+    serve(answer(okWire()));
+    render(<SecuritySettings />);
+    await screen.findByText(en.intro);
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual([README + "#encrypt-the-servers-disk", README + "#day-to-day"]);
+  });
+});
+
+describe("Beheer row value", () => {
+  const settingsRoutes = (security: Response | Error | null, role = "ADMIN"): Routes => ({
+    "GET /api/auth/session": json({ authEnabled: true, authenticated: true, user: { username: "x", role, mustChangePassword: false } }),
+    "GET /api/integrations": json(integrations()),
+    "GET /api/admin/users": json([]),
+    ...(security ? { "GET /api/admin/security": security } : {}),
+  });
+  const row = async () => (await screen.findByRole("link", { name: new RegExp(`^${en.title}`) })) as HTMLElement;
+  const words = Object.values({ a: en.state.ok, b: en.state.act, c: en.state.unknown });
+
+  it.each([
+    ["Needs action", wire(), en.state.act],
+    ["Unknown", okWire({ loginRole: { state: "UNKNOWN" } }), en.state.unknown],
+    ["OK", okWire(), en.state.ok],
+  ])("shows the page's verdict: %s", async (_n, body, word) => {
+    serve(settingsRoutes(json(body)));
+    render(await SettingsPage());
+    const value = await waitFor(() => within(screen.getByRole("link", { name: new RegExp(`^${en.title}`) })).getByText(word));
+    expect(value.classList.contains("st-act")).toBe(word === en.state.act); // #281: only "needs action" is heavier
+  });
+
+  it("has no value while the read loads, and still opens the page", async () => {
+    serve(settingsRoutes(new Promise<Response>(() => undefined) as unknown as Response));
+    render(await SettingsPage());
+    const link = await row();
+    await new Promise((r) => setTimeout(r, 30));
+    for (const w of words) expect(within(link).queryByText(w)).toBeNull();
+    expect(link).toHaveAttribute("href", "/settings/veiligheid");
+  });
+
+  it("has no value when the read fails (unreachable or 500), and still opens the page", async () => {
+    const fn = serve(settingsRoutes(new TypeError("Failed to fetch")));
+    render(await SettingsPage());
+    const link = await row();
+    await waitFor(() => expect(fn.calls()).toContain("GET /api/admin/security"));
+    await new Promise((r) => setTimeout(r, 30));
+    for (const w of words) expect(within(link).queryByText(w)).toBeNull();
+    expect(link).toHaveAttribute("href", "/settings/veiligheid");
+    expect(within(link.closest("section") as HTMLElement).queryByRole("alert")).toBeNull(); // nothing announces it
+  });
+
+  it("counts the client's own http: all OK on the server's own host says Unknown", async () => {
+    page.href = "http://localhost:3000/settings";
+    serve(settingsRoutes(json(okWire())));
+    render(await SettingsPage());
+    await waitFor(() => expect(within(screen.getByRole("link", { name: new RegExp(`^${en.title}`) })).getByText(en.state.unknown)).toBeInTheDocument());
+  });
+
+  it("a non-admin makes no security read", async () => {
+    const fn = serve(settingsRoutes(json(wire()), "USER"));
+    render(await SettingsPage());
+    await waitFor(() => expect(fn.calls()).toContain("GET /api/auth/session"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(fn.calls()).not.toContain("GET /api/admin/security");
+  });
+
+  it("#43: with the login off there is no Users and no Security row, and no security read", async () => {
+    const fn = serve({
+      "GET /api/auth/session": json({ authEnabled: false, authenticated: false, user: null }),
+      "GET /api/integrations": json(integrations()),
+      "GET /api/admin/security": problem(404, "AUTH_DISABLED"),
+    });
+    render(await SettingsPage());
+    await waitFor(() => expect(fn.calls()).toContain("GET /api/auth/session"));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole("link", { name: new RegExp(`^${en.title}`) })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: dictionaries.en.admin.users.title })).toBeNull();
+    expect(fn.calls()).not.toContain("GET /api/admin/security");
   });
 });
 

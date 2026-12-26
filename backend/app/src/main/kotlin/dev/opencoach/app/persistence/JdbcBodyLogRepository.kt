@@ -8,7 +8,7 @@ import dev.opencoach.core.body.BodyLogRow
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.BodySource
-import dev.opencoach.core.port.BodyLogRepository
+import dev.opencoach.core.body.port.BodyLogRepository
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository

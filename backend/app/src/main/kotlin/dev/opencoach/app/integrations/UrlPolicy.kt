@@ -31,9 +31,12 @@ class UrlPolicy(private val allowInsecureFeeds: Boolean, private val http: Outbo
     }
 
     /**
-     * A language model's base URL (ADR 0021 R16): http (a local server) or https, no credentials, query or fragment. The
-     * path is kept and ends with `/`, so that `chat/completions` and `models` resolve below it. [checkHost] is false for a
-     * stored address that was checked when it was saved (the outbound call checks the host again).
+     * A language model's base URL (ADR 0021 R16, ADR 0048 R34): http only for a host in your own network, or https; no credentials, query or
+     * fragment. The path is kept and ends with `/`, so that `chat/completions` and `models` resolve below it. [checkHost] is false for a stored
+     * address and for the one from the environment: R34 judges plain http once, when an address is GIVEN (save, check, model list), so an
+     * address saved before R34 and the environment's stay allowed on purpose (refusing them would stop a coach without a word); the outbound
+     * call only re-checks link-local. With [checkHost], link-local is refused for both schemes; for `http` a host that is not local by its
+     * form is judged by its addresses (one lookup): ALL must be local. An address written as one number is judged as the address it stands for.
      */
     fun modelBase(raw: String?, checkHost: Boolean = true): URI? {
         val text = raw?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_URL_LENGTH && it.none(Char::isISOControl) } ?: return null
@@ -41,8 +44,15 @@ class UrlPolicy(private val allowInsecureFeeds: Boolean, private val http: Outbo
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return null
         if (uri.host.isNullOrBlank() || uri.userInfo != null || uri.rawQuery != null || uri.rawFragment != null) return null
-        if (checkHost && http.isRefusedHost(checkNotNull(uri.host))) return null
+        if (checkHost && !modelHostAllowed(scheme, checkNotNull(uri.host))) return null
         return URI(scheme, null, uri.host, uri.port, (uri.path ?: "").trimEnd('/') + "/", null, null)
+    }
+
+    /** One lookup at most: a host that is local by its form needs only the link-local check, any other plain-http host its addresses. */
+    private fun modelHostAllowed(scheme: String, host: String): Boolean {
+        if (scheme == "https" || LocalHosts.isLocalByForm(host)) return !http.isRefusedHost(host)
+        val addresses = http.addressesOf(host) ?: return false
+        return addresses.none { it.isLinkLocalAddress } && addresses.all(LocalHosts::isLocalAddress)
     }
 
     private fun parse(text: String): URI? = try {

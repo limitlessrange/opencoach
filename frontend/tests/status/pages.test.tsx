@@ -12,6 +12,7 @@ import { AppShell } from "@/components/ui/AppShell";
 import type { Healing, Status } from "@/lib/api";
 import { setActiveLang } from "@/lib/i18n";
 import * as f from "../fixtures/status";
+import { drawn } from "../drawnRange";
 
 const nav = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({
@@ -77,12 +78,15 @@ describe("Alle cijfers (/cijfers)", () => {
     expect(screen.getByRole("link", { name: /Vandaag/ })).toHaveAttribute("href", "/");
     expect(container.querySelector(".v3-big")).toHaveTextContent("66van 100");
     expect(screen.getByRole("img", { name: "66 valt in de strook van 50–74 · Gewone dag" })).toBeInTheDocument();
-    expect(container.querySelector(".v3-thr .v3-on")).toHaveTextContent("50–74 · Gewone dag");
+    expect(container.querySelector(".v3-thr > span.v3-on")).toHaveTextContent(drawn("50–74 · Gewone dag"));
+    // three bars and then their three words, so the words can stand under each other below the whole bar (#318); the dot is on the lit bar
+    expect(Array.from(container.querySelector(".v3-thr")?.children ?? []).map((e) => e.tagName)).toEqual(["I", "I", "I", "SPAN", "SPAN", "SPAN"]);
+    expect(container.querySelector(".v3-thr > i.v3-on > .v3-thr-dot")).not.toBeNull();
     expect(screen.getByText(/geeft/).closest("p")).toHaveTextContent("66 geeft Gewone dag. Twee signalen maken het Rustige dag.");
     expect(container.textContent).not.toMatch(/Matig/);
-    expect(screen.getByRole("heading", { name: /Herstel · Nog bezig/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Slaap & stress · Korte slaap/ })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Presteren · Je bouwt op/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Herstel\s· Nog bezig/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Slaap & stress\s· Korte slaap/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Presteren\s· Je bouwt op/ })).toBeInTheDocument();
     expect(container.querySelectorAll(".v3-src").length).toBeGreaterThanOrEqual(7);
     expect(screen.getByRole("img", { name: /Twee lijnen, geen ratio/ })).toBeInTheDocument();
     expect(screen.getByText("VO2 max 47: gelijk in 12 weken.")).toBeInTheDocument();
@@ -260,6 +264,16 @@ describe("the spot page (/body/[part])", () => {
       expect(document.querySelector(".v4-saved")).not.toHaveTextContent("niet meer open");
     });
 
+    it("without a connection the line names the cause (#211)", async () => {
+      setActiveLang("nl");
+      const fn = serve(f.morning, { "gastrocnemius-right": answeredToday("SAME") });
+      vi.stubGlobal("fetch", vi.fn((p: string, init?: RequestInit) => (init?.method === "PUT" ? Promise.reject(new TypeError("Failed to fetch")) : fn(p, init))));
+      render(<SpotView part="gastrocnemius-right" />);
+      await readyH1();
+      await userEvent.click(screen.getByRole("radio", { name: "Beter" }));
+      await waitFor(() => expect(document.querySelector(".v4-saved")).toHaveTextContent("‘Beter’ is niet opgeslagen: geen verbinding · Opnieuw"));
+    });
+
     it("a failed save reverts the segment and says 'Niet opgeslagen · Opnieuw'; Opnieuw saves it again", async () => {
       setActiveLang("nl");
       const fn = serve(f.morning, { "gastrocnemius-right": answeredToday("SAME") });
@@ -303,6 +317,22 @@ describe("the spot page (/body/[part])", () => {
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByText("Nog geen eerdere keren.")).toBeInTheDocument();
     expect(fn.mock.calls.some((c) => c[0] === "/api/status")).toBe(true);
+  });
+
+  it("#318: the healing chart: today's day is never one of the days a narrow drawing leaves out, the axis words stand outside it, and its two tags also stand in the line below it", async () => {
+    setActiveLang("nl");
+    serve(f.morning, { "gastrocnemius-right": { ...f.healingCalf, open: { ...f.calf, answeredToday: false }, usual: { low: 5, median: 5, high: 6, episodes: 3 } } });
+    const { container } = render(<SpotView part="gastrocnemius-right" />);
+    await readyH1();
+    const days = Array.from(container.querySelectorAll(".v3-curve-x"));
+    const today = days.findIndex((d) => d.hasAttribute("data-today"));
+    expect(today).toBeGreaterThan(0);
+    days.forEach((d, i) => expect(d.hasAttribute("data-between"), `day ${d.textContent}`).toBe((i - today) % 2 !== 0));
+    expect(container.querySelector(".v3-curve")?.textContent).not.toContain("dagen sinds het begin");
+    expect(Array.from(container.querySelectorAll(".v3-curve-tag")).map((e) => e.textContent)).toEqual(["meestal weg", "vandaag?"]);
+    expect(Array.from(container.querySelectorAll(".v3-curve-key > span")).map((e) => e.textContent)).toEqual(["meestal weg", "vandaag?"]);
+    // on a narrow drawing the tags are gone, also for a screen reader: there the line is the only place that says them
+    expect(container.querySelector(".v3-curve-key")?.closest("[aria-hidden]")).toBeNull();
   });
 
   // BL-263 (v5 §13.5 "The spot page"): the question stays for the rest of the day, "Weg" too; a closed spot keeps its panel.
@@ -467,7 +497,7 @@ describe("the spot page (/body/[part])", () => {
       serve(f.morning, { [PART]: f.healingCalf });
       render(<SpotView part={PART} />);
       await readyH1();
-      expect(aside()).toBe(`3${NB}keer · daarom${NB}‘meestal’`);
+      expect(aside()).toBe(`3${NB}keer${NB}· daarom${NB}‘meestal’`);
     });
 
     it("a closed spot opened later in the day: the status holds its answer 'Weg', so the question is asked (the web-only status read)", async () => {

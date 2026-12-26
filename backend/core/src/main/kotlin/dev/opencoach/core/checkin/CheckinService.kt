@@ -4,7 +4,7 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.dashboard.ReadinessStatus
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.port.CheckinRepository
+import dev.opencoach.core.checkin.port.CheckinRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate

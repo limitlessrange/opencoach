@@ -19,7 +19,7 @@ import dev.opencoach.core.journal.MomentState
 import dev.opencoach.core.journal.MomentStatus
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.ProgressSnapshot
-import dev.opencoach.core.port.ExerciseDone
+import dev.opencoach.core.bodycoach.port.ExerciseDone
 import dev.opencoach.core.strength.AdviceDecision
 import dev.opencoach.core.strength.ExerciseSettingValues
 import org.assertj.core.api.Assertions.assertThat

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -153,6 +152,8 @@ fun RichText(
     textAlign: TextAlign? = null,
     /** A trailing run in ink3 (the " ›" of a link line); the caller writes its own non-breaking space. */
     suffix: String? = null,
+    /** The laid-out text as drawn (a caller that stands something beside its first line: the tick of the answered sentence). */
+    onTextLayout: (TextLayoutResult) -> Unit = {},
 ) {
     val c = Gc.colors
     val hasMarks = pieces.any { it.mark != null }
@@ -165,21 +166,26 @@ fun RichText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val draw = if (slots.isEmpty() || metrics == null) modifier else modifier.drawBehind {
         val l = layout ?: return@drawBehind
-        slots.forEach { slot ->
-            // A layout of an earlier text (the pieces changed, the new layout is not in yet) is not drawn against.
-            if (l.layoutInput.text != text) return@forEach
-            val box = l.getBoundingBox(slot.offset)
-            val side = metrics.emPx * 0.9f - SLOT_GAP.toPx()
-            val center = Offset(box.left + side / 2, l.getLineBaseline(l.getLineForOffset(slot.offset)) + metrics.centreDy)
-            drawMark(slot.mark, center, side, c)
+        // #317: the marks are read from the text as DRAWN, not from the text as given: at a large size the text layer adds drawn
+        // hyphens and may shrink the text, and the slots move and shrink with it.
+        val drawn = l.layoutInput.text
+        val size = l.layoutInput.style.fontSize
+        val scale = if (size.isSpecified && size.toPx() > 0f) size.toPx() / metrics.emPx else 1f
+        drawn.getStringAnnotations(MARK_TAG, 0, drawn.length).forEach { a ->
+            val box = l.getBoundingBox(a.start)
+            val side = metrics.emPx * scale * 0.9f - SLOT_GAP.toPx()
+            val center = Offset(box.left + side / 2, l.getLineBaseline(l.getLineForOffset(a.start)) + metrics.centreDy * scale)
+            drawMark(Mark.valueOf(a.item), center, side, c)
         }
     }
-    Text(text, style = style, color = color, modifier = draw, textAlign = textAlign, onTextLayout = { layout = it })
+    Text(text, style = style, color = color, modifier = draw, textAlign = textAlign, onTextLayout = { layout = it; onTextLayout(it) })
 }
 
 /** D89: a mark's slot is one no-break space whose advance `letterSpacing` widens to 0.9 em (the old placeholder's box, its last 2 dp the gap). */
 internal val MarkSlotChar: Char = Char(0xA0)
 private val SLOT_GAP = 2.dp
+/** The string annotation of a mark's slot: its value is the [Mark]'s name, and it travels with the slot through the text layer. */
+private const val MARK_TAG = "gc-mark"
 
 /** Where a mark is drawn: the offset of its slot character in the laid-out text. */
 internal data class MarkSlot(val offset: Int, val mark: Mark)
@@ -212,6 +218,7 @@ internal fun buildMarkedText(
             val run: AnnotatedString.Builder.() -> Unit = {
                 p.mark?.let {
                     slots += MarkSlot(length, it)
+                    addStringAnnotation(MARK_TAG, it.name, length, length + 1)
                     withStyle(SpanStyle(letterSpacing = spacing(p.bold))) { append(MarkSlotChar) }
                 }
                 append(p.text)
@@ -462,20 +469,24 @@ fun HealMini(cells: List<HealCell>, usualLabel: String, modifier: Modifier = Mod
 
 // ---- Small parts ----
 
-/** "Rustige dag" with its stair: never one without the other (§6). */
+/** The small stair beside a word ("Zwaar", "Rust"), 22 x 12: a drawn sign, so it grows with the text as the arrows do (#283, #320). */
 @Composable
-fun StairWord(step: Int, word: String, a11y: String, modifier: Modifier = Modifier, scale: Float = 1f, tone: DayTone? = null) {
-    Row(modifier.semantics(mergeDescendants = true) { contentDescription = a11y }, verticalAlignment = Alignment.CenterVertically) {
+internal fun MiniStair(step: Int, fill: Color = Gc.colors.ink) = StairGlyph(step, width = gcIconSize(22.dp), height = gcIconSize(12.dp), fill = fill)
+
+/** "Rustige dag" with its stair: never one without the other (§6). Drawn only (#304): the verdict under it begins with "Advies: Rustige dag, stap 2 van 4". */
+@Composable
+fun StairWord(step: Int, word: String, modifier: Modifier = Modifier, scale: Float = 1f, tone: DayTone? = null) {
+    Row(modifier.clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
         if (tone == null) {
             StairGlyph(step, width = (34 * scale).dp, height = (18 * scale).dp)
-            Text(" $word", style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.clearAndSetSemantics { })
+            Text(" $word", style = Gc.type.subhead, color = Gc.colors.ink)
         } else {
             // v5 §4: the stair 52 x 26 filled in `sig` with a 1.2 pt `ink2` outline; the day word 20 pt in `sig`. Three carriers: colour, word, step.
             StairGlyph(
                 step, width = (52 * scale).dp, height = (26 * scale).dp, fill = tone.sig, outlineColor = tone.ink2, baseColor = tone.ink2,
                 track = Color.Transparent, outlineWidth = 1.2.dp,
             )
-            Text(" $word", style = Gc.type.dayWord, color = tone.sig, softWrap = false, modifier = Modifier.padding(start = 6.dp).clearAndSetSemantics { })
+            Text(" $word", style = Gc.type.dayWord, color = tone.sig, softWrap = false, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -494,9 +505,19 @@ fun Note(text: Rich, modifier: Modifier = Modifier) {
  * (design pass S1: an 86 pt label column broke "Liever niet" inside the word at AX5).
  */
 @Composable
-fun FitsList(rows: List<FitRow>, modifier: Modifier = Modifier, labelColor: Color = Gc.colors.ink2, textColor: Color = Gc.colors.ink) {
+fun FitsList(rows: List<FitRow>, modifier: Modifier = Modifier, labelColor: Color = Gc.colors.ink2, textColor: Color = Gc.colors.ink, column: Dp? = null) {
     if (rows.isEmpty()) return
     val ax = Gc.a11y.accessibilitySize
+    // The column of labels is as wide as its longest label plus 12, never under 86: at the largest usual size "Liever niet" was cut in the 86 (#323).
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val labelStyle = Gc.type.subhead
+    val labels = rows.map { it.label }
+    val own = remember(labels, labelStyle, density) {
+        with(density) { maxOf(86.dp, (labels.maxOfOrNull { measurer.measure(it, labelStyle, softWrap = false).size.width } ?: 0).toDp() + 12.dp) }
+    }
+    // [column]: the group's column (a label above the list counts too), set only once text is larger than the default (system.md 15.2).
+    val labelWidth = column ?: own
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (ax) 8.dp else 4.dp)) {
         rows.forEach { r ->
             if (ax) {
@@ -506,7 +527,7 @@ fun FitsList(rows: List<FitRow>, modifier: Modifier = Modifier, labelColor: Colo
                 }
             } else {
                 Row {
-                    Text(r.label, style = Gc.type.subhead, color = labelColor, modifier = Modifier.width(86.dp))
+                    Text(r.label, style = Gc.type.subhead, color = labelColor, modifier = Modifier.width(labelWidth))
                     RichText(r.text, Gc.type.subheadRegular, color = textColor, modifier = Modifier.weight(1f))
                 }
             }
@@ -518,15 +539,28 @@ fun FitsList(rows: List<FitRow>, modifier: Modifier = Modifier, labelColor: Colo
 @Composable
 fun LearningRows(rows: List<LearningRow>, modifier: Modifier = Modifier) {
     val c = Gc.colors
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val ax = Gc.a11y.accessibilitySize
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (ax) 12.dp else 6.dp)) {
         rows.forEach { r ->
-            Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
-                MarkGlyph(r.mark, Modifier.size(12.dp))
-                Text(" ${r.name}", style = Gc.type.subhead, color = c.ink, modifier = Modifier.width(110.dp))
-                Canvas(Modifier.weight(1f).height(6.dp)) {
+            val bar: @Composable (Modifier) -> Unit = { m ->
+                Canvas(m) {
                     drawRoundRect(c.surface2, cornerRadius = CornerRadius(3.dp.toPx()))
                     drawRoundRect(c.ink, size = Size(size.width * r.progress, size.height), cornerRadius = CornerRadius(3.dp.toPx()))
                 }
+            }
+            // At an accessibility size the name, the bar and the count stand under each other: a 110 pt name column broke the name per letter (#327).
+            if (ax) {
+                Column(Modifier.semantics(mergeDescendants = true) { }) {
+                    dev.opencoach.mobile.ui.screens.today.MarkedHead(r.mark, r.name, Gc.type.subhead, c.ink)
+                    bar(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(6.dp))
+                    Text(r.text, style = Gc.type.footnote, color = c.ink2)
+                }
+                return@forEach
+            }
+            Row(Modifier.semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically) {
+                MarkGlyph(r.mark, Modifier.size(gcIconSize(12.dp)))
+                Text(" ${r.name}", style = Gc.type.subhead, color = c.ink, modifier = Modifier.width(110.dp))
+                bar(Modifier.weight(1f).height(6.dp))
                 Text("  ${r.text}", style = Gc.type.footnote, color = c.ink2)
             }
         }
@@ -536,15 +570,44 @@ fun LearningRows(rows: List<LearningRow>, modifier: Modifier = Modifier) {
 /** "Alle cijfers en de methode ›" with a preview of what is behind it (§3.1 item 5). */
 @Composable
 fun Door(title: String, preview: String, onOpen: () -> Unit, modifier: Modifier = Modifier) {
-    Panel(modifier.gcClickable(onClick = onOpen).semantics(mergeDescendants = true) { }) {
+    Panel(modifier.gcClickable(role = Role.Button, shape = Gc.shapes.panel, onClick = onOpen).semantics(mergeDescendants = true) { }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = Gc.type.takeaway, color = Gc.colors.ink2)
                 Text(preview, style = Gc.type.footnote, color = Gc.colors.ink2, modifier = Modifier.padding(top = 2.dp))
             }
-            Icon(GcIcons.ChevronRight, contentDescription = null, tint = Gc.colors.ink2, modifier = Modifier.size(18.dp))
+            Icon(GcIcons.ChevronRight, contentDescription = null, tint = Gc.colors.ink2, modifier = Modifier.size(gcIconSize(18.dp)))
         }
     }
+}
+
+/**
+ * "‹ Instellingen" in a bar of the Compose chrome (#323 part B): the back arrow and the label of a page's bar. At the usual size the arrow is a larger
+ * "‹" beside the label, centred (as it was). At an accessibility size the label may break at a hyphen point ("Instel-lingen") and the centred arrow stood
+ * beside its SECOND line: the arrow is then the first character of the label's own text, so it stands at the first line.
+ */
+@Composable
+fun BackLabel(label: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onBack), verticalAlignment = Alignment.CenterVertically) {
+        // What is read stays what the two texts of the default size say together ("‹ " and the label), not the no-break space.
+        if (Gc.a11y.accessibilitySize) BackText("‹ $label", style = Gc.type.body, color = Gc.colors.ink)
+        else {
+            Text("‹ ", style = Gc.type.title3, color = Gc.colors.ink)
+            Text(label, style = Gc.type.body, color = Gc.colors.ink)
+        }
+    }
+}
+
+/**
+ * The ONE part for every back link written as text ("‹ Vandaag", #323 code review 7): as soon as text is larger than the default the arrow and the word
+ * are one text joined with a no-break space, so the arrow never stands alone on a line above its word and the word is fitted by the text layer (it breaks
+ * at its own hyphen point with a drawn "-", never inside a letter group that has none). The plain "‹ x" at the default size is untouched. What is read
+ * stays the plain text ([text]). [text] starts with "‹ "; any other text is drawn as it is.
+ */
+@Composable
+internal fun BackText(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = Gc.type.body, color: Color = Gc.colors.ink) {
+    val joined = if (Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) > 1f && text.startsWith("‹ ")) "‹${Char(0xA0)}${text.removePrefix("‹ ")}" else text
+    Text(joined, modifier.spokenAs(text, joined), style = style, color = color)
 }
 
 /** "‹ Vandaag": the back link of a pushed page. */
@@ -552,8 +615,8 @@ fun Door(title: String, preview: String, onOpen: () -> Unit, modifier: Modifier 
 fun BackLink(text: String, onBack: () -> Unit) {
     // Under the native shell the NavigationStack owns back (v4 §9, LocalUseNativeNavigation).
     if (dev.opencoach.mobile.ui.LocalNativeNav.current != null) return
-    Box(Modifier.heightIn(min = 44.dp).gcClickable(onClick = onBack), contentAlignment = Alignment.CenterStart) {
-        Text(text, style = Gc.type.body, color = Gc.colors.ink)
+    Box(Modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.CenterStart) {
+        BackText(text)
     }
 }
 
@@ -577,6 +640,14 @@ fun DashedRule(modifier: Modifier = Modifier) {
 /** A key-value row: label left, value right in bold. */
 @Composable
 fun KvRow(label: String, value: String, modifier: Modifier = Modifier) {
+    // #77 review: at an accessibility size the value stands under its label (the two side by side leave the label a few letters a line).
+    if (Gc.a11y.accessibilitySize) {
+        Column(modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { }) {
+            Text(label, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = Modifier.fillMaxWidth())
+            Text(value, style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.fillMaxWidth())
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { }) {
         Text(label, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = Modifier.weight(1f))
         Text(value, style = Gc.type.subhead, color = Gc.colors.ink)

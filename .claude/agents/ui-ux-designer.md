@@ -51,7 +51,8 @@ not your edits: to shoot your changes run `cd frontend && BACKEND_URL=http://127
 node tools/screenshot.mjs http://localhost:<port>/<route> --wait-for '<selector that renders only with data>' --widths 360,1440 --schemes light,dark --out <dir>
 ```
 Read every PNG yourself; crop a tall PNG with `ffmpeg -v error -i <in>.png -vf crop=iw:<h>:0:<y> <out>.png` (exact offsets; `sips --cropOffset` cost six agents re-crops, retro 060); shoot only changed routes, 3440 only for layout changes. Exit code 1 = horizontal overflow: fix it. Name an overflow's cause only after hiding that element and re-measuring scrollWidth (retro 025: `fieldset.ui-seg` was blamed and deferred; the consent card's action row was the cause). Compare against `design-anti-patterns.md` and the
-direction; add newly spotted anti-patterns to the standard.
+direction; add newly spotted anti-patterns to the standard. Per picture of a form or step, say where the focus is and
+whether that is the field to fill first (retro 063: a wrong focus passed one review).
 A sign-off amendment that states what existing code does ("as Gegeten's") or names an API to use cites the file:line
 read or the API's current doc (retro 041: the web Gegeten line is `role="alert"`; `confirmValueChange` is deprecated).
 

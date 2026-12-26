@@ -170,6 +170,7 @@ export const workouts = {
     byNone: "in één kleur, want er is geen hartslag of snelheid voor",
     byPace: "gekleurd op tempo",
     byZone: "gekleurd op hartslagzone",
+    cut: "Binnen 200 meter van je start en einde staat je route er niet op.", // ADR 0046 section 2.4 words table (#41)
     desc: (arrows: boolean, by: string, wide: string, tall: string) =>
       `De route van start tot finish${arrows ? ", met pijlen in de looprichting" : ""}, ${by}. Ongeveer ${wide} breed en ${tall} hoog.`,
   },

@@ -2,7 +2,7 @@ package dev.opencoach.app.coach
 
 import dev.opencoach.app.support.transactionsWithoutDatabase
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BackgroundWork
+import dev.opencoach.core.shared.BackgroundWork
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

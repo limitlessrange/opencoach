@@ -2,14 +2,15 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.bodycoach.BodyCoachService
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.call.CallAssembler
 import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.checkin.CheckinService
+import dev.opencoach.core.checkin.port.CheckinQueries
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.fitness.WeekVerdictService
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CheckinRepository
 import dev.opencoach.core.workout.WorkoutResponseService
 import java.time.Clock
 import java.time.Instant
@@ -26,7 +27,7 @@ class HomePlannerSignals(
     private val dashboards: DashboardService,
     workouts: WorkoutResponseService,
     private val checkins: CheckinService,
-    private val checkinRepository: CheckinRepository,
+    private val checkinRepository: CheckinQueries,
     private val weeks: WeekVerdictService,
     private val bodyCoach: BodyCoachService,
     private val clock: Clock,

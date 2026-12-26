@@ -7,6 +7,24 @@ export const dynamic = "force-dynamic";
 
 const DROPPED_REQUEST_HEADERS = ["host", "connection", "content-length", "transfer-encoding"];
 
+const DOWNLOAD_PATH = /^\/api\/account\/export\/[^/]+$/;
+
+/** The `code` of a refused download, only when it is a plain code (it ends up in an address); a body that is no JSON gives none. */
+async function refusalCode(upstream: Response): Promise<string | null> {
+  try {
+    const code = ((await upstream.json()) as { code?: unknown }).code;
+    return typeof code === "string" && /^[A-Z_]{1,40}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+const backToPage = (code: string | null): Response =>
+  new Response(null, {
+    status: 303,
+    headers: { location: `/settings/downloaden?failed=${code ?? "FAILED"}`, "cache-control": "no-store" },
+  });
+
 async function proxy(req: NextRequest): Promise<Response> {
   const backend = process.env.BACKEND_URL ?? "http://localhost:8080";
   const target = new URL(req.nextUrl.pathname + req.nextUrl.search, backend);
@@ -32,8 +50,13 @@ async function proxy(req: NextRequest): Promise<Response> {
     redirect: "manual",
   };
 
+  // ADR 0049 section 1.3: the download is a plain link, so a browser shows whatever answers it. Only this one path: a refusal (any
+  // non-2xx, or no backend) sends a browser (Accept names text/html) back to the page with the code; every other client gets the answer as it is.
+  const browserDownload = req.method === "GET" && DOWNLOAD_PATH.test(req.nextUrl.pathname) && (req.headers.get("accept") ?? "").includes("text/html");
+
   try {
     const upstream = await fetch(target, init);
+    if (browserDownload && !upstream.ok) return backToPage(await refusalCode(upstream));
     const out = new Headers();
     const type = upstream.headers.get("content-type");
     if (type) out.set("content-type", type);
@@ -50,6 +73,7 @@ async function proxy(req: NextRequest): Promise<Response> {
     for (const cookie of upstream.headers.getSetCookie()) out.append("set-cookie", cookie);
     return new Response(upstream.body, { status: upstream.status, headers: out });
   } catch {
+    if (browserDownload) return backToPage(null);
     return Response.json(
       {
         type: "about:blank",

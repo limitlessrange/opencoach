@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,8 +96,8 @@ const val READOUT_CHART_TAG = "readout.chart"
 const val TILE_MARK_TAG = "readout.mark"
 
 /**
- * A flat readout that opens its page: [label] with a › on top, the [value] with its [unit] in the stat role (display size, capped at
- * AX3), one honest [line] under it and an optional [chart] slot. No box: two of them sit side by side (stacked at an accessibility size,
+ * A flat readout that opens its page: [label] with a › on top, the [value] with its [unit] in the stat role (display size, as large as
+ * `body` at most), one honest [line] under it and an optional [chart] slot. No box: two of them sit side by side (stacked at an accessibility size,
  * by the caller). The whole readout is one Button node spoken as "label, value unit, line".
  */
 @Composable
@@ -114,6 +113,8 @@ fun Readout(
     spoken: String? = null,
     /** A second footnote line under [line] (the food readout's carbs, D76); one part per line, so at AX5 each part has its own line. */
     line2: String? = null,
+    /** [line2] is a sentence of its own that wraps, not a second short value: 4 above it, so it does not run on from [line]. */
+    line2Apart: Boolean = false,
     /** Test tags of the two footnote lines (the fold test measures that the goal line stays). */
     lineTag: String? = null,
     line2Tag: String? = null,
@@ -145,7 +146,7 @@ fun Readout(
     val hue = tile?.color(c)
     val base = if (tile != null) modifier.fillMaxWidth().fillMaxHeight().clip(Gc.shapes.panel).background(tile.tint(c)) else modifier.fillMaxWidth()
     Column(
-        base.heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onOpen).clearAndSetSemantics { contentDescription = label0; role = Role.Button }
+        base.heightIn(min = 44.dp).gcClickable(role = Role.Button, shape = if (tile != null) Gc.shapes.panel else androidx.compose.ui.graphics.RectangleShape, onClick = onOpen).clearAndSetSemantics { contentDescription = label0; role = Role.Button }
             .then(if (tile != null) Modifier.padding(start = 14.dp, end = 14.dp, top = if (dense) 6.dp else 12.dp, bottom = if (dense) 4.dp else 10.dp) else Modifier),
     ) {
         if (tile == null) Hairline()
@@ -162,15 +163,18 @@ fun Readout(
             val next = TileScale.ownAfter(own, shrink, r.lineCount > 1)
             if (next != own) { own = next; onScale(next) }
         }) else null)
-        // A tile's ink2 sub-lines are capped at 0.7 of the value's size (the value stops growing at AX3, the footnote does not).
+        // A tile's ink2 sub-lines are capped at 0.7 of the value's size (the value, `stat`, stops at the size of `body`, the footnote at 44).
         val lineStyle = Gc.type.footnote.let { s ->
             if (tile == null) s else {
-                val capped = TileScale.lineSize(s.fontSize.value, stat.fontSize.value)
+                val capped = TileScale.lineSize(s.fontSize.value, stat.fontSize.value, stacked = Gc.a11y.accessibilitySize)
                 if (capped < s.fontSize.value) s.copy(fontSize = capped.sp, lineHeight = (s.lineHeight.value * capped / s.fontSize.value).sp) else s
             }
         }
         if (line != null) Text(line, style = lineStyle, color = c.ink2, modifier = if (lineTag != null) Modifier.testTag(lineTag) else Modifier, onTextLayout = probeLayout(line))
-        if (line2 != null) Text(line2, style = lineStyle, color = c.ink2, modifier = if (line2Tag != null) Modifier.testTag(line2Tag) else Modifier, onTextLayout = probeLayout(line2))
+        if (line2 != null) Text(
+            line2, style = lineStyle, color = c.ink2, onTextLayout = probeLayout(line2),
+            modifier = Modifier.padding(top = if (line2Apart) Gc.spacing.s4 else 0.dp).then(if (line2Tag != null) Modifier.testTag(line2Tag) else Modifier),
+        )
         // A tile (equal height with its neighbour): the chart sits on the tile's bottom edge, level with the other tile's last line (M1).
         if (chart != null) {
             if (tile != null) Spacer(Modifier.weight(1f))

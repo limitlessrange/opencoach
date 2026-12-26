@@ -1,16 +1,19 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.StatusProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.fitness.WeekVerdictService
 import dev.opencoach.core.insights.InsightsService
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.StatusQueries
+import dev.opencoach.core.body.port.BodyLogRepository
+import dev.opencoach.core.status.port.StatusQueries
 import dev.opencoach.core.status.HealingService
 import dev.opencoach.core.status.StatusService
 import dev.opencoach.core.workout.WorkoutResponseService
+import dev.opencoach.core.workout.port.ManualWorkouts
 import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -36,7 +39,7 @@ class StatusConfiguration {
         sync: SyncProperties,
         status: StatusProperties,
         modes: dev.opencoach.core.garmin.GarminModes,
-        manual: dev.opencoach.core.port.ManualWorkouts,
+        manual: ManualWorkouts,
     ): StatusService {
         status.phaseOverride?.let {
             log.warn("garmincoach.status.phase-override is set to {}: a DEV-ONLY setting, the status phase no longer follows the clock", it)

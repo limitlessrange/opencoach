@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.core.coach.port.ModelImage
+import dev.opencoach.core.shared.ModelImage
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream

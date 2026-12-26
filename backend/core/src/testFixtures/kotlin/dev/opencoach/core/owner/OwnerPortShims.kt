@@ -8,19 +8,19 @@ import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.HeartRateSample
 import dev.opencoach.core.model.HeartRateZoneRow
 import dev.opencoach.core.model.RoutePoint
-import dev.opencoach.core.port.ActivityOverview
-import dev.opencoach.core.port.DailyOverview
-import dev.opencoach.core.port.FitnessAgePoint
-import dev.opencoach.core.insights.port.InsightSession
-import dev.opencoach.core.insights.port.InsightsQueries
+import dev.opencoach.core.history.port.ActivityOverview
+import dev.opencoach.core.history.port.DailyOverview
+import dev.opencoach.core.fitness.port.FitnessAgePoint
+import dev.opencoach.core.effect.port.InsightSession
+import dev.opencoach.core.effect.port.InsightsQueries
 import dev.opencoach.core.journal.port.JournalQueries
-import dev.opencoach.core.port.OverviewQueries
-import dev.opencoach.core.port.ProgressPoint
-import dev.opencoach.core.port.StatusQueries
-import dev.opencoach.core.port.StatusSession
+import dev.opencoach.core.history.port.OverviewQueries
+import dev.opencoach.core.status.port.ProgressPoint
+import dev.opencoach.core.status.port.StatusQueries
+import dev.opencoach.core.status.port.StatusSession
 import dev.opencoach.core.journal.port.StoredBbEvent
-import dev.opencoach.core.port.Vo2Point
-import dev.opencoach.core.port.WorkoutQueries
+import dev.opencoach.core.fitness.port.Vo2Point
+import dev.opencoach.core.workout.port.WorkoutQueries
 import dev.opencoach.core.workout.TypeCount
 import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.workout.WorkoutCursor
@@ -62,8 +62,8 @@ fun WorkoutQueries.activity(id: Long): WorkoutActivity? = activity(TEST_USER, id
 fun WorkoutQueries.activities(type: String?, before: WorkoutCursor?, limit: Int): List<WorkoutActivity> =
     activities(TEST_USER, type, before, limit)
 fun WorkoutQueries.typeCounts(): List<TypeCount> = typeCounts(TEST_USER)
-fun WorkoutQueries.earlierOfType(typeKey: String, before: Instant, limit: Int): List<WorkoutActivity> =
-    earlierOfType(TEST_USER, typeKey, before, limit)
+fun WorkoutQueries.earlierOfType(typeKey: String, before: Instant, beforeId: Long, limit: Int): List<WorkoutActivity> =
+    earlierOfType(TEST_USER, typeKey, before, beforeId, limit)
 fun WorkoutQueries.startingBetween(from: Instant, toExclusive: Instant): List<WorkoutActivity> =
     startingBetween(TEST_USER, from, toExclusive)
 fun WorkoutQueries.startingOnLocalDate(date: LocalDate): List<WorkoutActivity> = startingOnLocalDate(TEST_USER, date)

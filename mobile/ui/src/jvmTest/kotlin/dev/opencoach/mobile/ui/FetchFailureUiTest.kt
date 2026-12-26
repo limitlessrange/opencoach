@@ -9,6 +9,7 @@ import dev.opencoach.mobile.ui.theme.PlatformA11y
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
@@ -34,8 +35,10 @@ class FetchFailureUiTest {
     private val failureText = "Ophalen lukte niet${Char(0xA0)}· Bijgewerkt 07:12"
 
     private fun ComposeUiTest.shows(text: String) = onAllNodes(hasText(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-    private fun ComposeUiTest.readoutNode() = onAllNodes(hasText("Bijgewerkt", substring = true) and hasClickAction()).onFirst().fetchSemanticsNode()
-    private fun ComposeUiTest.refresh() { onAllNodes(hasText("Bijgewerkt", substring = true) and hasClickAction()).onFirst().performClick() }
+    // The button by its spoken name: its drawn words are not in the spoken tree (#83).
+    private val readout = hasContentDescription("Bijgewerkt", substring = true) and hasClickAction()
+    private fun ComposeUiTest.readoutNode() = onNode(readout).fetchSemanticsNode()
+    private fun ComposeUiTest.refresh() { onNode(readout).performClick() }
 
     @Test
     fun `Vandaag says Ophalen lukte niet in front of the age and the next start clears it`() = runDesktopComposeUiTest(393, 2400) {
@@ -68,7 +71,9 @@ class FetchFailureUiTest {
             setContent { CheckinHarness.Today(read("status"), mutableMapOf(sync to failed), mutableListOf(), a11y = a11y) }
             waitUntil(timeoutMillis = 10_000) { shows("Bijgewerkt 07:12") }
             refresh()
-            waitUntil(timeoutMillis = 10_000) { shows(failureText) }
+            // Once text is larger the dot is a plain one and the layer decides (fix round E, E9); at the default size the no-break space binds it.
+            val shown = if (a11y == null) failureText else failureText.replace(Char(0xA0), ' ')
+            waitUntil(timeoutMillis = 10_000) { shows(shown) }
             val lines = readoutLines()
             assertTrue(lines.size >= 2, "the readout wraps here, or the test proves nothing: $lines")
             assertTrue(lines.none { it.trimStart().startsWith("·") }, "${a11y ?: "default"}: a line starts with the dot: $lines")

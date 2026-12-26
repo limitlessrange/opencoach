@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedIconButton
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +67,7 @@ fun ComponentGallery() {
         }
         GcButton("Bezig met opslaan", {}, kind = ActionKind.Primary, busy = true)
         GcButtonRow(
-            primary = { m -> GcButton("Doe maar", {}, m, kind = ActionKind.Secondary) },
+            primary = { m -> GcButton("Pas het plan aan", {}, m, kind = ActionKind.Secondary) },
             secondary = { m -> GcButton("Hou het plan", {}, m) },
         )
         GcButtonRow(

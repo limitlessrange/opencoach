@@ -95,9 +95,12 @@ object TileScale {
     const val MARK_RATIO = 0.7f
     fun markSize(labelSize: Float): Float = MARK_RATIO * labelSize
 
-    /** The ink2 sub-lines under a tile's value never grow past 0.7 of the value's size, so the hierarchy holds at AX5. */
+    /**
+     * The ink2 sub-lines under a tile's value never grow past 0.7 of the value's size, so the hierarchy holds at AX5 where tiles stand side by side. Where the tiles
+     * [stacked] stand under each other (an accessibility size) the line is the `footnote` itself, 44 (design ruling 4, C18): the value is at 100 % there.
+     */
     const val LINE_RATIO = 0.7f
-    fun lineSize(lineSize: Float, valueSize: Float): Float = min(lineSize, LINE_RATIO * valueSize)
+    fun lineSize(lineSize: Float, valueSize: Float, stacked: Boolean = false): Float = if (stacked) lineSize else min(lineSize, LINE_RATIO * valueSize)
 
     fun stepDown(scale: Float): Float = max(FLOOR, round((scale - STEP) * 100f) / 100f)
 

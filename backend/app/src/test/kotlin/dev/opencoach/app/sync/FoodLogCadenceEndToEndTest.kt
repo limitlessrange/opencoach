@@ -181,6 +181,30 @@ class FoodLogCadenceEndToEndTest {
         assertThat(foodLogRequests()).isEqualTo(9) // newest is today now: 4 days
     }
 
+    /** ADR 0048 R41, issue #307. */
+    @Test
+    fun `one food day that Garmin refuses with a 500 is stepped over, remembered, and fails three runs and not the fourth`() {
+        val day = testDay.minusDays(40)
+        garmin.stubFor(get(urlPathEqualTo("/nutrition-service/food/logs/$day")).willReturn(aResponse().withStatus(500)))
+        fun lastStatus() = db.queryForObject("SELECT status FROM sync_run ORDER BY id DESC LIMIT 1", String::class.java)
+
+        firstSync()
+        assertThat(lastStatus()).isEqualTo("PARTIAL")
+        assertThat(db.queryForObject("SELECT refused_days -> 0 ->> 'date' FROM sync_state WHERE stream = 'FOOD_LOG'", String::class.java)).isEqualTo("$day")
+
+        for (time in listOf("12:00", "14:00")) {
+            at(0, time)
+            round(SyncTrigger.SCHEDULED)
+            assertThat(lastStatus()).`as`(time).isEqualTo("PARTIAL")
+        }
+        assertThat(garmin.findAll(getRequestedFor(urlPathEqualTo("/nutrition-service/food/logs/$day")))).hasSize(2)
+
+        at(0, "16:00")
+        round(SyncTrigger.SCHEDULED)
+        assertThat(lastStatus()).isEqualTo("SUCCEEDED")
+        assertThat(db.queryForObject("SELECT last_error FROM sync_state WHERE stream = 'FOOD_LOG'", String::class.java)).isNull()
+    }
+
     @Test
     fun `a restart 10 minutes after a completed run makes no Garmin call and no sync_run row`() {
         firstSync()

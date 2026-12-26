@@ -2,9 +2,16 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodySeverity
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.bodycoach.SuggestionMode
 import dev.opencoach.core.call.CallLevel
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalTime

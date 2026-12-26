@@ -13,9 +13,6 @@
   --c-body-1: var(--surface2);
   --c-body-2: url(#bm-hatch);
   --c-body-3: var(--ink);
-  --c-body-mark-1: var(--ink);
-  --c-body-mark-2: var(--ink);
-  --c-body-mark-3: var(--surface);
   --c-body-sev-line: var(--ink);
 }
 
@@ -30,18 +27,12 @@
   overflow: hidden;
 }
 
-.bm-head-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
 .bm-title {
   font-family: var(--font-text);
   font-size: var(--fs-title3);
   font-weight: 700;
   margin: 0;
-  line-height: 1.2; /* wraps to two lines at 360 beside the Front/Back switch */
+  line-height: 1.2;
 }
 .bm-hint {
   margin: var(--sp-1) 0 var(--sp-4);
@@ -49,62 +40,25 @@
   max-width: 34rem;
 }
 
-/* Voor | Achter: the one segmented look (app/ui.css, v4 D23 + D72; ADR 0028 items 12 + 18): `--seg-track` track, the
-   chosen side a `--seg-knob` pill with an `edge` ring and 640, never ink. 38 drawn, 44 to touch. */
-.bm-switch {
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: var(--seg-track);
-  border-radius: var(--r-control);
-  box-shadow: inset 0 0 0 1px var(--hair);
-}
-.bm-switch button {
-  position: relative;
-  font: inherit;
-  font-size: var(--fs-subhead);
-  font-weight: 500;
-  min-height: max(38px, var(--tap-min));
-  min-width: 64px;
-  padding: 0 var(--sp-3);
-  background: transparent;
-  color: var(--ink2);
-  border: 0;
-  border-radius: var(--r-inner);
-  cursor: pointer;
-}
-.bm-switch button::after {
-  content: "";
-  position: absolute;
-  inset: -3px 0;
-}
-.bm-switch button:hover {
-  color: var(--ink);
-}
-.bm-switch button[aria-pressed="true"] {
-  background: var(--seg-knob);
-  color: var(--ink);
-  font-weight: 640;
-  box-shadow: 0 0 0 1.5px var(--accent-text);
-}
-
 .bm-stage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a wide child (a fieldset, a long muscle name) must not make the page wider */
   gap: var(--sp-5);
 }
+.bm-side:empty {
+  display: none; /* the whole body with nothing to say: no empty gap above the list */
+}
+/* Front and back beside each other at every width, as in the app (#210); under each other only at a much bigger text (below). */
 .bm-figures {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   justify-items: center;
+  gap: var(--sp-2);
 }
 .bm-figure {
   margin: 0;
   width: 100%;
   max-width: 19rem;
-  display: none;
-}
-.bm-figure[data-active] {
-  display: block;
 }
 .bm-svg {
   display: block;
@@ -135,9 +89,6 @@
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
-.bm-kind {
-  pointer-events: none;
-}
 .bm-line {
   fill: none;
   stroke: var(--c-body-line);
@@ -160,14 +111,8 @@
 .bm-muscle[data-severity="mild"] .bm-line { stroke-width: 2.4px; }
 .bm-muscle[data-severity="moderate"] .bm-line { stroke-width: 2.4px; }
 .bm-muscle[data-severity="bad"] .bm-line { stroke-width: 2px; }
-.bm-mark-1 { stroke: var(--c-body-mark-1); }
-.bm-mark-2 { stroke: transparent; } /* matig is the hatch itself; the kind is in the words */
-.bm-mark-3 { stroke: var(--c-body-mark-3); }
-.bm-dot-1 { fill: var(--c-body-mark-1); }
-.bm-dot-2 { fill: transparent; }
 .bm-hatch-bg { fill: var(--surface); }
 .bm-hatch-ink { fill: var(--ink); }
-.bm-dot-3 { fill: var(--c-body-mark-3); }
 
 /* The follow-up part: a dashed ring. Open / focused: the focus colour, solid. */
 .bm-muscle[data-highlight] .bm-line {
@@ -214,7 +159,7 @@
   font-size: var(--fs-footnote);
   color: var(--ink3);
   margin-top: var(--sp-2);
-  padding: 0 var(--sp-5);
+  padding: 0 var(--sp-3);
 }
 .bm-caption span {
   font-variant-numeric: tabular-nums;
@@ -227,6 +172,13 @@
   color: var(--ink2);
 }
 
+/* the name under the pointer: a finger has none, so there is no empty line for it */
+@media (hover: none) {
+  .bm-readout {
+    display: none;
+  }
+}
+
 /* ------------------------------------------------------------------ zoomed region */
 .bm-zoom-bar {
   display: flex;
@@ -235,6 +187,7 @@
   gap: var(--sp-2) var(--sp-4);
   margin: var(--sp-2) 0 var(--sp-3);
 }
+.ui-sr + .bm-stage .bm-zoom-bar { margin-top: calc(-1 * var(--sp-2)); } /* no heading above it: the card's own inset is enough */
 /* "← Hele lichaam": the Plain verb (app/ui.css), its label flush with the title above. */
 .bm-whole {
   margin-left: -10px;
@@ -274,14 +227,14 @@
   margin: var(--sp-4) 0 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
   column-gap: var(--sp-4);
 }
 .bm-chip,
 .bm-marked-item {
   font: inherit;
   display: grid;
-  grid-template-columns: 1.125rem 1fr;
+  grid-template-columns: calc(18 * var(--gl)) minmax(0, 1fr);
   column-gap: var(--sp-3);
   align-items: baseline;
   width: 100%;
@@ -317,8 +270,8 @@
   font-size: var(--fs-subhead);
 }
 .bm-swatch {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: calc(18 * var(--gl));
+  height: calc(18 * var(--gl));
   align-self: center;
   grid-row: span 2;
 }
@@ -329,20 +282,14 @@
   fill: none;
   stroke: var(--c-body-sev-line);
 }
-.bm-swatch-line[data-severity="mild"] { stroke-width: 1; }
-.bm-swatch-line[data-severity="moderate"] { stroke-width: 1.75; }
-.bm-swatch-line[data-severity="bad"] { stroke-width: 2.5; }
+/* the lines of the map itself, so the key ("een dikke rand is licht") holds for the sample too */
+.bm-swatch-line[data-severity="mild"] { stroke-width: 2.4; }
+.bm-swatch-line[data-severity="moderate"] { stroke-width: 2.4; }
+.bm-swatch-line[data-severity="bad"] { stroke-width: 2; }
 
 @media (min-width: 40rem) {
-  .bm-switch {
-    display: none;
-  }
   .bm-figures {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--sp-4);
-  }
-  .bm-figure {
-    display: block;
   }
 }
 
@@ -400,6 +347,9 @@
   border-top: 1px solid var(--hair);
   padding-top: var(--sp-3);
 }
+.bm-picker [role="alert"] {
+  margin-bottom: var(--sp-3); /* a failed save does not touch "Probeer opnieuw" */
+}
 .bm-picker-title {
   font-family: var(--font-text);
   font-size: var(--fs-title3);
@@ -420,6 +370,7 @@
    `--seg-track` track (3 px inset, `hair` ring, outer corners rounded); the chosen option is a `--seg-knob` pill + `edge`
    ring + 640 (D72). */
 .bm-choice {
+  min-width: 0;
   border: 0;
   margin: 0 0 var(--sp-4);
   padding: 0;
@@ -498,16 +449,47 @@
   margin-top: var(--sp-4);
   font-size: var(--fs-subhead);
 }
+/* a row between hairlines that opens (#210): it is the way in for who cannot aim, so it reads as a control and stands right under the figures */
 .bm-list summary {
   cursor: pointer;
-  min-height: var(--tap-min);
+  list-style: none;
+  min-height: max(48px, var(--tap-min));
+  padding: var(--sp-2) 0;
   display: flex;
   align-items: center;
-  color: var(--ink2);
+  justify-content: space-between;
+  gap: var(--sp-3);
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.bm-list summary::-webkit-details-marker {
+  display: none;
+}
+.bm-list summary:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bm-list summary .ui-chev {
+  flex: none;
+  color: var(--ink3);
+  transform: rotate(90deg);
+}
+.bm-list[open] summary .ui-chev {
+  transform: rotate(-90deg);
+}
+/* open: the rows' own hairlines follow */
+.bm-list[open] summary {
+  border-bottom: 0;
+}
+.bm-list + .bm-marked {
+  margin-top: var(--sp-5);
 }
 .bm-list ul {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
   column-gap: var(--sp-5);
 }
 .bm-list-row {
@@ -515,7 +497,34 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--sp-2);
+  padding-block: var(--sp-1);
   border-top: 1px solid var(--hair);
+}
+/* #318, a phone with a much bigger text: the muscle on its own line, its two sides under it; front and back under each other, as the app does */
+@media (max-width: 18rem) {
+  .bm-figures { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+  .bm-list summary { gap: 4px; }
+  .bm-list summary > span { min-width: 0; }
+  .bm-list-row { display: flex; flex-wrap: wrap; column-gap: var(--sp-2); row-gap: 0; padding-top: var(--sp-2); }
+  .bm-list-name { flex: 1 0 100%; }
+  .bm-list-name + button { margin-left: calc(-1 * var(--sp-2)); }
+  .bm-list button { text-align: left; }
+  /* the open picker (#210): a muscle's long name breaks at a hyphen and gets the room of its empty sample; kind and severity stand under each other in
+     one track */
+  .bm-chip-name, .bm-marked-name, .bm-picker-title { min-width: 0; overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14; }
+  .bm-chip:has(> span.bm-swatch) { grid-template-columns: minmax(0, 1fr); }
+  .bm-chip > span.bm-swatch { display: none; }
+  .bm-chip:has(> span.bm-swatch) .bm-chip-state { grid-column: 1; }
+  .bm-choice { grid-template-columns: minmax(0, 1fr); }
+  .bm-choice label,
+  .bm-choice label:first-of-type,
+  .bm-choice label:last-of-type { padding: 1px 3px; border-radius: 0; box-shadow: inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair); }
+  .bm-choice label:first-of-type { padding-top: 3px; border-radius: var(--r-control) var(--r-control) 0 0; box-shadow: inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair), inset 0 1px 0 var(--hair); }
+  .bm-choice label:last-of-type { padding-bottom: 3px; border-radius: 0 0 var(--r-control) var(--r-control); box-shadow: inset 1px 0 0 var(--hair), inset -1px 0 0 var(--hair), inset 0 -1px 0 var(--hair); }
+}
+/* a small phone with 200 % text: a smaller arrow, so "lichaamsdelen" stays whole and clear of it (#320) */
+@media (max-width: 12rem) {
+  .bm-list summary .ui-chev { width: calc(13 * var(--gl)); height: calc(13 * var(--gl)); }
 }
 .bm-list-row[data-single] button {
   grid-column: span 2;
@@ -538,7 +547,12 @@
 
 /* Disabled while a save is in flight: the roles' disabled look (ui.css), never opacity (design-anti-patterns.md). */
 
-/* Selection mode (journal "Where?"): a picked muscle uses the focus-ring weight; the swatch is a filled square. */
-.bm-muscle[data-picked] .bm-fill { fill: var(--c-body-2); }
-.bm-muscle[data-picked] .bm-line { stroke: var(--ink); stroke-width: 3px; }
-.bm-swatch[data-picked] { background: var(--ink); border-radius: 4px; }
+/* Selection mode (journal "Where?"): a picked muscle has a look of its own (#320): the accent's light fill with a 3 px
+   `accent-text` line, and its sample is the same with a check. Never the hatch, the solid or the ink edge: on the pain map
+   those say matig, ernstig and licht. Also while the pointer is still on it. */
+.bm-muscle[data-picked] .bm-fill { fill: var(--accent-tint); }
+.bm-muscle[data-picked] .bm-fibre { stroke: transparent; }
+.bm-muscle[data-picked] .bm-line,
+.bm-muscle[data-picked][data-hover]:not([data-open]) .bm-line { stroke: var(--accent-text); stroke-width: 3px; }
+.bm-picked-box { fill: var(--accent-tint); stroke: var(--accent-text); stroke-width: 2; }
+.bm-picked-check { fill: none; stroke: var(--accent-text); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

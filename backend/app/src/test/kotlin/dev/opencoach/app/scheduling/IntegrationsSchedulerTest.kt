@@ -2,7 +2,7 @@ package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
 import dev.opencoach.app.integrations.IntegrationsService
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.model.UserId
 import io.mockk.every
 import io.mockk.mockk

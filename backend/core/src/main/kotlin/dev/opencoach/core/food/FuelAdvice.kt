@@ -1,7 +1,7 @@
 package dev.opencoach.core.food
 
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
 import kotlin.math.roundToInt
 
 /**

@@ -15,7 +15,7 @@ import dev.opencoach.core.bodycoach.FakeExerciseDone
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.StretchingJournal
-import dev.opencoach.core.port.ExerciseLibrarySource
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
 import dev.opencoach.core.strength.FakeStrengthQueries
 import dev.opencoach.core.strength.StrengthService
 import org.assertj.core.api.Assertions.assertThat

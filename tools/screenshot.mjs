@@ -6,12 +6,15 @@
 // Starts its OWN headless Chrome (temporary profile, free port) and stops it afterwards. Uses DevTools device
 // emulation because headless Chrome's --window-size cannot go below 500 px. For every width x scheme it writes
 // <out>/<name|path+query slug>-<width>-<scheme>.png and prints one JSON line {url,width,scheme,viewport,scrollWidth,overflowing,png}.
-// Optional: --eval <js> (runs after hydration, awaitPromise; result in the line as "eval"), --measure <css> (per match
+// Optional: --eval <js> (runs after hydration, awaitPromise; result in the line as "eval"), --expect <css> (must match at the shot, else exit 1), --measure <css> (per match
 // {selector,left,right,top,width} in "measure"), --now <ISO> (the page clock starts there; pair it with fixture-server's /__set?now=).
+// --text <percent>: the browser's own text size, as a person sets it (200 = a default of 32 px), so `rem` counts in media queries too;
+// `documentElement.style.fontSize` in --eval leaves those at 16 px and shows faults nobody meets, and hides others (#318).
 // D6 line (always): per width x scheme `D6 <route> <width> <scheme> primary=<n>` after the JSON line, n = visible ink Primary buttons
 // (D71: .ui-btn, .wk-primary, .v3-btn, .bm-primary); the JSON line also has d6Primary and d6Buttons. > 1 prints OVER; --strict-d6 makes it exit 1.
-// OVERLAP line (always): per width x scheme `OVERLAP <route> <width> <scheme> n=<pairs>`, text boxes from different text nodes that
+// OVERLAP line (only with a finding): per width x scheme `OVERLAP <route> <width> <scheme> n=<pairs>`, text boxes from different text nodes that
 // overlap by >= 4 px both ways (fixed/sticky bars left out); the JSON line has "overlaps". --strict-overlap makes n > 0 exit 1.
+// PICTURES line (always, last): how many pictures were made and the names of those with a finding.
 // Exit code 1 if any page has horizontal overflow (scrollWidth > viewport width) or shows Next's error boundary, so it doubles as a check.
 // Chrome: $CHROME_PATH, else the default macOS / Linux locations.
 import { spawn } from 'node:child_process';
@@ -30,8 +33,11 @@ const outDir = opt('out', join(tmpdir(), 'gc-screens'));
 const waitFor = opt('wait-for', null);
 const name = opt('name', null); // file base name; default: path + query slug, so /?date=X and / don't overwrite
 const evalJs = opt('eval', null); // JS run in the page after hydration (readyState complete + --wait-for); result goes into the JSON line as "eval"
+const expectCss = opt('expect', null); // CSS that must match when the picture is taken: after --eval and the resize to the full page (retro 068)
 const measure = opt('measure', null); // CSS selector; per match {selector,left,right,top,width} goes into the JSON line as "measure"
 const nowOpt = opt('now', null); // ISO instant: the page's Date starts there (and keeps ticking), so "today" matches a pinned fixture server
+const textPercent = Number(opt('text', '100')); // the browser's default text size in percent
+if (!(textPercent >= 50 && textPercent <= 500)) { console.error(`--text: a percentage from 50 to 500, not ${opt('text', '')}`); process.exit(2); }
 const strictD6 = args.includes('--strict-d6'); // exit 1 when a view shows more than one Primary button (the D6 line is always printed)
 // D71 Primary role selectors (the Primary fill, V5-3 §2.5). Keep in sync with docs/design/v4/decisions.md D71.
 const PRIMARY_SELECTORS = '.ui-btn, .wk-primary, .v3-btn, .bm-primary, .en-primary';
@@ -71,6 +77,10 @@ async function shoot(width, scheme) {
   await metrics(900);
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   await send('Page.enable');
+  if (textPercent !== 100) {
+    const set = await send('Page.setFontSizes', { fontSizes: { standard: Math.round(textPercent * 0.16), fixed: Math.round(textPercent * 0.13) } });
+    if (set.error) { console.error(`--text: this Chrome cannot set the text size: ${set.error.message}`); process.exit(2); }
+  }
   if (nowOpt) {
     const t = Date.parse(nowOpt);
     if (Number.isNaN(t)) { console.error(`--now: not an ISO date: ${nowOpt}`); process.exit(2); }
@@ -123,14 +133,51 @@ async function shoot(width, scheme) {
       }
       return { l, t, r, b };
     };
-    const boxes = [];
+    const boxes = [], broken = [], cut = [], out = [];
+    // retro 071: words nobody can read have no overlap and no width of their own. The box that hides what does not fit; none inside a scroller or a
+    // 1 px screen-reader-only span
+    const hiderOf = (el) => {
+      for (let p = el; p && p !== document.body; p = p.parentElement) {
+        const o = getComputedStyle(p).overflowX, q = p.getBoundingClientRect();
+        if (o === 'auto' || o === 'scroll') return null;
+        if (o === 'hidden' || o === 'clip') return q.width <= 1 && q.height <= 1 ? null : q;
+      }
+      return null;
+    };
+    // retro 072: the nearest box a text is drawn on (a fill, a shadow or a side border). None for svg, for text placed by hand (absolute), or inside
+    // anything that scrolls or hides (a screen-reader-only span too; "cut" names what a box hides)
+    const clear = (c) => c === 'transparent' || (c.startsWith('rgba(') && c.endsWith(', 0)')) || c.endsWith('/ 0)');
+    const boxOf = (el) => {
+      if (el.closest('svg')) return null;
+      for (let p = el; p && p !== document.body; p = p.parentElement) {
+        const s = getComputedStyle(p);
+        if (s.overflowX !== 'visible' || s.overflowY !== 'visible') return null;
+        if (!clear(s.backgroundColor) || s.backgroundImage !== 'none' || s.boxShadow !== 'none' || (parseFloat(s.borderLeftWidth) > 0 && !clear(s.borderLeftColor))) return p;
+        if (s.position === 'absolute' || s.position === 'fixed') return null;
+      }
+      return null;
+    };
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(), k = 0; n; n = walker.nextNode(), k++) {
       const el = n.parentElement;
-      if (!el || !n.textContent.trim() || pinned(el)) continue;
+      if (!el || !n.textContent.trim()) continue;
       if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-      const clip = clipOf(el);
       const range = document.createRange(); range.selectNodeContents(n);
+      // before the pinned test: the tab bar counts here. 2 px sideways; half a line up or down, because a line box is taller than its letters
+      const own = boxOf(el), o = own?.getBoundingClientRect();
+      if (o && o.width > 0 && [...range.getClientRects()].some((q) => q.width > 0 && (q.left < o.left - 2 || q.right > o.right + 2 || q.top + q.height / 2 < o.top || q.bottom - q.height / 2 > o.bottom)))
+        out.push(n.textContent.trim().replace(/\\s+/g, ' ').slice(0, 40) + ' out of ' + own.tagName.toLowerCase() + '.' + String(own.className).split(' ')[0]);
+      if (pinned(el)) continue;
+      const clip = clipOf(el);
+      const full = range.getBoundingClientRect(), hider = hiderOf(el);
+      // a letter or a digit: the "·" between two facts is clipped at a line's start on purpose
+      if (hider && /[\\p{L}\\p{N}]/u.test(n.textContent) && (full.left < hider.left - 2 || full.right > hider.right + 2)) cut.push(n.textContent.trim().slice(0, 40));
+      // a word on 3 lines or more, or on 2 without a hyphen, a dash, a slash or the browser's own hyphens
+      for (const m of n.textContent.matchAll(/\\S+/g)) {
+        const w = document.createRange(); w.setStart(n, m.index); w.setEnd(n, m.index + m[0].length);
+        const lines = new Set([...w.getClientRects()].filter((q) => q.width > 0).map((q) => Math.round(q.top))).size;
+        if (lines > 2 || (lines === 2 && getComputedStyle(el).hyphens !== 'auto' && !/[-–/]/.test(m[0]) && !m[0].includes(String.fromCharCode(0xad)))) broken.push(m[0].slice(0, 30));
+      }
       for (const q of range.getClientRects()) {
         const l = Math.max(q.left, clip.l), r = Math.min(q.right, clip.r), top = Math.max(q.top, clip.t), b = Math.min(q.bottom, clip.b);
         if (r - l > 2 && b - top > 2) boxes.push({ k, t: n.textContent.trim().replace(/\\s+/g, ' ').slice(0, 50), l, r, top: top + scrollY, b: b + scrollY });
@@ -143,17 +190,18 @@ async function shoot(width, scheme) {
       if (Math.min(a.r, c.r) - Math.max(a.l, c.l) >= 4 && Math.min(a.b, c.b) - Math.max(a.top, c.top) >= 4)
         overlaps.push(JSON.stringify(a.t) + ' @' + Math.round(a.l) + ',' + Math.round(a.top) + ' x ' + JSON.stringify(c.t) + ' @' + Math.round(c.l) + ',' + Math.round(c.top));
     }
-    return { viewport: vw, scrollWidth: sw, height: document.documentElement.scrollHeight, overflowing, boundary, primaries, overlaps };
+    return { viewport: vw, scrollWidth: sw, height: document.documentElement.scrollHeight, overflowing, boundary, primaries, overlaps, broken, cut, out };
   })()`);
   await metrics(Math.min(report.height, 8000));
   const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  const expectMissed = !!expectCss && !(await evaluate(`!!document.querySelector(${JSON.stringify(expectCss)})`));
   const u = new URL(url);
   const slug = name ?? ((u.pathname + u.search).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root');
   const png = join(outDir, `${slug}-${width}-${scheme}.png`);
   writeFileSync(png, Buffer.from(shot.result.data, 'base64'));
   ws.close();
   await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`).catch(() => {});
-  return { url, width, scheme, viewport: report.viewport, scrollWidth: report.scrollWidth, scrollHeight: report.height, overflowing: report.overflowing, errorBoundary: report.boundary, d6Primary: report.primaries.length, d6Buttons: report.primaries, overlaps: report.overlaps, png, waitMissed,
+  return { url, width, scheme, viewport: report.viewport, scrollWidth: report.scrollWidth, scrollHeight: report.height, overflowing: report.overflowing, errorBoundary: report.boundary, d6Primary: report.primaries.length, d6Buttons: report.primaries, overlaps: report.overlaps, broken: report.broken, cut: report.cut, out: report.out, png, waitMissed, expectMissed,
     ...(evalJs ? { eval: evalResult ?? null } : {}), ...(measure ? { measure: measured } : {}) };
 }
 
@@ -162,13 +210,18 @@ let boundary = false;
 let d6Over = false;
 let overlapFound = false;
 let waitFailed = false;
-const strictOverlap = args.includes('--strict-overlap'); // exit 1 when text overlaps text (the OVERLAP line is always printed)
+const found = []; // the pictures with a finding, named in the closing PICTURES line
+const strictOverlap = args.includes('--strict-overlap'); // exit 1 when text overlaps text
 for (const width of widths) for (const scheme of schemes) {
   const r = await shoot(width, scheme);
   if (r.scrollWidth > r.viewport) overflow = true;
   if (r.waitMissed) {
     waitFailed = true;
     console.error(`WAIT-FOR never matched: ${waitFor} (${width} ${scheme}); the PNG is the loading state or the selector is wrong. ${r.png}`);
+  }
+  if (r.expectMissed) {
+    waitFailed = true;
+    console.error(`EXPECT not on the page at the shot: ${expectCss} (${width} ${scheme}). ${r.png}`);
   }
   if (r.errorBoundary) {
     boundary = true;
@@ -179,10 +232,18 @@ for (const width of widths) for (const scheme of schemes) {
   const route = new URL(url).pathname + new URL(url).search;
   console.log(`D6 ${route} ${width} ${scheme} primary=${r.d6Primary}${r.d6Primary > 1 ? ` OVER (max 1): ${r.d6Buttons.join(' | ')}` : ''}`);
   if (r.d6Primary > 1) d6Over = true;
-  // the overlap line: one per width x scheme, so a run reads "OVERLAP /vandaag 393 light n=0"
-  console.log(`OVERLAP ${route} ${width} ${scheme} n=${r.overlaps.length}${r.overlaps.length ? ': ' + r.overlaps.join(' | ') : ''}`);
-  if (r.overlaps.length) overlapFound = true;
+  // OVERLAP and WORDS only with a finding: between rows of zeros nobody read them (retro 073)
+  if (r.overlaps.length) {
+    overlapFound = true;
+    console.log(`OVERLAP ${route} ${width} ${scheme} n=${r.overlaps.length}: ${r.overlaps.join(' | ')}`);
+  }
+  // words broken in pieces, text cut off by its box and text outside the button, track or card it stands on
+  const words = [...r.broken, ...r.cut, ...r.out];
+  if (words.length) console.log(`WORDS ${route} ${width} ${scheme} broken=${r.broken.length} cut=${r.cut.length} out=${r.out.length}: ${words.join(' | ')}`);
+  if (r.overlaps.length || words.length || r.waitMissed || r.expectMissed || r.errorBoundary || r.scrollWidth > r.viewport) found.push(r.png.split('/').pop());
 }
 cleanup();
+// always, and last: no such line = the run did not get here
+console.log(`PICTURES ${widths.length * schemes.length}, with a finding ${found.length}${found.length ? ': ' + found.join(' ') : ''}`);
 // D6 over the limit is reported on the D6 line; it fails the run only with --strict-d6 (some views legitimately show state-dependent buttons).
 process.exit(overflow || boundary || waitFailed || (strictD6 && d6Over) || (strictOverlap && overlapFound) ? 1 : 0);

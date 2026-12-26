@@ -3,7 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoachChat } from "@/components/chat/CoachChat";
+import { resetFunctions } from "@/lib/functions";
 import { setActiveLang } from "@/lib/i18n";
+import { loadFunctions, withOff } from "../functions/fixtures";
 import { day, json, problem, profile, proposal, serve, TODAY, weekResponse, workout, type Routes } from "./fixtures";
 
 beforeEach(() => {
@@ -11,6 +13,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${TODAY}T10:00:00`) });
 });
 afterEach(() => {
+  resetFunctions();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -70,6 +73,25 @@ describe("Coach chat: transcript", () => {
     serve(chatRoutes({ "GET /api/coach/messages?limit=30": history([]) }));
     render(<CoachChat />);
     expect(await screen.findByText("Vraag iets over je week, je training of je gewicht.")).toBeInTheDocument();
+  });
+
+  // ADR 0033 §12.5 (#188): neither sentence names a part that is off
+  it.each([
+    [["week"], "Vraag iets over je training of je gewicht.", "Hij vraagt naar je doelen en wat je eet."],
+    [["weight"], "Vraag iets over je week of je training.", "Hij vraagt naar je doelen, je vaste trainingen, wanneer je kunt en wat je eet."],
+    [["food"], "Vraag iets over je week, je training of je gewicht.", "Hij vraagt naar je doelen, je vaste trainingen en wanneer je kunt."],
+    [["week", "food"], "Vraag iets over je training of je gewicht.", "Hij vraagt naar je doelen."],
+    [["week", "weight"], "Vraag iets over je training.", "Hij vraagt naar je doelen en wat je eet."],
+  ] as const)("with %j off the empty chat names only what is on", async (off, empty, intro) => {
+    const functions = { "GET /api/functions": json(withOff(...off)), "GET /api/coach/messages?limit=30": history([]) };
+    serve(chatRoutes(functions));
+    await loadFunctions();
+    const done = render(<CoachChat />);
+    expect(await screen.findByText(empty)).toBeInTheDocument();
+    done.unmount();
+    serve(chatRoutes({ ...functions, "GET /api/coach/profile": json(profile({ intakeDone: false })) }));
+    render(<CoachChat />);
+    expect(await screen.findByText(`${intro} Je antwoorden staan daarna in Instellingen › Coach.`)).toBeInTheDocument();
   });
 
   it("'Eerdere berichten' loads the page before the first message", async () => {
@@ -333,7 +355,7 @@ describe("Coach chat: proposals", () => {
     withProposal({ "POST /api/coach/proposals/7/accept": json(weekResponse()) });
     const changed = vi.fn();
     render(<CoachChat embedded onWeekChanged={changed} />);
-    await userEvent.click(await screen.findByRole("button", { name: /^Doe maar/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Pas het plan aan/ }));
     expect(await screen.findByText("Je plan is aangepast.")).toBeInTheDocument();
     expect(changed).toHaveBeenCalled();
   });

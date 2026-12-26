@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.core.port.ActivityFeelRepository
+import dev.opencoach.core.notify.port.ActivityFeelQueries
 import dev.opencoach.core.workout.WorkoutCursor
 import dev.opencoach.core.workout.WorkoutResponseService
 import jakarta.servlet.http.HttpServletRequest
@@ -21,7 +21,7 @@ class WorkoutNotFoundException : RuntimeException("No workout with this id")
 class WorkoutController(
     private val service: WorkoutResponseService,
     /** ADR 0031 section 6: the detail carries the per-workout feel. */
-    private val feels: ActivityFeelRepository,
+    private val feels: ActivityFeelQueries,
 ) {
 
     @GetMapping

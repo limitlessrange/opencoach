@@ -2,6 +2,8 @@ package dev.opencoach.mobile.ui.screens.journal
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -98,19 +100,7 @@ private fun DrawScope.drawFigure(view: BodyView, scale: Float, marks: Map<String
     }
     // Marks on top, so a neighbour's outline never covers them.
     shapes.filter { it.id in marks }.forEach { s ->
-        val path = BodyPaths.shapes.getValue(s)
-        when (marks.getValue(s.id)) {
-            BodySeverity.BAD -> {
-                drawPath(path, c.ink)
-                drawPath(path, c.ink, style = Stroke(w(1.5f)))
-            }
-            BodySeverity.MODERATE -> {
-                drawPath(path, c.surface)
-                hatch(path, s, w(3.6f), w(1.6f), c.ink)
-                drawPath(path, c.ink, style = Stroke(w(1.8f)))
-            }
-            else -> drawPath(path, c.ink, style = Stroke(w(1.8f)))
-        }
+        paintMarked(BodyPaths.shapes.getValue(s), s.box, marks.getValue(s.id), ::w, c)
     }
     shapes.filter { it.id == selected }.forEach { s ->
         val path = BodyPaths.shapes.getValue(s)
@@ -119,10 +109,46 @@ private fun DrawScope.drawFigure(view: BodyView, scale: Float, marks: Map<String
     }
 }
 
+/**
+ * What the map paints for a marked part, and what the key and the list of Lichaam paint in [MapSwatch] (design v5 p1-app-rulings #79: one
+ * painting, so the two cannot differ again). licht = outline, no fill; matig = `surface` with 45 degree stripes and an outline; ernstig = full ink.
+ * [w] turns a width in points into drawing units (the figure's zoom; the swatch's own is 1 to 1).
+ */
+internal fun DrawScope.paintMarked(path: Path, box: BodyBox, severity: BodySeverity, w: (Float) -> Float, c: GcColors) {
+    when (severity) {
+        BodySeverity.BAD -> {
+            drawPath(path, c.ink)
+            drawPath(path, c.ink, style = Stroke(w(1.5f)))
+        }
+        BodySeverity.MODERATE -> {
+            drawPath(path, c.surface)
+            hatch(path, box, w(3.6f), w(1.6f), c.ink)
+            drawPath(path, c.ink, style = Stroke(w(1.8f)))
+        }
+        else -> drawPath(path, c.ink, style = Stroke(w(1.8f)))
+    }
+}
+
+/**
+ * The key's and the list's sign of a severity: a rounded square (radius 4) painted as the figure paints a marked part. [size] is 16 at the
+ * default size and 0.9 x the font size of its word at large text (`MapSwatchSize`); the circles stay the sign of a spot elsewhere.
+ */
+@Composable
+internal fun MapSwatch(severity: BodySeverity, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val c = Gc.colors
+    Canvas(modifier.size(size).clearAndSetSemantics { }) {
+        // The outline is stroked on the path: inset by half its widest stroke so it stays inside the box.
+        val inset = 0.9.dp.toPx()
+        val side = this.size.minDimension - 2 * inset
+        val radius = 4.dp.toPx()
+        val path = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(inset, inset, inset + side, inset + side, androidx.compose.ui.geometry.CornerRadius(radius))) }
+        paintMarked(path, BodyBox(inset, inset, side, side), severity, { it.dp.toPx() }, c)
+    }
+}
+
 /** Diagonal hatch (45°) inside [path]: the "matig" fill. */
-private fun DrawScope.hatch(path: Path, s: BodyShape, spacing: Float, width: Float, color: Color) {
+private fun DrawScope.hatch(path: Path, b: BodyBox, spacing: Float, width: Float, color: Color) {
     clipPath(path) {
-        val b = s.box
         var t = -b.h
         while (t < b.w + b.h) {
             drawLine(color, Offset(b.x + t, b.y), Offset(b.x + t - b.h, b.bottom), strokeWidth = width)

@@ -52,5 +52,7 @@ class SettingsTextTest {
         assertEquals("Er loopt al een synchronisatie.", SettingsText.syncResult(null, ApiException(ApiException.Kind.HTTP, 409), Lang.NL))
         assertEquals("Synchroniseren staat uit op je server.", SettingsText.syncResult(null, ApiException(ApiException.Kind.HTTP, 503), Lang.NL))
         assertEquals("Could not start. Try again in a moment.", SettingsText.syncResult(null, ApiException(ApiException.Kind.NETWORK), Lang.EN))
+        // ADR 0048 R22: a 200 DISABLED is the same refusal as the 503, not a failure
+        assertEquals("Synchroniseren staat uit op je server.", SettingsText.syncResult(SyncRequestResult("DISABLED"), null, Lang.NL))
     }
 }

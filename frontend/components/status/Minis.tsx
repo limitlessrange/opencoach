@@ -37,6 +37,10 @@ export function Measured({ children, fallback = 300, max = 360 }: { children: (w
   );
 }
 
+/** #319: the room right of a chart for its end label: 10 px beside the last point, and a label that grows with the browser's text. `px` is the room at the usual size. */
+export const endGutter = (px: number): number =>
+  typeof document === "undefined" ? px : 10 + ((px - 10) * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)) / 16;
+
 type Frame = { w: number; h: number; wide?: boolean };
 const barW = (w: number, n: number, wide = false) => Math.max(2, Math.min(wide ? 14 : 8, w / Math.max(1, n) / 2));
 

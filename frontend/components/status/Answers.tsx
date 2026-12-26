@@ -8,6 +8,7 @@ import { MetricMark, SeverityMark } from "@/components/v2/Marks";
 import type { Spot, Status } from "@/lib/api";
 import { partPhrase } from "@/lib/bodyParts";
 import { formatNumber } from "@/lib/format";
+import { nb } from "@/lib/food";
 import { showJargon } from "@/lib/jargon";
 import { weekSentence } from "@/lib/week";
 import {
@@ -109,7 +110,7 @@ export function SpotRows({ spots }: { spots: Spot[] }) {
           <SeverityMark severity={spot.severity} />
           <span className="v3-spot-t">
             <b>{t.cap(partPhrase(spot.part))}</b>
-            <span className="v4-spot-d">{t.spot.line(spot.day).trimEnd()}</span> <span className="v3-hw">{healingWord(t, spot)}</span>
+            <span className="v4-spot-d">{nb(t.spot.line(spot.day)).trimEnd()}</span> <span className="v3-hw">{healingWord(t, spot)}</span>
           </span>
           <Chevron />
         </Link>
@@ -152,7 +153,7 @@ function RecoveryExtra({ s, keyMetric }: { s: Status; keyMetric: string | undefi
     <>
       {others.map((m, i) => (
         <span key={m.metric}>
-          {i > 0 && " · "}
+          {i > 0 && nb(" · ")}
           {t.rec.metric[m.metric]} <b className="num">{formatNumber(m.value)}</b>
         </span>
       ))}

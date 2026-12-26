@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -77,6 +78,7 @@ import dev.opencoach.mobile.ui.components.BreakText
 import dev.opencoach.mobile.ui.components.CairnPullBox
 import dev.opencoach.mobile.ui.components.ErrorState
 import dev.opencoach.mobile.ui.components.Hairline
+import dev.opencoach.mobile.ui.components.drawnOnly
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -271,7 +273,7 @@ private fun PaceDoor(value: String?, medicalKey: String?, onClick: () -> Unit) {
         Hairline()
         val stacked = Gc.a11y.accessibilitySize
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(onClick = onClick).clearAndSetSemantics { contentDescription = FoodText.plain(listOfNotNull(lang.food["target.paceLink"], value).joinToString(", ")); role = androidx.compose.ui.semantics.Role.Button }.padding(vertical = if (stacked) 6.dp else 0.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(role = Role.Button, onClick = onClick).clearAndSetSemantics { contentDescription = FoodText.plain(listOfNotNull(lang.food["target.paceLink"], value).joinToString(", ")); role = Role.Button }.padding(vertical = if (stacked) 6.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (stacked) Column(Modifier.weight(1f)) {
@@ -306,8 +308,8 @@ private fun CarbOfferDoor(day: FoodDay, onClick: () -> Unit) {
         Hairline()
         val stacked = Gc.a11y.accessibilitySize
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(onClick = onClick)
-                .clearAndSetSemantics { contentDescription = FoodText.plain(listOf(label, value, note).joinToString(", ")); role = androidx.compose.ui.semantics.Role.Button }
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).gcClickable(role = Role.Button, onClick = onClick)
+                .clearAndSetSemantics { contentDescription = FoodText.plain(listOf(label, value, note).joinToString(", ")); role = Role.Button }
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -492,14 +494,14 @@ private fun KeyRow(intake: Boolean, target: Boolean, expenditure: Boolean, expen
     )
     if (Gc.a11y.accessibilitySize) {
         Column(Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics { }.testTag(FoodTargetTags.KEY), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            entries.forEach { BreakText(it, style = Gc.type.chart, color = c.ink2) }
+            entries.forEach { BreakText(it, style = Gc.type.chartKey, color = c.ink2) }
         }
     } else {
         FlowRow(
             Modifier.fillMaxWidth().padding(top = 8.dp).clearAndSetSemantics { }.testTag(FoodTargetTags.KEY),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            entries.forEach { Text(it, style = Gc.type.chart, color = c.ink2, softWrap = false) }
+            entries.forEach { Text(it, style = Gc.type.chartKey, color = c.ink2, softWrap = false) }
         }
     }
 }
@@ -556,6 +558,6 @@ private fun WeightPlot(days: List<TargetHistoryDay>, gutter: Dp) {
             }
             if (last != null) EndLabel(FoodText.endLabel(lang, "target.history.weightEnd", "kg" to formatNumber(last, lang, 1)), gutter - 6.dp, Modifier.offset(plotW + 6.dp, plotH / 2 - 7.dp))
         }
-        Text(lang.food["target.history.weight"], style = Gc.type.chart, color = c.ink2, modifier = Modifier.padding(top = 4.dp).width(280.dp))
+        Text(lang.food["target.history.weight"], style = Gc.type.chartKey, color = c.ink2, modifier = Modifier.padding(top = 4.dp).width(280.dp).drawnOnly())
     }
 }

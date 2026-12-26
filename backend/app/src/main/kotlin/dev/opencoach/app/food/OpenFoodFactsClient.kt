@@ -10,7 +10,7 @@ import dev.opencoach.core.food.FoodUnit
 import dev.opencoach.core.food.NutritionValidator
 import dev.opencoach.core.food.Per100
 import dev.opencoach.core.model.RawJson
-import dev.opencoach.core.port.FoodProductSource
+import dev.opencoach.core.food.port.FoodProductSource
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper

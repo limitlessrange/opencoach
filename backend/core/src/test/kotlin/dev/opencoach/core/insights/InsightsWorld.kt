@@ -8,8 +8,8 @@ import dev.opencoach.core.dashboard.FakeDashboardInputs
 import dev.opencoach.core.dashboard.emptyDay
 import dev.opencoach.core.model.BodyBatterySample
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.insights.port.InsightSession
-import dev.opencoach.core.insights.port.InsightsQueries
+import dev.opencoach.core.effect.port.InsightSession
+import dev.opencoach.core.effect.port.InsightsQueries
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate

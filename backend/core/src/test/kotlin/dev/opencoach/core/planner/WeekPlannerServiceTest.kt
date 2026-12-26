@@ -2,14 +2,23 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.json.MiniJson
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.plan.FallbackReason
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.MealieSync
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.plan.WorkoutStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -58,7 +67,7 @@ class WeekPlannerServiceTest {
         assertThat(model.requests.map { it.purpose }).containsExactly(ModelPurpose.DRAFT_WEEK, ModelPurpose.REPAIR_WEEK, ModelPurpose.REPAIR_WEEK)
         // The repair message names the violated guardrail, in one message.
         val repair = model.requests[1].messages.last()
-        assertThat((repair as dev.opencoach.core.coach.port.ModelMessage.User).text).contains("G2")
+        assertThat((repair as dev.opencoach.core.shared.ModelMessage.User).text).contains("G2")
     }
 
     @Test
@@ -136,8 +145,8 @@ class WeekPlannerServiceTest {
         val id = world.planner.startDraft(TEST_USER, WEEK, null)
         world.sig.current = signals()
         world.recipes.recipes = emptyList()
-        val broken = object : dev.opencoach.core.port.MealieRecipeQueries { override fun recipes(userId: dev.opencoach.core.model.UserId) = error("boom") }
-        val planner = WeekPlannerService(world.plans, world.profiles, PlannerContexts(world.sig, world.calendar, broken, dev.opencoach.core.weight.WeightService(FakeWeightQueries(), world.clock, ZONE), world.workouts, world.clock, ZONE), world.models, world.writer, world.clock, ZONE)
+        val broken = object : dev.opencoach.core.plan.port.MealieRecipeQueries { override fun recipes(userId: dev.opencoach.core.model.UserId) = error("boom") }
+        val planner = WeekPlannerService(world.plans, world.profiles.changes, PlannerContexts(world.sig, world.calendar, broken, dev.opencoach.core.weight.WeightService(FakeWeightQueries(), world.clock, ZONE), world.workouts, world.clock, ZONE), world.models, world.writer, world.clock, ZONE)
         planner.generate(TEST_USER, id)
         assertThat(world.plans.plan(TEST_USER, id)?.status).isEqualTo(PlanStatus.FAILED)
         assertThat(world.planner.startDraft(TEST_USER, WEEK, null)).isNotEqualTo(id)
@@ -260,7 +269,7 @@ class WeekPlannerServiceTest {
     @Test
     fun `the context sent to the model carries only computed facts, never a calendar title, link, token or address`() {
         val world = PlannerWorld().apply { enable(CoachProfile(goalText = "run a 10k", notes = "no weights")) }
-        world.calendar.intervals += dev.opencoach.core.port.BusyInterval(instantAt(day(1), "09:00"), instantAt(day(1), "17:00"), false)
+        world.calendar.intervals += dev.opencoach.core.planner.port.BusyInterval(instantAt(day(1), "09:00"), instantAt(day(1), "17:00"), false)
         val json = world.contexts.context(TEST_USER, WEEK, world.profiles.rows.getValue(TEST_USER)).toJson()
         val tree = MiniJson.parse(json) as Map<*, *>
         assertThat(tree.keys).containsExactlyInAnyOrder("today", "week", "profile", "body", "history", "weight", "nutrition", "calendar", "recipes", "rules")

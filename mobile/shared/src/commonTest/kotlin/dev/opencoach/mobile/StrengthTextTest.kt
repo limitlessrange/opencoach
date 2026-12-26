@@ -30,6 +30,35 @@ class StrengthTextTest {
         assertNull(StrengthText.todayPreview(overview.copy(advice = emptyList()), Lang.NL))
     }
 
+    /** ADR 0048 R24 (#56): the Kracht door on Trainingen counts the advice that is not a HOLD, as the page's lede does. */
+    @Test
+    fun `the Trainingen door counts the advice that is not a hold`() {
+        assertEquals("2 voorstellen open", StrengthText.doorPreview(overview, Lang.NL))
+        assertEquals("2 suggestions open", StrengthText.doorPreview(overview, Lang.EN))
+        val hold = ApiJson.decodeFromString<StrengthOverview>(Fixtures.adr20StrengthWeekHold).advice.first()
+        assertEquals("2 voorstellen open", StrengthText.doorPreview(overview.copy(advice = overview.advice + hold), Lang.NL), "a hold beside two others is not counted")
+        assertEquals("1 voorstel open", StrengthText.doorPreview(overview.copy(advice = overview.advice.take(1) + hold), Lang.NL))
+    }
+
+    @Test
+    fun `the Trainingen door with only holds says no suggestion open`() {
+        val holds = ApiJson.decodeFromString<StrengthOverview>(Fixtures.adr20StrengthWeekHold)
+        assertEquals(true, holds.advice.isNotEmpty() && holds.advice.all { it.kind == dev.opencoach.mobile.api.AdviceKind.HOLD })
+        assertEquals("Geen voorstel open", StrengthText.doorPreview(holds, Lang.NL))
+        assertEquals("No suggestion open", StrengthText.doorPreview(holds, Lang.EN))
+        assertEquals("Geen voorstel open", StrengthText.doorPreview(overview.copy(advice = emptyList()), Lang.NL))
+        assertNull(StrengthText.doorPreview(overview.copy(advice = emptyList(), exercises = emptyList()), Lang.NL))
+        assertNull(StrengthText.doorPreview(null, Lang.NL))
+    }
+
+    @Test
+    fun `the Trainingen door and the Kracht lede show the same number`() {
+        val hold = ApiJson.decodeFromString<StrengthOverview>(Fixtures.adr20StrengthWeekHold).advice.first()
+        val mixed = overview.copy(advice = overview.advice + hold)
+        assertEquals("2 voorstellen open", StrengthText.doorPreview(mixed, Lang.NL))
+        assertEquals("2 oefeningen kunnen zwaarder.", StrengthText.lede(mixed, Lang.NL)?.first)
+    }
+
     @Test
     fun `the page leads with the answer in the same words as the web`() {
         assertEquals("2 oefeningen kunnen zwaarder." to " Pas 1 workout aan in Garmin Connect.", StrengthText.lede(overview, Lang.NL))

@@ -6,10 +6,18 @@
 # The source Info.plist is never touched: it keeps its number (5) as the fallback for a build without git.
 # Not a git checkout, or no git: one `warning:` line (Xcode shows it) and the value stays. A shallow clone gives too low a
 # number: a warning in Debug, a failure in Release. Any other git or PlistBuddy failure fails the build.
+#
+# ADR 0050 A3: it runs for the app AND the notification extension, so both carry the same CFBundleVersion, and the same
+# CFBundleShortVersionString: the app's SOURCE `OpenCoach/Info.plist` is the one place the version is written (tools/release.sh reads it
+# there), and the extension's built plist takes it from there. scripts/check-push-signing.sh checks both on a signed build.
 set -euo pipefail
 
 plist="${TARGET_BUILD_DIR:?TARGET_BUILD_DIR not set}/${INFOPLIST_PATH:?INFOPLIST_PATH not set}"
 src="${SRCROOT:-.}"
+
+version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$src/OpenCoach/Info.plist")"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$plist"
+echo "CFBundleShortVersionString = $version"
 
 if ! command -v git >/dev/null 2>&1 || [ "$(git -C "$src" rev-parse --is-inside-work-tree 2>/dev/null)" != true ]; then
   echo "warning: no git checkout, CFBundleVersion stays as in the source Info.plist (5): do not upload this build" >&2

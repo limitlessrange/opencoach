@@ -15,7 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.underGroupInset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import dev.opencoach.mobile.i18n.energy
@@ -59,10 +62,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.Loader
 import dev.opencoach.mobile.state.SyncStore
+import dev.opencoach.mobile.text.SecurityText
+import dev.opencoach.mobile.text.SecurityVerdict
 import dev.opencoach.mobile.text.SettingsText
+import dev.opencoach.mobile.text.SettingsView
 import dev.opencoach.mobile.text.PlanText
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.i18n.security
+import dev.opencoach.mobile.i18n.ownData
+import dev.opencoach.mobile.i18n.retention
+import dev.opencoach.mobile.state.RetentionStore
+import dev.opencoach.mobile.text.RetentionText
 import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.ui.i18n.redesign
 import dev.opencoach.mobile.ui.LocalLang
@@ -72,6 +82,7 @@ import dev.opencoach.mobile.ui.components.GcBarRow
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.ActionKind
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTag
 import dev.opencoach.mobile.ui.components.GcListItem
 import dev.opencoach.mobile.ui.components.GcListSection
 import dev.opencoach.mobile.ui.components.GcSectionHeader
@@ -139,7 +150,11 @@ fun SettingsScreen(
         return
     }
     val role by (auth?.role ?: kotlinx.coroutines.flow.MutableStateFlow<String?>(null)).collectAsState()
-    val setup = (coach?.setup?.state?.collectAsState()?.value as? LoadState.Data)?.value
+    val serverUrl by settings.serverUrl.collectAsState()
+    val authState by (auth?.state ?: kotlinx.coroutines.flow.MutableStateFlow<dev.opencoach.mobile.state.AuthState>(dev.opencoach.mobile.state.AuthState.Checking)).collectAsState()
+    val canLogOut by (auth?.canLogOut ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsState()
+    val sessionReady = authState == dev.opencoach.mobile.state.AuthState.Ready
+    val setup =(coach?.setup?.state?.collectAsState()?.value as? LoadState.Data)?.value
     LaunchedEffect(coach) { coach?.integrations?.reload(); coach?.setup?.reload(); coach?.connection?.reload() }
     // N17: when a read behind the root's rows failed (their values would only say "—"), one line says so with "Opnieuw", as on Koppelingen.
     val reads = listOfNotNull(coach?.integrations, coach?.connection, garmin?.connection, sync.status)
@@ -167,14 +182,14 @@ fun SettingsScreen(
             if (app != null) FunctionsGroup(app, open)
             if (coach != null) CoachGroup(coach, open)
             // ADR 0031 (design D79 section 1): Meldingen sits between Coach and Koppelingen.
-            if (app != null) NotificationsGroup(app.notifications, open)
+            if (app != null) NotificationsGroup(app.notifications, app.push, open)
             if (coach != null && garmin != null) LinksGroup(coach, garmin, open)
-            Sync(sync, api, lang, w, plan?.todayDate() ?: deviceToday())
+            Sync(sync, api, lang, w, plan?.todayDate() ?: deviceToday(), canLogOut, app?.retention, open)
             Column {
                 GcSectionHeader(w.language)
                 Language(settings, lang, w)
             }
-            if (admin != null && isAdminUser(role, setup)) AdminGroup(coach, admin, open)
+            if (admin != null && isAdminUser(role, setup)) AdminGroup(coach, admin, serverUrl, sessionReady, canLogOut, open)
             // ADR 0032 section 1: Feedback sits directly above Over; drawn only when the server says feedback is on.
             if (app != null) FeedbackGroup(app.feedback, open)
             About(w)
@@ -190,6 +205,16 @@ object SettingsRootTags {
     /** ADR 0034: Weergave (directly under Functies) and Energie (while the function is on). */
     const val DISPLAY = "settings-root-display"
     const val ENERGY = "settings-root-energy"
+    /** Beheer's Gebruikers and Veiligheid rows (ADR 0046 section 5). */
+    const val USERS = "settings-root-users"
+    const val SECURITY = "settings-root-security"
+    const val MEALIE_SERVER = "settings-root-mealie-server"
+    /** Gegevens' second card: Hoe lang bewaren and Je gegevens downloaden. */
+    const val OWN_DATA_CARD = "settings-root-own-data-card"
+    /** The footnote under Gegevens' first card (about the hourly fetch). */
+    const val SYNC_NOTE = "settings-root-sync-note"
+    /** The line between Laatst opgehaald and Nu ophalen (inset like the list's own row lines). */
+    const val SYNC_LINE = "settings-root-sync-line"
 }
 
 /** Functies (ADR 0033, D93): one row, "Functies · 3 van 4 aan ›", to the page; "—" until the switches are read. */
@@ -257,18 +282,27 @@ private fun ColumnScope.LinksGroup(coach: CoachStore, garmin: GarminStore, open:
 
 /** Beheer (admin only; ADR 0024 §6 `settings.adminGroup`): Gebruikers ›, the server's Mealie address (a form, read-only under ENV). */
 @Composable
-private fun ColumnScope.AdminGroup(coach: CoachStore?, admin: AdminStore, open: (String, String) -> Unit) {
+private fun ColumnScope.AdminGroup(coach: CoachStore?, admin: AdminStore, serverUrl: String, sessionReady: Boolean, canLogOut: Boolean, open: (String, String) -> Unit) {
     val lang = LocalLang.current
     val adminSetup = (admin.setup.state.collectAsState().value as? LoadState.Data)?.value
+    val security = admin.security.state.collectAsState().value
+    // ADR 0046 section 5 (#43): a server without logins (the session says so, or a read answered 404 AUTH_DISABLED) has no Gebruikers and no
+    // Veiligheid row, and the security read is never made; the Mealie server row stays.
+    val sessionNoLogins = SettingsView.noLogins(sessionReady, canLogOut, null)
+    val rows = SettingsView.adminRows(SettingsView.noLogins(sessionReady, canLogOut, (security as? LoadState.Error)?.error), coach != null)
     LaunchedEffect(admin) { admin.setup.reload() }
+    // The verdict as the Veiligheid row's value: one more read when Beheer is drawn; loading or failed = no value, the row still opens the page.
+    LaunchedEffect(admin, sessionNoLogins) { if (!sessionNoLogins) admin.security.reload() }
+    val verdict = (security as? LoadState.Data)?.value?.let { SecurityText.verdict(it, serverUrl) }
     val env = adminSetup?.mealie?.managedBy == "ENV"
+    if (!rows.any) return
     GcListSection(header = lang.redesign["settings.adminGroup"], footer = if (env) lang.plan["model.env"] else null) {
-        GcListItem(lang.forms["users.title"], onClick = { open("users", "") })
-        GcListItem(lang.security["security.title"], onClick = { open("security", "") })
-        if (coach != null) {
+        if (rows.users) GcListItem(lang.forms["users.title"], Modifier.testTag(SettingsRootTags.USERS), onClick = { open("users", "") })
+        if (rows.security) GcListItem(lang.security["security.title"], Modifier.testTag(SettingsRootTags.SECURITY), value = SecurityText.rowValue(verdict, lang), valueStrong = verdict is SecurityVerdict.Act, onClick = { open("security", "") })
+        if (rows.mealieServer && coach != null) {
             val shown = adminSetup?.mealie?.defaultUrl?.takeIf { it.isNotBlank() } ?: "—"
             // Read-only under the server's configuration (ENV): no form, no ›.
-            GcListItem(lang.plan["setup.step.MEALIE_SERVER"], supporting = shown, onClick = if (env) null else ({ open("mealie-server", "") }))
+            GcListItem(lang.plan["setup.step.MEALIE_SERVER"], Modifier.testTag(SettingsRootTags.MEALIE_SERVER), supporting = shown, onClick = if (env) null else ({ open("mealie-server", "") }))
         }
     }
 }
@@ -279,7 +313,7 @@ private fun SheetBar(title: String, done: String, onDone: (() -> Unit)?) {
     val c = Gc.colors
     GcBarRow(title, Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.gutter), minHeight = 56.dp, trailing = onDone?.let { d ->
         {
-            Box(Modifier.heightIn(min = 44.dp).gcClickable(onClick = d), contentAlignment = Alignment.Center) {
+            Box(Modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = d), contentAlignment = Alignment.Center) {
                 Text(done, style = Gc.type.body.copy(fontWeight = FontWeight(640)), color = c.ink)
             }
         }
@@ -306,11 +340,14 @@ private fun Language(settings: AppSettings, lang: Lang, w: SettingsDict) {
     )
 }
 
+/** The tag of a [StateSquare] (a position test finds it by it; the square says nothing). */
+internal const val STATE_SQUARE_TAG = "state-square"
+
 /** A small ink square (filled = fine, hollow = not, band = unknown yet): the state is in the word next to it. */
 @Composable
-internal fun StateSquare(ok: Boolean?) {
+internal fun StateSquare(ok: Boolean?, modifier: Modifier = Modifier) {
     val c = Gc.colors
-    Canvas(Modifier.size(8.dp).clearAndSetSemantics { }) {
+    Canvas(modifier.size(gcIconSize(8.dp)).clearAndSetSemantics { testTag = STATE_SQUARE_TAG }) {
         when (ok) {
             true -> drawRect(c.ink)
             false -> drawRect(c.ink, style = Stroke(1.5.dp.toPx()))
@@ -319,11 +356,25 @@ internal fun StateSquare(ok: Boolean?) {
     }
 }
 
+/**
+ * The state square and the words of its state ("■ Verbonden"): at an accessibility size the words may wrap, and the square stands at the FIRST line of them
+ * (`atFirstLine`), not beside the middle of several. At the usual size it is centred on the one line, as before.
+ */
+@Composable
+internal fun StateLine(ok: Boolean?, text: String, style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier, textModifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = dev.opencoach.mobile.ui.components.markAlignment()) {
+        StateSquare(ok, Modifier.atFirstLine(style, gcIconSize(8.dp)))
+        Text(text, style = style, color = color, modifier = textModifier.padding(start = 6.dp))
+    }
+}
+
 /** [today] comes from the host's clock (the plan store's), for "vandaag 07:12". */
 @Composable
-private fun Sync(sync: SyncStore, api: OpenCoachApi, lang: Lang, w: SettingsDict, today: String) {
+private fun Sync(sync: SyncStore, api: OpenCoachApi, lang: Lang, w: SettingsDict, today: String, canLogOut: Boolean, retention: RetentionStore?, open: (String, String) -> Unit) {
     val c = Gc.colors
     val v4 = lang.v4
+    LaunchedEffect(retention) { retention?.read() }
+    val keep = retention?.stored?.collectAsState()?.value
     val state by sync.status.state.collectAsState()
     val scope = rememberCoroutineScope()
     var result by remember { mutableStateOf<String?>(null) }
@@ -336,7 +387,7 @@ private fun Sync(sync: SyncStore, api: OpenCoachApi, lang: Lang, w: SettingsDict
         GcListSection(header = v4.data) {
             GcListItem(v4.lastFetched, value = status?.let { SettingsText.lastSynced(it, today, lang) } ?: "—", valueNumeric = true)
             if (status == null || status.enabled) {
-                Hairline(Modifier.padding(start = Gc.spacing.s16))
+                Hairline(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current).testTag(SettingsRootTags.SYNC_LINE))
                 Box(Modifier.padding(horizontal = dev.opencoach.mobile.ui.components.LocalListInset.current)) {
                     GcButton(v4.fetchNow, {
                         busy = true
@@ -356,7 +407,24 @@ private fun Sync(sync: SyncStore, api: OpenCoachApi, lang: Lang, w: SettingsDict
                 }
             }
         }
-        Text(note, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        Text(note, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(horizontal = underGroupInset()).padding(top = 8.dp).testTag(SettingsRootTags.SYNC_NOTE).semantics { liveRegion = LiveRegionMode.Polite })
+        // The note above is about the hourly fetch, so it stands under the fetch card; the two rows about the person's own data are a card of their own
+        // (design review: under the note they looked like part of it).
+        // ADR 0049 (#46): "Hoe lang bewaren" above the download row, also with login off; no value while the read is loading or failed.
+        // ADR 0049 (#45): with login off there is no account to download from, so no download row.
+        if (retention != null || canLogOut) {
+            GcListSection(Modifier.padding(top = Gc.spacing.s16).testTag(SettingsRootTags.OWN_DATA_CARD)) {
+                if (retention != null) {
+                    GcListItem(
+                        lang.retention["keep.title"], value = keep?.let { RetentionText.rowValue(it, lang) },
+                        onClick = { open("retention", "") }, modifier = Modifier.testTag(RetentionTags.ROW),
+                    )
+                }
+                if (canLogOut) {
+                    GcListItem(lang.ownData["export.title"], onClick = { open("export", "") }, modifier = Modifier.testTag(OwnDataTags.ROW_EXPORT))
+                }
+            }
+        }
     }
 }
 
@@ -382,9 +450,11 @@ private fun About(w: SettingsDict) {
     val c = Gc.colors
     GcListSection(header = w.about) {
         GcListItem(w.font, value = w.fontLicence)
-        Text(w.fontCopyright, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(start = Gc.spacing.panel, end = Gc.spacing.panel, bottom = 12.dp))
-        Hairline()
-        Text(w.privacy, style = Gc.type.body, color = c.ink, modifier = Modifier.padding(Gc.spacing.panel))
+        // Both texts start where the rows' words do: 16 in the box, 0 where the section draws flat (#283).
+        val inset = dev.opencoach.mobile.ui.components.LocalListInset.current
+        Text(w.fontCopyright, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(horizontal = inset).padding(bottom = 12.dp))
+        Hairline(Modifier.padding(horizontal = inset))
+        Text(w.privacy, style = Gc.type.body, color = c.ink, modifier = Modifier.padding(horizontal = inset, vertical = Gc.spacing.panel))
     }
 }
 
@@ -397,10 +467,9 @@ internal fun LabelValue(label: String, value: String, square: Boolean? = null, s
     val c = Gc.colors
     val valueContent: @Composable () -> Unit = {
         // [spoken]: what a screen reader says instead of [value] (ADR 0043: never the approximately sign); the Text below is cleared, not the row.
-        Row(Modifier.then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken } else Modifier), verticalAlignment = Alignment.CenterVertically) {
-            if (square != null) StateSquare(square)
-            Text(value, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(start = if (square != null) 6.dp else 0.dp))
-        }
+        val own = Modifier.then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken } else Modifier)
+        if (square != null) StateLine(square, value, Gc.type.subheadRegular, c.ink2, own)
+        else Row(own, verticalAlignment = Alignment.CenterVertically) { Text(value, style = Gc.type.subheadRegular, color = c.ink2) }
     }
     val rowTag = if (tag != null) Modifier.testTag(tag) else Modifier
     // A long value (a status sentence) drops under its label too: the label never breaks mid-word.

@@ -10,6 +10,7 @@ import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.body.OpenPart
 import dev.opencoach.core.dashboard.EffectMetric
+import dev.opencoach.core.recovery.RecoverySign
 import java.time.LocalDate
 
 /** Low to high (ADR 0009 section 5.3); the call is the minimum of the base and every cap. */
@@ -17,20 +18,9 @@ enum class CallLevel { REST, EASY, NORMAL, GO }
 
 enum class CallStatus { OK, INSUFFICIENT_DATA }
 
-enum class SignVerdict { NO_DATA, IN_LINE, WORSE, BETTER }
-
 enum class ReasonCode { SIGN_WORSE, COMPLAINT, LOAD_HIGH, WEEK_CAREFUL, ENERGY_LOW, HARD_YESTERDAY, READINESS, ALL_IN_LINE, REST_PAID_OFF, WEEK_FITTER }
 
 enum class ReasonEffect { LIMITS, SUPPORTS }
-
-/** One of the five recovery signs; [value], [usual] (baseline7d.mean) and [delta] are null on NO_DATA. */
-data class RecoverySign(
-    val metric: EffectMetric,
-    val verdict: SignVerdict,
-    val value: Int?,
-    val usual: Double?,
-    val delta: Double?,
-)
 
 /** Activity of yesterday (local start date = today - 1) with its training effects. */
 data class YesterdayActivity(

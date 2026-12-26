@@ -70,7 +70,10 @@ data class EffectModel(
     /** "1 sessie weggelaten: …" when overlap excluded sessions. */
     val leftOut: String?,
     val metrics: List<MetricLine>,
-    val a11y: String,
+    /** What the phone card says as one node (it clears its children): kind, name and finding, the note line it draws, and its meta line. */
+    val cardSpoken: String,
+    /** What the iPad row says: the same without the note (the row draws none). */
+    val rowSpoken: String,
 )
 
 /** Not enough data yet (§7 ProgressRow): "Koude douche of ijsbad · Dagboek — 3 van 5". */
@@ -218,8 +221,11 @@ object WhatWorksText {
         }
     }
 
-    private fun spoken(text: String, lang: Lang): String =
-        lang.whatWorks.spokenUnits.entries.fold(text) { acc, (short, long) -> acc.replace(short, long) }
+    /** Units in full, whole words in one pass: " min" also stands at the start of "minuut", so "bpm" was said as "slagen per minutenuut". */
+    private fun spoken(text: String, lang: Lang): String {
+        val units = lang.whatWorks.spokenUnits
+        return Regex("(?:${units.keys.joinToString("|") { Regex.escape(it) }})\\b").replace(text) { units.getValue(it.value) }
+    }
 
     /** An OK insight card as an effect card; null while it waits for data or for a kind the app does not know. */
     fun effect(card: InsightCard, min: Int, lang: Lang): EffectModel? {
@@ -271,13 +277,16 @@ object WhatWorksText {
         val w = lang.whatWorks
         val headline = headline(metric, delta, lang)
         val valenceWord = valenceWord(strength, valence, lang)
+        val lead = "${w.kind(kind)}, $shortName. $headline $whenWords"
+        val size = sizeWord(strength, lang).lowercase()
         return EffectModel(
             id = id, kind = kind, filter = filterOf(kind), kindLine = "${w.kind(kind)} · $shortName", name = name, metric = metric,
             headline = headline, whenWords = whenWords, note = note, clear = strength == InsightStrength.CLEAR,
             sizeWord = sizeWord(strength, lang), valenceWord = valenceWord, countText = count, consistencyText = consistency,
             delta = delta, effectSd = effectSd, halfBand = halfBand(metric, delta, effectSd), signedDelta = signedDelta(metric, delta, lang),
             takeaway = takeaway, leftOut = leftOut, metrics = metrics,
-            a11y = spoken(w.cardA11y("${w.kind(kind)}, $shortName. $headline $whenWords", valenceWord, count, consistency), lang),
+            cardSpoken = spoken(w.cardA11y(if (note != null) "$lead. ${note.trimEnd('.')}" else lead, "$size, $valenceWord", count, consistency), lang),
+            rowSpoken = spoken(w.cardA11y(lead, "$size, $valenceWord", count, consistency), lang),
         )
     }
 
@@ -298,7 +307,7 @@ object WhatWorksText {
     private fun progressOf(id: String, filter: EffectFilter, name: String, kindWord: String, have: Int, of: Int, lang: Lang): ProgressModel {
         val w = lang.whatWorks
         val capped = have.coerceIn(0, of.coerceAtLeast(0))
-        return ProgressModel(id, filter, name, kindWord, capped, of, w.ofN(capped, of), w.progressA11y(name, capped, of))
+        return ProgressModel(id, filter, name, kindWord, capped, of, w.ofN(capped, of), w.progressA11y("$name, $kindWord", capped, of))
     }
 
     private fun painWhat(p: PainPattern, lang: Lang): String {

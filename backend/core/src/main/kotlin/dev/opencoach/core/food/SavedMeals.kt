@@ -1,9 +1,9 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.FoodRepository
 import dev.opencoach.core.food.port.SavedMealRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.PlanParser
-import dev.opencoach.core.port.FoodRepository
+import dev.opencoach.core.model.cleanLine
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -164,9 +164,9 @@ object SavedMeals {
         return item.copy(proteinG = e.proteinG, carbsG = e.carbsG, fatG = e.fatG, alcoholG = e.alcoholG)
     }
 
-    /** The name as OwnProductService cleans it (PlanParser.clean, code points). @throws InvalidNutritionException field `name` */
+    /** The name as OwnProductService cleans it ([cleanLine], code points). @throws InvalidNutritionException field `name` */
     fun cleanName(name: String?): String {
-        val clean = PlanParser.clean(name.orEmpty())
+        val clean = cleanLine(name.orEmpty())
         if (clean.isEmpty() || clean.codePointCount(0, clean.length) > MAX_NAME_CODE_POINTS) throw InvalidNutritionException(NutritionField.NAME)
         return clean
     }

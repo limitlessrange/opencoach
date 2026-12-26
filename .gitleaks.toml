@@ -17,6 +17,25 @@ regexes = [
   '''Z2FybWluY29hY2gtc3R1Yi1zZWNyZXRzLWtleS0wMDA''',
   # gitleaks decodes base64 and reports the decoded value too.
   '''garmincoach-stub-secrets-key-000''',
+  # The published test secret of RFC 6238 appendix B ("12345678901234567890" in base32), in the ADR 0049 fixtures and their tests.
+  '''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''',
   # A test that asserts a secret never reaches the log names its variable `secret`.
   '''doesNotContain\(secret,''',
+  # The name of CryptoKit's key type, a parameter in Swift.
+  '''privateKey: P256\.KeyAgreement\.PrivateKey''',
+]
+
+[[allowlists]]
+description = "Notifications (ADR 0050): only in test folders"
+condition = "AND"
+regexTarget = "line"
+paths = ['''(^|/)src/test/''', '''(^|/)mobile/iosApp/UnitTests/''', '''(^|/)mobile/[a-z]+/src/[A-Za-z]*Test/''']
+regexes = [
+  # PEM text put together from a key made in the test, or from a marker word that is no key.
+  '''-----BEGIN PRIVATE KEY-----\\n" \+ (java\.util\.)?Base64\.getMimeEncoder''',
+  '''-----BEGIN PRIVATE KEY-----\\n\$(marker|\{java\.util\.Base64)''',
+  # A made-up device token at the relay.
+  '''relayToken = "0123456789abcdef"''',
+  # The published test secret of RFC 8291 section 5.
+  '''BTBZMqHH6r4Tts7J_aSIgg''',
 ]

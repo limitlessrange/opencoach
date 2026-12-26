@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { MINUTE_MS } from "@/components/useDayChange";
 import { useKeyedRead } from "@/components/useKeyedRead";
 import { getWeek, type WeekResponse } from "@/lib/api";
 import { weekAfter } from "@/lib/planWeek";
@@ -152,5 +153,20 @@ export function useWeekToday() {
     timers.current = [3000, 15000].map((ms) => setTimeout(() => void reread(), ms));
   }, [reread]);
 
-  return { week, next, setWeek, reread, rereadAfterCheckIn };
+  // R32 (#96): the clock for "tijd voorbij" is read when the page is drawn, when it becomes visible again, and once a minute while it is
+  // visible (a page that stays open when a session ends). A clock read, no request.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState !== "hidden") setNow(new Date());
+    };
+    document.addEventListener("visibilitychange", tick);
+    const minute = setInterval(tick, MINUTE_MS);
+    return () => {
+      document.removeEventListener("visibilitychange", tick);
+      clearInterval(minute);
+    };
+  }, []);
+
+  return { week, next, setWeek, reread, rereadAfterCheckIn, now };
 }

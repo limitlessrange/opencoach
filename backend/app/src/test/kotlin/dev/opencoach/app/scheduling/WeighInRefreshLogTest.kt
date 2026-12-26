@@ -4,8 +4,8 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.GarminDataSources
-import dev.opencoach.core.port.WeighInRefresh
+import dev.opencoach.core.sync.port.GarminDataSources
+import dev.opencoach.core.sync.WeighInRefresh
 import dev.opencoach.core.sync.SyncAvailability
 import dev.opencoach.core.sync.SyncService
 import dev.opencoach.core.sync.SyncSettings

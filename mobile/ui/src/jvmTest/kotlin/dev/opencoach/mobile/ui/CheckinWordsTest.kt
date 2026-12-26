@@ -32,6 +32,9 @@ class CheckinWordsTest {
         assertEquals("‘Moe’ is niet opgeslagen", failed.text)
         assertTrue(failed.retry, "Opnieuw follows a failure")
         assertEquals("‘Slechter’ is niet opgeslagen", nl(CheckinLine.Failed(CheckinAnswer.Spot(BodyAnswer.WORSE), retrying = true)).text)
+        val offline = nl(CheckinLine.Failed(CheckinAnswer.Energy(2), retrying = false, offline = true))
+        assertEquals("‘Moe’ is niet opgeslagen: geen verbinding", offline.text)
+        assertTrue(offline.retry, "Opnieuw follows it too")
         assertTrue(!nl(CheckinLine.Saved(false)).retry)
     }
 

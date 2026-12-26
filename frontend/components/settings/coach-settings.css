@@ -3,6 +3,7 @@
 .cs-group { display: grid; gap: var(--sp-3); }
 .cs-group h2 { margin: 0; font-size: var(--fs-foot); font-weight: 560; color: var(--ink2); }
 .cs-grouphead { display: flex; align-items: center; justify-content: space-between; }
+@media (max-width: 18rem) { .cs-grouphead { flex-wrap: wrap; } .ls-open { text-align: left; } } /* #319 */
 .cs-hint { margin: 0; font-size: var(--fs-sub); color: var(--ink2); text-wrap: pretty; }
 /* R48 review: a link inside a hint ("Sleutel aanmaken") must read as a link; ui-shell's `a` reset leaves it ink2, 400, no
    underline, the same as the sentence around it (WCAG 1.4.1). Ink, 600, underlined: the app's key-link style. */
@@ -28,7 +29,7 @@
 .cs-stepper button { width: var(--tap-min); height: var(--tap-min); min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
 .cs-stepper button:hover:not(:disabled) { background: var(--surface2); }
 .cs-check { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap-min); font-weight: 400; }
-.cs-check input { width: 22px; height: 22px; }
+.cs-check input { flex: none; width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); }
 .cs-fixed { display: grid; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; }
 .cs-fixed li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .cs-fixed li > .cs-sub { width: 100%; }
@@ -56,7 +57,7 @@
 .cs-fitemtotal { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .ls-intro { max-width: 36rem; }
 .ls-list { display: grid; margin: 0; padding: 0; list-style: none; }
-.ls-feed { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; min-height: max(52px, var(--tap-min))px; border-top: 1px solid var(--hair); padding: var(--sp-2) 0; }
+.ls-feed { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; min-height: max(52px, var(--tap-min)); border-top: 1px solid var(--hair); padding: var(--sp-2) 0; }
 .ls-feedmain { display: grid; gap: 2px; min-width: 0; }
 .ls-status { display: inline-flex; gap: 6px; align-items: baseline; font-size: var(--fs-sub); color: var(--ink2); }
 .ls-sq { color: var(--ink); }
@@ -82,12 +83,15 @@
 .ls-open .wk-chevd { color: var(--ink3); }
 .ls-feed { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: var(--sp-3); }
 .ls-feed > .wk-textbtn { align-self: start; }
+@media (max-width: 18rem) { .ls-feed { grid-template-columns: minmax(0, 1fr); } .ls-feed > .wk-textbtn { justify-self: start; margin-left: calc(-1 * var(--sp-2)); } } /* #318: a much bigger text on a phone */
 .ls-confirm { grid-column: 1 / -1; }
 /* settings root: the Week en coach rows get the Taal card's inset, a fixed chevron column (#7) */
 .st-link { padding: 0 var(--sp-4); box-sizing: border-box; text-decoration: none; color: var(--ink); }
 .st-first { box-shadow: none; }
 .st-val { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--ink2); font-size: var(--fs-sub); text-align: right; }
-.st-val .ui-chev { width: 20px; height: 20px; color: var(--ink3); flex: none; }
+.st-val .ui-chev { color: var(--ink3); flex: none; }
+/* "Actie nodig" (#281): heavier and in ink beside the calm "In orde", as on its page (security.css); never colour alone */
+.st-act { font-weight: 650; color: var(--ink); }
 
 /* ---- web review round 2 (D50) ---- */
 /* W2: .st-row (settings.css, loaded later) zeroed the inset; raise the specificity so rows keep the card's 16 */
@@ -113,6 +117,12 @@
 .st-row.st-link { box-shadow: none; position: relative; }
 .st-row.st-link::before { content: ""; position: absolute; top: 0; left: var(--sp-4); right: var(--sp-4); height: 1px; background: var(--hair); }
 .st-row.st-link.st-first::before { content: none; }
+/* #319: on a phone with a much bigger text the value goes under its name (it was cut at the card's edge); the chevron stays at the end */
+@media (max-width: 18rem) {
+  .st-row.st-link:has(> .st-val) { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding-block: var(--sp-2); padding-right: calc(var(--sp-4) + 20 * var(--gl) + var(--sp-2)); }
+  .st-row.st-link > .st-val { text-align: left; }
+  .st-row.st-link > .st-val .ui-chev { position: absolute; right: var(--sp-4); top: calc(50% - 10 * var(--gl)); }
+}
 /* W20: the setup lede ends where the rows end (the inner 528 px column), not at the 38rem cap */
 .ui-head:has(+ .ui-main.su-main) .ui-head-sub { max-width: 33rem; }
 /* N3: "Vaste training toevoegen" starts on the column edge like the other verbs */

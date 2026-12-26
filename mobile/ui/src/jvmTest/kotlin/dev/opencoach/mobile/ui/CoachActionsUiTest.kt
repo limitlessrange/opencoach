@@ -28,6 +28,7 @@ import dev.opencoach.mobile.ui.theme.GcTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * ADR 0025 §5-§7 in the Coach tab: the action card (title, lines, the server's two labels, busy, the DONE line), the link button and
@@ -81,7 +82,9 @@ class CoachActionsUiTest {
         onNodeWithText("Samen 220 kcal, 8 g eiwit").assertIsDisplayed()
         onNodeWithText("Niet nu").assertIsDisplayed()
         onNodeWithText("Toevoegen").performClick()
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText0("✓ Toegevoegd bij ontbijt.") }
+        // The line draws "✓ Toegevoegd bij ontbijt." and says "Toegevoegd bij ontbijt." (#293: no mark in speech).
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText0("Toegevoegd bij ontbijt.") }
+        assertTrue(!onAllNodesWithText0("✓ Toegevoegd bij ontbijt."), "the mark is not in what is spoken")
         onNodeWithText("Toevoegen").assertDoesNotExist()
         onNodeWithText("Niet nu").assertDoesNotExist()
         assertEquals(1, seen.count { it == "/api/coach/actions/7/accept" })
@@ -93,12 +96,14 @@ class CoachActionsUiTest {
     @Test
     fun `a decided card shows its server text and no buttons`() {
         for ((status, text, shown) in listOf(
-            Triple("DONE", "Toegevoegd bij ontbijt.", "✓ Toegevoegd bij ontbijt."),
+            // Drawn "✓ Toegevoegd bij ontbijt."; spoken without the mark (#293).
+            Triple("DONE", "Toegevoegd bij ontbijt.", "Toegevoegd bij ontbijt."),
             Triple("DISMISSED", "Niet gedaan.", "Niet gedaan."),
             Triple("FAILED", "Dit lukte niet meer; er is niets veranderd.", "Dit lukte niet meer; er is niets veranderd."),
         )) runDesktopComposeUiTest(393, 852) {
             setContent { Native(Shell(), mapOf("/api/coach/messages" to messages(status, text))) { h -> Chat(h) } }
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithText0(shown) }
+            assertTrue(!onAllNodesWithText0("✓ $shown"), "no mark is spoken")
             onNodeWithText("Toevoegen").assertDoesNotExist()
             onNodeWithText("Niet nu").assertDoesNotExist()
         }

@@ -4,6 +4,11 @@ backend/buildSrc/.gradle/
 backend/**/build/
 backend/.kotlin/
 backend/ci-jar/
+backend/ci-stub/
+backend/ci-relay/
+tools/performance/build/
+tools/performance/.gradle/
+tools/performance/.kotlin/
 frontend/node_modules/
 frontend/.next/
 frontend/out/
@@ -18,15 +23,22 @@ hs_err_pid*.log
 *.iml
 .vscode/
 .DS_Store
-# secrets: never commit a Garmin key or token
+# secrets: never commit a Garmin key or token, nor Apple's push key (ADR 0050 R2)
 .env
 .env.*
 !.env.example
+# the filled-in settings of deploy/ (the examples end in .env.example)
+backend.env
+demo.env
+relay.env
 *api-key*
 *.key
+*.p8
 # Claude Code local
 .claude/settings.local.json
 .claude/worktrees/
 .claude/handbacks/
+# output of the guardrail-retro skill: it quotes sessions word for word
+docs/research/guardrail-ladder/
 # builders' revert evidence stays in their worktree, at any depth (retro 027: one reached main; retro 030: frontend/ and mobile/ copies were committed)
 revert.log

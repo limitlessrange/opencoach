@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.i18n.Lang
@@ -69,14 +70,17 @@ class WorkoutBuilderUiTest {
     }
 
     @Composable
-    private fun Host(native: Shell?, routes: Map<String, String>, writes: MutableList<String>, seen: MutableList<String> = mutableListOf(), content: @Composable (AppHost) -> Unit) {
+    private fun Host(
+        native: Shell?, routes: Map<String, String>, writes: MutableList<String>, seen: MutableList<String> = mutableListOf(),
+        a11y: dev.opencoach.mobile.ui.theme.PlatformA11y? = null, content: @Composable (AppHost) -> Unit,
+    ) {
         val scope = rememberCoroutineScope()
         val host = remember {
             val settings = AppSettings(InMemoryStore(mapOf(AppSettings.SERVER_URL to "http://fixtures", AppSettings.LANG to "nl")))
             val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("adr-t4-morning-healing", routes = routes, writes = writes, seen = seen))
             AppHost(settings, { api }, scope, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 })
         }
-        GcTheme(regular = false, darkOverride = false) {
+        GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
             CompositionLocalProvider(LocalLang provides Lang.NL, LocalNativeNav provides native?.nav) { content(host) }
         }
     }
@@ -241,6 +245,29 @@ class WorkoutBuilderUiTest {
     }
 
     @Test
+    fun `at AX5 the verb of a workout and of an active focus stands under its name on the name's left edge, and beside it at the default size`() {
+        for (ax5 in listOf(true, false)) runDesktopComposeUiTest(393, 9000) {
+            setContent { Host(Shell(), settingsRoutes, mutableListOf(), a11y = if (ax5) dev.opencoach.mobile.ui.theme.PlatformA11y.Ax5 else null) { h -> CoachPage(h, mutableListOf(), null) } }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(WorkoutSettingsTags.FOCUS_CLOSE_PREFIX + 1).fetchSemanticsNodes().isNotEmpty() }
+            fun bounds(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            for ((name, verb) in listOf(WorkoutSettingsTags.ROW_PREFIX + 1 to WorkoutSettingsTags.EDIT_PREFIX + 1)) {
+                val n = bounds(name)
+                val v = bounds(verb)
+                if (ax5) {
+                    assertEquals(n.left, v.left, 1f, "the verb starts where its name starts: $v under $n")
+                    assertTrue(v.top >= n.bottom - 1f, "the verb stands under the name: $v under $n")
+                } else assertTrue(v.left >= n.right - 1f, "at the default size the verb stands beside the name: $v beside $n")
+            }
+            val focusClose = bounds(WorkoutSettingsTags.FOCUS_CLOSE_PREFIX + 1)
+            val topic = onAllNodesWithText("Stijve schouders en heupen", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+            if (ax5) {
+                assertEquals(topic.left, focusClose.left, 1f, "Afsluiten starts where the focus starts")
+                assertTrue(focusClose.top >= topic.bottom - 1f, "Afsluiten stands under the focus")
+            } else assertTrue(focusClose.left >= topic.right - 1f, "at the default size Afsluiten stands beside the focus")
+        }
+    }
+
+    @Test
     fun `Settings Coach says there is no workout yet and no focus yet`() = runDesktopComposeUiTest(393, 3200) {
         val empty = mapOf("/api/workouts/templates" to """{"workouts":[]}""", "/api/coach/focus" to """{"focus":[]}""")
         setContent { Host(Shell(), empty, mutableListOf()) { h -> CoachPage(h, mutableListOf(), null) } }
@@ -277,9 +304,12 @@ class WorkoutBuilderUiTest {
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag(WorkoutSettingsTags.STEP_PREFIX + 2).fetchSemanticsNodes().isNotEmpty() }
         onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextReplacement("Heupen los")
         // step 1 is a hold (seconds, +5), step 2 reps (+1)
-        onAllNodes(hasContentDescription("Sets verhogen")).onFirst().performScrollTo().performClick()
-        onAllNodes(hasContentDescription("Seconden verhogen")).onFirst().performScrollTo().performClick()
-        onAllNodes(hasContentDescription("Herhalingen verlagen")).onFirst().performScrollTo().performClick()
+        // #89: each stepper is one adjustable node; SetProgress above (below) the current value is one step up (down).
+        fun step(label: String, up: Boolean) = onAllNodes(hasContentDescription(label)).onFirst().performScrollTo()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(if (up) 2f else 0f) }
+        step("Sets", true)
+        step("Seconden", true)
+        step("Herhalingen", false)
         onNodeWithTag(WorkoutSettingsTags.SAVE).performScrollTo().performClick()
         waitUntil(timeoutMillis = 10_000) { left.isNotEmpty() }
         val sent = body(writes, "PATCH /api/workouts/templates/1")

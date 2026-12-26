@@ -22,8 +22,8 @@ import kotlinx.coroutines.sync.withLock
 enum class NotifySection { ALL, DEVICES, TYPES, QUIET, PAUSE, CAP, DETAILS }
 
 /**
- * Instellingen › Meldingen (ADR 0031 section 6, design D79): the settings, the pause, and the devices the web registered. The app never
- * subscribes (no APNs on a free Apple team). Every control saves on its own: the screen changes at once, the whole settings object goes
+ * Instellingen › Meldingen (ADR 0031 section 6, design D79): the settings, the pause, and the devices (the ones the web registered and this
+ * phone's own row, which [AppPushStore] makes, ADR 0050). This store never subscribes. Every control saves on its own: the screen changes at once, the whole settings object goes
  * out with the app's language, and a failed save puts the control back and names its section in [failed]. The quiet-hours stepper waits
  * [debounceMs] after the last tap. Saves go one at a time, so an older answer never overwrites a newer choice.
  */

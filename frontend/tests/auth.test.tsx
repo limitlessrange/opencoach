@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountCard } from "@/components/auth/AccountCard";
 import { AuthGate } from "@/components/auth/AuthGate";
@@ -243,6 +243,8 @@ describe("LoginForm", () => {
     fireEvent.click(screen.getByRole("button", { name: t.submit }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Username or password is wrong");
     expect(screen.getByLabelText(t.password)).toHaveValue("");
+    expect(screen.getByLabelText(t.password)).toHaveFocus(); // the emptied field is the next thing to do (#200)
+    expect(screen.getByLabelText(t.password)).toHaveAccessibleDescription(t.invalidCredentials);
     expect(screen.getByRole("button", { name: t.submit })).toBeEnabled();
     expect(navTo).not.toHaveBeenCalled();
   });
@@ -296,13 +298,21 @@ describe("LoginForm", () => {
 
 describe("AccountCard", () => {
   const t = dictionaries.en.auth.account;
+  const { account } = dictionaries.en;
   const user = { username: "alex", role: "ADMIN" };
   const signedIn = { "GET /api/auth/session": sessionOf(true, true, user) };
+  const passwordPuts = (fetchMock: ReturnType<typeof stubApi>) => fetchMock.mock.calls.filter(([url, init]) => url === "/api/auth/password" && init?.method === "PUT").length;
   const fillPasswords = (current: string, next: string, repeat: string) => {
     fireEvent.change(screen.getByLabelText(t.current), { target: { value: current } });
     fireEvent.change(screen.getByLabelText(t.newPassword), { target: { value: next } });
     fireEvent.change(screen.getByLabelText(t.repeat), { target: { value: repeat } });
     fireEvent.click(screen.getByRole("button", { name: t.submit }));
+  };
+
+  /** Taps the log-out row, and for "everywhere" the same verb in the question under it. */
+  const leaveWith = async (label: string) => {
+    fireEvent.click(await screen.findByRole("button", { name: label }));
+    if (label === t.logoutAll) fireEvent.click(within(screen.getByRole("group", { name: label })).getByRole("button", { name: label }));
   };
 
   it("renders nothing when auth is disabled", async () => {
@@ -320,10 +330,72 @@ describe("AccountCard", () => {
     expect(screen.getByLabelText(t.current)).toHaveAttribute("autocomplete", "current-password");
     expect(screen.getByLabelText(t.newPassword)).toHaveAttribute("autocomplete", "new-password");
     fillPasswords("old password 123", "a brand new password", "a brand new password");
-    expect(await screen.findByRole("status")).toHaveTextContent("logged out on your other devices");
+    expect(await screen.findByText(/logged out on your other devices/)).toBeInTheDocument();
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === "PUT");
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ currentPassword: "old password 123", newPassword: "a brand new password" });
     expect(screen.getByLabelText(t.newPassword)).toHaveValue("");
+  });
+
+  // #200: an empty form that stays open under "changed" asks for the passwords again
+  it("after a change the form closes, the line stands outside it and the row has the focus; a refusal leaves it open", async () => {
+    let answer = () => problem(401, "INVALID_CREDENTIALS");
+    stubApi({ ...signedIn, "PUT /api/auth/password": () => answer() });
+    render(<AccountCard />);
+    const row = (await screen.findByLabelText(t.current)).closest("details")!;
+    const status = screen.getByRole("status"); // there before its text, so it is read out
+    row.open = true;
+    fillPasswords("wrong password!", "a brand new password", "a brand new password");
+    expect(row).toContainElement(await screen.findByRole("alert"));
+    expect(row.open).toBe(true);
+    answer = () => new Response(null, { status: 204 });
+    fillPasswords("old password 123", "a brand new password", "a brand new password");
+    const done = await screen.findByText(t.changed);
+    expect(row.open).toBe(false);
+    expect(row).not.toContainElement(done);
+    expect(status).toContainElement(done);
+    expect(row.querySelector("summary")).toHaveFocus();
+  });
+
+  it("a password change that ends while the log-out question is open leaves the focus in the question", async () => {
+    let finish!: (r: Response) => void;
+    stubApi({ ...signedIn, "PUT /api/auth/password": () => new Promise<Response>((r) => (finish = r)) });
+    render(<AccountCard />);
+    await screen.findByLabelText(t.current);
+    fireEvent.click(screen.getByRole("button", { name: t.logoutAll }));
+    fillPasswords("old password 123", "a brand new password", "a brand new password");
+    const cancel = within(screen.getByRole("group", { name: t.logoutAll })).getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toBeDisabled());
+    const other = screen.getByRole("link", { name: account.delete.title });
+    other.focus();
+    finish(new Response(null, { status: 204 }));
+    await screen.findByText(t.changed);
+    expect(other).toHaveFocus();
+  });
+
+  it("'Log out everywhere' asks first: nothing is sent, Cancel has the focus and closes the question", async () => {
+    const fetchMock = stubApi({ ...signedIn, "POST /api/auth/logout-all": () => new Response(null, { status: 204 }) });
+    render(<AccountCard />);
+    const row = await screen.findByRole("button", { name: t.logoutAll });
+    fireEvent.click(row);
+    const ask = screen.getByRole("group", { name: t.logoutAll });
+    expect(ask).toHaveTextContent(t.logoutAllNote);
+    expect(screen.getAllByText(t.logoutAllNote)).toHaveLength(1);
+    const cancel = within(ask).getByRole("button", { name: "Cancel" });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
+    expect(screen.queryByRole("group", { name: t.logoutAll })).toBeNull();
+    expect(row).toHaveFocus();
+    expect(fetchMock.mock.calls.some(([url]) => url === "/api/auth/logout-all")).toBe(false);
+  });
+
+  it("'Log out everywhere' that fails keeps the question open and says so", async () => {
+    stubApi({ ...signedIn, "POST /api/auth/logout-all": () => Promise.reject(new TypeError("down")) });
+    render(<AccountCard />);
+    fireEvent.click(await screen.findByRole("button", { name: t.logoutAll }));
+    fireEvent.click(within(screen.getByRole("group", { name: t.logoutAll })).getByRole("button", { name: t.logoutAll }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(t.logoutFailed);
+    expect(screen.getByRole("group", { name: t.logoutAll })).toBeInTheDocument();
+    expect(navTo).not.toHaveBeenCalled();
   });
 
   it("refuses a mismatch without calling the backend", async () => {
@@ -332,7 +404,7 @@ describe("AccountCard", () => {
     await screen.findByLabelText(t.current);
     fillPasswords("old password 123", "a brand new password", "another new password");
     expect(await screen.findByRole("alert")).toHaveTextContent(t.mismatch);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(passwordPuts(fetchMock)).toBe(0); // the rows of ADR 0049 section 3.6 read their own state; no password change is sent
   });
 
   it("refuses a password under 12 characters, and shows the backend's PASSWORD_TOO_SHORT too", async () => {
@@ -352,9 +424,9 @@ describe("AccountCard", () => {
     const accented = "é".repeat(37); // 37 characters, but 74 UTF-8 bytes (ADR 0018 R4)
     fillPasswords("old password 123", accented, accented);
     expect(await screen.findByRole("alert")).toHaveTextContent(t.tooLong);
-    expect(fetchMock).toHaveBeenCalledTimes(1); // only the session check
+    expect(passwordPuts(fetchMock)).toBe(0); // nothing is sent for a password of 74 bytes
     fillPasswords("old password 123", "a".repeat(72), "a".repeat(72));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(passwordPuts(fetchMock)).toBe(1));
     expect(await screen.findByRole("alert")).toHaveTextContent(t.tooLong);
   });
 
@@ -389,7 +461,7 @@ describe("AccountCard", () => {
   ])("%s calls %s and goes to /login", async (label, path) => {
     const fetchMock = stubApi({ ...signedIn, [`POST ${path}`]: () => new Response(null, { status: 204 }) });
     render(<AccountCard />);
-    fireEvent.click(await screen.findByRole("button", { name: label }));
+    await leaveWith(label);
     await waitFor(() => expect(navTo).toHaveBeenCalledWith("/login"));
     expect(fetchMock.mock.calls.some(([url, init]) => url === path && init?.method === "POST")).toBe(true);
   });
@@ -401,7 +473,7 @@ describe("AccountCard", () => {
     window.localStorage.setItem("gc.food.draft", "{}");
     stubApi({ ...signedIn, [`POST ${path}`]: () => new Response(null, { status: 204 }) });
     render(<AccountCard />);
-    fireEvent.click(await screen.findByRole("button", { name: label }));
+    await leaveWith(label);
     await waitFor(() => expect(navTo).toHaveBeenCalledWith("/login"));
     expect(window.localStorage.getItem("gc.food.draft")).toBeNull();
   });

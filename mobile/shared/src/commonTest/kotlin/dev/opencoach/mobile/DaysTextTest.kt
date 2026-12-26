@@ -276,6 +276,14 @@ class DaysTextTest {
     }
 
     @Test
+    fun `the chart says the normal in full words and nothing without one`() {
+        assertEquals("Jouw normaal 52 tot 71 milliseconden.", DaysText.chartA11y(FactorKey.HRV, hrvBand, Lang.NL))
+        assertEquals("Your usual 52 to 71 milliseconds.", DaysText.chartA11y(FactorKey.HRV, hrvBand, Lang.EN))
+        assertNull(DaysText.chartA11y(FactorKey.HRV, FactorRange(FactorKey.HRV, RangeStatus.WARMING_UP, nightsNeeded = 6), Lang.NL))
+        assertNull(DaysText.chartA11y(FactorKey.HRV, null, Lang.EN))
+    }
+
+    @Test
     fun `warming up without nightsNeeded shows the state without a number`() {
         val r = Readiness(
             DataStatus.INSUFFICIENT_DATA,

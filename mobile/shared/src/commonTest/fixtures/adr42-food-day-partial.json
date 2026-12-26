@@ -1,5 +1,5 @@
 { "date": "2026-12-13",
-  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "trainingAdjustKcal": 200, "floorApplied": false, "weightGrip": { "state": "OK", "weighIns": 5 } },
+  "target": { "kcal": 2250, "proteinG": 144, "source": "GARMIN", "expenditureKcal": 2600, "deficitKcal": 550, "trainingAdjustKcal": 200, "floorApplied": false, "weightGrip": { "state": "OK", "weighIns": 5, "reason": null } },
   "totals": { "kcal": 571, "proteinG": 31.8, "carbsG": 44.6, "fatG": 20.5, "alcoholG": null },
   "remaining": { "kcal": 1679, "proteinG": 112 },
   "intakeSource": "GARMINCOACH",

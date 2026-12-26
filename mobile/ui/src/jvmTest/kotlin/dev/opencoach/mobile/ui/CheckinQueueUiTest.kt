@@ -270,15 +270,15 @@ class CheckinQueueUiTest {
     }
 
     @Test
-    fun `the dot beside Opnieuw is there at the largest text size and gone at the default size`() {
-        for ((a11y, dot) in listOf(null to false, PlatformA11y.Ax5 to true)) {
+    fun `no dot beside Opnieuw at any size, the words end on their own (F2)`() {
+        for ((a11y, dot) in listOf(null to false, PlatformA11y.Ax5 to false)) {
             runDesktopComposeUiTest(393, 6000) {
                 val r = mutableMapOf(put to """500 {"code":"INTERNAL"}""")
                 setContent { CheckinHarness.Today(noSpots(read("status")), r, mutableListOf(), a11y = a11y) }
                 ready()
                 tap(energyWord("Moe"))
                 waitUntil(timeoutMillis = 10_000) { textOf(TodayTags.CHECK_STATUS)?.contains("niet opgeslagen") == true }
-                assertEquals(dot, textOf(TodayTags.CHECK_STATUS)?.endsWith(" · "), "dot at ${a11y ?: "default"}")
+                assertEquals(dot, textOf(TodayTags.CHECK_STATUS)?.endsWith("${Char(0xA0)}· "), "dot at ${a11y ?: "default"}")
             }
         }
     }

@@ -3,16 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import { PhotoInvalidError, readPhoto, type PhotoBody } from "@/lib/photo";
+import { CameraIcon } from "./CameraIcon";
 import "./photo.css";
 
 /** The thumbnail source: the already downscaled JPEG, shown from memory; nothing is stored. */
 export const previewSrc = (photo: PhotoBody) => `data:${photo.mimeType};base64,${photo.data}`;
 
 /**
- * ADR 0029 section 6: the photo button (Plain role, D71) with its file input (camera on a phone) and, once a photo is
- * attached, a small removable thumbnail. The parent owns the photo; `onError` gets the word key to show.
+ * ADR 0029 section 6: the photo button with its file input (camera on a phone) and, once a photo is attached, a small
+ * removable thumbnail. Plain role (D71) in the chat's composer; `outlined` = Secondary with the camera, where it stands
+ * alone in a form and would read as a heading (#313). The parent owns the photo; `onError` gets the word key to show.
  */
 export function PhotoAttach({
+  outlined = false,
   photo,
   onPhoto,
   onInvalid,
@@ -21,6 +24,7 @@ export function PhotoAttach({
   pickRequest = false,
   onPickRequested,
 }: {
+  outlined?: boolean;
   /** ADR 0022 F17.4: true asks for the picture at once (the file input opens, with `capture` on a phone); once. */
   pickRequest?: boolean;
   onPickRequested?: () => void;
@@ -83,7 +87,8 @@ export function PhotoAttach({
           void picked(file);
         }}
       />
-      <button type="button" className="wk-textbtn ph-btn" disabled={disabled || preparing} onClick={() => input.current?.click()}>
+      <button type="button" className={`${outlined ? "wk-outline" : "wk-textbtn"} ph-btn`} disabled={disabled || preparing} onClick={() => input.current?.click()}>
+        {outlined && <CameraIcon />}
         {word["photo.add"]}
       </button>
       {preparing && (
@@ -96,7 +101,7 @@ export function PhotoAttach({
           {/* eslint-disable-next-line @next/next/no-img-element -- an in-memory data URL, never a network image */}
           <img src={previewSrc(photo)} alt="" />
           <button type="button" className="ph-remove" aria-label={word["photo.remove"]} disabled={disabled} onClick={() => onPhoto(null)}>
-            <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
+            <svg viewBox="0 0 12 12" aria-hidden="true">
               <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />
             </svg>
           </button>

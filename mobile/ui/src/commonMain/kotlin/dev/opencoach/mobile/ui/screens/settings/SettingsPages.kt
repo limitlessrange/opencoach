@@ -47,12 +47,15 @@ internal fun SettingsPage(token: String, ctx: PageCtx) {
         // ADR 0031 (design D79): Instellingen › Meldingen, a device, and T2's cadence and day.
         // ADR 0033 (design D93): Instellingen › Functies.
         "functions" -> ctx.app?.let { FunctionsPage(it, ctx.open, ctx.back) }
+        "retention" -> ctx.app?.let { RetentionPage(it.retention, ctx.back, debug, it.routes) }
         // ADR 0034 (design 5.1-5.3): Weergave, Instellingen › Energie, and the consent / medication steps (arg "read": the Afspraken text).
         "display" -> ctx.app?.let { DisplayPage(it, ctx.open, ctx.back) }
         "energy" -> ctx.app?.let { EnergySettingsPage(it, ctx.open, ctx.back) }
+        // #94: an own activity (arg = its id; none = a new one), a pushed form with Annuleren and Opslaan.
+        "energy-own" -> ctx.app?.let { OwnActivityPage(it.energyOwn, arg, ctx.back) }
         "energy-consent" -> ctx.app?.let { EnergyConsentPage(it, read = arg == "read", onBack = ctx.back) }
-        "notifications" -> ctx.app?.let { NotificationsPage(it.notifications, ctx.open, ctx.back, debug) }
-        "notifications-device" -> ctx.app?.let { NotificationDevicePage(it.notifications, arg, ctx.back) }
+        "notifications" -> ctx.app?.let { NotificationsPage(it.notifications, ctx.open, ctx.back, debug, it.push) }
+        "notifications-device" -> ctx.app?.let { NotificationDevicePage(it.notifications, arg, ctx.back, it.push, debug) }
         "notifications-weigh" -> ctx.app?.let { NotificationWeighPage(it.notifications, ctx.open, ctx.back) }
         // ADR 0032 (design D88): Instellingen › Feedback geven, a native settings form (Annuleren | Versturen).
         "feedback" -> ctx.app?.let { FeedbackFormPage(it.feedback, ctx.back) }
@@ -77,13 +80,20 @@ internal fun SettingsPage(token: String, ctx: PageCtx) {
         "links-device" -> ctx.app?.let { DeviceChecklistPage(it.deviceCalendar, ctx.back, debug) }
         "mealie" -> MealieLinkPage(ctx.coach, ctx.admin, isAdmin, ctx.open, ctx.back)
         "garmin" -> GarminPage(ctx.garmin, ctx.open, ctx.back)
-        "account" -> ctx.auth?.let { AccountPage(it, ctx.settings, ctx.sync, ctx.open, ctx.back) }
+        "account" -> ctx.auth?.let { AccountPage(it, ctx.settings, ctx.sync, ctx.open, ctx.back, ctx.app?.secondStatus, ctx.app?.push) }
         "server" -> ServerPage(ctx.settings, ctx.auth, ctx.back)
         "links-feed" -> FeedPage(ctx.coach, ctx.api, ctx.back, debug)
         "links-mealie" -> MealiePage(ctx.coach, ctx.api, ctx.back, debug)
         "mealie-server" -> MealieServerPage(ctx.coach, ctx.admin, ctx.api, ctx.back)
         "setup" -> SetupPage(ctx.coach, ctx.open, ctx.back)
         "garmin-key" -> GarminKeyPage(ctx.garmin, ctx.api, ctx.back, debug)
+        // ADR 0049 (#45): both only with a session; with login off no row opens them and a stray route draws nothing.
+        "export" -> if (ctx.auth?.canLogOut?.value == true) ExportPage(ctx.api, ctx.back, debug)
+        "delete-account" -> ctx.auth?.let { if (it.canLogOut.value) DeleteAccountPage(ctx.api, it, ctx.open, ctx.back, debug) }
+        // ADR 0049 (#47): Apparaten, again only with a session.
+        "devices" -> if (ctx.auth?.canLogOut?.value == true) DevicesPage(ctx.api, ctx.back, debug)
+        // ADR 0049 (#47): Tweede stap, with a session only; the Account row needs the stores for its value, the page itself only the api.
+        "second-step" -> if (ctx.auth?.canLogOut?.value == true) SecondStepPage(ctx.api, ctx.app?.secondStatus, ctx.back, debug)
         "password" -> ctx.auth?.let { PasswordPage(it, ctx.api, ctx.back, debug) }
         "users" -> UsersPage(ctx.admin, ctx.auth, ctx.open, ctx.back)
         "security" -> SecurityPage(ctx.admin, ctx.settings.serverUrl.collectAsState().value, ctx.back)

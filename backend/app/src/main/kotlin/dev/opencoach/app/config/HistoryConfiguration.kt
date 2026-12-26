@@ -1,5 +1,6 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.dashboard.DashboardService
 import dev.opencoach.core.history.HistoryService
 import org.springframework.context.annotation.Bean

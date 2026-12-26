@@ -6,7 +6,7 @@
 
 /* Text with a 3 px left rule; the leading word (Problem / Done / Heads up / Confirm) carries the meaning, so the rule
    is ink and the same for all of them. */
-.settingsNote { padding-left: var(--sp-3); border-left: 3px solid var(--ink2); max-width: 36rem; }
+.settingsNote { padding-left: var(--sp-3); border-left: 3px solid var(--ink2); max-width: 36rem; overflow-wrap: anywhere; } /* #75: the key-file path in the sync hint wraps instead of running past the edge */
 .settingsNote-error { border-left-color: var(--ink); }
 .settingsNote p + p, .settingsNote > .settingsButtons { margin-top: var(--sp-1); }
 .settingsNote strong { font-weight: 600; }
@@ -14,10 +14,15 @@
 .settingsFacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); font-size: var(--fs-subhead); }
 .settingsFacts dt { color: var(--ink2); }
 .settingsFacts dd { overflow-wrap: anywhere; }
+/* #319: at a much bigger text the value stands under its name, as in the other rows ("Sleutelbestand" broke in the middle beside it) */
+@media (max-width: 18rem) {
+  .settingsFacts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .settingsFacts dd + dt { margin-top: var(--sp-2); }
+}
 .settingsErrorText { color: var(--ink); font-weight: 600; }
 
 .settingsAction, .settingsButtons { display: grid; gap: var(--sp-2); }
-.settingsButtons { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.settingsButtons { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); }
 @media (min-width: 48rem) {
   .settingsButtons { grid-template-columns: repeat(auto-fit, minmax(9rem, 12rem)); }
   .settingsAction { justify-items: start; }
@@ -60,13 +65,23 @@
 
 /* Taal: the one segmented look (ui.css, D23) at the settings label size. */
 .st-main .ui-seg label { font-size: var(--fs-sub); }
+.st-main .ui-seg > div > span { min-width: min-content; } /* "Nederlands" at 200 % text stays inside its half (#311) */
 
 /* The header and the 38rem column share one left edge (a centred 75rem header sat ~6 px right of the column at 1440). */
 .ui-head:has(+ .ui-main.st-main) { margin-left: 0; }
+/* #320: just under the sidebar's step at a much bigger text the column ends where every page's does, so it stands in the middle too (ui.css .ui-content);
+   at the usual text size the step is 700 px and this never applies */
+@media (min-width: 1240px) and (max-width: 43.749rem) { .ui-main.st-main { max-width: none; } }
 
 /* ADR 0028 item 9: a group header over several cards (Gegevens, Beheer), and Over. */
 .st-group { display: grid; gap: var(--sp-4); min-width: 0; }
 .st-group-h { margin: 0; padding-top: var(--sp-4); border-top: 1px solid var(--hair); font-size: var(--fs-body); font-weight: 640; }
 .st-about-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: max(48px, var(--tap-min)); margin: 0; font-size: var(--fs-body); }
+/* #319, a phone with a much bigger text: the languages one under the other ("English" stood half outside its track), the typeface's value under its name */
+@media (max-width: 18rem) {
+  .st-lang > div { grid-auto-flow: row; }
+  .st-about-row { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+  .st-about-row .st-val { text-align: left; }
+}
 .st-about-note { padding: 0; margin: 0 0 var(--sp-3); }
 .st-about-privacy { margin: 0; font-size: var(--fs-sub); color: var(--ink); }

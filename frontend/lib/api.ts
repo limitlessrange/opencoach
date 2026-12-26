@@ -2,6 +2,7 @@
 // Garmin connection in docs/adr/0002 (section 5), daily dashboard in docs/adr/0004 (section 4 and rulings 4a).
 import { redirectOnPasswordChangeRequired, redirectOnUnauthenticated } from "@/lib/authRedirect";
 import { getLang, T } from "@/lib/i18n";
+import { rememberStatus } from "@/lib/lastStatus";
 import type { PhotoBody } from "@/lib/photo";
 
 /** ADR 0029 section 5: 400 (not JPEG/PNG, undecodable, too large) and 422 (the model cannot read images). */
@@ -1478,7 +1479,11 @@ export interface Healing {
 
 export const INVALID_PART = "INVALID_PART";
 
-export const getStatus = () => getJson<Status>("/api/status");
+export const getStatus = () =>
+  getJson<Status>("/api/status").then((s) => {
+    rememberStatus(s); // ADR 0048 R28: the spot page takes `provisional` from the last status any page read
+    return s;
+  });
 /** 400 INVALID_PART for an unknown id; a part without rows is 200 with open null. */
 export const getHealing = (part: string) => getJson<Healing>(`/api/healing/${encodeURIComponent(part)}`);
 
@@ -1890,6 +1895,10 @@ export interface Weight {
   goalSource: "GARMIN" | "PROFILE" | null;
   /** ADR 0040 R1: Garmin's own goal whatever the profile holds; null when Garmin has none. Absent on an older server = null. */
   garminGoalKg?: number | null;
+  /** ADR 0048 R35: the distance between `latestKg` and `goalKg` as the screens round them (one decimal, never negative); null without one of the two. Absent on an older server = null. */
+  toGoalKg?: number | null;
+  /** ADR 0048 R35: the goal is reached or passed, by the profile's direction, judged on the same rounded numbers; null exactly when `toGoalKg` is. Absent on an older server = null. */
+  goalReached?: boolean | null;
   points: WeightPoint[];
   /** ADR 0033 section 9: true while the Garmin mode is not CONNECTED. Absent on an older server = false. */
   canEnter?: boolean;
@@ -3119,7 +3128,8 @@ export const removeMealie = () => call<void>("DELETE", "/api/integrations/mealie
 /** ADR 0027 section 3: GET /api/coach/note. No parameters (the server's clock decides the day and the part of the day). */
 export type PartOfDay = "MORNING" | "AFTERNOON" | "EVENING";
 export type CoachNote =
-  | { status: "READY"; date: string; partOfDay: PartOfDay; text: string; writtenAt: string }
+  /** `feelAsk`: the note asks how this workout went and nobody has answered yet (ADR 0027 N8). */
+  | { status: "READY"; date: string; partOfDay: PartOfDay; text: string; writtenAt: string; feelAsk?: { activityId: number } }
   | { status: "WRITING"; date: string; partOfDay: PartOfDay }
   | { status: "NONE" };
 /** A status this client does not know (a newer server) is NONE: no card, silent. */
@@ -3300,6 +3310,8 @@ export type WeightGripState = "OK" | "SPARSE" | "NOISY";
 export interface WeightGrip {
   state: WeightGripState;
   weighIns: number;
+  /** ADR 0048 R16 (#95): with SPARSE, `FEW` (too few weigh-ins) or `SHORT` (too short a period); null otherwise. Missing from an older server; a word this client does not know counts as none. */
+  reason?: string | null;
 }
 
 export type CarbGuide = "OFF" | "OFFER" | "ON";
@@ -3764,7 +3776,9 @@ export const estimateItemMacros = (item: FixedMealItem, language: "nl" | "en") =
   // ADR 0042 row 18: nor the nova (the estimate does not touch it; the editor keeps the item's own for the save).
   call<MacroEstimate>("POST", "/api/food/estimate-macros", { language, item: { ...item, micros: null, nova: null } }, ESTIMATE_TIMEOUT_MS);
 export const getFoodPortions = () => call<{ portions: FoodPortionWords[] }>("GET", "/api/food/portions");
-export const getTargetHistory =(weeks = 8) => call<TargetHistory>("GET", `/api/food/target/history?weeks=${weeks}`);
+/** A read of the history that waits longer than this is a failed read: one that hung kept every later one of the visit away, "Probeer opnieuw" too (#218). */
+export const HISTORY_TIMEOUT_MS = 20_000;
+export const getTargetHistory = (weeks = 8) => call<TargetHistory>("GET", `/api/food/target/history?weeks=${weeks}`, undefined, HISTORY_TIMEOUT_MS);
 
 // --- Push notifications (ADR 0031 section 6; D79) ---
 // Every path under /api/notifications and PUT/DELETE /api/workouts/{id}/feel; the same /api filter and login session.

@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -52,6 +53,7 @@ import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.stepper
 import dev.opencoach.mobile.ui.screens.settings.ConfirmCard
 import dev.opencoach.mobile.ui.screens.settings.FormBar
 import dev.opencoach.mobile.ui.screens.settings.rememberConfirmer
@@ -155,7 +157,7 @@ fun EntryEditorContent(form: EditForm, inline: Boolean, onClose: () -> Unit) {
             EditForm.Kind.OFF -> {
                 AmountRow {
                     FoodInput(lang.food["food.amount.title"], form.fields.amount, { form.fields.amount.value = it; form.edited(FoodField.AMOUNT); form.touched() }, FoodField.AMOUNT, errors, KeyboardType.Decimal, enabled = !busy, modifier = Modifier.widthIn(min = 140.dp).weight(1f))
-                    if (form.units.size > 1) Box(Modifier.width(150.dp).padding(top = 24.dp)) {
+                    if (form.units.size > 1) Box(unitsPlace(150.dp)) {
                         Segmented(form.units.map { FoodText.unitWord(it, lang) }, form.units.indexOf(unit).coerceAtLeast(0), { form.setUnit(form.units[it]); form.edited(FoodField.AMOUNT); form.touched() }, minHeight = 44.dp, a11yLabel = lang.food["food.amount.title"])
                     } else Text(FoodText.unitWord(form.units.first(), lang), style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.padding(top = 38.dp))
                 }
@@ -172,7 +174,7 @@ fun EntryEditorContent(form: EditForm, inline: Boolean, onClose: () -> Unit) {
                     // Issue 26: kcal and macros follow the typed amount.
                     FoodInput(lang.food["food.amount.title"], form.fields.amount, { form.setAmount(it) }, FoodField.AMOUNT, errors, KeyboardType.Decimal, enabled = !busy, modifier = Modifier.widthIn(min = 140.dp).weight(1f))
                     val units = listOf(FoodUnit.G, FoodUnit.ML, FoodUnit.SERVING)
-                    Box(Modifier.width(170.dp).padding(top = 24.dp)) {
+                    Box(unitsPlace(170.dp)) {
                         Segmented(units.map { FoodText.unitWord(it, lang) }, units.indexOf(unit).coerceAtLeast(0), { form.fields.unit.value = units[it]; form.edited(FoodField.AMOUNT); form.touched() }, minHeight = 44.dp, a11yLabel = lang.food["food.amount.title"])
                     }
                 }
@@ -195,21 +197,23 @@ fun EntryEditorContent(form: EditForm, inline: Boolean, onClose: () -> Unit) {
         val unitTyped by form.fields.unit.collectAsState()
         if (remember(amountText, kcalTyped, unitTyped) { form.microsShown() }) MicrosItemBlock(entry.micros, "entry.${entry.id}")
         general?.let { Polite(lang.food[it]) }
-        if (inline) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            dev.opencoach.mobile.ui.components.GcButton(lang.v4.cancel, { onClose() }, Modifier.weight(1f), kind = dev.opencoach.mobile.ui.components.ActionKind.Secondary, enabled = !busy)
-            Box(Modifier.weight(1f)) { CommitCapsule(lang.settingsWords.serverSave, busy = saving, onClick = { form.save(onClose) }) }
-        }
+        // B6: at an accessibility size "Annuleren" and "Opslaan" stand one under the other (Opslaan first): half a row broke or shrank a word.
+        if (inline) dev.opencoach.mobile.ui.components.GcWeightPair(
+            start = { m -> dev.opencoach.mobile.ui.components.GcButton(lang.v4.cancel, { onClose() }, m, kind = dev.opencoach.mobile.ui.components.ActionKind.Secondary, enabled = !busy) },
+            end = { m -> Box(m) { CommitCapsule(lang.settingsWords.serverSave, busy = saving, onClick = { form.save(onClose) }) } },
+            endLeadsStack = true,
+        )
         // Verwijderen is last: a hairline and a gap above it (D12), then a native action sheet (the Compose chrome draws a card).
         Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Hairline()
             ConfirmCard(confirmer)
-            Box(Modifier.padding(top = 12.dp).heightIn(min = 44.dp).gcClickable(enabled = !busy) {
+            Box(Modifier.padding(top = 12.dp).heightIn(min = 44.dp).gcClickable(role = Role.Button, enabled = !busy) {
                 val name = FoodText.entryName(entry, lang)
                 val title = FoodText.w(lang, "food.edit.deleteConfirm", "name" to name)
                 val run = { form.delete(onClose) }
                 val nativeConfirm = native?.confirm
                 if (nativeConfirm != null) nativeConfirm(title, lang.food["food.edit.delete"], lang.food["food.edit.deleteNote"], run)
-                else confirmer.ask(title, lang.food["food.edit.delete"], lang.food["food.edit.deleteNote"], run)
+                else confirmer.ask(title, lang.food["food.edit.delete"], lang.food["food.edit.deleteNote"], run = run)
             }, contentAlignment = Alignment.CenterStart) {
                 // The request runs: the spinner takes the verb's place.
                 if (deleting) dev.opencoach.mobile.ui.components.Spinner()
@@ -275,14 +279,26 @@ private fun stepServings(text: String, delta: Double, lang: dev.opencoach.mobile
     return FoodText.field((current + delta).coerceIn(0.5, 20.0), lang)
 }
 
+/** Where the units of an amount stand: beside the field, level with its box; on a line of their own at an accessibility size, as in the add flow (#323). */
+@Composable
+private fun unitsPlace(width: androidx.compose.ui.unit.Dp): Modifier =
+    if (Gc.a11y.accessibilitySize) Modifier.fillMaxWidth() else Modifier.width(width).padding(top = 24.dp)
+
 /** A label with − value + (0.5 steps), 44 pt buttons. */
 @Composable
-private fun Stepper(label: String, value: String, enabled: Boolean, onMinus: () -> Unit, onPlus: () -> Unit) {
+internal fun Stepper(label: String, value: String, enabled: Boolean, onMinus: () -> Unit, onPlus: () -> Unit) {
     val c = Gc.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(Gc.shapes.control).background(c.surface2).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f).clearAndSetSemantics { })
+    // #89: one adjustable control (0.5 to 20 portions, 0.5 a step) for VoiceOver; the − and + stay tap targets for the finger.
+    val now = (FoodText.parseDecimal(value)?.takeIf { it.isFinite() } ?: 1.0).toFloat()
+    val oneControl = Modifier.stepper(label, value, now, 0.5f..20f, 0.5f, { direction -> if (direction < 0) onMinus() else onPlus() }, enabled = enabled)
+    dev.opencoach.mobile.ui.components.StepperLine(
+        Modifier.fillMaxWidth().then(oneControl).heightIn(min = 52.dp).clip(Gc.shapes.control).background(c.surface2).padding(horizontal = 16.dp),
+        label = { m -> Text(label, style = Gc.type.subheadRegular, color = c.ink, modifier = m.clearAndSetSemantics { }) },
+    ) {
         StepButton(dev.opencoach.mobile.ui.icons.GcIcons.Minus, "$label −", enabled, onMinus)
-        Text(value, style = Gc.type.num, color = c.ink, modifier = Modifier.width(56.dp).semantics { contentDescription = "$label: $value" }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        // At least 56, not exactly, at an accessibility size (#323): "1,5" is wider there and stood on two lines.
+        val room = if (Gc.a11y.accessibilitySize) Modifier.widthIn(min = 56.dp).padding(horizontal = Gc.spacing.s8) else Modifier.width(56.dp)
+        Text(value, style = Gc.type.num, color = c.ink, modifier = room.semantics { contentDescription = "$label: $value" }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         StepButton(dev.opencoach.mobile.ui.icons.GcIcons.Plus, "$label +", enabled, onPlus)
     }
 }
@@ -290,10 +306,10 @@ private fun Stepper(label: String, value: String, enabled: Boolean, onMinus: () 
 @Composable
 internal fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, spoken: String, enabled: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(Gc.shapes.capsule).border(1.dp, Gc.colors.edge, Gc.shapes.capsule).gcClickable(enabled = enabled, onClick = onClick).semantics { contentDescription = spoken },
+        Modifier.size(44.dp).clip(Gc.shapes.capsule).border(1.dp, Gc.colors.edge, Gc.shapes.capsule).gcClickable(role = Role.Button, enabled = enabled, shape = Gc.shapes.capsule, onClick = onClick).semantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
         // A drawn glyph, centred in the circle at any text size (the text "−" / "+" sat low at AX5 with the font's own line box); as the list's "+".
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.size(22.dp))
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.size(dev.opencoach.mobile.ui.components.gcIconSize(22.dp)))
     }
 }

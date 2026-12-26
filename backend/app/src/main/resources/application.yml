@@ -85,6 +85,15 @@ garmincoach:
       from: "06:00"        # local times in garmincoach.sync.zone, from before until, no wrap past midnight
       until: "23:00"
       max-enrichments: 3   # 0-10 pending activities whose detail and FIT file one poll fetches
+  retention:
+    # ADR 0046 2.1/2.2: what the SERVER keeps of Garmin's data. FINAL: a cleared value is not fetched again. 0 = keep for ever (each of the three).
+    # raw-days: Garmin's untouched JSON older than this is set to NULL (1-29 counts as 30). Env: OPENCOACH_RETENTION_RAW_DAYS.
+    raw-days: 90
+    # A FIT file goes this many days after it was saved once its route and strength decoders are finished (OPENCOACH_RETENTION_FIT_FILE_DAYS).
+    fit-file-days: 1
+    # The same for a file a decoder failed on (OPENCOACH_RETENTION_FAILED_FIT_FILE_DAYS).
+    failed-fit-file-days: 30
+    garmin-cron: "0 45 3 * * *"
   scheduling:
     enabled: true
   coach:
@@ -101,3 +110,7 @@ garmincoach:
     # *.push.services.mozilla.com, *.notify.windows.com. More (exact, or *.domain) here:
     # extra-hosts: push.example.org
     send-timeout: 10s
+    # ADR 0050 P4: the project's push relay, which sends to the iPhone app (the app subscribes with an address there, like a browser).
+    # OPENCOACH_PUSH_RELAY=off = no notifications in the app and relay addresses are refused (an empty OPENCOACH_ name counts as not set, so it
+    # cannot turn it off). A wrong value stops the server at start.
+    relay: ${GARMINCOACH_PUSH_RELAY:https://push.opencoach.nl}

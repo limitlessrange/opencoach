@@ -65,8 +65,17 @@ describe("Gewicht: Vocht readout (ADR 0037 C13, section 7)", () => {
     expect(lines(container).some((l) => l.startsWith("Vocht"))).toBe(false);
     expect(container.querySelectorAll(".gw-line")).toHaveLength(2);
     expect(spoken(container)).not.toContain("Vocht");
+    // #183 (ADR 0036 D10): the steady sentence does not speak of water that nobody measured, on the screen and read aloud
+    expect(lines(container)[0]).toMatch(/^Vet en spieren blijven gelijk\./);
+    expect(spoken(container)).toMatch(/^Vet en spieren blijven gelijk\./);
     // ADR 0038 section 5: the changes are spoken, `same` as the second half of the sentence, long dates
     expect(spoken(container)).toMatch(/ Vet even hoog als op 20 oktober\. Spieren even hoog als op 20 oktober\.$/);
+  });
+
+  it("a steady week with a water measurement keeps the water in its sentence", async () => {
+    const w = fixture37("no-water");
+    const { container } = await show({ ...w, composition: { ...(w.composition as WeightComposition), waterPct: 55.1 } });
+    expect(lines(container)[0]).toMatch(/^Vet, spieren en vocht blijven gelijk\./);
   });
 
   it("owner-sparse (UNCLEAR): the water line is there with the value only", async () => {

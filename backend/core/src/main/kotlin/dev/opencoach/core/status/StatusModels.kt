@@ -1,8 +1,10 @@
 package dev.opencoach.core.status
 
 import dev.opencoach.core.body.BodyAnswer
-import dev.opencoach.core.body.BodyFlag
 import dev.opencoach.core.body.BodyKind
+import dev.opencoach.core.body.Spot
+import dev.opencoach.core.body.Usual
+import dev.opencoach.core.model.Availability
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.ClosedBy
@@ -10,8 +12,6 @@ import dev.opencoach.core.body.PartPatterns
 import dev.opencoach.core.call.Call
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.call.CallReason
-import dev.opencoach.core.call.SignVerdict
-import dev.opencoach.core.dashboard.DailyValue
 import dev.opencoach.core.dashboard.FactorRange
 import dev.opencoach.core.dashboard.Readiness
 import dev.opencoach.core.dashboard.TrendDirection
@@ -20,8 +20,11 @@ import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.dashboard.EffectMetric
 import dev.opencoach.core.insights.EffectPoint
 import dev.opencoach.core.insights.InsightCard
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.model.Vo2MaxSport
+import dev.opencoach.core.recovery.RecoveryMetric
+import dev.opencoach.core.recovery.RecoveryState
+import dev.opencoach.core.workout.Intensity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -32,29 +35,9 @@ enum class Phase { MORNING, AFTER_SESSION, EVENING }
 
 enum class NightStatus { IN, PENDING, MISSING }
 
-enum class AvailabilityStatus { OK, NOT_IN_YET, LEARNING, NO_DATA }
-
-enum class AvailabilityUnit { NIGHTS, DAYS }
-
-/** [have], [need] and [unit] are set exactly when [status] is LEARNING. */
-data class Availability(val status: AvailabilityStatus, val have: Int?, val need: Int?, val unit: AvailabilityUnit?) {
-    companion object {
-        val OK = Availability(AvailabilityStatus.OK, null, null, null)
-        val NOT_IN_YET = Availability(AvailabilityStatus.NOT_IN_YET, null, null, null)
-        val NO_DATA = Availability(AvailabilityStatus.NO_DATA, null, null, null)
-
-        fun learning(have: Int, need: Int, unit: AvailabilityUnit) =
-            Availability(AvailabilityStatus.LEARNING, have.coerceIn(0, need), need, unit)
-    }
-}
-
 enum class PerformingState { BUILDING, HOLDING, LOWER, MUCH_MORE, NO_TRAINING }
 
-enum class RecoveryState { RECOVERED, IN_PROGRESS, BEHIND }
-
 enum class SleepStressState { GOOD, NEARLY_ENOUGH, SHORT, RESTLESS, BUSY }
-
-enum class HealingState { NEW, IMPROVING, ON_TRACK, UNCHANGED, WORSE, SLOWER_THAN_USUAL, NEARLY_GONE }
 
 /** The lead's `state` when the domain is FEEL (ADR 0014 S8: ENERGY_LOW leads with `LOW`). */
 enum class FeelState { LOW }
@@ -62,8 +45,6 @@ enum class FeelState { LOW }
 enum class LeadDomain { RECOVERY, SLEEP_STRESS, PERFORMING, BODY, FEEL, NIGHT_PENDING, LEARNING, NONE }
 
 enum class Disagreement { NONE, FEEL_HIGHER, FEEL_LOWER }
-
-enum class Intensity { LIGHT, MODERATE, HARD, UNKNOWN }
 
 enum class AvoidBecause { LEVEL, PATTERN }
 
@@ -171,37 +152,6 @@ data class PerformingAnswer(
     val mix28d: Mix28d,
     /** ADR 0020 `performing.week`. */
     val week: WeekAnswer,
-)
-
-data class RecoveryMetric(
-    val metric: EffectMetric,
-    val value: Int?,
-    val range: FactorRange,
-    val sign: SignVerdict,
-    val off: Boolean,
-    val farOff: Boolean,
-    val last7: List<DailyValue>,
-)
-
-data class Usual(val low: Int, val median: Int, val high: Int, val episodes: Int)
-
-data class SpotDay(val date: LocalDate, val severity: BodySeverity?, val answer: BodyAnswer?)
-
-data class Spot(
-    val part: BodyPart,
-    val kind: BodyKind,
-    val severity: BodySeverity,
-    val onsetSeverity: BodySeverity,
-    val since: LocalDate,
-    val day: Int,
-    val lastEntryDate: LocalDate,
-    val trend: BodyAnswer?,
-    val healingState: HealingState,
-    val usual: Usual?,
-    val earlierEpisodes: Int,
-    val answeredToday: Boolean,
-    val days: List<SpotDay>,
-    val flags: List<BodyFlag>,
 )
 
 data class RecoveryAnswer(

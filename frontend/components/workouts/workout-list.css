@@ -47,4 +47,4 @@
 .wl-door b { display: block; font-size: var(--fs-title); font-weight: 600; }
 .wl-door small { display: block; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
 .wl-door:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.wl-door .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.wl-door .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }

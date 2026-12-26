@@ -1,0 +1,1 @@
+{ "$extends": "_base/GET_weight.json", "$merge": { "goalKg": 84.5, "goalSource": "PROFILE", "toGoalKg": 0.3, "goalReached": false } }

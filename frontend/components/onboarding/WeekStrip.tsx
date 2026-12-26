@@ -4,7 +4,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useT } from "@/components/i18n/LangProvider";
 import Link from "next/link";
 import { getConnection, getSyncStatus, triggerSync, type ConnectionState, type GarminMode, type SyncStatus } from "@/lib/api";
-import { stripState, type Strip } from "@/lib/onboarding";
+import { nb } from "@/lib/food";
+import { neverFetched, stripState, type Strip } from "@/lib/onboarding";
 import "./strip.css";
 
 /** The existing sync-status read, polled while the first sync runs (no new endpoint, no second poll rhythm: 5 s). */
@@ -36,6 +37,9 @@ export function useFirstSync(
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [sawDone, setSawDone] = useState(sessionSawDone);
   const wasActive = useRef(false);
+  const wasRunning = useRef(false);
+  /** R22: beats still owed after the strip's button started a run that the status does not show yet. */
+  const armed = useRef(0);
   const lastDays = useRef<number | null>(null);
   const failures = useRef(0);
   const live = useRef(true);
@@ -61,7 +65,9 @@ export function useFirstSync(
       if (s) {
         failures.current = 0;
         const b = s.backfill;
-        const changed = lastDays.current !== null && b != null && (b.daysWithData !== lastDays.current || (wasActive.current && !b.active));
+        // R22: a run the person started with the strip's button ends too (the first sync need not be active): Vandaag reads again
+        const runEnded = wasRunning.current && !s.running;
+        const changed = runEnded || (lastDays.current !== null && b != null && (b.daysWithData !== lastDays.current || (wasActive.current && !b.active)));
         if (changed) {
           try {
             await progress.current?.();
@@ -77,7 +83,15 @@ export function useFirstSync(
           setSawDone(true);
         }
         wasActive.current = !!b?.active;
-        if (b?.active) timer.current = setTimeout(() => void read(), STRIP_POLL_MS);
+        wasRunning.current = s.running;
+        // R22: polling also follows a run that is going (the strip's button started one), and waits a few beats for it to show
+        if (b?.active || s.running) {
+          armed.current = 0;
+          timer.current = setTimeout(() => void read(), STRIP_POLL_MS);
+        } else if (armed.current > 0) {
+          armed.current -= 1;
+          timer.current = setTimeout(() => void read(), STRIP_POLL_MS);
+        }
       } else {
         const wait = STRIP_BACKOFF_MS[failures.current];
         failures.current += 1;
@@ -93,7 +107,14 @@ export function useFirstSync(
   }, [enabled, pushed]);
 
   if (pushed) return { status: pushed.status, sawDone: false, reread: () => Promise.resolve() };
-  return { status, sawDone, reread: () => run.current() };
+  return {
+    status,
+    sawDone,
+    reread: () => {
+      armed.current = 3;
+      return run.current();
+    },
+  };
 }
 
 /**
@@ -102,12 +123,30 @@ export function useFirstSync(
  * only at `strip.sub.known` and `strip.done` through a separate status node. `strip.failed` and `strip.noKey` carry one
  * Plain button each (retry / connect).
  */
-export function WeekStrip({ mode, where, status, sawDone = false, onConnect, onRetried }: { mode: GarminMode; where: "flow" | "today"; status: SyncStatus | null; sawDone?: boolean; onConnect?: () => void; onRetried?: () => void }) {
+export function WeekStrip({
+  mode,
+  where,
+  status,
+  sawDone = false,
+  lastSyncedAt,
+  onConnect,
+  onRetried,
+}: {
+  mode: GarminMode;
+  where: "flow" | "today";
+  status: SyncStatus | null;
+  sawDone?: boolean;
+  /** Vandaag (R22): `Status.lastSyncedAt`; null with the first sync not active draws the strip. Absent in the flow. */
+  lastSyncedAt?: string | null;
+  onConnect?: () => void;
+  onRetried?: () => void;
+}) {
   const { onboarding, settings, status: st } = useT();
   const o = onboarding.words;
   const [retryNote, setRetryNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const strip: Strip | null = stripState(o, { mode, backfill: status?.backfill, running: status?.running ?? false, lastRun: status?.lastRun ?? null, where });
+  const never = where === "today" ? neverFetched({ mode, lastSyncedAt, status }) : null;
+  const strip: Strip | null = stripState(o, { mode, backfill: status?.backfill, running: status?.running ?? false, lastRun: status?.lastRun ?? null, where, never });
   // O5 V4 / E62: a failed run is explained by the key state (the existing connection read), never by the backend's error text
   const failed = strip?.kind === "failed";
   const [keyState, setKeyState] = useState<ConnectionState | null | undefined>(undefined); // undefined = not read yet, null = the read failed (R3 NIT 3)
@@ -129,7 +168,7 @@ export function WeekStrip({ mode, where, status, sawDone = false, onConnect, onR
     strip.sub = keyState === "INVALID" ? settings.connection.invalidKey : keyState === "EXPIRED" ? settings.connection.expiredKey : null;
   }
   // Vandaag: while the first sync is active, or (done) only in the session that saw it finish
-  if (where === "today" && mode === "CONNECTED" && !(status?.backfill?.active || (sawDone && strip.kind === "done"))) return null;
+  if (where === "today" && mode === "CONNECTED" && !(status?.backfill?.active || never || (sawDone && strip.kind === "done"))) return null;
 
   async function retry() {
     setBusy(true);
@@ -157,7 +196,7 @@ export function WeekStrip({ mode, where, status, sawDone = false, onConnect, onR
           ))}
         </div>
       )}
-      <p className="ob-strip-line">{strip.line}</p>
+      <p className="ob-strip-line">{nb(strip.line)}</p>
       {strip.sub && <p className="ob-strip-sub">{strip.sub}</p>}
       {keyBad &&
         (onConnect ? (
@@ -171,7 +210,12 @@ export function WeekStrip({ mode, where, status, sawDone = false, onConnect, onR
         ))}
       {failed && !keyBad && keyState !== undefined && (
         <button type="button" className="wk-textbtn ob-plain" disabled={busy} onClick={() => void retry()}>
-          {o["strip.retry"]}
+          {busy ? st.fetch.busy : o["strip.retry"]}
+        </button>
+      )}
+      {strip.kind === "waiting" && (
+        <button type="button" className="wk-textbtn ob-plain" disabled={busy || !!status?.running} onClick={() => void retry()}>
+          {busy || status?.running ? st.fetch.busy : o["strip.retry"]}
         </button>
       )}
       {strip.kind === "noKey" && onConnect && (

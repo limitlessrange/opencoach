@@ -1,7 +1,7 @@
 package dev.opencoach.core.fitness
 
+import dev.opencoach.core.fitness.port.Vo2Point
 import dev.opencoach.core.model.Vo2MaxSport
-import dev.opencoach.core.port.Vo2Point
 import java.time.LocalDate
 
 /** ADR 0014 S22, shared by the status fitness card and the weekly verdict (ADR 0020). */

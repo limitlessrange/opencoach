@@ -1,15 +1,16 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.insights.InsightsService
-import dev.opencoach.core.insights.port.EffectDayQueries
+import dev.opencoach.core.effect.port.EffectDayQueries
 import dev.opencoach.core.journal.InsightsPageService
 import dev.opencoach.core.journal.JournalInsightsService
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.journal.StretchingJournal
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.JournalRepository
-import dev.opencoach.core.insights.port.InsightsQueries
+import dev.opencoach.core.effect.port.InsightsQueries
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock

@@ -1,9 +1,9 @@
 package dev.opencoach.core.food
 
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.WorkoutStatus
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
 import dev.opencoach.core.workout.WorkoutActivity
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test

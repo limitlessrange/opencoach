@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,10 +25,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.ui.platform.Haptics
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 
 /** Test tag of the toggle of ISO weekday [iso] (1 = Monday) in a [GcDayToggles]. */
 fun dayToggleTag(iso: Int): String = "day-toggle-$iso"
@@ -52,21 +51,26 @@ fun GcDayToggles(
 ) {
     val c = Gc.colors
     if (Gc.a11y.accessibilitySize) {
-        Column(modifier.fillMaxWidth().clip(Gc.shapes.panel).background(c.surface)) {
+        BoxWithConstraints(modifier.fillMaxWidth()) {
+        // The seven names in one size, that of the longest.
+        val name = fittedTogether(spoken, Gc.type.body, maxWidth - Gc.spacing.panel * 2 - rowTickRoom())
+        Column(Modifier.fillMaxWidth().clip(Gc.shapes.panel).background(c.surface)) {
             (1..7).forEach { iso ->
                 if (iso > 1) Hairline(Modifier.padding(horizontal = Gc.spacing.panel))
                 val on = iso in selected
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = Gc.spacing.row).testTag(dayToggleTag(iso))
+                        .gcFocusRing(shape = Gc.shapes.panel)
                         .toggleable(value = on, role = Role.Checkbox) { Haptics.selection(); onToggle(iso) }
                         .clearAndSetSemantics { contentDescription = spoken[iso - 1]; role = Role.Checkbox; toggleableState = if (on) ToggleableState.On else ToggleableState.Off }
                         .padding(horizontal = Gc.spacing.panel),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(spoken[iso - 1], style = Gc.type.body, color = c.ink, modifier = Modifier.weight(1f))
-                    if (on) Text("✓", style = Gc.type.body.copy(fontWeight = FontWeight(640)), color = c.ink)
+                    Text(spoken[iso - 1], style = name, color = c.ink, modifier = Modifier.weight(1f).padding(end = ROW_TICK_GAP))
+                    RowTick(on)
                 }
             }
+        }
         }
         return
     }
@@ -83,15 +87,12 @@ fun GcDayToggles(
                                 .clip(KnobShape)
                                 .background(if (on) sel.fill else sel.track)
                                 .border(BorderStroke(1.dp, if (on) c.edge else c.hair), KnobShape)
+                                .gcFocusRing(shape = KnobShape)
                                 .toggleable(value = on, role = Role.Checkbox) { Haptics.selection(); onToggle(iso) }
                                 .clearAndSetSemantics { contentDescription = spoken[iso - 1]; role = Role.Checkbox; toggleableState = if (on) ToggleableState.On else ToggleableState.Off },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                if (on) "✓ ${cells[iso - 1]}" else cells[iso - 1],
-                                style = Gc.type.subhead.copy(fontWeight = FontWeight(if (on) 640 else 440)),
-                                color = if (on) c.ink else c.ink2, textAlign = TextAlign.Center,
-                            )
+                            TickedWord(cells[iso - 1], on, Gc.type.subhead.copy(fontWeight = FontWeight(if (on) 640 else 440)).inShape(), if (on) c.ink else c.ink2)
                         }
                     }
                     // A short last row keeps the cell width of the full ones (no stretch, nothing moves).

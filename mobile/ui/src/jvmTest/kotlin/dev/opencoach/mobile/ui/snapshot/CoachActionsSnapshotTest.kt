@@ -21,6 +21,7 @@ import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.ui.screens.plan.CoachChatScreen
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcTheme
+import dev.opencoach.mobile.ui.theme.PlatformA11y
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -79,7 +80,7 @@ class CoachActionsSnapshotTest {
     )
 
     @OptIn(ExperimentalComposeUiApi::class)
-    private fun render(state: String, api: OpenCoachApi, tap: Boolean = false): List<File> = variants.map { v ->
+    private fun render(state: String, api: OpenCoachApi, tap: Boolean = false, shown: List<Variant> = variants): List<File> = shown.map { v ->
         val scene = ImageComposeScene((v.width * 2f).toInt(), (v.height * 2f).toInt(), Density(2f)) {
             val regular = v.width >= 700
             val scope = rememberCoroutineScope()
@@ -88,7 +89,7 @@ class CoachActionsSnapshotTest {
                 stores.chat.open()
                 if (tap) { delay(300); stores.chat.acceptAction(7) }
             }
-            GcTheme(regular = regular, darkOverride = v.dark) {
+            GcTheme(regular = regular, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else null) {
                 CompositionLocalProvider(LocalLang provides Lang.NL, LocalRegular provides regular, LocalBottomClearance provides 16.dp) {
                     Box(Modifier.fillMaxSize().background(Gc.colors.bg)) { CoachChatScreen(stores.chat, stores.plan, stores.coach, onBack = null, onOpenSettings = {}) }
                 }
@@ -125,6 +126,11 @@ class CoachActionsSnapshotTest {
     @Test
     fun `a done card shows the check line and no buttons`() =
         check(render("done", api("DONE", "Toegevoegd bij ontbijt.", noPost)))
+
+    /** #323: the typed "✓ " of the done line is the drawn tick at the largest text size, on the line's first line (it wraps there). */
+    @Test
+    fun `a done card at the largest text size shows its drawn check on the first line`() =
+        check(render("done", api("DONE", "Toegevoegd bij ontbijt.", noPost), shown = listOf(Variant("393-ax5", 393, 2600, ax5 = true))))
 
     @Test
     fun `a dismissed card shows its text and no buttons`() =

@@ -21,4 +21,9 @@ data class CoachNote(
     val partOfDay: NotePartOfDay? = null,
     val text: String? = null,
     val writtenAt: String? = null,
+    val feelAsk: NoteFeelAsk? = null,
 )
+
+/** ADR 0027 N8: the note asks how this workout went and nobody has answered yet; the two answers stand under it. */
+@Serializable
+data class NoteFeelAsk(val activityId: Long)

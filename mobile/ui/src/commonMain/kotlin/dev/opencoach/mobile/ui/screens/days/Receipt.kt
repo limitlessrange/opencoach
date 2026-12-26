@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -21,11 +21,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
+import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -49,7 +49,9 @@ import dev.opencoach.mobile.ui.components.MetricMark
 import dev.opencoach.mobile.ui.components.Numeral
 import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.WarmingUp
+import dev.opencoach.mobile.ui.components.atFirstLine
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.theme.Gc
 
 // The readiness receipt (§7 ReadinessReceipt, must-fix 7; mock `day`): takeaway → score + band word/range → written sum
@@ -83,7 +85,12 @@ fun ReadinessReceipt(day: DashboardDay, today: Boolean) {
             Text(DaysText.receiptTakeaway(r, lang), style = Gc.type.takeaway, color = c.ink)
             if (hasScore) {
                 val band = r.band ?: ReadinessBand.UNKNOWN
-                Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s12), verticalAlignment = Alignment.Top) {
+                // At an accessibility size the word and its range stand under the score (#323): beside it the "/100" fell off the line.
+                if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(top = Gc.spacing.s12)) {
+                    Numeral(formatNumber(r.score, lang), d.outOf100, Gc.type.score)
+                    Text(lang.dict.day.band[band] ?: "", style = Gc.type.title3, color = c.ink)
+                    Text(d.bandRange[band] ?: "", style = Gc.type.subheadRegular, color = c.ink2)
+                } else Row(Modifier.fillMaxWidth().padding(top = Gc.spacing.s12), verticalAlignment = Alignment.Top) {
                     Numeral(formatNumber(r.score, lang), d.outOf100, Gc.type.score, Modifier.weight(1f))
                     Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(top = 6.dp)) {
                         Text(lang.dict.day.band[band] ?: "", style = Gc.type.title3, color = c.ink)
@@ -118,7 +125,10 @@ fun ReadinessReceipt(day: DashboardDay, today: Boolean) {
         }
         if (hasScore) {
             Canvas(Modifier.fillMaxWidth().height(2.dp)) { drawRect(c.ink) }
-            Row(Modifier.fillMaxWidth().padding(Gc.spacing.panel), verticalAlignment = Alignment.CenterVertically) {
+            if (Gc.a11y.accessibilitySize) Column(Modifier.fillMaxWidth().padding(Gc.spacing.panel)) {
+                Text(d.togetherLabel, style = Gc.type.bodyStrong, color = c.ink)
+                Numeral(formatNumber(r.score, lang), d.ofHundred, numeralStyle(Gc.type.title3))
+            } else Row(Modifier.fillMaxWidth().padding(Gc.spacing.panel), verticalAlignment = Alignment.CenterVertically) {
                 Text(d.togetherLabel, style = Gc.type.bodyStrong, color = c.ink, modifier = Modifier.weight(1f))
                 Numeral(formatNumber(r.score, lang), d.ofHundred, numeralStyle(Gc.type.title3))
             }
@@ -142,7 +152,11 @@ private fun FactorRow(line: FactorLine, open: Boolean, onToggle: () -> Unit) {
     val ax = Gc.a11y.accessibilitySize
     val scaleMin = minOf(center - half, (v ?: center) - half * 0.1)
     val scaleMax = maxOf(center + half, (v ?: center) + half * 0.1)
-    Column(Modifier.fillMaxWidth().gcClickable(role = Role.Button, enabled = line.arithmetic != null, onClick = onToggle).padding(horizontal = Gc.spacing.panel, vertical = 4.dp)) {
+    val state = LocalLang.current.redesign[if (open) "disclosure.expanded" else "disclosure.collapsed"]
+    Column(
+        Modifier.fillMaxWidth().gcClickable(role = Role.Button, enabled = line.arithmetic != null, onClick = onToggle)
+            .semantics { if (line.arithmetic != null) stateDescription = state }.padding(horizontal = Gc.spacing.panel, vertical = 4.dp),
+    ) {
         BandRow(
             metric = metricOf(line.key),
             label = line.name,
@@ -162,13 +176,17 @@ private fun FactorRow(line: FactorLine, open: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** Rustig aan < 50 · Matig 50–74 · Gereed ≥ 75 on a 2 pt hair rule, the current band bold with an ink dot at the score. */
+/**
+ * Rustig aan < 50 · Matig 50–74 · Gereed ≥ 75 on a 2 pt hair rule, the current band bold with an ink dot at the score. VoiceOver says the
+ * three in one go (#304): no other text on the page says where the bands lie.
+ */
 @Composable
 private fun ThresholdScale(score: Double, current: ReadinessBand, modifier: Modifier = Modifier) {
     val lang = LocalLang.current
     val c = Gc.colors
     val bands = listOf(ReadinessBand.TAKE_IT_EASY to 50f, ReadinessBand.MODERATE to 25f, ReadinessBand.READY to 25f)
-    Column(modifier.fillMaxWidth().semantics { hideFromAccessibility() }) {
+    fun words(b: ReadinessBand) = "${lang.dict.day.band[b]} ${lang.days.bandRange[b]}"
+    Column(modifier.fillMaxWidth().spokenOnce(bands.joinToString(", ") { (b, _) -> words(b) })) {
         Canvas(Modifier.fillMaxWidth().height(12.dp)) {
             val gap = 4.dp.toPx()
             val usable = size.width - gap * 2
@@ -187,7 +205,7 @@ private fun ThresholdScale(score: Double, current: ReadinessBand, modifier: Modi
         fun label(b: ReadinessBand, modifier: Modifier, align: TextAlign) {
             val on = b == current
             Text(
-                "${lang.dict.day.band[b]} ${lang.days.bandRange[b]}",
+                words(b),
                 style = if (on) Gc.type.footnoteStrong else Gc.type.footnote,
                 color = if (on) c.ink else c.ink3,
                 textAlign = align,
@@ -238,7 +256,15 @@ internal fun ReceiptSlots(all: List<FactorLine>, legend: List<DaysText.LegendIte
             horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s16), verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             legend.forEach { item ->
-                Row(Modifier.semantics(mergeDescendants = true) { contentDescription = item.spoken }.testTag(ReceiptTags.LEGEND_ITEM), verticalAlignment = Alignment.CenterVertically) {
+                // At an accessibility size name and value are one text (#323): beside a long name the value had no room and stood digit under digit.
+                if (Gc.a11y.accessibilitySize) Row(Modifier.fillMaxWidth().testTag(ReceiptTags.LEGEND_ITEM).spokenOnce(item.spoken)) {
+                    MetricMark(metricOf(item.key), Modifier.atFirstLine(Gc.type.footnote, 12.dp), size = 10.dp)
+                    val value = numeralStyle(Gc.type.footnoteStrong).toSpanStyle().copy(color = c.ink)
+                    Text(
+                        buildAnnotatedString { append(item.name + " "); withStyle(value) { append(item.valueText) } },
+                        style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(start = 8.dp).weight(1f).testTag(ReceiptTags.LEGEND_TEXT),
+                    )
+                } else Row(Modifier.testTag(ReceiptTags.LEGEND_ITEM).spokenOnce(item.spoken), verticalAlignment = Alignment.CenterVertically) {
                     MetricMark(metricOf(item.key), size = 10.dp)
                     Spacer(Modifier.width(4.dp))
                     Text(item.name + " ", style = Gc.type.footnote, color = c.ink2)
@@ -253,4 +279,6 @@ internal fun ReceiptSlots(all: List<FactorLine>, legend: List<DaysText.LegendIte
 internal object ReceiptTags {
     const val LEGEND = "receipt.legend"
     const val LEGEND_ITEM = "receipt.legend.item"
+    /** The name with its value, at an accessibility size only. */
+    const val LEGEND_TEXT = "receipt.legend.text"
 }

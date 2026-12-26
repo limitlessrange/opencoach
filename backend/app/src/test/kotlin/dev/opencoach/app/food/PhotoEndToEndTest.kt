@@ -16,11 +16,11 @@ import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
 import dev.opencoach.app.week.SwitchableModels
 import dev.opencoach.core.coach.FakeLanguageModel
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ToolCall
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ToolCall
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.garmin.ApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
@@ -352,7 +352,7 @@ class PhotoEndToEndTest {
     }
 
     @Test
-    fun `a body above 2_5 MB on either route is 400 PHOTO_INVALID before anything is read, other routes keep their limit`() {
+    fun `a body above 2_5 MB on either route is 400 PHOTO_INVALID before anything is read, every other route has the ordinary limit of 1 MB, 413 BODY_TOO_LARGE (ADR 0048 R3)`() {
         val model = FakeLanguageModel { _, _ -> answer("{}") }
         models.model = model
         val huge = photoJson(data = "A".repeat(PHOTO_BODY_OVER))
@@ -360,8 +360,10 @@ class PhotoEndToEndTest {
         assertThat(estimate(text = "brood", photo = huge).also { assertThat(code(it)).isEqualTo("PHOTO_INVALID") }.status).isEqualTo(400)
         assertThat(say("hoi", huge).also { assertThat(code(it)).isEqualTo("PHOTO_INVALID") }.status).isEqualTo(400)
         assertThat(model.requests).isEmpty()
-        // a route that is not one of the two is not limited by this filter (it fails on its own rules, not with PHOTO_INVALID)
+        // any other route has the ordinary limit (ADR 0048 R3), through the real filter chain: 413, not PHOTO_INVALID
         val other = call("POST", "/api/food/entries", """{"date":"2026-11-29","slot":"SNACK","source":"QUICK","kcal":100,"name":${MiniJson.quote("x".repeat(PHOTO_BODY_OVER))}}""")
+        assertThat(other.status).describedAs(other.contentAsString).isEqualTo(413)
+        assertThat(code(other)).isEqualTo("BODY_TOO_LARGE")
         assertThat(other.contentAsString).doesNotContain("PHOTO_INVALID")
     }
 

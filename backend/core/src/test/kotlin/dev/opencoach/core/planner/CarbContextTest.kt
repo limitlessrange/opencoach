@@ -1,10 +1,18 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.chat.ChatPrompts
+import dev.opencoach.core.chat.DailyNotePrompts
+import dev.opencoach.core.chat.PartOfDay
 import dev.opencoach.core.food.DayClass
 import dev.opencoach.core.food.ExpenditureSource
 import dev.opencoach.core.food.NutritionFacts
 import dev.opencoach.core.json.MiniJson
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.FixedSession
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.weight.port.WeightReading

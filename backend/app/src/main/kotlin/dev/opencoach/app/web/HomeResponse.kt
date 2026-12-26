@@ -6,8 +6,8 @@ import dev.opencoach.core.body.PartPatterns
 import dev.opencoach.core.body.PatternObservation
 import dev.opencoach.core.call.Call
 import dev.opencoach.core.call.CallReason
-import dev.opencoach.core.call.RecoverySign
 import dev.opencoach.core.home.Home
+import dev.opencoach.core.recovery.RecoverySign
 import java.time.Instant
 import java.time.LocalDate
 

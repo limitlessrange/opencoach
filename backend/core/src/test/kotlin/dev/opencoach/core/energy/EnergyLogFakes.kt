@@ -2,12 +2,12 @@ package dev.opencoach.core.energy
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.bodycoach.DirectTransactions
+import dev.opencoach.core.energy.port.BatteryRepository
+import dev.opencoach.core.energy.port.EnergyCategoryRepository
+import dev.opencoach.core.energy.port.EnergyMomentRepository
+import dev.opencoach.core.energy.port.FatigueCheckRepository
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.FakeEnergySettingsRepository
-import dev.opencoach.core.port.BatteryRepository
-import dev.opencoach.core.port.EnergyCategoryRepository
-import dev.opencoach.core.port.EnergyMomentRepository
-import dev.opencoach.core.port.FatigueCheckRepository
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate

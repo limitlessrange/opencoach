@@ -4,7 +4,12 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.call.CallReason
 import dev.opencoach.core.call.ReasonCode
+import dev.opencoach.core.chat.ChatPrompts
+import dev.opencoach.core.chat.DailyNotePrompts
+import dev.opencoach.core.chat.PartOfDay
+import dev.opencoach.core.chat.ServiceCoachReads
 import dev.opencoach.core.dashboard.EffectMetric
+import dev.opencoach.core.profile.CoachProfile
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.entry
 import org.junit.jupiter.api.Test

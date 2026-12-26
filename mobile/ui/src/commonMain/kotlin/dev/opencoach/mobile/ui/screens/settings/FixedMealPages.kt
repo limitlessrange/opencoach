@@ -22,13 +22,14 @@ import androidx.compose.ui.text.font.FontWeight
 import dev.opencoach.mobile.i18n.food
 import dev.opencoach.mobile.text.FixedMealItems
 import dev.opencoach.mobile.ui.components.gcClickable
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,8 @@ object FixedMealTags {
     const val ITEMS_TOTAL = "fixedMeal.items.total"
     /** ADR 0022 F34.6: under an item, "Laat de coach schatten", the line `food.entry.estimated` after a fill and the refusal's line (by the item's key). */
     const val ITEM_LINK_PREFIX = "fixedMeal.item.estimate."
+    /** The line with an item's calories and macros, beside or under its amount field. */
+    const val ITEM_PARTS_PREFIX = "fixedMeal.item.parts."
     const val ITEM_ESTIMATED_PREFIX = "fixedMeal.item.estimated."
     const val ITEM_PROBLEM_PREFIX = "fixedMeal.item.problem."
 }
@@ -178,7 +181,7 @@ private fun ColumnScope.FixedItemsSection(form: FixedMealForm, rows: List<FixedM
         Text(r.opened.name, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
         val unitWord = FoodText.unitWord(unit, lang)
         androidx.compose.foundation.layout.FlowRow(
-            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp),
             maxItemsInEachRow = if (ax) 1 else Int.MAX_VALUE,
         ) {
             // The label is not drawn (the name above is the head); the screen reader says "{name}, Hoeveelheid" and the value with its unit.
@@ -195,7 +198,8 @@ private fun ColumnScope.FixedItemsSection(form: FixedMealForm, rows: List<FixedM
             )
             // F34.6a: the marker joins the item's line (never a line of its own); it shows whatever the coach's state.
             val parts = FixedMealItems.lineParts(FixedMealItems.previewParts(r.shown, lang), FixedMealItems.marker(r.opened, lang))
-            if (parts.isNotEmpty()) PartsLines(parts, Modifier.align(Alignment.CenterVertically).padding(horizontal = 4.dp))
+            // Its own 16 at the left, not a gap of the row: beside the field that is the gap, on a line under it the inset of the other lines (#190).
+            if (parts.isNotEmpty()) PartsLines(parts, Modifier.align(Alignment.CenterVertically).padding(start = 16.dp, end = 4.dp).testTag(FixedMealTags.ITEM_PARTS_PREFIX + r.key))
         }
         ItemEstimate(form, r, busy, focus, autoFill)
         // ADR 0042 row 22: the same NOVA control per item; a pick sets `{group, USER}`, Onbekend none; an amount edit keeps it.
@@ -204,7 +208,7 @@ private fun ColumnScope.FixedItemsSection(form: FixedMealForm, rows: List<FixedM
         dev.opencoach.mobile.ui.screens.food.MicrosItemBlock(FixedMealItems.microsAt(r.opened, r.amount.takeIf { r.ok }), "fixed.${r.key}", Modifier.padding(start = 16.dp))
         if (rows.size > 1) {
             val label = FixedMealItems.removeLabel(r.opened.name, lang)
-            Box(Modifier.padding(start = 16.dp).heightIn(min = 44.dp).testTag(FixedMealTags.ITEM_REMOVE_PREFIX + r.key).gcClickable(enabled = !saving, onClick = { form.removeItem(r.key) }), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.padding(start = 16.dp).heightIn(min = 44.dp).testTag(FixedMealTags.ITEM_REMOVE_PREFIX + r.key).gcClickable(role = Role.Button, enabled = !saving, onClick = { form.removeItem(r.key) }), contentAlignment = Alignment.CenterStart) {
                 Text(label, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)
             }
         }
@@ -221,7 +225,7 @@ private fun ColumnScope.FixedItemsSection(form: FixedMealForm, rows: List<FixedM
         val bold = Gc.type.subhead.copy(fontWeight = FontWeight(600))
         if (ax) androidx.compose.foundation.layout.Column(total) {
             Text(FixedMealItems.totalHead(lang), style = bold, color = Gc.colors.ink)
-            totalParts.forEach { Text(it, style = bold, color = Gc.colors.ink) }
+            totalParts.forEach { Text(FixedMealItems.stacked(it), style = bold, color = Gc.colors.ink) }
         } else Text(FixedMealItems.totalLine(rows.map { it.shown }, lang).orEmpty(), style = bold, color = Gc.colors.ink, modifier = total)
     }
 }
@@ -271,7 +275,7 @@ private fun ItemEstimate(form: FixedMealForm, r: FixedMealForm.ItemRow, busy: In
     r.problem?.let { FixedMealItems.problemWords(it, lang) }?.let { words ->
         dev.opencoach.mobile.ui.screens.food.Polite(
             words, Modifier.padding(start = 16.dp, top = 4.dp).testTag(FixedMealTags.ITEM_PROBLEM_PREFIX + r.key).focusRequester(problemFocus).focusable(),
-            Gc.type.footnote,
+            Gc.type.footnote, Gc.colors.ink2,
         )
     }
 }
@@ -279,7 +283,7 @@ private fun ItemEstimate(form: FixedMealForm, r: FixedMealForm.ItemRow, busy: In
 /** The preview of an item: one line of parts where it fits (the separators bound to the part before them), one part per line at an accessibility size. */
 @Composable
 private fun PartsLines(parts: List<String>, modifier: Modifier = Modifier) {
-    if (Gc.a11y.accessibilitySize) androidx.compose.foundation.layout.Column(modifier.padding(start = 12.dp)) {
-        parts.forEach { Text(it, style = Gc.type.footnote, color = Gc.colors.ink2) }
+    if (Gc.a11y.accessibilitySize) androidx.compose.foundation.layout.Column(modifier, verticalArrangement = dev.opencoach.mobile.ui.screens.food.PartGap) {
+        parts.forEach { Text(FixedMealItems.stacked(it), style = dev.opencoach.mobile.ui.screens.food.partStyle(Gc.type.footnote), color = Gc.colors.ink2) }
     } else Text(FixedMealItems.joined(parts), style = Gc.type.footnote, color = Gc.colors.ink2, modifier = modifier)
 }

@@ -1,11 +1,13 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.planner.OccurrenceService
+import dev.opencoach.core.planner.PlanItems
 import dev.opencoach.core.planner.WeekPlannerService
-import dev.opencoach.core.port.ManualWorkouts
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.workout.port.ManualWorkouts
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.planner.port.WeekPlanRepository
 import dev.opencoach.core.workout.ManualWorkoutService
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -25,5 +27,5 @@ class ManualWorkoutConfiguration {
         transactions: TransactionRunner,
         clock: Clock,
         sync: SyncProperties,
-    ) = ManualWorkoutService(workouts, modes, plans, planner, occurrences, transactions, clock, sync.zone)
+    ) = ManualWorkoutService(workouts, modes, PlanItems(plans, planner, occurrences), transactions, clock, sync.zone)
 }

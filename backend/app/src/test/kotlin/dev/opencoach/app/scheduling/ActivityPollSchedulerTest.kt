@@ -1,8 +1,7 @@
 package dev.opencoach.app.scheduling
 
 import dev.opencoach.app.auth.AuthProperties
-import dev.opencoach.app.config.SyncAvailabilityCheck
-import dev.opencoach.app.config.SyncProperties
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.sync.PollOutcome
 import dev.opencoach.core.sync.SyncAvailability
@@ -25,8 +24,11 @@ import org.springframework.core.env.MapPropertySource
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.springframework.core.io.ClassPathResource
+import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalTime
+import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -35,6 +37,7 @@ import java.util.concurrent.TimeUnit
 
 private val FIRST = UserId(7)
 private val SECOND = UserId(8)
+private val CLOCK: Clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)
 
 /**
  * ADR 0001 A1 (backlog N7), the scheduler's part: the poll follows each user's snapshot check on the 5-minute tick, a rate limit
@@ -62,7 +65,7 @@ class ActivityPollSchedulerTest {
 
     private fun scheduler() = SyncScheduler(
         syncService, SyncAvailabilityCheck { SyncAvailability.Enabled }, executor, SyncProperties(), users,
-        AuthProperties(enabled = true), coach, TargetSnapshotHook.NONE, pushes, energyPull = EnergyPullGate.NEVER,
+        AuthProperties(enabled = true), coach, TargetSnapshotHook.NONE, pushes, energyPull = EnergyPullGate.NEVER, clock = CLOCK,
     )
 
     private fun quietSnapshots() {
@@ -112,7 +115,7 @@ class ActivityPollSchedulerTest {
         val failing = SyncScheduler(
             syncService, SyncAvailabilityCheck { SyncAvailability.Enabled }, executor, SyncProperties(), users, AuthProperties(enabled = true),
             coach, TargetSnapshotHook.NONE, NotificationHook { error("push service hiccup") },
-            energyPull = EnergyPullGate.NEVER,
+            energyPull = EnergyPullGate.NEVER, clock = CLOCK,
         )
 
         failing.snapshotRun()

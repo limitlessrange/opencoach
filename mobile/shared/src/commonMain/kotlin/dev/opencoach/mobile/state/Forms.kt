@@ -23,7 +23,7 @@ enum class Slot { TOP, ADDRESS, LINK, TOKEN, KEY, MODEL, PRICE, USERNAME, PASSWO
 enum class Msg {
     NOT_SAVED, NETWORK, BACKEND_UNREACHABLE, SOMETHING_WRONG,
     INVALID_URL_FEED, INVALID_URL_MEALIE, INVALID_URL_MODEL, MEALIE_UNREACHABLE, MEALIE_TOKEN_REJECTED,
-    COACH_UNREACHABLE, COACH_KEY_REJECTED, MODEL_REQUIRED, PRICE_BOTH, PRICE_INVALID, KEY_REQUIRED, KEY_NEEDED, COACH_UNREACHABLE_PERPLEXITY, SECRETS_MISSING,
+    COACH_UNREACHABLE, COACH_KEY_REJECTED, MODEL_URL_REQUIRED, MODEL_REQUIRED, PRICE_BOTH, PRICE_INVALID, KEY_REQUIRED, KEY_NEEDED, COACH_UNREACHABLE_PERPLEXITY, SECRETS_MISSING,
     GARMIN_INVALID_FORMAT, GARMIN_KEY_REJECTED, GARMIN_UNREACHABLE,
     WRONG_CURRENT, WRONG_INITIAL, TOO_SHORT, TOO_LONG, MISMATCH, UNCHANGED, TOO_MANY, REFUSED,
     INVALID_USERNAME, USERNAME_TAKEN, INVALID_USER,
@@ -99,15 +99,17 @@ abstract class BaseForm(protected val scope: CoroutineScope) : SaveForm {
         preflight()?.let { _errors.value = it; return }
         _saving.value = true
         scope.launch {
-            val outcome = try {
-                attempt()
+            var outcome = FormOutcome.STAY
+            try {
+                outcome = attempt()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 fail(FormError(Slot.TOP, Msg.NOT_SAVED))
-                FormOutcome.STAY
             } finally {
                 clearSecrets()
+                // Before `saving` ends: a tap on a notification that waited for the save must not ask to throw away what was just saved (ADR 0050 A6).
+                if (outcome != FormOutcome.STAY) _dirty.value = false
                 _saving.value = false
             }
             if (outcome != FormOutcome.STAY) onDone()

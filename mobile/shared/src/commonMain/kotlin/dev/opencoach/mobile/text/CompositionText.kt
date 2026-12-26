@@ -40,7 +40,8 @@ object CompositionText {
         val c = r.composition ?: return null
         if (c.verdict !in KNOWN_VERDICTS) return null
         val t = lang.composition
-        val verdict = t["composition.verdict.${c.verdict}"]
+        // ADR 0036 D10: with nothing measured of the water, the steady sentence does not say that it holds steady
+        val verdict = t[if (c.verdict == CompositionVerdict.STEADY && c.waterPct == null) "composition.verdict.STEADY_NO_WATER" else "composition.verdict.${c.verdict}"]
         val known = direction != null && direction != WeightDirection.UNKNOWN
         // ADR 0036 section 5: an unknown verdict or course code draws no block; the known set is explicit, not a dictionary probe.
         if (c.course != null && c.course !in KNOWN_COURSES) return null

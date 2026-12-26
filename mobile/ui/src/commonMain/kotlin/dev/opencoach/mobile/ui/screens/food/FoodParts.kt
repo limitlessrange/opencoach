@@ -17,7 +17,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.gcIconSize
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
@@ -40,17 +42,21 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.testTag
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.platform.withGcIme
 import dev.opencoach.mobile.ui.components.spokenAs
+import dev.opencoach.mobile.ui.components.spokenWithoutTick
 import dev.opencoach.mobile.ui.components.GcLede
 import dev.opencoach.mobile.ui.components.GcSearchField
 import dev.opencoach.mobile.ui.components.GcToggleRow
@@ -82,6 +88,7 @@ import dev.opencoach.mobile.ui.screens.settings.FormTextField
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.SecondaryEdgeWidth
+import dev.opencoach.mobile.ui.theme.inShape
 import dev.opencoach.mobile.ui.theme.secondaryEdge
 import dev.opencoach.mobile.ui.theme.primaryFill
 import kotlinx.coroutines.flow.StateFlow
@@ -129,24 +136,42 @@ internal fun Foot(text: String, modifier: Modifier = Modifier, soft: Boolean = f
 
 /** A polite one-sentence line (a result, an error): announced, never a toast, never a tinted box. */
 @Composable
-internal fun Polite(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = Gc.type.subheadRegular) {
-    Text(text, style = style, color = Gc.colors.ink, modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite })
+internal fun Polite(text: String, modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = Gc.type.subheadRegular, color: androidx.compose.ui.graphics.Color = Gc.colors.ink) {
+    // A done line starts with a drawn "✓ ": the announcement says the words without it (#293), once here for every caller.
+    Text(text, style = style, color = color, modifier = modifier.spokenWithoutTick(text) { liveRegion = LiveRegionMode.Polite })
 }
+
+private const val BACK_ARROW = "‹"
+
+/** The tag of the chevron of a [Verb] that opens a block (a position test finds it by it). */
+internal const val VERB_CHEVRON_TAG = "verb-chevron"
 
 /** An ink 600 text verb, at least 44 pt high. [expanded] (null = it opens nothing in place) draws the disclosure chevron after the words. */
 @Composable
 internal fun Verb(
     text: String, modifier: Modifier = Modifier, enabled: Boolean = true, spoken: String? = null, expanded: Boolean? = null,
-    color: androidx.compose.ui.graphics.Color = Gc.colors.ink, onClick: () -> Unit,
+    color: androidx.compose.ui.graphics.Color = Gc.colors.ink,
+    /** The plain verb of a pair with a control in a shape ("Niet gegeten" above "Gegeten"): at an accessibility size no larger than the words in that shape (system.md 15.2). */
+    inShape: Boolean = false,
+    onClick: () -> Unit,
 ) {
-    Row(
-        modifier.heightIn(min = 44.dp).gcClickable(enabled = enabled, onClick = onClick)
-            .then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken; role = androidx.compose.ui.semantics.Role.Button } else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = color, modifier = Modifier.weight(1f, fill = false))
-        if (expanded != null) Icon(if (expanded) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = color, modifier = Modifier.padding(start = 4.dp).size(if (Gc.a11y.accessibilitySize) 28.dp else 18.dp))
+    val state = expanded?.let { LocalLang.current.redesign[if (it) "disclosure.expanded" else "disclosure.collapsed"] }
+    val row = modifier.heightIn(min = 44.dp).gcClickable(role = Role.Button, enabled = enabled, onClick = onClick)
+        .then(if (spoken != null) Modifier.clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (state != null) stateDescription = state } else Modifier)
+        .then(if (state != null && spoken == null) Modifier.semantics { stateDescription = state } else Modifier)
+    val style = Gc.type.subhead.let { if (inShape) it.inShape() else it }.copy(fontWeight = FontWeight(600))
+    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        // A back verb "‹ Beschrijven" is the one back part of the app ([BackText]): arrow and word are one text once text is larger, so the arrow never
+        // stands alone above its word.
+        if (text.startsWith(BACK_ARROW + " ")) dev.opencoach.mobile.ui.components.BackText(text, Modifier.weight(1f, fill = false), style, color)
+        else Text(text, style = style, color = color, modifier = Modifier.weight(1f, fill = false))
+        // The chevron stands at the FIRST line of words that wrap at an accessibility size (#323, review 5).
+        if (expanded != null) Icon(
+            if (expanded) GcIcons.ChevronUp else GcIcons.ChevronDown, contentDescription = null, tint = color, modifier = Modifier.padding(start = 4.dp).atFirstLine(style, gcIconSize(18.dp)).size(gcIconSize(18.dp)).testTag(VERB_CHEVRON_TAG),
+        )
     }
+    // A verb with a chevron is a disclosure row: at an accessibility size the pair stands in the middle of the row's height, the chevron at the first line.
+    if (expanded != null) dev.opencoach.mobile.ui.components.DisclosureRow(row, content) else Row(row, verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
 /** The shared [Lede] of a day or a target on [GcLede]: its tail arrives without its leading space. */
@@ -302,13 +327,15 @@ internal fun SearchField(
     focusKey: Int = 0,
     /** False when the scan button sits beside the field: the keyboard's search key submits (food.md 4.4, F6 review). */
     showSubmit: Boolean = true,
+    /** What a screen reader calls the field, when the hint on the screen is a shorter one. */
+    spokenName: String = placeholder,
 ) {
     // The shared search field (R19); the "Zoek" verb is its trailing slot, and a submit dismisses the keyboard so results are not half under it.
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val submit = { focus.clearFocus(); onSubmit() }
     GcSearchField(
         flow, onChange, onSubmit, placeholder, modifier, loading = loading, focusKey = focusKey, glyph = false,
-        trailing = if (showSubmit) { { GcButton(submitLabel, submit, enabled = !loading, flush = false) } } else null,
+        trailing = if (showSubmit) { { GcButton(submitLabel, submit, enabled = !loading, flush = false) } } else null, spokenName = spokenName,
     )
 }
 
@@ -316,7 +343,7 @@ internal fun SearchField(
 @Composable
 internal fun OutlineIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(44.dp).clip(Gc.shapes.control).border(1.dp, Gc.colors.edge, Gc.shapes.control).gcClickable(onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(44.dp).clip(Gc.shapes.control).border(1.dp, Gc.colors.edge, Gc.shapes.control).gcClickable(role = Role.Button, shape = Gc.shapes.control, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = null, tint = Gc.colors.ink, modifier = Modifier.size(22.dp)) }
 }
@@ -336,7 +363,7 @@ internal fun androidx.compose.ui.text.TextStyle.hyphenated(): androidx.compose.u
 internal fun PickRow(title: String, second: String?, spoken: String, tag: String? = null, focus: FocusRequester? = null, onClick: () -> Unit) {
     val c = Gc.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(onClick = onClick)
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).then(if (focus != null) Modifier.focusRequester(focus) else Modifier).gcClickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; if (tag != null) testTag = tag }.padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -358,18 +385,18 @@ internal fun CommitCapsule(text: String, busy: Boolean, onClick: () -> Unit, mod
         if (busy) Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) { Spinner() }
         else if (outline) Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Gc.shapes.capsule).border(SecondaryEdgeWidth, c.secondaryEdge(enabled), Gc.shapes.capsule)
-                .gcClickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+                .gcClickable(role = Role.Button, enabled = enabled, shape = Gc.shapes.capsule, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
-        ) { Text(text, style = Gc.type.takeaway, color = c.ink, textAlign = TextAlign.Center) }
+        ) { Text(text, style = Gc.type.takeaway.inShape(), color = c.ink, textAlign = TextAlign.Center) }
         else {
             // V5-3 §2.5: no edge; the light Primary is a lighter ink while pressed (a disabled one: neither).
             val source = remember { MutableInteractionSource() }
             val pressed by source.collectIsPressedAsState()
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Gc.shapes.capsule).background(if (enabled) c.primaryFill(pressed) else c.surface2)
-                    .gcClickable(enabled = enabled, interactionSource = source, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
+                    .gcClickable(role = Role.Button, enabled = enabled, interactionSource = source, shape = Gc.shapes.capsule, ring = c.onAccent, onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(text, style = Gc.type.takeaway, color = if (enabled) c.onAccent else c.ink3, textAlign = TextAlign.Center) }
+            ) { Text(text, style = Gc.type.takeaway.inShape(), color = if (enabled) c.onAccent else c.ink3, textAlign = TextAlign.Center) }
         }
     }
 }

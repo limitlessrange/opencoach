@@ -64,8 +64,8 @@ class ToggleRowAx5Test {
     }
 
     /**
-     * D81 §4 (N4): in a column too narrow for "binnengekomen" at AX5 the word breaks only at its curated point (binnen·gekomen, a soft
-     * hyphen at display time), and the text read out stays the dictionary string.
+     * D81 §4 (N4), #77: in a column too narrow for "binnengekomen" at AX5 the word breaks only at its curated point (binnen·gekomen, a drawn
+     * "-" at display time), and the text read out stays the dictionary string.
      */
     @Test
     fun `at AX5 binnengekomen breaks only at its curated point and is read whole`() = runDesktopComposeUiTest(393, 1600) {
@@ -75,13 +75,13 @@ class ToggleRowAx5Test {
             }
         }
         waitForIdle()
-        val shy = dev.opencoach.mobile.text.SoftHyphens.SHY
+        val drawn = dev.opencoach.mobile.text.TextFit.DRAWN // the sign itself and the soft hyphen (#77)
         val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
         // Found by the dictionary string: the semantics text carries no soft hyphen.
         assertTrue(onNode(hasText(headline), useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) == true)
         val l = layouts.single()
         val lines = (0 until l.lineCount).map { l.layoutInput.text.text.substring(l.getLineStart(it), l.getLineEnd(it)) }
-        assertEquals(listOf("Training", "binnen$shy", "gekomen"), lines.map { it.trim() }, "binnen·gekomen: $lines")
+        assertEquals(listOf("Training", "binnen$drawn", "gekomen"), lines.map { it.trim() }, "binnen·gekomen: $lines")
     }
 
     @Test

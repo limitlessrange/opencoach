@@ -21,11 +21,4 @@ class PackageCyclesTest {
 
         assertThat(PackageCycles.cyclic(dependencies)).containsExactly("a -> b", "b -> c", "c -> a")
     }
-
-    @Test
-    fun `the ratchet reports a new violation and a solved one, and nothing when the list is exact`() {
-        assertThat(Ratchet.problem(setOf("a -> b"), setOf("a -> b"), "fix")).isNull()
-        assertThat(Ratchet.problem(setOf("a -> b", "b -> c"), setOf("a -> b"), "Turn it around.")).contains("NEW", "Turn it around.", "b -> c").doesNotContain("a -> b", "SOLVED")
-        assertThat(Ratchet.problem(emptySet(), setOf("a -> b"), "fix")).contains("SOLVED", "a -> b").doesNotContain("NEW")
-    }
 }

@@ -167,7 +167,14 @@ object StrengthText {
     fun doorPreview(o: StrengthOverview?, lang: Lang): String? {
         o ?: return null
         val t = lang.strength
-        return if (o.advice.isEmpty()) (if (o.exercises.isEmpty()) null else t.doorNone) else t.doorOpen(o.advice.size)
+        // ADR 0048 R24 (#56): the door counts what the Kracht page's lede counts, the advice that is not a HOLD (the web's `heavierAdvice`);
+        // only holds is "Geen voorstel open".
+        val heavier = o.advice.count { it.kind != AdviceKind.HOLD }
+        return when {
+            heavier > 0 -> t.doorOpen(heavier)
+            o.advice.isNotEmpty() || o.exercises.isNotEmpty() -> t.doorNone
+            else -> null
+        }
     }
 
     // ---- Progress charts ----

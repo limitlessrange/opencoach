@@ -4,8 +4,8 @@ import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.bodycoach.ExerciseLibrary
 import dev.opencoach.core.bodycoach.Mappings
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.bodycoach.SuggestionMode
-import dev.opencoach.core.planner.OpenSpot
 
 /** Why a workout was refused: [field] names the part (`name`, `minutes`, `steps`, `steps[2].reps`), [reason] the rule. Never a value. */
 class WorkoutIssue(val field: String, val reason: Reason) {

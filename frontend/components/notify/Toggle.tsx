@@ -18,7 +18,9 @@ export function Toggle({
   reason,
   checked,
   onChange,
+  disabled,
 }: {
+  disabled?: boolean;
   label: string;
   sub?: string;
   consequence?: { on: string; off: string };
@@ -59,7 +61,7 @@ export function Toggle({
           </span>
         )}
       </span>
-      <input type="checkbox" role="switch" className="nf-switch" checked={checked} aria-labelledby={head} aria-describedby={described || undefined} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" role="switch" className="nf-switch" checked={checked} disabled={disabled} aria-busy={disabled || undefined} aria-labelledby={head} aria-describedby={described || undefined} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }

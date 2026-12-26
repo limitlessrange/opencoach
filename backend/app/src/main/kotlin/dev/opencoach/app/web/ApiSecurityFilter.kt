@@ -53,9 +53,15 @@ class ApiSecurityFilter(properties: SecurityProperties) : OncePerRequestFilter()
         if (rejection == null) {
             chain.doFilter(request, response)
         } else {
-            log.warn("Rejected {} {}: {}", request.method, request.servletPath, rejection.rule)
+            log.warn("Rejected {} {}: {}", request.method, loggedPath(request), rejection.rule)
             writeProblem(response, rejection)
         }
+    }
+
+    /** The path for the log. The last part of an export download is a live ticket (ADR 0049): it never goes to a log, so that part is left off. */
+    private fun loggedPath(request: HttpServletRequest): String {
+        val path = request.servletPath + (request.pathInfo ?: "")
+        return if (path.startsWith("$EXPORT_DOWNLOAD_ROOT/")) EXPORT_DOWNLOAD_ROOT else path
     }
 
     private fun reject(request: HttpServletRequest): Rejection? {
@@ -109,6 +115,7 @@ class ApiSecurityFilter(properties: SecurityProperties) : OncePerRequestFilter()
 
     private companion object {
         const val API_ROOT = "/api"
+        const val EXPORT_DOWNLOAD_ROOT = "/api/account/export"
         val HOST_WITH_PORT = Regex("""(\[[0-9a-f:.]+]|[^:\[\]@/\\\s]+)(?::\d*)?""")
         val STATE_CHANGING = setOf("POST", "PUT", "PATCH", "DELETE")
         val WITH_BODY = setOf("POST", "PUT", "PATCH")

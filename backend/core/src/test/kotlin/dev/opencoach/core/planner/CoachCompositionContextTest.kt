@@ -1,6 +1,9 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.chat.ChatPrompts
+import dev.opencoach.core.chat.DailyNotePrompts
+import dev.opencoach.core.chat.PartOfDay
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.UserId
@@ -12,6 +15,7 @@ import dev.opencoach.core.onboarding.FakeFunctionsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
 import dev.opencoach.core.onboarding.FunctionDefaults
 import dev.opencoach.core.onboarding.StoredFunctions
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries

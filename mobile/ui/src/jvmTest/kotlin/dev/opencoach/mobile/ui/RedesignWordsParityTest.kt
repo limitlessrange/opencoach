@@ -38,20 +38,20 @@ class RedesignWordsParityTest {
     }
 
     @Test
-    fun `the words tables of ADR 0024 sections 6 and 4-3 and 4-5 are found and have their thirty rows`() {
+    fun `the words tables of ADR 0024 sections 6 and 4-3 and 4-5 are found and have all their rows`() {
         val rows = adrRows()
-        // 9 of section 6, 17 of section 4.3 (amended 2026-12-17: BL-263 and BL-264 added the all-spots, refused and hint words), 4 of section 4.5.
-        assertEquals(30, rows.size, "rows read: ${rows.keys}")
+        // 9 of section 6, 18 of section 4.3 (amended 2026-12-17: BL-263 and BL-264 added the all-spots, refused and hint words; 2026-12-24, #211: failedOffline), 4 of section 4.5.
+        assertEquals(31, rows.size, "rows read: ${rows.keys}")
         assertTrue(rows.containsKey("settings.adminGroup") && rows.containsKey("disclosure.collapsed"), "the first and the last row of section 6 must be read")
         assertTrue(rows.containsKey("disclosure.expanded"), "both disclosure rows of section 6 must be read")
         assertTrue(
             rows.keys.containsAll(
                 listOf(
                     "checkin.askCoach", "checkin.counts", "checkin.provisional", "checkin.saved", "checkin.savedProvisional", "checkin.savedShort", "checkin.moreSpot", "checkin.moreSpots",
-                    "checkin.allSpots", "checkin.allOnce", "checkin.allSaved", "checkin.allFailedOne", "checkin.allFailed", "checkin.failed", "checkin.refused", "checkin.alsoToday", "checkin.tapOther",
+                    "checkin.allSpots", "checkin.allOnce", "checkin.allSaved", "checkin.allFailedOne", "checkin.allFailed", "checkin.failed", "checkin.failedOffline", "checkin.refused", "checkin.alsoToday", "checkin.tapOther",
                 ),
             ),
-            "all seventeen rows of section 4.3 must be read",
+            "all eighteen rows of section 4.3 must be read",
         )
         assertFalse(rows.containsKey("checkin.self"), "the compact card and its word are gone")
         assertTrue(rows.keys.containsAll(listOf("today.goal.toGo", "today.goal.reached", "today.more", "today.more.sub")), "all four rows of section 4.5 must be read")

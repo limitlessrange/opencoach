@@ -15,9 +15,9 @@ import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.fitness.WeekVerdictRules
 import dev.opencoach.core.fitness.WeekVerdictService
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.model.DateRange
-import dev.opencoach.core.status.RecoveryRules
+import dev.opencoach.core.recovery.RecoveryRules
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.jdbc.core.simple.JdbcClient

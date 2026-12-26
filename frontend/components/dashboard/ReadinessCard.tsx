@@ -3,6 +3,7 @@ import { useT } from "@/components/i18n/LangProvider";
 import { BandRow } from "@/components/ui/BandRow";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { rangeWord } from "@/lib/range";
+import { keepRanges } from "@/lib/rangeText";
 import { FACTOR_METRIC } from "@/lib/v2";
 import { MetricMark } from "@/components/v2/Marks";
 
@@ -39,7 +40,7 @@ function referenceText(f: ReadinessFactor): string | null {
   const ref = T().day.factorRef;
   switch (f.key) {
     case "HRV":
-      return ref.balanced(formatNumber(r.balancedLow), formatNumber(r.balancedUpper));
+      return keepRanges(ref.balanced(formatNumber(r.balancedLow), formatNumber(r.balancedUpper)));
     case "RESTING_HR":
       return ref.average7(formatNumber(r.baseline7d, 1));
     case "LOAD":
@@ -196,7 +197,7 @@ export function ReadinessCard({ readiness, isToday }: { readiness: Readiness; /*
             <span className="ui-sr">{day.scoring.srReadiness}</span>
             <span className="day-bandword">
               <b>{day.band[band]}</b>
-              {v2.bandRange[band]}
+              {keepRanges(v2.bandRange[band])}
             </span>
           </p>
           <p className="day-wsum" data-testid="written-sum">
@@ -211,7 +212,7 @@ export function ReadinessCard({ readiness, isToday }: { readiness: Readiness; /*
             </span>
             <span className="day-thresh-labels">
               <span style={{ width: "50%" }}>{v2.thresholds.TAKE_IT_EASY}</span>
-              <span style={{ width: "25%" }}>{v2.thresholds.MODERATE}</span>
+              <span style={{ width: "25%" }}>{keepRanges(v2.thresholds.MODERATE)}</span>
               <span style={{ width: "25%" }}>{v2.thresholds.READY}</span>
             </span>
           </div>

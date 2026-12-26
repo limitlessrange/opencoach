@@ -507,6 +507,54 @@ class OnboardingStoreTest {
         assertFalse(store.sawDone.value)
     }
 
+    private fun idle(running: Boolean): String =
+        ApiJson.encodeToString(SyncStatus.serializer(), ApiJson.decodeFromString(SyncStatus.serializer(), Fixtures.adr33SyncStatusBackfill).copy(backfill = null, running = running))
+
+    @Test
+    fun `the poll goes on while a run is under way though the first sync is not active`() = runTest {
+        val server = Server(mapOf("GET /api/sync/status" to (200 to idle(running = true))))
+        var progress = 0
+        var round = 0
+        val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this), onProgress = { progress++ }) {
+            round++
+            if (round == 2) server.answers["GET /api/sync/status"] = 200 to idle(running = false)
+        }
+        store.poll()
+        assertEquals(3, server.count("GET /api/sync/status"), "two reads under way, one after the run ended")
+        assertEquals(1, progress, "the run ended: Vandaag reads its status again")
+    }
+
+    @Test
+    fun `an idle sync status ends the poll after one read`() = runTest {
+        val server = Server(mapOf("GET /api/sync/status" to (200 to idle(running = false))))
+        val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this))
+        store.poll()
+        assertEquals(1, server.count("GET /api/sync/status"))
+    }
+
+    @Test
+    fun `after Nu ophalen started a run the polling starts again while Vandaag shows the strip`() = runTest {
+        val server = Server(mapOf("POST /api/sync" to (200 to """{"result":"STARTED"}"""), "GET /api/sync/status" to (200 to idle(running = false))))
+        val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this))
+        store.setVisible("vandaag", true)
+        runCurrent()
+        assertFalse(store.polling, "the first read was idle: the poll ended")
+        server.answers["GET /api/sync/status"] = 200 to idle(running = true)
+        store.retry()
+        runCurrent()
+        assertTrue(store.polling, "the run is followed again")
+        store.setVisible("vandaag", false)
+    }
+
+    @Test
+    fun `Nu ophalen with no strip on show does not start a poll`() = runTest {
+        val server = Server(mapOf("POST /api/sync" to (200 to """{"result":"STARTED"}"""), "GET /api/sync/status" to (200 to idle(running = true))))
+        val store = dev.opencoach.mobile.state.FirstSyncStore(this, server.api(this))
+        store.retry()
+        advanceUntilIdle()
+        assertFalse(store.polling)
+    }
+
     @Test
     fun `Nu ophalen asks for a sync and reads again and 409 is a start`() = runTest {
         val server = Server(mapOf("POST /api/sync" to (409 to """{"code":"SYNC_ALREADY_RUNNING"}"""), "GET /api/sync/status" to (200 to status(active = true, complete = false))))

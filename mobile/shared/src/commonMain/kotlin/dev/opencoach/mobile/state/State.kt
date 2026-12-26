@@ -52,6 +52,12 @@ class Loader<T>(
     /** When the data on show was answered ([nowMs]); null = nothing answered yet. */
     private var answeredAtMs: Long? = null
 
+    /**
+     * A read that keeps the old data ([reload]'s keepOnError) was sent and no read has landed since: it failed, or [set] cancelled it. What is shown may
+     * be behind the server, however young it is. Only a landed read ends it: [set] often patches the old list with one answer (#285).
+     */
+    private var behind: Boolean = false
+
     /** How many reads have landed (an answer, never a failure that kept the old data): a caller tells "my read landed" from "my read failed" by this number. */
     var landings: Int = 0
         private set
@@ -65,10 +71,11 @@ class Loader<T>(
         val current = _state.value
         _state.value = if (current is LoadState.Data) current.copy(refreshing = true) else LoadState.Loading
         val started = stamp()
+        if (keepOnError) behind = true
         job = scope.launch {
             var landed: T? = null
             _state.value = try {
-                LoadState.Data(fetch().also { landed = it }).also { answeredAtMs = nowMs(); startedAt = started; landings++ }
+                LoadState.Data(fetch().also { landed = it }).also { answeredAtMs = nowMs(); startedAt = started; landings++; behind = false }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiException) {
@@ -102,12 +109,12 @@ class Loader<T>(
 
     /**
      * The soft read, for a tab appearing or the app coming back to the foreground: nothing when a read is already running (its
-     * answer is the one this call wanted) or when the data on show is younger than [maxAgeMs]; else a [reload].
+     * answer is the one this call wanted) or when the data on show is younger than [maxAgeMs]; else a [reload]. Young data whose refresh never
+     * landed ([behind]) is read again too (#285: a write that failed, then its read: the list missed what the server may have stored), and kept if that fails.
      */
     fun reloadIfStale(maxAgeMs: Long = Freshness.TAB_MS) {
         if (job?.isActive == true) return
-        if (!isStale(maxAgeMs)) return
-        reload()
+        if (isStale(maxAgeMs)) reload() else if (behind) reload(keepOnError = true)
     }
 
     /**

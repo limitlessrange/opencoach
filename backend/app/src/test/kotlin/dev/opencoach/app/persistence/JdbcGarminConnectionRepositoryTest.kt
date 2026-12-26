@@ -2,7 +2,6 @@ package dev.opencoach.app.persistence
 
 import dev.opencoach.app.support.testUser
 import dev.opencoach.app.connection.ConnectionMetadata
-import dev.opencoach.app.connection.JdbcGarminConnectionRepository
 import dev.opencoach.app.support.PersistenceTest
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy

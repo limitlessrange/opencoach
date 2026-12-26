@@ -1,9 +1,9 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.StrengthAdviceStateRepository
-import dev.opencoach.core.port.StrengthPinRepository
-import dev.opencoach.core.port.StrengthSettingsRepository
+import dev.opencoach.core.strength.port.StrengthAdviceStateRepository
+import dev.opencoach.core.strength.port.StrengthPinRepository
+import dev.opencoach.core.strength.port.StrengthSettingsRepository
 import dev.opencoach.core.strength.AdviceDecision
 import dev.opencoach.core.strength.ExerciseSettingValues
 import dev.opencoach.core.strength.Pin

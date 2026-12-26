@@ -44,7 +44,6 @@ val NlForms = FormDict(
         "garmin.err.MANAGED_BY_ENVIRONMENT" to "De sleutel wordt beheerd via de omgevingsvariabele GARMIN_PERSONAL_API_KEY en kan hier niet worden aangepast.",
         "garmin.err.KEY_REJECTED" to "Garmin heeft deze sleutel geweigerd",
         "garmin.err.GARMIN_UNREACHABLE" to "Garmin was niet bereikbaar, de sleutel is niet opgeslagen",
-        "form.unreachable" to "Kan de backend niet bereiken. Draait die wel?",
         "form.somethingWrong" to "Er ging iets mis. Probeer het zo nog eens.",
         "form.saving" to "Opslaan…",
         // auth.account
@@ -141,7 +140,6 @@ val EnForms = FormDict(
         "garmin.err.MANAGED_BY_ENVIRONMENT" to "The key is managed by the environment variable GARMIN_PERSONAL_API_KEY and cannot be changed here.",
         "garmin.err.KEY_REJECTED" to "Garmin rejected this key",
         "garmin.err.GARMIN_UNREACHABLE" to "Garmin could not be reached, the key was not saved",
-        "form.unreachable" to "Cannot reach the backend. Is it running?",
         "form.somethingWrong" to "Something went wrong. Try again in a moment.",
         "form.saving" to "Saving…",
         "account.changeTitle" to "Change password",

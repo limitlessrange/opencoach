@@ -11,6 +11,7 @@ import dev.opencoach.mobile.api.GarminMode
 import dev.opencoach.mobile.api.PaceCap
 import dev.opencoach.mobile.api.WeekBalance
 import dev.opencoach.mobile.api.WeightDirection
+import dev.opencoach.mobile.api.WeightGrip
 import dev.opencoach.mobile.api.WeightGripState
 import dev.opencoach.mobile.api.FoodDay
 import dev.opencoach.mobile.api.FoodEntry
@@ -1092,8 +1093,11 @@ object FoodText {
     }
 
     /** The word key of the grip line, null when there is none to show (F24). */
-    fun gripKey(target: FoodTarget?): String? = when (target?.weightGrip?.state) {
-        WeightGripState.SPARSE -> "target.grip.SPARSE"
+    fun gripKey(target: FoodTarget?): String? = target?.weightGrip.let { grip -> gripKey(grip) }
+
+    private fun gripKey(grip: WeightGrip?): String? = when (grip?.state) {
+        // ADR 0048 R16: `SHORT` says "weighing too short a time"; `FEW`, no reason and a word this app does not know keep today's sentence.
+        WeightGripState.SPARSE -> if (grip.reason == "SHORT") "target.grip.SPARSE.SHORT" else "target.grip.SPARSE"
         WeightGripState.NOISY -> "target.grip.NOISY"
         else -> null
     }

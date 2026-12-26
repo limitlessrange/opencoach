@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { rowLine, searchMeals } from "@/lib/savedMeals";
 import { amountText, capCodePoints, codePoints, defaultAmount, isBarcodeQuery, kcalN, nb, mealFirst, type MealRow, numField, recentInput, MAX_QUERY, MIN_QUERY } from "@/lib/food";
+import { spokenRange } from "@/lib/rangeText";
 import { ownMatches } from "@/lib/ownProducts";
 import { productLine } from "./AmountStep";
 import { usePortions } from "./usePortions";
@@ -279,7 +280,7 @@ export function SearchPane({
             <Chevron />
           </button>
           {plain && (
-            <button type="button" className="fa-plus" disabled={plusBusy !== null} aria-label={nb(f("food.recent.add", { name: r.name, amount }))} onClick={() => void plus(r, i)}>
+            <button type="button" className="fa-plus" disabled={plusBusy !== null} aria-label={spokenRange(nb(f("food.recent.add", { name: r.name, amount })))} onClick={() => void plus(r, i)}>
               {plusBusy === i ? <Spinner /> : <span aria-hidden="true">+</span>}
             </button>
           )}

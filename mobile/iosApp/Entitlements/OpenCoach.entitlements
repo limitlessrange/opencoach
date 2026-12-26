@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- ADR 0050 A3, OPENCOACH_PUSH = YES. `development` is what a build from Xcode gets; an archive for TestFlight and the App Store is signed with production
+	     (the provisioning profile decides). -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- The app's OWN group stays FIRST: it is the default of every keychain call that names no group, so the login token (TokenStore.ios.kt) stays where it
+	     is, in `<team>.<bundle id>`. The second group is the push keys', shared with the notification extension. scripts/check-push-signing.sh checks the order
+	     on a signed build. -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(OPENCOACH_BUNDLE_ID)</string>
+		<string>$(AppIdentifierPrefix)$(OPENCOACH_BUNDLE_ID).push</string>
+	</array>
+</dict>
+</plist>

@@ -77,8 +77,6 @@ interface StrengthDict {
     fun topSteady(kg: String): String
     fun volumeTakeaway(last: String): String
     val tooFewSessions: String
-    fun topA11y(first: String, last: String, n: Int): String
-    fun volumeA11y(last: String, n: Int): String
     val sessionsHeading: String
     fun sessionRow(date: String, kg: String, reps: List<Int>): String
     val reachedMark: String
@@ -175,8 +173,6 @@ object StrengthNl : StrengthDict {
     override fun topSteady(kg: String) = "Steeds $kg kg."
     override fun volumeTakeaway(last: String) = "Laatste training: $last kg getild."
     override val tooFewSessions = "Een grafiek verschijnt vanaf 3 trainingen."
-    override fun topA11y(first: String, last: String, n: Int) = "Zwaarste gewicht per training: van $first naar $last kg in $n trainingen"
-    override fun volumeA11y(last: String, n: Int) = "Volume per training: laatst $last kg in $n trainingen"
     override val sessionsHeading = "Laatste trainingen"
     override fun sessionRow(date: String, kg: String, reps: List<Int>) = "$date · $kg kg × ${reps.joinToString(", ")}"
     override val reachedMark = "doel gehaald"
@@ -272,8 +268,6 @@ object StrengthEn : StrengthDict {
     override fun topSteady(kg: String) = "Steady at $kg kg."
     override fun volumeTakeaway(last: String) = "Last session: $last kg lifted."
     override val tooFewSessions = "A chart appears from 3 sessions."
-    override fun topA11y(first: String, last: String, n: Int) = "Top weight per session: from $first to $last kg over $n sessions"
-    override fun volumeA11y(last: String, n: Int) = "Volume per session: last $last kg over $n sessions"
     override val sessionsHeading = "Latest sessions"
     override fun sessionRow(date: String, kg: String, reps: List<Int>) = "$date · $kg kg × ${reps.joinToString(", ")}"
     override val reachedMark = "target reached"

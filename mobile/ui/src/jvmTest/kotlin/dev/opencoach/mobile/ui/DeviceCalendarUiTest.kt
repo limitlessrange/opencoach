@@ -37,6 +37,7 @@ class DeviceCalendarUiTest {
     /** Renders Agenda's under the Compose chrome with [device] as the phone's calendars (null = none) and returns the writes. */
     private fun androidx.compose.ui.test.ComposeUiTest.page(
         device: FakeDeviceCalendars?, feeds: String, prefs: Map<String, String> = emptyMap(), detail: String = "calendars", routes: Map<String, String> = emptyMap(),
+        a11y: dev.opencoach.mobile.ui.theme.PlatformA11y? = null,
     ): MutableList<String> {
         dev.opencoach.mobile.ui.screens.today.EntranceMemory.enabled = false
         val writes = mutableListOf<String>()
@@ -49,7 +50,7 @@ class DeviceCalendarUiTest {
             val host = androidx.compose.runtime.remember {
                 AppHost(settings, { api }, scope, initialAuth = dev.opencoach.mobile.state.AuthState.Ready, todayDate = { "2026-12-01" }).also { h -> device?.let { h.deviceCalendars.target = it } }
             }
-            App(settings, apiFor = { api }, host = host, darkOverride = false, todayDate = { "2026-12-01" })
+            App(settings, apiFor = { api }, host = host, darkOverride = false, a11yOverride = a11y, todayDate = { "2026-12-01" })
         }
         return writes
     }
@@ -140,6 +141,19 @@ class DeviceCalendarUiTest {
         assertTrue(has("bijwerken lukt nu niet"), "the section's own words (here), not the other device's")
         assertTrue(!has("Agenda's op je iPhone") && !has("open de app op je iPhone"), "the old row left Andere agenda's")
         waitUntil(timeoutMillis = 10_000) { synchronized(writes) { writes.any { it.startsWith("PUT /api/integrations/calendar/devices/$own") } } }
+    }
+
+    @Test
+    fun `at AX5 a calendar feed has its state and its Verwijderen under its name on the name's left edge`() = runDesktopComposeUiTest(393, 4000) {
+        val werk = """{"id":3,"label":"Werk","status":"OK","errorCode":null,"lastFetchedAt":"2026-12-01T09:30:00Z","kind":"ICS","stale":false,"installId":null}"""
+        page(FakeDeviceCalendars(), integrations(werk), onPrefs, a11y = dev.opencoach.mobile.ui.theme.PlatformA11y.Ax5)
+        // The verb's own words are cleared (the row speaks them): its button is found by its description, the name by its text.
+        val verbNode = hasContentDescription("Verwijderen: Werk")
+        waitUntil(timeoutMillis = 10_000) { onAllNodes(verbNode, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        val title = onAllNodesWithText("Werk", useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }.first()
+        val verb = onAllNodes(verbNode, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        assertEquals(title.left, verb.left, 1f, "the verb starts where the name starts")
+        assertTrue(verb.top >= title.bottom, "the verb stands under the name: $verb under $title")
     }
 
     @Test

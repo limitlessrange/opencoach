@@ -13,8 +13,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -35,11 +37,16 @@ import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.Route
 import dev.opencoach.mobile.api.WorkoutHeartRate
 import dev.opencoach.mobile.text.HrScale
+import dev.opencoach.mobile.text.RouteBreaks
 import dev.opencoach.mobile.text.WorkoutText
 import dev.opencoach.mobile.ui.components.Metric
 import dev.opencoach.mobile.ui.components.MetricMark
 import dev.opencoach.mobile.ui.components.drawMetricShape
 import dev.opencoach.mobile.ui.components.drawNormalBand
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.widthAt
+import dev.opencoach.mobile.ui.components.fittedTogether
+import dev.opencoach.mobile.ui.components.markAlignment
 import dev.opencoach.mobile.ui.theme.Gc
 
 // The Trainingen charts (system.md §8.5 HR chart, §8.7 slope plot, ADR 0009 route line). Text is always a composable
@@ -47,7 +54,8 @@ import dev.opencoach.mobile.ui.theme.Gc
 
 /**
  * Heart rate over the session: 90–195-ish bpm (never from zero), zone 4–5 shaded in `band`, Z1–Z5 on the trailing edge,
- * the line in the workout colour (rhr), the peak as the only big mark with an ink pill, minutes under the axis.
+ * the line in the workout colour (rhr), the peak as the only big mark with an ink pill, minutes under the axis. Out of the spoken tree
+ * (#304): the takeaway above it and "Wat zie je?" under it say the lines, the zones and the peak.
  */
 @Composable
 fun HeartRateChart(
@@ -55,7 +63,6 @@ fun HeartRateChart(
     scale: HrScale,
     peakPill: String,
     tickLabel: (Int) -> String,
-    a11y: String,
     modifier: Modifier = Modifier,
 ) {
     val c = Gc.colors
@@ -67,8 +74,8 @@ fun HeartRateChart(
     val plotH = 150.dp
     val floors = hr.zones?.floors.orEmpty()
     val peak = WorkoutText.peak(hr.points)
-    Column(modifier.fillMaxWidth().semantics { contentDescription = a11y }) {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(pillRoom + plotH).clearAndSetSemantics { }) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { }) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(pillRoom + plotH)) {
             val w = maxWidth
             val plotW = w - labelW - 4.dp
             fun xDp(t: Double): Dp = plotW * (t / scale.totalSeconds).toFloat().coerceIn(0f, 1f)
@@ -118,21 +125,39 @@ fun HeartRateChart(
                 }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().height(lineH + 4.dp).clearAndSetSemantics { }) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(lineH + 4.dp)) {
             val plotW = maxWidth - labelW - 4.dp
             val labelBox = 64.dp
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            // A label closer than 8 pt to the one before it is left out (large text: "0 min" and "15 min" overlapped, #323 S5).
+            fun boxLeft(m: Int, first: Boolean): Dp = if (first) 0.dp else (plotW * (m * 60 / scale.totalSeconds).toFloat().coerceIn(0f, 1f) - labelBox / 2).coerceAtMost(maxWidth - labelBox)
+            val spans = scale.tickMinutes.mapIndexed { i, m ->
+                val textW = with(density) { measurer.widthAt(tickLabel(m), chartStyle, 1f).toDp() }.coerceAtMost(labelBox)
+                // The first label is left aligned, the others centred in their box of 64.
+                val left = if (i == 0) 0.dp else boxLeft(m, false) + (labelBox - textW) / 2
+                dev.opencoach.mobile.text.AxisLabels.Span(left.value, textW.value)
+            }
+            val shown = dev.opencoach.mobile.text.AxisLabels.shown(spans)
             scale.tickMinutes.forEachIndexed { i, m ->
+                if (!shown[i]) return@forEachIndexed
                 val x = plotW * (m * 60 / scale.totalSeconds).toFloat().coerceIn(0f, 1f)
                 val first = i == 0
                 Text(
                     tickLabel(m), style = chartStyle, color = c.ink3, maxLines = 1,
                     textAlign = if (first) TextAlign.Start else TextAlign.Center,
-                    modifier = Modifier.padding(top = 4.dp).offset(x = if (first) 0.dp else (x - labelBox / 2).coerceAtMost(maxWidth - labelBox)).width(labelBox),
+                    modifier = Modifier.padding(top = 4.dp).offset(x = if (first) 0.dp else (x - labelBox / 2).coerceAtMost(maxWidth - labelBox)).width(labelBox).testTag(HR_TICK_TAG),
                 )
             }
         }
     }
 }
+
+/** The tag of every minute label under the heart rate chart. */
+const val HR_TICK_TAG = "workout.hr.tick"
+fun slopeHeadTag(i: Int) = "workout.slope.head.$i"
+
+/** The name of a slope row, at an accessibility size only. */
+const val SLOPE_NAME_TAG = "workout.slope.name"
 
 /** One measurement row of the slope plot. */
 data class SlopePlotRow(
@@ -178,14 +203,21 @@ fun SlopePlot(
         BoxWithConstraints(mod.padding(bottom = 4.dp)) {
             val w = maxWidth
             val labels = listOf(colBefore, colMorning1, colMorning2)
-            labels.forEachIndexed { i, s ->
+            val spans = labels.indices.map { i ->
                 val left = if (i == 0) 0f else (xs[i - 1] + xs[i]) / 2
                 val right = if (i == labels.lastIndex) 1f else (xs[i] + xs[i + 1]) / 2
+                if (i == labels.lastIndex) left to right else minOf(xs[i] - left, right - xs[i]).let { half -> xs[i] - half to xs[i] + half }
+            }
+            // At an accessibility size a header keeps 4 pt off each neighbour: two headers of "ochtend" stood side by side with no gap and read as one word (C4).
+            val gap = if (ax) 4.dp else 0.dp
+            // The three headers have one size: the one at which their longest word fits the narrowest stretch.
+            val headStyle = fittedTogether(labels.flatMap { it.split(' ') }, chartStyle, spans.minOf { (from, to) -> w * (to - from) } - gap * 2)
+            labels.forEachIndexed { i, s ->
                 val last = i == labels.lastIndex
-                val (from, to) = if (last) left to right else minOf(xs[i] - left, right - xs[i]).let { half -> xs[i] - half to xs[i] + half }
+                val (from, to) = spans[i]
                 Text(
-                    s, style = chartStyle, color = if (last) c.ink3 else c.ink2, textAlign = if (last) TextAlign.End else TextAlign.Center,
-                    modifier = Modifier.offset(x = w * from).width(w * (to - from)),
+                    s, style = headStyle, color = if (last) c.ink3 else c.ink2, textAlign = if (last) TextAlign.End else TextAlign.Center,
+                    modifier = Modifier.offset(x = w * from + gap).width((w * (to - from) - gap * 2).coerceAtLeast(0.dp)).testTag(slopeHeadTag(i)),
                 )
             }
         }
@@ -243,9 +275,11 @@ fun SlopePlot(
             rows.forEach { r ->
                 androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(1.dp)) { drawRect(c.hair) }
                 val label = @Composable { m: Modifier ->
-                    Row(m, verticalAlignment = Alignment.CenterVertically) {
-                        MetricMark(r.metric)
-                        Text(" ${r.label}", style = Gc.type.footnoteStrong, color = c.ink, maxLines = if (ax) 2 else 1)
+                    Row(m, verticalAlignment = markAlignment()) {
+                        MetricMark(r.metric, Modifier.atFirstLine(Gc.type.footnoteStrong, 12.dp))
+                        // The room after the mark is padding where the name may wrap: a typed space would stand on its first line only.
+                        if (ax) Text(r.label, style = Gc.type.footnoteStrong, color = c.ink, maxLines = 2, modifier = Modifier.padding(start = 8.dp).testTag(SLOPE_NAME_TAG))
+                        else Text(" ${r.label}", style = Gc.type.footnoteStrong, color = c.ink, maxLines = 1)
                     }
                 }
                 if (ax) {
@@ -277,6 +311,8 @@ fun RouteLine(route: Route, a11y: String, maxHeight: Dp, modifier: Modifier = Mo
         val boxW = maxWidth
         val natural = (boxW - pad * 2) * (hM / wM).toFloat() + pad * 2
         val boxH = natural.coerceIn(120.dp, maxHeight)
+        // ADR 0046 section 2.4: no line across a hole the server cut out of the middle of the route.
+        val breaks = remember(route) { RouteBreaks.breaks(route.points.map { it.t }) }
         Canvas(
             Modifier.width(boxW).height(boxH).clip(Gc.shapes.control).background(c.surface2)
                 .semantics { contentDescription = a11y },
@@ -287,6 +323,7 @@ fun RouteLine(route: Route, a11y: String, maxHeight: Dp, modifier: Modifier = Mo
             val oy = (size.height - hM.toFloat() * s) / 2
             fun at(i: Int) = route.points[i].let { Offset(ox + it.x.toFloat() * s, oy + (hM - it.y).toFloat() * s) }
             for (i in 0 until route.points.size - 1) {
+                if (i in breaks) continue
                 val zone = route.points[i].zone ?: route.points[i + 1].zone
                 val (color, width) = when {
                     zone == null -> c.ink2 to 2.dp

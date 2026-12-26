@@ -1,5 +1,6 @@
 package dev.opencoach.mobile.text
 
+import dev.opencoach.mobile.api.ApiException
 import dev.opencoach.mobile.api.CoachConnection
 import dev.opencoach.mobile.api.ConnectionState
 import dev.opencoach.mobile.api.GarminConnection
@@ -11,6 +12,21 @@ import dev.opencoach.mobile.api.IntegrationsResponse
  */
 object SettingsView {
     const val MAX_FEEDS = 5
+
+    /**
+     * ADR 0046 section 5 (#43): a server without logins has no users to manage and no page to read. Known from the session
+     * ([sessionReady] and not [canLogOut]: `authEnabled=false`, the same test as `AuthStore.identity() == "open"`) and from a read that answered
+     * `404 AUTH_DISABLED` ([readError]).
+     */
+    fun noLogins(sessionReady: Boolean, canLogOut: Boolean, readError: ApiException?): Boolean =
+        (sessionReady && !canLogOut) || (readError?.status == 404 && readError.code == "AUTH_DISABLED")
+
+    /** The rows of Beheer: Gebruikers and Veiligheid need logins; the server's Mealie address stays (it is drawn when the coach store is there). */
+    data class AdminRows(val users: Boolean, val security: Boolean, val mealieServer: Boolean) {
+        val any: Boolean get() = users || security || mealieServer
+    }
+
+    fun adminRows(noLogins: Boolean, hasCoach: Boolean): AdminRows = AdminRows(users = !noLogins, security = !noLogins, mealieServer = hasCoach)
 
     /** The Garmin-sleutel group. [stateOpensForm]: no key, the state row itself pushes the form (no second row). */
     data class GarminRows(val stateOpensForm: Boolean, val replace: Boolean, val remove: Boolean, val managed: Boolean)

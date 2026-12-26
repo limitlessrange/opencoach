@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -69,6 +69,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.i18n.auth
+import dev.opencoach.mobile.i18n.ownData
+import dev.opencoach.mobile.i18n.second
+import dev.opencoach.mobile.state.LoginStep
+import dev.opencoach.mobile.state.LoginStepTable
+import dev.opencoach.mobile.state.LoginTap
+import dev.opencoach.mobile.ui.components.CodeField
+import dev.opencoach.mobile.ui.components.FieldLook
+import androidx.compose.runtime.mutableIntStateOf
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.state.AuthState
 import dev.opencoach.mobile.state.AuthStore
@@ -79,8 +87,9 @@ import dev.opencoach.mobile.ui.LocalRegular
 import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
-import dev.opencoach.mobile.ui.components.Spinner
+import dev.opencoach.mobile.ui.components.SpinnerLine
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.platform.withGcIme
 import dev.opencoach.mobile.ui.theme.Gc
 import kotlinx.coroutines.delay
@@ -100,11 +109,37 @@ fun LoginScreen(auth: AuthStore, settings: AppSettings) {
     var server by remember { mutableStateOf(serverUrl) }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    // ADR 0049 section 3.6 (#47): the code step. The code, the password and the step live here, in memory only; nothing of them is saved or logged,
+    // and they go with the screen (success, leaving, a reload) and after 5 minutes without a tap.
+    var step by remember { mutableStateOf(LoginSnapshotHook.start()) }
+    var code by remember { mutableStateOf("") }
+    var codeFocus by remember { mutableIntStateOf(0) }
+    var touched by remember { mutableIntStateOf(0) }
+    val sw = LocalLang.current.second
     val focus = LocalFocusManager.current
     val submit = {
-        if (!busy) {
+        if (step.second) {
+            touched++
+            when (val tap = LoginStepTable.tap(step, code, busy)) {
+                LoginTap.Ignore -> Unit
+                is LoginTap.Empty -> step = tap.step
+                is LoginTap.Send -> { focus.clearFocus(); auth.login(server, username, password, tap.code) }
+            }
+        } else if (!busy) {
             focus.clearFocus()
             auth.login(server, username, password)
+        }
+    }
+    val back = {
+        step = LoginStepTable.back()
+        code = ""
+        password = ""
+        auth.clearError()
+    }
+    LaunchedEffect(step.second, busy, touched) {
+        if (step.second && !busy) {
+            delay(LoginStepTable.IDLE_MS)
+            if (LoginStepTable.idle(step, busy = false) != null) back()
         }
     }
     val retry = {
@@ -115,8 +150,26 @@ fun LoginScreen(auth: AuthStore, settings: AppSettings) {
     }
     // The first edit after an error removes the old message; a wrong password is cleared as the web does.
     val demoFailed by auth.demoFailed.collectAsState()
-    val edited = { if ((login?.error != null || demoFailed) && !busy) auth.clearError() }
-    LaunchedEffect(login?.error) { if (login?.error?.kind == LoginError.Kind.INVALID_CREDENTIALS) password = "" }
+    val deleted by auth.accountDeleted.collectAsState()
+    val edited = {
+        // The second step's sentence on the first step goes with the first edit too.
+        if (!step.second) step = LoginStepTable.edited(step)
+        if ((login?.error != null || demoFailed || deleted) && !busy) auth.clearError()
+    }
+    // Every answer goes through the step table: the code opens, a wrong one empties the field, a changed password goes back to the first step.
+    // An answer that was already in the store when this screen was built (a rebuild after SECOND_REQUIRED) is not an answer to anything done here:
+    // the screen starts at the first step, with the name and password it has.
+    var answersSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(login?.error) {
+        val stale = !answersSeen
+        answersSeen = true
+        val kind = login?.error?.kind ?: return@LaunchedEffect
+        if (stale) return@LaunchedEffect
+        val next = LoginStepTable.answered(step, kind)
+        step = next
+        if (next.clearCode) { code = ""; codeFocus++ }
+        if (next.clearPassword) password = ""
+    }
     // ADR 0044 D11: "Probeer de demo" shows the demo address and username while it logs in; with no demo the fields go back to what was typed.
     // The store owns the address the field shows (D17b): the demo address while it runs, the typed one after a failure. A command that
     // was already there when this screen appeared is not applied again.
@@ -140,35 +193,73 @@ fun LoginScreen(auth: AuthStore, settings: AppSettings) {
     val formClock = rememberFormClock()
     CompositionLocalProvider(LocalFormIntroMs provides formClock) {
         AuthPage {
-            Text(w.title, style = Gc.type.ledeNarrow, color = Gc.colors.ink, modifier = Modifier.formRise(0).semantics { heading() })
-            Text(w.intro, style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.formRise(1).padding(top = 6.dp))
+            Text(if (step.second) sw["second.loginTitle"] else w.title, style = Gc.type.ledeNarrow, color = Gc.colors.ink, modifier = Modifier.formRise(0).semantics { heading() }.testTag(LoginTags.TITLE))
+            if (!step.second) Text(w.intro, style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.formRise(1).padding(top = 6.dp))
+            // ADR 0049 (#45): after "Account verwijderen" the page says so once (the first edit or a login attempt removes it); a success, so no rule.
+            if (deleted) Box(Modifier.testTag(LoginTags.DELETED).semantics(mergeDescendants = true) {}) { ResultLine(LocalLang.current.ownData["delete.done"], null, rule = false) { } }
             Column(Modifier.padding(top = 24.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
-                Field(w.server, server, { server = it; edited() }, KeyboardType.Uri, ImeAction.Next, null, rise = 2, placeholder = w.serverPlaceholder) { focus.moveFocus(FocusDirection.Next) }
-                Field(w.username, username, { username = it; edited() }, KeyboardType.Ascii, ImeAction.Next, ContentType.Username, rise = 4) { focus.moveFocus(FocusDirection.Next) }
-                Field(w.password, password, { password = it; edited() }, KeyboardType.Password, ImeAction.Done, ContentType.Password, secret = true, rise = 6) { submit() }
+                if (step.second) {
+                    // The code step: the one code field with the focus; the wrong, empty and server-key sentences are the field's error.
+                    val problem = when {
+                        step.keyMissing -> sw["second.serverKey"]
+                        step.wrong -> sw[if (step.recovery) "second.wrongRecovery" else "second.wrong"]
+                        step.empty -> sw["second.empty"]
+                        else -> null
+                    }
+                    CodeField(
+                        code, { code = it; touched++; step = LoginStepTable.edited(step); edited() }, problem,
+                        sw[if (step.recovery) "second.recoveryCode" else "second.code"],
+                        enabled = !busy, modifier = Modifier.testTag(LoginTags.CODE), recovery = step.recovery, focusOnStart = true, focusKey = codeFocus,
+                        onDone = { submit() }, look = FieldLook.Form, labelTag = LoginTags.CODE_LABEL,
+                    )
+                } else {
+                    Field(w.server, server, { server = it; edited() }, KeyboardType.Uri, ImeAction.Next, null, rise = 2, placeholder = w.serverPlaceholder) { focus.moveFocus(FocusDirection.Next) }
+                    Field(w.username, username, { username = it; edited() }, KeyboardType.Ascii, ImeAction.Next, ContentType.Username, rise = 4) { focus.moveFocus(FocusDirection.Next) }
+                    Field(w.password, password, { password = it; edited() }, KeyboardType.Password, ImeAction.Done, ContentType.Password, secret = true, rise = 6) { submit() }
+                }
+            }
+            if (step.second) {
+                // The app's ordinary text button (the same as under the other forms' code field), with the usual gap above it.
+                GcButton(
+                    sw[if (step.recovery) "second.usePhone" else "second.useRecovery"],
+                    { touched++; step = LoginStepTable.toggleRecovery(step); code = ""; codeFocus++ },
+                    Modifier.padding(top = Gc.spacing.s8).testTag(LoginTags.TOGGLE), kind = ActionKind.Plain, enabled = !busy,
+                )
             }
             // The Primary's slot is for login errors; the demo's own failure shows under the demo button (D11). While the demo runs and after it
             // failed the line stays exactly as before the tap (D17d): error and verb stay, the verb ignores taps (the store guard).
-            val showRetry = login != null && login.canRetry && (!busy || demoBusy)
-            if (login != null && (login.error != null || showRetry)) {
-                ResultLine(login.error?.let { w.error(it) }, if (showRetry) w.retry else null) { retry() }
+            // ADR 0049 (#45): after "Account verwijderen" the page says so once (the first edit or a login attempt removes it).
+            val showRetry = login != null && login.canRetry && (!busy || demoBusy) && !step.second
+            val shownError = login?.error?.takeIf { LoginStepTable.showsInResultLine(it.kind) }
+            // A code typed behind the password that was wrong or could not be checked: the first step says the second step's sentence.
+            val firstStepLine = LoginStepTable.firstStepLine(step)?.let { sw[it] }
+            if (login != null && (firstStepLine != null || shownError != null || showRetry)) {
+                Box(Modifier.testTag(LoginTags.FIRST_STEP_LINE)) {
+                    ResultLine(firstStepLine ?: shownError?.let { w.error(it) }, if (showRetry && firstStepLine == null) w.retry else null) { retry() }
+                }
             }
             // The real Primary (V5-3 §2.5); busy belongs to the button that was tapped: it spins only for its own tap and announces "Inloggen…".
             val loginBusy = busy && !demoBusy
             GcButton(
                 w.logIn, { submit() },
-                modifier = Modifier.formRise(8).padding(top = Gc.spacing.s12).semantics { if (loginBusy) stateDescription = w.loggingIn },
+                modifier = Modifier.formRise(8).padding(top = Gc.spacing.s12).testTag(LoginTags.SUBMIT).semantics { if (loginBusy) stateDescription = w.loggingIn },
                 kind = ActionKind.Primary, busy = loginBusy, fill = true,
             )
+            // The code step has its own way out and no demo: `second.back` goes to name and password with the password emptied.
+            if (step.second) {
+                GcButton(sw["second.back"], { if (!busy) back() }, Modifier.padding(top = Gc.spacing.s8).testTag(LoginTags.BACK), kind = ActionKind.Secondary, fill = true)
+            }
             // ADR 0044 D11: the demo, a Secondary directly below the Primary; it spins only for its own tap and is never dimmed.
-            GcButton(
+            if (!step.second) GcButton(
                 w.demoTry, { demo() },
                 modifier = Modifier.formRise(9).padding(top = Gc.spacing.s8).testTag(LoginTags.DEMO)
                     .semantics { if (busy && demoBusy) stateDescription = w.loggingIn },
                 kind = ActionKind.Secondary, busy = busy && demoBusy, fill = true,
             )
             // One subline under it; a failed demo replaces it with the result line (polite live region, no retry verb: the button is the retry).
-            if (demoFailed) {
+            if (step.second) {
+                // no demo line at the code step
+            } else if (demoFailed) {
                 Box(Modifier.testTag(LoginTags.DEMO_RESULT)) { ResultLine(w.demoUnreachable, null) { } }
             } else {
                 Text(
@@ -180,11 +271,36 @@ fun LoginScreen(auth: AuthStore, settings: AppSettings) {
     }
 }
 
+/**
+ * Snapshots only: the login screen starts at a given step of the code step (null = the first step, always so in the app). The step itself lives in
+ * the screen's memory; this is the one way a snapshot reaches it without typing.
+ */
+internal object LoginSnapshotHook {
+    var state: String? = null
+
+    fun start(): LoginStep = when (state) {
+        null -> LoginStep()
+        "recovery" -> LoginStep(second = true, recovery = true)
+        "wrong" -> LoginStep(second = true, wrong = true)
+        "empty" -> LoginStep(second = true, empty = true)
+        "keyMissing" -> LoginStep(second = true, recovery = true, keyMissing = true)
+        else -> LoginStep(second = true)
+    }
+}
+
 /** Test tags of the login screen's demo entry (ADR 0044 D11). */
 internal object LoginTags {
+    const val TITLE = "login-title"
+    const val FIRST_STEP_LINE = "login-first-step-line"
+    const val CODE = "login-code"
+    const val CODE_LABEL = "login-code-label"
+    const val TOGGLE = "login-code-toggle"
+    const val BACK = "login-code-back"
+    const val SUBMIT = "login-submit"
     const val DEMO = "login-demo"
     const val DEMO_SUB = "login-demo-sub"
     const val DEMO_RESULT = "login-demo-result"
+    const val DELETED = "login-account-deleted"
     const val SERVER_PLACEHOLDER = "login-server-placeholder"
 }
 
@@ -209,11 +325,11 @@ private fun AuthPage(content: @Composable () -> Unit) {
 
 /** One inline result: a 3 dp ink rule, the message (560), and the retry as an ink text button under it. */
 @Composable
-private fun ResultLine(message: String?, retryLabel: String?, onRetry: () -> Unit) {
+private fun ResultLine(message: String?, retryLabel: String?, rule: Boolean = true, onRetry: () -> Unit) {
     val c = Gc.colors
     Row(Modifier.padding(top = Gc.spacing.s8).height(IntrinsicSize.Min)) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(c.ink))
-        Column(Modifier.padding(start = 12.dp)) {
+        if (rule) Box(Modifier.width(3.dp).fillMaxHeight().background(c.ink))
+        Column(Modifier.padding(start = if (rule) 12.dp else 0.dp)) {
             if (message != null) {
                 Text(message, style = Gc.type.subhead, color = c.ink, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
@@ -341,11 +457,12 @@ internal fun CheckingFrame(
                 Box(Modifier.width(3.dp).fillMaxHeight().background(c.ink))
                 Column(Modifier.padding(start = 12.dp)) {
                     Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                        val title = Gc.type.subhead.copy(fontWeight = FontWeight(560))
                         if (tooOld != null) {
-                            Text(w.serverOldTitle, style = Gc.type.subhead.copy(fontWeight = FontWeight(560)), color = c.ink, modifier = Modifier.testTag(SERVER_OLD_TITLE_TAG))
+                            Text(w.serverOldTitle, style = title, color = c.ink, modifier = Modifier.testTag(SERVER_OLD_TITLE_TAG))
                             Text(w.serverOld(tooOld.version, tooOld.minimum), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp).testTag(SERVER_OLD_BODY_TAG))
                         } else {
-                            Text(w.unreachable(host), style = Gc.type.subhead.copy(fontWeight = FontWeight(560)), color = c.ink)
+                            Text(w.unreachable(host), style = title, color = c.ink)
                             Text(w.unreachableHint, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
@@ -356,7 +473,7 @@ internal fun CheckingFrame(
                         val linkStyle = SpanStyle(color = c.ink, fontWeight = FontWeight(600), textDecoration = TextDecoration.Underline)
                         val how = buildAnnotatedString {
                             withLink(LinkAnnotation.Clickable("server-update", TextLinkStyles(linkStyle)) { open() }) { append(w.serverOldHow) }
-                            append(" ")
+                            append(Char(0xA0)) // #88: the icon stays with the last word of the link
                             appendInlineContent("external", "↗")
                         }
                         Text(
@@ -379,13 +496,13 @@ internal fun CheckingFrame(
                 }
             }
         } else {
-            Row(
-                Modifier.heightIn(min = 40.dp).semantics(mergeDescendants = true) { if (show) contentDescription = w.checking(host) },
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                Modifier.heightIn(min = 40.dp).then(if (show) Modifier.spokenOnce(w.checking(host)) else Modifier),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                if (show) {
-                    Spinner(Modifier.testTag(CHECKING_SPINNER_TAG), color = Gc.colors.ink2)
-                    Text(w.checking(host), style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.padding(start = 12.dp))
+                // The spinner stands at the first line of the words, which wrap at an accessibility size (#323, code review 2).
+                if (show) SpinnerLine(Gc.type.subheadRegular, gap = 12.dp, spinnerModifier = Modifier.testTag(CHECKING_SPINNER_TAG), spinnerColor = Gc.colors.ink2) {
+                    Text(w.checking(host), style = Gc.type.subheadRegular, color = Gc.colors.ink2)
                 }
             }
         }

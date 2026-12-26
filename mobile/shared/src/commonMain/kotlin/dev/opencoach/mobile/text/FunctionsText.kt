@@ -9,6 +9,7 @@ import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.i18n.notify
 import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.i18n.plan
+import dev.opencoach.mobile.state.ActiveFunctions
 import dev.opencoach.mobile.state.FunctionKey
 import dev.opencoach.mobile.state.FunctionsResult
 
@@ -155,6 +156,22 @@ object FunctionsText {
     fun weekText(weekOn: Boolean, key: String, lang: Lang, vararg vars: Pair<String, String?>): String {
         val template = if (weekOn) lang.plan[key] else lang.onboarding["${key}NoPlan"]
         return PlanText.fill(template, vars.toMap())
+    }
+
+    /** The empty chat's sentence (ADR 0033 section 12.5, 2026-12-24): it names only parts that are on; Weekplan and Gewicht decide. */
+    fun chatEmpty(on: ActiveFunctions, lang: Lang): String = when {
+        on.week && on.weight -> lang.plan["chat.empty"]
+        on.week -> lang.onboarding["chat.empty.noWeight"]
+        on.weight -> lang.onboarding["chat.empty.noWeek"]
+        else -> lang.onboarding["chat.empty.training"]
+    }
+
+    /** What the coach will ask first (ADR 0033 section 12.5, 2026-12-24): the fixed sessions and times are Weekplan's (E51), what you eat is Eten's. */
+    fun chatIntro(on: ActiveFunctions, lang: Lang): String = when {
+        on.week && on.food -> lang.plan["chat.intro.body"]
+        on.week -> lang.onboarding["chat.intro.body.noFood"]
+        on.food -> lang.onboarding["chat.intro.body.noWeek"]
+        else -> lang.onboarding["chat.intro.body.goals"]
     }
 
     /** The "Staat uit" line: `optin.offList` (`optin.offList.one` for exactly one) with the function names joined the same way; null when nothing is off. */

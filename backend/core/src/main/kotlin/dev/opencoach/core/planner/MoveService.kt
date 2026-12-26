@@ -1,8 +1,19 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlannerError
+import dev.opencoach.core.plan.PlannerException
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.port.CoachProfileQueries
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -14,7 +25,7 @@ import java.time.ZoneId
  */
 class MoveService(
     private val plans: WeekPlanRepository,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfileQueries,
     private val contexts: PlannerContexts,
     private val signals: PlannerSignalSource,
     private val clock: Clock,

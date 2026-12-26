@@ -4,7 +4,7 @@ import dev.opencoach.core.feedback.port.FeedbackRepository
 import dev.opencoach.core.feedback.port.IssueResult
 import dev.opencoach.core.feedback.port.IssueTracker
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration

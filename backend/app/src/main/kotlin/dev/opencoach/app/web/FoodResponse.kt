@@ -19,7 +19,9 @@ import dev.opencoach.core.food.Target
 import dev.opencoach.core.food.TargetHistory
 import dev.opencoach.core.food.TargetHistoryDay
 import dev.opencoach.core.food.WeekBalance
-import dev.opencoach.core.port.MealieRecipe
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.weight.NoTrend
+import dev.opencoach.core.weight.WeightGrip
 import dev.opencoach.core.weight.WeightSlope
 import java.time.LocalDate
 
@@ -81,8 +83,13 @@ data class FoodTargetResponse(
     val floorBasis: String,
 )
 
-/** [state] is `OK`, `SPARSE` or `NOISY` (F24.2); [weighIns] the days with a weigh-in in the 28 days before the day. */
-data class WeightGripResponse(val state: String, val weighIns: Int)
+/**
+ * [state] is `OK`, `SPARSE` or `NOISY` (F24.2); [weighIns] the days with a weigh-in in the 28 days before the day. [reason] (ADR 0048 R16, additive) is
+ * the F24.10 value of `NoTrend` when [state] is `SPARSE`: `FEW` (too few weigh-ins) or `SHORT` (enough weigh-ins over too short a period); null in every
+ * other state. The target's slope is `WeightSlopes.before` with the weight's own limits, the same that `NoTrend` judges by, so a SPARSE grip is never
+ * NOISY by that name.
+ */
+data class WeightGripResponse(val state: String, val weighIns: Int, val reason: String? = null)
 
 /** ADR 0022 F23 (design D77 section 4): [kcal] is signed (negative = under the targets of the days counted), [through] is the last day of the window. */
 data class WeekBalanceResponse(val kcal: Int, val countedDays: Int, val through: LocalDate)
@@ -293,6 +300,15 @@ internal fun TargetHistoryDay.toResponse() = TargetHistoryDayResponse(
 
 internal fun TargetHistory.toResponse() = TargetHistoryResponse(days.map { it.toResponse() }, weeks.map { TargetHistoryWeekResponse(it.from, it.countedDays, it.meanBalanceKcal) })
 
+/**
+ * ADR 0048 R16: `reason` only for SPARSE. `NoTrend.NOISY` cannot come with a SPARSE grip (a SPARSE grip with enough days over a long enough
+ * period has no scatter, so its floor limit is the same limit: SHORT); should it ever, it maps to null, the old sentence.
+ */
+internal fun WeightSlope.toGripResponse() = WeightGripResponse(
+    grip.name, weighIns,
+    reason = if (grip == WeightGrip.SPARSE) noTrend()?.takeIf { it != NoTrend.NOISY }?.name else null,
+)
+
 /** `target` is null when the day has none (source NONE, a day nobody computed, a later day); `remaining` follows it. */
 internal fun Target.toResponse(weight: WeightSlope): FoodTargetResponse? {
     val kcal = kcal ?: return null
@@ -302,7 +318,7 @@ internal fun Target.toResponse(weight: WeightSlope): FoodTargetResponse? {
         trainingMinutes, longSpreadKcal, carbGuide.name,
         carbs?.let { FoodCarbsResponse(it.g, it.gPerKg, it.guideG, it.capped, it.dayClass.name, it.refKg.name) }, carbsNone?.name,
         direction?.name, paceKgPerWeek, Math.round(surplusKcal).toInt(), paceCap?.name,
-        WeightGripResponse(weight.grip.name, weight.weighIns), floorBasis.name,
+        weight.toGripResponse(), floorBasis.name,
     )
 }
 

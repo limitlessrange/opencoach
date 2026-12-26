@@ -5,9 +5,12 @@ package dev.opencoach.mobile.i18n
  * (frozen by ADR 0031 section 10), copied verbatim, key by key. `NotifyWordsParityTest` parses both tables and fails (never skips) when this
  * file and the document differ by one character or one key, or when the document's table is missing.
  *
- * Only the keys the app shows are here. The web-only rows are left out ([WEB_ONLY], pinned by the parity test so a new row forces a decision):
- * the "this device" block of the browser (`notify.here.*`, `notify.enable*`, `notify.install*`, `notify.unsupported`, `notify.blocked*`) and the
- * label the web builds when it subscribes (`notify.device.label`, `.homeScreen`, `.app`, `.unknown`, `.thisOne`).
+ * The words of "In deze app" (ADR 0050 A2, `notify.app.*` and `notify.privacy.app`) have their own table: section 8 of
+ * `docs/design/ux/2026-12-23-app-notifications.md`, read by the same test. They are not in the web's table (the web's test wants every row of §6.1).
+ *
+ * Only the keys the app shows are here. The web-only rows are left out ([NOTIFY_WEB_ONLY], pinned by the parity test so a new row forces a decision):
+ * the "this device" block of the browser (`notify.here.*`, `notify.enable.intro`, `notify.install*`, `notify.unsupported`, `notify.blocked*`) and the
+ * browser-only parts of the label (`notify.device.homeScreen`, `.unknown`).
  */
 typealias NotifyWords = DeviceCalendarDict
 
@@ -15,9 +18,9 @@ val Lang.notify: NotifyWords get() = if (this == Lang.NL) NlNotify else EnNotify
 
 /** The rows of the document's two tables that the app does not show. */
 val NOTIFY_WEB_ONLY: Set<String> = setOf(
-    "notify.here.title", "notify.enable.intro", "notify.enable", "notify.enable.failed", "notify.here.on", "notify.here.off", "notify.here.turnOn",
+    "notify.here.title", "notify.enable.intro", "notify.here.on", "notify.here.off", "notify.here.turnOn",
     "notify.install", "notify.install.more", "notify.unsupported", "notify.blocked", "notify.blocked.ios", "notify.blocked.macSafari", "notify.blocked.browser",
-    "notify.device.label", "notify.device.homeScreen", "notify.device.app", "notify.device.unknown", "notify.device.thisOne",
+    "notify.device.homeScreen", "notify.device.unknown",
 )
 
 val NlNotify = NotifyWords(
@@ -33,12 +36,30 @@ val NlNotify = NotifyWords(
         "notify.resume" to "Hervatten",
         "notify.allOff" to "Alles uit",
         "notify.allOn" to "Alles weer aan",
-        "notify.app.hint" to "Deze app kan nog geen meldingen ontvangen. Zet ze aan in de web-app op je beginscherm.",
+        "notify.enable" to "Meldingen aanzetten",
+        "notify.enable.failed" to "Aanzetten lukte niet. Probeer het opnieuw.",
+        "notify.app.title" to "In deze app",
+        "notify.app.intro" to "Hooguit {n} per dag en nooit in je stille uren. Welke je krijgt, kies je hieronder bij Soorten.",
+        "notify.app.ended" to "Meldingen staan uit in deze app. Dat gebeurt als je uitlogt of als dit apparaat uit de lijst is gehaald.",
+        "notify.app.busy" to "Meldingen worden aangezet. Dat kan 15 seconden duren.",
+        "notify.app.on" to "Meldingen staan aan in deze app.",
+        "notify.app.sent" to "Er is een testmelding verstuurd. Zie je na een minuut niets? Kijk dan of Niet storen aanstaat.",
+        "notify.app.off" to "Meldingen staan uit in deze app.",
+        "notify.app.blocked" to "Je {device} houdt meldingen van deze app tegen. Zet ‘Sta meldingen toe’ aan en kom hier terug.",
+        "notify.app.toSettings" to "Open de {device}-instellingen",
+        "notify.app.notServer" to "Op deze server werken meldingen in de app niet. De beheerder kan ze aanzetten of de server bijwerken.",
+        "notify.app.notBuild" to "Deze versie van de app is gemaakt zonder meldingen.",
+        "notify.app.twice" to "Staat OpenCoach ook op het beginscherm van deze {device}? Dan komt elke melding twee keer. Zet er in deze lijst een uit.",
+        "notify.app.removeBody" to "Deze app krijgt geen meldingen meer. Je kunt ze hier later weer aanzetten.",
+        "notify.app.logoutNote" to "Meldingen in deze app gaan uit als je uitlogt.",
         "notify.devices.title" to "Apparaten",
         "notify.devices.empty" to "Nog geen apparaten.",
         "notify.devices.note" to "Elk apparaat krijgt elke melding. Lees je er een op het ene apparaat, dan blijft hij op het andere staan.",
         "notify.device.added" to "Toegevoegd {date}",
         "notify.device.lastSent" to "laatste melding {date}",
+        "notify.device.label" to "{device} · {where}",
+        "notify.device.app" to "app",
+        "notify.device.thisOne" to "Dit apparaat",
         "notify.device.failing" to "De laatste melding kwam niet aan",
         "notify.on" to "Aan",
         "notify.off" to "Uit",
@@ -84,6 +105,7 @@ val NlNotify = NotifyWords(
         "notify.details.sub" to "Afstand en duur, in Training binnengekomen en Je week.",
         "notify.details.never" to "Nooit in een melding: je gewicht, kcal, eten, lichaamsdelen, slaap, HRV, gereedheid, je dagboek of problemen met je sleutel.",
         "notify.privacy" to "Meldingen gaan versleuteld via de meldingendienst van je apparaat (Apple, Google, Microsoft of Mozilla). Die ziet alleen dat er een melding kwam en wanneer, niet wat erin staat.",
+        "notify.privacy.app" to "Naar deze app gaan ze eerst langs OpenCoach en Cloudflare, en dan langs Apple. Alle drie zien ze ook voor welk apparaat een melding is. OpenCoach en Cloudflare zien van welke server. Geen van de drie kan lezen wat erin staat.",
         "notify.loadError" to "Je meldingen konden niet geladen worden.",
         "feel.title" to "Hoe ging het?",
         "feel.GOOD" to "Ging goed",
@@ -110,12 +132,30 @@ val EnNotify = NotifyWords(
         "notify.resume" to "Resume",
         "notify.allOff" to "Turn everything off",
         "notify.allOn" to "Turn everything back on",
-        "notify.app.hint" to "This app can't receive notifications yet. Turn them on in the web app on your Home Screen.",
+        "notify.enable" to "Turn on notifications",
+        "notify.enable.failed" to "Couldn't turn them on. Please try again.",
+        "notify.app.title" to "In this app",
+        "notify.app.intro" to "At most {n} a day, and never during your quiet hours. You choose which ones below, under Types.",
+        "notify.app.ended" to "Notifications are off in this app. That happens when you log out or when this device is removed from the list.",
+        "notify.app.busy" to "Turning on notifications. This can take 15 seconds.",
+        "notify.app.on" to "Notifications are on in this app.",
+        "notify.app.sent" to "A test notification was sent. Nothing after a minute? Check whether Do Not Disturb is on.",
+        "notify.app.off" to "Notifications are off in this app.",
+        "notify.app.blocked" to "Your {device} is blocking notifications from this app. Turn on ‘Allow Notifications’, then come back here.",
+        "notify.app.toSettings" to "Open {device} Settings",
+        "notify.app.notServer" to "Notifications in the app don't work on this server. The admin can turn them on or update the server.",
+        "notify.app.notBuild" to "This version of the app was built without notifications.",
+        "notify.app.twice" to "Is OpenCoach also on this {device}'s Home Screen? Then every notification comes twice. Turn one of them off in this list.",
+        "notify.app.removeBody" to "This app won't get notifications any more. You can turn them on here again later.",
+        "notify.app.logoutNote" to "Notifications in this app turn off when you log out.",
         "notify.devices.title" to "Devices",
         "notify.devices.empty" to "No devices yet.",
         "notify.devices.note" to "Every device gets every notification. One you read on one device stays on the others.",
         "notify.device.added" to "Added {date}",
         "notify.device.lastSent" to "last notification {date}",
+        "notify.device.label" to "{device} · {where}",
+        "notify.device.app" to "app",
+        "notify.device.thisOne" to "This device",
         "notify.device.failing" to "The last notification didn't arrive",
         "notify.on" to "On",
         "notify.off" to "Off",
@@ -161,6 +201,7 @@ val EnNotify = NotifyWords(
         "notify.details.sub" to "Distance and duration, in Workout synced and Your week.",
         "notify.details.never" to "Never in a notification: your weight, kcal, food, body parts, sleep, HRV, readiness, your journal or problems with your key.",
         "notify.privacy" to "Notifications travel encrypted through your device's push service (Apple, Google, Microsoft or Mozilla). It only sees that a notification came and when, not what it says.",
+        "notify.privacy.app" to "To this app they first pass OpenCoach and Cloudflare, and then Apple. All three also see which device a notification is for. OpenCoach and Cloudflare see from which server. None of the three can read what it says.",
         "notify.loadError" to "Your notification settings couldn't be loaded.",
         "feel.title" to "How did it go?",
         "feel.GOOD" to "Went well",

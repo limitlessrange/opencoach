@@ -114,7 +114,8 @@ describe("Eten: the day page states (food.md 3.3)", () => {
     const next = document.querySelector(".fd-step[aria-hidden]") as HTMLElement;
     expect(next).not.toBeNull();
     expect(next.style.visibility).toBe("hidden");
-    expect(screen.getByText(/^Eten · vandaag$/)).toBeInTheDocument();
+    // the day is its own part, so it can leave the line at 320 while the word stays (#192)
+    expect(document.querySelector(".fd-eyebrow")?.textContent).toBe("Eten · vandaag");
   });
 
   it("an error answer says so and offers a retry; the stepper stays; the retry reads again", async () => {
@@ -517,6 +518,16 @@ describe("Eten: layout by the page's own width (food.md 3.2)", () => {
     // the page's ink add button and the header's `+` (ADR 0028 item 7) both lead to today's add flow
     expect(container.querySelector("a.fd-addbtn")).toHaveAttribute("href", "/food/add");
     expect(screen.getAllByRole("link", { name: "Eten toevoegen" })).toHaveLength(2);
+    expect(container.querySelector(".fd-dock")).toBeNull();
+  });
+
+  it("above the tab bar the add flow stays a page however wide it is (#314)", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener: () => {}, removeEventListener: () => {} }));
+    pageWidth(1200);
+    serve(page());
+    const { container } = render(<FoodView />);
+    await ready();
+    expect(container.querySelector("a.fd-addbtn")).toHaveAttribute("href", "/food/add");
     expect(container.querySelector(".fd-dock")).toBeNull();
   });
 

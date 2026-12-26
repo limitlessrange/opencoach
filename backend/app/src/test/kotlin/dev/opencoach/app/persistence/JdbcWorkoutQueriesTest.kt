@@ -1,5 +1,6 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.testUser
 import dev.opencoach.app.support.PersistenceTest
 import dev.opencoach.core.owner.*
@@ -137,8 +138,20 @@ class JdbcWorkoutQueriesTest @Autowired constructor(
         save(3, "2026-03-12T08:00:00Z")
         save(4, "2026-03-13T08:00:00Z")
 
-        assertThat(queries.earlierOfType("running", t("2026-03-13T08:00:00Z"), 9).map { it.id }).containsExactly(3, 1)
-        assertThat(queries.earlierOfType("running", t("2026-03-13T08:00:00Z"), 1).map { it.id }).containsExactly(3)
+        assertThat(queries.earlierOfType("running", t("2026-03-13T08:00:00Z"), 4, 9).map { it.id }).containsExactly(3, 1)
+        assertThat(queries.earlierOfType("running", t("2026-03-13T08:00:00Z"), 4, 1).map { it.id }).containsExactly(3)
+    }
+
+    @Test
+    fun `of two sessions with the same start the one with the lower id is the earlier one (ADR 0048 R12)`() {
+        save(7, "2026-03-13T08:00:00Z")
+        save(5, "2026-03-13T08:00:00Z")
+        save(9, "2026-03-13T08:00:00Z")
+        save(1, "2026-03-10T08:00:00Z")
+
+        assertThat(queries.earlierOfType("running", t("2026-03-13T08:00:00Z"), 7, 9).map { it.id }).containsExactly(5, 1)
+        assertThat(queries.earlierOfType("running", t("2026-03-13T08:00:00Z"), 5, 9).map { it.id }).containsExactly(1)
+        assertThat(queries.earlierOfType("running", t("2026-03-13T08:00:00Z"), 9, 9).map { it.id }).containsExactly(7, 5, 1)
     }
 
     @Test

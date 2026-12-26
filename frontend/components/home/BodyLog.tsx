@@ -20,6 +20,7 @@ interface Props {
   patternsShown?: boolean;
   className?: string;
   heading?: string;
+  headingHidden?: boolean;
   headingLevel?: 2 | 3;
 }
 
@@ -30,7 +31,7 @@ type Overlay = { part: string; entry: TodayEntry | null };
  * The body map wired to the API (ADR 0009 §7). A rating shows at once (optimistic), then the server's Body replaces it;
  * when the save fails the mark is taken back, the picker stays open with the same choice, and the error is shown.
  */
-export function BodyLog({ body, onChanged, onStale, onRated, patternsShown = false, className = "", heading, headingLevel }: Props) {
+export function BodyLog({ body, onChanged, onStale, onRated, patternsShown = false, className = "", heading, headingHidden, headingLevel }: Props) {
   const { home } = useT();
   const message = (e: unknown) => plainError(e, home.bodyLog.saveError);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -107,6 +108,7 @@ export function BodyLog({ body, onChanged, onStale, onRated, patternsShown = fal
         busy={saving}
         error={error}
         heading={heading}
+        headingHidden={headingHidden}
         headingLevel={headingLevel}
       />
     </div>

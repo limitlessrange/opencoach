@@ -1,17 +1,29 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.call.CallLevel
-import dev.opencoach.core.coach.port.LanguageModels
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.MealieRecipe
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.plan.WeekPlan
+import dev.opencoach.core.plan.Words
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.profile.port.CoachProfileQueries
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.planner.port.WeekPlanRepository
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.LocalDate
@@ -24,7 +36,7 @@ import java.time.ZoneId
  */
 class AdjustService(
     private val plans: WeekPlanRepository,
-    private val profiles: CoachProfileRepository,
+    private val profiles: CoachProfileQueries,
     private val contexts: PlannerContexts,
     private val signals: PlannerSignalSource,
     private val models: LanguageModels,
@@ -144,7 +156,7 @@ class AdjustService(
         }
         val fallback = AdjustTriggers.fallbackChange(w, trigger, input, week)
         val why = Words.proposalWhy(trigger, profile.language)
-        return Triple(fallback, why, PlanSource.FALLBACK).takeIf { ProposalValidator.isValid(week, w.id, fallback, why, input) }
+        return Triple(fallback, why, PlanSource.FALLBACK).takeIf { ProposalValidator.isValid(week, w.id, fallback, why, input, relaxed = true) } // ADR 0048 R8: the fallback may lower a session that breaks another rule
     }
 
     private companion object {

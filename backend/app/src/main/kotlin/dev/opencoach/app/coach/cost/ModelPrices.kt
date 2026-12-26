@@ -1,7 +1,7 @@
 package dev.opencoach.app.coach.cost
 
+import dev.opencoach.app.integrations.LocalHosts
 import java.math.BigDecimal
-import java.net.InetAddress
 import java.net.URI
 import java.time.LocalDate
 
@@ -94,35 +94,15 @@ object ModelPrices {
     private const val DATE_DIGITS = 8
 
     /**
-     * LOCAL (C5): the base host is `localhost`, an IP literal that is loopback, site-local, link-local or unique-local (fc00::/7),
-     * `host.docker.internal`, a name without a dot, or ends in `.local`, `.lan`, `.internal` or `.home.arpa`. No DNS lookup; an unparsable
-     * address is not local.
+     * LOCAL (C5, ADR 0048 R34): the base host is local by its form, as `LocalHosts` says (the same list the model address check uses). No DNS
+     * lookup; an unparsable address is not local.
      */
     fun isLocal(baseUrl: String?): Boolean {
         val host = try {
             baseUrl?.trim()?.let { URI(it).host }
         } catch (_: java.net.URISyntaxException) {
             null
-        }?.lowercase()?.removeSurrounding("[", "]")?.trimEnd('.') ?: return false
-        if (host.isEmpty()) return false
-        if (host == "localhost" || host == "host.docker.internal" || !host.contains('.') && !host.contains(':')) return true
-        if (IPV4.matches(host) || host.contains(':')) return literalIsLocal(host)
-        return LOCAL_SUFFIXES.any { host.endsWith(it) }
-    }
-
-    private fun literalIsLocal(host: String): Boolean {
-        val address = try {
-            InetAddress.getByName(host) // an IP literal: parsed, never resolved
-        } catch (_: java.net.UnknownHostException) {
-            return false
         }
-        val uniqueLocal = address.address.size == IPV6_BYTES && (address.address[0].toInt() and UNIQUE_LOCAL_MASK) == UNIQUE_LOCAL_PREFIX
-        return address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress || uniqueLocal
+        return LocalHosts.isLocalByForm(host)
     }
-
-    private val IPV4 = Regex("""(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}""")
-    private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".internal", ".home.arpa")
-    private const val IPV6_BYTES = 16
-    private const val UNIQUE_LOCAL_MASK = 0xfe
-    private const val UNIQUE_LOCAL_PREFIX = 0xfc
 }

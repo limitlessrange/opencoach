@@ -91,6 +91,9 @@ class TodayStore(
     val home = Loader(scope) { api.home() }
     val day = Loader(scope) { api.dashboard() }
 
+    /** ADR 0027 N8: the answers given under the note's question. */
+    val noteFeel = NoteFeelStore(scope, api)
+
     /**
      * ADR 0027 §3, §6: the coach's note (GET /api/coach/note). WRITING is read once more after [NOTE_REREAD_MS] (through [pause]); a
      * second WRITING stays as it is (the next normal refresh asks again). A failed read is an Error state: no card, no message.
@@ -98,11 +101,11 @@ class TodayStore(
      */
     val note = Loader(scope) {
         if (!noteAllowed()) return@Loader CoachNote()
-        val first = api.coachNote()
+        val first = noteFeel.reading(api::coachNote)
         if (first.status != NoteStatus.WRITING) first
         else {
             pause(NOTE_REREAD_MS)
-            api.coachNote()
+            noteFeel.reading(api::coachNote)
         }
     }
     val action = ActionStatus()
@@ -283,16 +286,41 @@ class TodayStore(
         _fetchFailure.value = null
         scope.launch {
             try {
-                val started = action.run { api.requestSync() }
+                // R29: the mark first (the run that had ended before this tap); a failing read of it is no failure and no claim.
+                val before = try { api.syncStatus() } catch (e: ApiException) { null }
+                val mark = SyncMark.of(before)
+                // R29: a 409 (the person's own run is under way) is followed like a start, not a failure.
+                var conflict = false
+                val started = action.run {
+                    try {
+                        api.requestSync()
+                    } catch (e: ApiException) {
+                        if (e.status == 409) { conflict = true; null } else throw e
+                    }
+                }
                 // The age on show when it failed: the failure stops showing when the status carries another sync time.
-                if (started == null || started.result == SYNC_DISABLED) {
-                    _fetchFailure.value = FetchFailure((status.state.value as? LoadState.Data)?.value?.lastSyncedAt)
+                val shown = { (status.state.value as? LoadState.Data)?.value?.lastSyncedAt }
+                if (!conflict && (started == null || started.result == SYNC_DISABLED)) {
+                    _fetchFailure.value = FetchFailure(shown())
                 } else {
+                    var first = true
+                    var settledAtOnce = false
                     for (attempt in 0 until 60) {
                         pause(2000)
-                        if (action.run { api.syncStatus() }?.running != true) break
+                        // A failed status read is tried again at the next beat.
+                        val s = action.run { api.syncStatus() } ?: continue
+                        // R29: after a 409 the first read that says "not running" with the run that had ended before the tap: someone else's
+                        // run held the server; the control goes back at once, no claim.
+                        if (conflict && first && before != null && !s.running && SyncMark.endedId(s) == SyncMark.endedId(before)) {
+                            settledAtOnce = true
+                            break
+                        }
+                        first = false
+                        // R29: our own run ended FAILED is a failed fetch, as a failed request is.
+                        if (mark.failed(s)) _fetchFailure.value = FetchFailure(shown())
+                        if (!s.running) break
                     }
-                    reread()
+                    if (!settledAtOnce) reread()
                 }
             } finally {
                 _syncing.value = false
@@ -387,6 +415,7 @@ class WorkoutsStore(
                 return@launch
             }
             withFeel(activityId, saved)
+            onFeel(activityId, saved)
             _feelSavedAt.value = activityId
             onDone()
         }
@@ -400,6 +429,7 @@ class WorkoutsStore(
                 return@launch
             }
             withFeel(activityId, null)
+            onFeel(activityId, null)
             _feelSavedAt.value = null
             onDone()
         }
@@ -424,9 +454,17 @@ class WorkoutsStore(
     /** The block has announced the save. */
     fun feelAnnounced() { _feelSavedAt.value = null }
 
-    private fun withFeel(activityId: Long, feel: WorkoutFeel?) {
-        val current = (detail.state.value as? LoadState.Data)?.value ?: return
-        if (current.workout.id == activityId) detail.set(current.copy(feel = feel))
+    /** Called after a feel was stored or deleted (null) here: the buttons under the coach's note follow (ADR 0027 N8). */
+    var onFeel: (Long, WorkoutFeel?) -> Unit = { _, _ -> }
+
+    /**
+     * Puts [feel] on the workout on show, when it is this one; also for an answer given under the coach's note. When this workout is still
+     * being read, that read can be older than the answer: it is read again.
+     */
+    fun withFeel(activityId: Long, feel: WorkoutFeel?) {
+        val current = (detail.state.value as? LoadState.Data)?.value
+        if (current?.workout?.id == activityId) detail.set(current.copy(feel = feel))
+        else if (_selected.value == activityId) detail.reload()
     }
 }
 
@@ -485,6 +523,8 @@ class AppStores(
     photos: dev.opencoach.mobile.photo.PhotoPicker = dev.opencoach.mobile.photo.NoPhotoPicker,
     /** True while the log-in and server these stores were built for are still the app's (the check-in queue sends nothing waiting after that). */
     sessionAlive: () -> Boolean = { true },
+    /** ADR 0050: the phone's notification services, what the app remembers of them and the way out; none by default (not in this build). */
+    pushEnv: PushEnv? = null,
 ) {
     val plan =PlanStore(scope, api, todayDate, language, minuteOfDay = minuteOfDay)
     val coach = CoachStore(scope, api, language, onProfileChanged = { profileChanged() })
@@ -555,9 +595,24 @@ class AppStores(
         it.onSpotStored = { bodyLog.home.reload(); strength.overview.reload() }
     }
     val days = DaysStore(scope, api)
-    val workouts = WorkoutsStore(scope, api, todayDate)
+    val workouts = WorkoutsStore(scope, api, todayDate).also {
+        // ADR 0027 N8: one answer everywhere, without a new read.
+        it.onFeel = today.noteFeel::adopt
+        today.noteFeel.onStored = it::withFeel
+    }
     /** ADR 0031: Instellingen › Meldingen (the settings, the pause, the devices the web registered). */
     val notifications = NotificationStore(scope, api, language, now = nowEpoch)
+    /** ADR 0050: turning notifications on for this phone, knowing whether they are on, the start check; the work belongs here, not to the page. */
+    val push = AppPushStore(
+        scope, api, notifications,
+        pushEnv ?: dev.opencoach.mobile.push.PushMemory(prefs).let { memory ->
+            PushEnv(
+                dev.opencoach.mobile.push.NoDevicePush, memory,
+                dev.opencoach.mobile.push.PushLeaver(scope, dev.opencoach.mobile.push.NoDevicePush, memory, dev.opencoach.mobile.push.PushLeaver.Companion::apiWithLogin),
+            )
+        },
+        language,
+    )
     val insights = InsightsStore(scope, api)
     /** ADR 0032: Instellingen › Feedback geven. In memory only; a new login gets new stores, so nothing outlives the session. */
     val feedback = FeedbackStore(scope, api, photos)
@@ -573,14 +628,28 @@ class AppStores(
     )
     /** ADR 0034 section 1.3 and 1.5: large text and the start screen (`GET/PUT /api/display`; the app has no cookie). */
     val display: DisplayStore = DisplayStore(scope, api, dev.opencoach.mobile.settings.ThemeCache(prefs))
+    /** ADR 0049 section 2 (#46): how long the history and the chats are kept (`/api/account/retention`). */
+    val retention: RetentionStore = RetentionStore(scope, api)
+    /** ADR 0046 section 2.3 (#41): the switch "Routes bewaren" on the same page (`/api/account/routes`). */
+    val routes: RoutesStore = RoutesStore(scope, api)
+
+    /** ADR 0049 section 3.6 (#47): whether the second step is on, for the row in Account (`second.on` / `second.off`). A Boolean and a date, no secret. */
+    val secondStatus: Loader<dev.opencoach.mobile.api.SecondFactorState> = Loader(scope) { api.secondFactor() }
     /** ADR 0034 sections 1.1 and 2: the consent and medication steps behind "Energie aan", Instellingen › Energie and the wipe. */
     val energy: EnergyStore = EnergyStore(scope, api, functions, display)
 
     /** ADR 0034 sections 4-6 (E11b): today's Energie day, polled every 5 minutes while the tab is on show. */
-    val energyDay: EnergyDayStore = EnergyDayStore(scope, api, null, true, hourOf = { minuteOfDay() / 60 })
+    val energyDay: EnergyDayStore = EnergyDayStore(scope, api, null, true, hourOf = { minuteOfDay() / 60 }, onCategoryCreated = { energyOwn.adoptFromDay(it) })
+
+    /** #94: Instellingen › Energie, "Eigen activiteiten". A list that lands also goes to today's grid; consent withdrawn re-reads the functions. */
+    val energyOwn: EnergyOwnStore = EnergyOwnStore(
+        scope, api,
+        onList = { energyDay.adoptCategories(it) },
+        onConsentRequired = { functions.view.reload() },
+    )
 
     /** Yesterday's Energie day (`?date=`): a past day does not change by itself, so no poll. A new store per opening. */
-    fun energyDayOf(date: String): EnergyDayStore = EnergyDayStore(scope, api, date, false, hourOf = { minuteOfDay() / 60 })
+    fun energyDayOf(date: String): EnergyDayStore = EnergyDayStore(scope, api, date, false, hourOf = { minuteOfDay() / 60 }, onCategoryCreated = { energyOwn.adoptFromDay(it) })
 
     /** ADR 0034 section 10 (E11b): "Wat je ziet in je gegevens". */
     val energyPatterns: EnergyPatternsStore = EnergyPatternsStore(scope, api)
@@ -601,7 +670,7 @@ class AppStores(
     val firstSync = FirstSyncStore(scope, api, onProgress = { today.status.reload(); today.home.reload() })
 
     /** ADR 0033 section 2 (O5): the onboarding flow. A new login builds new stores, so a person's flow never carries over to the next. */
-    val onboarding = OnboardingStore(scope, api, functions, coach, firstSync, language)
+    val onboarding = OnboardingStore(scope, api, functions, coach, firstSync, language, onProfileChanged = { profileChanged() })
 
     /** The key or a sync changed: everything derived from Garmin's data is read again, hard (Vandaag, Week, the Eten target, Kracht). */
     private fun garminChanged(): () -> Unit = {

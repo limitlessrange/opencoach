@@ -2,11 +2,13 @@ package dev.opencoach.app.coach
 
 import com.jayway.jsonpath.JsonPath
 import dev.opencoach.app.support.ALLOWED_ORIGIN
+import dev.opencoach.app.support.LogMessages
 import dev.opencoach.app.support.OwnerScopeExtension
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.app.support.testUser
-import dev.opencoach.core.coach.port.ModelPurpose
+import dev.opencoach.core.coach.ModelRequestForbidden
+import dev.opencoach.core.shared.ModelPurpose
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -41,7 +43,7 @@ private val BODY_NOW: Instant = Instant.parse("2026-12-05T09:00:00Z")
 /**
  * ADR 0033 sections 6 (I4) and 7: body data (height, birth year, sex, activity) never leaves the server. The owner has no Garmin key (mode
  * PENDING), a weigh-in of today and body data with values no other number of the scenario has; the target is the BODY one. A recording
- * [dev.opencoach.core.coach.port.LanguageModels] captures every model request of a chat turn (with its tool results), the daily note and a week draft,
+ * [dev.opencoach.core.shared.LanguageModels] captures every model request of a chat turn (with its tool results), the daily note and a week draft,
  * and the test output is captured: the coach sees the target and `"source":"BODY"`, and no body value and no body field name appears in a
  * request or in a log line, with DEBUG logging on.
  */
@@ -134,13 +136,11 @@ class BodyDataPrivacyEndToEndTest {
         val numbers = listOf(Regex("\\b187\\b"), Regex("\\b1953\\b"))
         val values = listOf("FEMALE", "HEAVY", "LYING")
         // The model gets no body field at all; a log line may name a refused field (BODY_INVALID's `field`), never a value.
-        val fields = listOf("heightCm", "birthYear", "height_cm", "birth_year", "body_profile", "\"sex\"", "\"activity\"")
+        val fields = ModelRequestForbidden.BODY_FIELDS // ADR 0048 R4
         val requests = models.requests.withIndex().flatMap { (i, r) -> listOf("request #$i (${r.first}) as JSON" to r.second, "request #$i (${r.first}) as text" to models.plain[i]) }
-        // The time and process id that start a log line are no data: a line written at 20:40:03.187 once failed this test (2026-12-15).
-        val prefix = Regex("""(?m)^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\S*\s+[A-Z]+ \d+ ---""")
-        val log = output.substring(start)
-        assertThat(prefix.containsMatchIn(log)).describedAs("the log lines start as expected").isTrue()
-        for ((what, text) in requests + listOf("the log" to prefix.replace(log, ""))) {
+        // The prefix of a log line (time, PID, thread) is no data: a line written at 20:40:03.187 once failed this test (2026-12-15). Messages only.
+        val log = LogMessages.messages(output.substring(start))
+        for ((what, text) in requests + listOf("the log" to log)) {
             val words = if (what == "the log") values else values + fields
             for (word in words) assertThat(text).describedAs("$what must not contain '$word'").doesNotContain(word)
             for (number in numbers) assertThat(number.find(text)?.value).describedAs("$what must not contain ${number.pattern}").isNull()

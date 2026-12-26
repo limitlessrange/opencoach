@@ -1,0 +1,70 @@
+# The stack of tools/performance-check.sh, which sets every variable: Postgres with one database per version, the synthetic
+# Garmin server (ADR 0006) of the old release, and the two backends. The jars come out of the images and run on the Java of
+# this machine: the images are amd64, and an emulated server says nothing about speed.
+name: gc-performance-check
+
+x-backend: &backend
+  image: ${JRE:?}
+  environment: &environment
+    SPRING_DATASOURCE_USERNAME: garmincoach
+    SPRING_DATASOURCE_PASSWORD: garmincoach
+    GARMIN_PERSONAL_API_KEY: stub-key
+    OPENCOACH_GARMIN_BASEURL: http://stub:8090
+    OPENCOACH_GARMIN_MINREQUESTINTERVAL: 0ms
+    OPENCOACH_SYNC_ZONE: UTC
+    # Everything the synthetic server has, in the first sync; after that nothing runs but the requests that are measured.
+    OPENCOACH_SYNC_BACKFILLDAYS: "130"
+    OPENCOACH_SYNC_PERDAYBACKFILLDAYS: "130"
+    OPENCOACH_SYNC_MAXACTIVITYENRICHMENTSPERRUN: "1000"
+    OPENCOACH_SYNC_RUNONSTARTUP: ${FIRST_SYNC:?}
+    OPENCOACH_SCHEDULING_ENABLED: ${FIRST_SYNC:?}
+    OPENCOACH_ROUTES_BOOTSTRAPUSERON: "true"
+    OPENCOACH_COACH_PROVIDER: fake
+    OPENCOACH_SECRETS_KEY: Z2FybWluY29hY2gtc3R1Yi1zZWNyZXRzLWtleS0wMDA=
+  command: [java, -XX:MaxRAMPercentage=75, -jar, /application.jar]
+  mem_limit: 1536m   # the same for both
+  healthcheck:
+    test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /actuator/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+    interval: 5s
+    retries: 40
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: garmincoach
+      POSTGRES_USER: garmincoach
+      POSTGRES_PASSWORD: garmincoach
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U garmincoach -d garmincoach"]
+      interval: 5s
+      retries: 10
+
+  stub:
+    image: ${JRE:?}
+    environment:
+      STUB_ZONE: UTC
+      STUB_BIND: 0.0.0.0
+      STUB_PORT: "8090"
+    volumes: ["${JARS:?}/stub:/app:ro"]
+    command: [/app/bin/garmin-stub]
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/8090"]
+      interval: 5s
+      retries: 20
+
+  old:
+    <<: *backend
+    environment:
+      <<: *environment
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/garmincoach
+    volumes: ["${JARS:?}/old.jar:/application.jar:ro"]
+    ports: ["127.0.0.1:30235:8080"]
+
+  new:
+    <<: *backend
+    environment:
+      <<: *environment
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/garmincoach_new
+    volumes: ["${JARS:?}/new.jar:/application.jar:ro"]
+    ports: ["127.0.0.1:30236:8080"]

@@ -12,13 +12,14 @@ import dev.opencoach.core.onboarding.FakeFunctionsRepository
 import dev.opencoach.core.onboarding.FakeGarminModes
 import dev.opencoach.core.onboarding.FunctionDefaults
 import dev.opencoach.core.onboarding.StoredFunctions
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakePlanOverrides
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.FakeWeekPlans
-import dev.opencoach.core.planner.FixedSession
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.planner.TargetProfiles
 import dev.opencoach.core.planner.WeekSessions
 import dev.opencoach.core.workout.FakeWorkoutQueries
 import dev.opencoach.core.planner.MutableTestClock
@@ -26,9 +27,9 @@ import dev.opencoach.core.planner.clockAt
 import dev.opencoach.core.planner.content
 import dev.opencoach.core.planner.instantAt
 import dev.opencoach.core.planner.workout
-import dev.opencoach.core.port.DayBurn
-import dev.opencoach.core.port.StoredTarget
-import dev.opencoach.core.port.TargetQueries
+import dev.opencoach.core.food.port.DayBurn
+import dev.opencoach.core.food.port.StoredTarget
+import dev.opencoach.core.food.port.TargetQueries
 import dev.opencoach.core.weight.WeightDirection
 import dev.opencoach.core.weight.WeightGrip
 import dev.opencoach.core.weight.WeightService
@@ -96,7 +97,7 @@ class TargetServiceTest {
     private val profiles = FakeProfiles()
     private val activities = FakeWorkoutQueries()
     private val sessions = WeekSessions(plans, FakePlanOverrides(), activities, ZoneOffset.UTC) { monday }
-    private val service = TargetService(queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), profiles, sessions, activities, clock, ZoneOffset.UTC)
+    private val service = TargetService(queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), TargetProfiles(profiles, sessions), activities, clock, ZoneOffset.UTC)
 
     private fun fixed(day: DayOfWeek, minutes: Int, kind: PlannedKind = PlannedKind.RUN, intensity: Intensity = Intensity.NORMAL, start: String = "18:00") =
         FixedSession(day, LocalTime.parse(start), minutes, kind, intensity, "")
@@ -157,7 +158,7 @@ class TargetServiceTest {
         profiles.rows[TEST_USER] = CoachProfile(weightDirection = WeightDirection.LOSE, weightPaceKgPerWeek = 0.5, weightGoalKg = 90.0)
         val bothGoals = TargetService(
             queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC, profileGoalKg = { profiles.find(it)?.weightGoalKg }),
-            profiles, sessions, activities, clock, ZoneOffset.UTC,
+            TargetProfiles(profiles, sessions), activities, clock, ZoneOffset.UTC,
         )
 
         val target = checkNotNull(bothGoals.targetOf(TEST_USER, monday)).target
@@ -315,7 +316,7 @@ class TargetServiceTest {
         queries.incomplete += TEST_USER to monday.minusDays(3)
         quickEntry(monday.minusDays(3), 2600.0)
 
-        val days = service.history(TEST_USER, 1)
+        val days = service.historyWithWeeks(TEST_USER, 1).days
 
         assertThat(days.map { it.date }).containsExactlyElementsOf((6 downTo 0).map { monday.minusDays(it.toLong()) })
         val byDate = days.associateBy { it.date }
@@ -328,7 +329,7 @@ class TargetServiceTest {
 
     private fun burnedHistoryService(mode: GarminMode?) =
         TargetService(
-            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), profiles, sessions, activities, clock, ZoneOffset.UTC,
+            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), TargetProfiles(profiles, sessions), activities, clock, ZoneOffset.UTC,
             modes = mode?.let { FakeGarminModes(it) },
         )
 
@@ -402,8 +403,8 @@ class TargetServiceTest {
         // The mode decides what is shown of the burned calories, not the target or the learning that steer the day.
         assertThat(none.target).isEqualTo(connected.target)
         assertThat(service.learning(TEST_USER)).isEqualTo(burnedHistoryService(GarminMode.NONE).learning(TEST_USER))
-        assertThat(service.history(TEST_USER, 2).map { listOf(it.expenditureKcal, it.targetKcal, it.complete, it.source) })
-            .isEqualTo(burnedHistoryService(GarminMode.NONE).history(TEST_USER, 2).map { listOf(it.expenditureKcal, it.targetKcal, it.complete, it.source) })
+        assertThat(service.historyWithWeeks(TEST_USER, 2).days.map { listOf(it.expenditureKcal, it.targetKcal, it.complete, it.source) })
+            .isEqualTo(burnedHistoryService(GarminMode.NONE).historyWithWeeks(TEST_USER, 2).days.map { listOf(it.expenditureKcal, it.targetKcal, it.complete, it.source) })
     }
 
     @Test
@@ -434,7 +435,7 @@ class TargetServiceTest {
     private val bodyRows = FakeBodyProfiles()
     private val modes = FakeGarminModes(GarminMode.PENDING)
     private val bodyService = TargetService(
-        queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), profiles, sessions, activities, clock, ZoneOffset.UTC,
+        queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), TargetProfiles(profiles, sessions), activities, clock, ZoneOffset.UTC,
         bodyProfiles = bodyRows, modes = modes,
     )
 
@@ -529,7 +530,7 @@ class TargetServiceTest {
         repo.rows[TEST_USER] = StoredFunctions(active, false, false, false, DefaultsFrom.PLAIN, clock.now, clock.now)
         val defaults = FunctionDefaults(FakeGarminModes(GarminMode.CONNECTED), FakeFunctionEvidence(), clock, ZoneOffset.UTC)
         val svc = TargetService(
-            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), profiles, sessions, activities, clock, ZoneOffset.UTC,
+            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), TargetProfiles(profiles, sessions), activities, clock, ZoneOffset.UTC,
             ActiveFunctionsReader(repo, defaults),
         )
         return checkNotNull(svc.targetOf(TEST_USER, monday)).target
@@ -606,9 +607,9 @@ class TargetServiceTest {
         garminDays(7)
         profiles.rows[TEST_USER] = CoachProfile(weightPaceKgPerWeek = 0.0, fixedSessions = listOf(fixed(DayOfWeek.MONDAY, 45, PlannedKind.STRENGTH, Intensity.HARD)))
         // The skip is a stored override; the session list the target reads is the one Vandaag shows, so the same fake is used.
-        val overrides = FakePlanOverrides().also { it.markFixed(TEST_USER, monday, LocalTime.parse("18:00"), dev.opencoach.core.planner.WorkoutStatus.SKIPPED, clock.now, monday) }
+        val overrides = FakePlanOverrides().also { it.markFixed(TEST_USER, monday, LocalTime.parse("18:00"), dev.opencoach.core.plan.WorkoutStatus.SKIPPED, clock.now, monday) }
         val skippingService = TargetService(
-            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), profiles, WeekSessions(plans, overrides, activities, ZoneOffset.UTC) { monday }, activities, clock, ZoneOffset.UTC,
+            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), TargetProfiles(profiles, WeekSessions(plans, overrides, activities, ZoneOffset.UTC) { monday }), activities, clock, ZoneOffset.UTC,
         )
 
         assertThat(checkNotNull(skippingService.targetOf(TEST_USER, monday)).target.trainingAdjustKcal).isEqualTo(0)
@@ -631,9 +632,9 @@ class TargetServiceTest {
     fun `a fixed session marked done by hand and its own activity count once, guide off or on`() {
         garminDays(7)
         weighIn(70.0)
-        val overrides = FakePlanOverrides().also { it.markFixed(TEST_USER, monday, LocalTime.parse("18:00"), dev.opencoach.core.planner.WorkoutStatus.DONE, clock.now, monday) }
+        val overrides = FakePlanOverrides().also { it.markFixed(TEST_USER, monday, LocalTime.parse("18:00"), dev.opencoach.core.plan.WorkoutStatus.DONE, clock.now, monday) }
         val svc = TargetService(
-            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), profiles, WeekSessions(plans, overrides, activities, ZoneOffset.UTC) { monday }, activities, clock, ZoneOffset.UTC,
+            queries, weightRows, WeightService(weightRows, clock, ZoneOffset.UTC), TargetProfiles(profiles, WeekSessions(plans, overrides, activities, ZoneOffset.UTC) { monday }), activities, clock, ZoneOffset.UTC,
         )
         done(1, 0, 100) // its own run, 100 minutes
         profiles.rows[TEST_USER] = CoachProfile(weightPaceKgPerWeek = 0.0, fixedSessions = listOf(fixed(DayOfWeek.MONDAY, 45)))
@@ -784,10 +785,10 @@ class TargetServiceTest {
             monday.minusDays(1), 2600.0, null, 2600.0, 3100, 126, 0.0, 500, false, ExpenditureSource.GARMIN, carbTargetG = 490,
         )
 
-        assertThat(service.history(TEST_USER, 1).associateBy { it.date }.getValue(monday.minusDays(1)).carbTargetG).isNull() // guide off
+        assertThat(service.historyWithWeeks(TEST_USER, 1).days.associateBy { it.date }.getValue(monday.minusDays(1)).carbTargetG).isNull() // guide off
 
         profiles.rows[TEST_USER] = CoachProfile(carbGuide = true)
-        val days = service.history(TEST_USER, 1).associateBy { it.date }
+        val days = service.historyWithWeeks(TEST_USER, 1).days.associateBy { it.date }
 
         assertThat(days.getValue(monday.minusDays(1)).carbTargetG).isEqualTo(490)
         assertThat(days.getValue(monday.minusDays(2)).carbTargetG).isNull()
@@ -923,7 +924,7 @@ class TargetServiceTest {
     @Test
     fun `the day itself is not in its usual burn, and the usual burn reaches back exactly 28 days`() {
         val day = monday.minusDays(35)
-        fun statusOfDay() = service.history(TEST_USER, 8).single { it.date == day }.logStatus
+        fun statusOfDay() = service.historyWithWeeks(TEST_USER, 8).days.single { it.date == day }.logStatus
         listOf(1L, 2L, 3L).forEach { queries.burned[TEST_USER to day.minusDays(it)] = DayBurn(2600.0, 1700.0) }
         queries.burned[TEST_USER to day] = DayBurn(4085.0, 1700.0)
         quickEntry(day, 1760.0)
@@ -947,7 +948,7 @@ class TargetServiceTest {
         quickEntry(monday.minusDays(3), 1199.0)
         queries.burned.remove(TEST_USER to monday.minusDays(3))
 
-        val days = service.history(TEST_USER, 1).associateBy { it.date }
+        val days = service.historyWithWeeks(TEST_USER, 1).days.associateBy { it.date }
 
         assertThat(days.getValue(monday.minusDays(2)).logStatus).isEqualTo(LogStatus.ENOUGH)
         assertThat(days.getValue(monday.minusDays(3)).logStatus).isEqualTo(LogStatus.LOW)
@@ -958,8 +959,8 @@ class TargetServiceTest {
         hardTrainingWeek()
         val hard = monday.minusDays(3)
 
-        val short = service.history(TEST_USER, 1).single { it.date == hard }
-        val long = service.history(TEST_USER, 4).single { it.date == hard }
+        val short = service.historyWithWeeks(TEST_USER, 1).days.single { it.date == hard }
+        val long = service.historyWithWeeks(TEST_USER, 4).days.single { it.date == hard }
 
         assertThat(short.complete).isTrue()
         assertThat(short.logStatus).isEqualTo(long.logStatus)
@@ -973,7 +974,7 @@ class TargetServiceTest {
         hardTrainingWeek()
         queries.burnedReads.clear()
 
-        val history = service.history(TEST_USER, 1)
+        val history = service.historyWithWeeks(TEST_USER, 1).days
 
         assertThat(history.map { it.date }).containsExactlyElementsOf((6 downTo 0).map { monday.minusDays(it.toLong()) })
         // today's row (28 days) and the history (7 days) are two reads of facts: each is ONE burned query, 28 days earlier than its range
@@ -987,11 +988,11 @@ class TargetServiceTest {
     fun `the heart-rate flag of today still tells yesterday is settled when the facts read the extra days`() {
         hardTrainingWeek()
 
-        assertThat(service.history(TEST_USER, 1).single { it.date == monday.minusDays(1) }.balanceKcal).isEqualTo(0)
+        assertThat(service.historyWithWeeks(TEST_USER, 1).days.single { it.date == monday.minusDays(1) }.balanceKcal).isEqualTo(0)
 
         queries.burned[TEST_USER to monday] = DayBurn(null, null, heartRateMeasured = false)
 
-        assertThat(service.history(TEST_USER, 1).single { it.date == monday.minusDays(1) }.balanceKcal).isNull()
+        assertThat(service.historyWithWeeks(TEST_USER, 1).days.single { it.date == monday.minusDays(1) }.balanceKcal).isNull()
     }
 
     @Test
@@ -1006,7 +1007,7 @@ class TargetServiceTest {
         quickEntry(monday, 100.0) // today as computed: LOW
 
         listOf(null, GarminMode.CONNECTED, GarminMode.PENDING, GarminMode.NONE).forEach { mode ->
-            val days = burnedHistoryService(mode).history(TEST_USER, 1).associateBy { it.date }
+            val days = burnedHistoryService(mode).historyWithWeeks(TEST_USER, 1).days.associateBy { it.date }
 
             assertThat(days.getValue(monday.minusDays(1)).logStatus).describedAs("$mode").isEqualTo(LogStatus.CONFIRMED)
             assertThat(days.getValue(monday.minusDays(2)).logStatus).isEqualTo(LogStatus.MARKED)
@@ -1024,7 +1025,7 @@ class TargetServiceTest {
         garminDays(40)
         queries.complete += TEST_USER to monday.minusDays(1)
 
-        val day = service.history(TEST_USER, 1).single { it.date == monday.minusDays(1) }
+        val day = service.historyWithWeeks(TEST_USER, 1).days.single { it.date == monday.minusDays(1) }
 
         assertThat(day.complete).isFalse()
         assertThat(day.logStatus).isNull()

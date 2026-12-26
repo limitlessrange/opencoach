@@ -320,7 +320,7 @@ describe("Eten: the BODY target and the doors (section 5.4)", () => {
     serve(routes(foodBodyTarget()));
     render(<TargetView />);
     await ready();
-    expect(screen.getByText(/op je weegschaal of in Garmin Connect/)).toBeInTheDocument();
+    expect(screen.getByText(/van je weegschaal of zelf ingevuld in Garmin Connect/)).toBeInTheDocument();
   });
 
   it("an unknown target source (a newer server) reads as NONE: no ledger, no word that is missing", async () => {

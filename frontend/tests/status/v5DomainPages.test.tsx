@@ -49,7 +49,7 @@ describe("V5-2 §15.3: web Herstel without its repeated range-bar card", () => {
     const recovery = all.container.querySelector("[aria-labelledby=v3-rec-h]") as HTMLElement;
     expect(recovery.querySelectorAll(".v3-row").length).toBeGreaterThanOrEqual(3);
     expect(recovery.querySelectorAll(".v3-strip").length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByRole("heading", { name: /Herstel · / })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Herstel\s· / })).toBeInTheDocument();
   });
 });
 

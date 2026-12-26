@@ -31,7 +31,6 @@ interface DagboekDict {
     fun times(n: Int): String
     val toInsights: String
     fun counted(n: Int, min: Int): String
-    fun freqA11y(item: String, n: Int): String
     fun freqNote(min: Int): String
     val freqEmpty: String
     val footnote: String
@@ -104,7 +103,6 @@ object NlDagboek : DagboekDict {
     override fun times(n: Int) = "$n×"
     override val toInsights = "→ Wat werkt"
     override fun counted(n: Int, min: Int) = "$n van $min geteld"
-    override fun freqA11y(item: String, n: Int) = "$item: $n keer in 5 weken"
     override fun freqNote(min: Int) = "Elk vakje is één dag, rechts is vandaag. Een dag telt mee zodra de metingen van die dag binnen zijn. Vanaf $min getelde dagen zie je in Wat werkt wat het doet."
     override val freqEmpty = "Nog niets gelogd in de laatste 5 weken."
     override val footnote = "Alleen vandaag en gisteren kun je aanpassen. Tik nog eens om iets te verwijderen."
@@ -188,7 +186,6 @@ object EnDagboek : DagboekDict {
     override fun times(n: Int) = "$n×"
     override val toInsights = "→ What works"
     override fun counted(n: Int, min: Int) = "$n of $min counted"
-    override fun freqA11y(item: String, n: Int) = "$item: $n ${if (n == 1) "time" else "times"} in 5 weeks"
     override fun freqNote(min: Int) = "Each square is one day, today on the right. A day counts once its measurements are in. From $min counted days, What works shows what it does."
     override val freqEmpty = "Nothing logged in the last 5 weeks yet."
     override val footnote = "Only today and yesterday can be changed. Tap again to remove something."

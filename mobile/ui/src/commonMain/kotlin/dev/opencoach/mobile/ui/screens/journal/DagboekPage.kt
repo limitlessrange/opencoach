@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -66,6 +66,7 @@ import dev.opencoach.mobile.ui.components.SectionHeader
 import dev.opencoach.mobile.ui.components.Segmented
 import dev.opencoach.mobile.ui.components.SkeletonPanels
 import dev.opencoach.mobile.ui.components.TwoColumns
+import dev.opencoach.mobile.ui.components.gcIconSize
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
@@ -216,9 +217,9 @@ private fun JournalRow(item: JournalItem, entry: JournalEntry?, onToggle: () -> 
         }
         if (onParts != null) {
             Box(
-                Modifier.size(width = if (ax) 36.dp else 48.dp, height = 48.dp).gcClickable(onClick = onParts).semantics { contentDescription = t.partsTitle(name) },
+                Modifier.size(width = if (ax) 36.dp else 48.dp, height = 48.dp).gcClickable(role = Role.Button, shape = Gc.shapes.control, onClick = onParts).semantics { contentDescription = t.partsTitle(name) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp)) }
+            ) { Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(gcIconSize(18.dp))) }
         } else {
             Box(Modifier.size(width = Gc.spacing.panel, height = 1.dp))
         }
@@ -255,13 +256,13 @@ private fun PartsEditor(item: JournalItem, initial: List<String>, onCancel: () -
         Text(t.partsTitle(lang.dict.journal.items[item]?.name ?: ""), style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(top = Gc.spacing.s12))
         Text(t.partsHint, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(top = 2.dp, bottom = Gc.spacing.s12))
         ChipFlow {
-            BodyMap.regions.forEach { r -> Chip(t.regions[r] ?: r, selected = r == region) { region = r } }
+            BodyMap.regions.forEach { r -> Chip(t.regions[r] ?: r, selected = r == region, role = Role.RadioButton) { region = r } }
         }
         Hairline(Modifier.padding(vertical = Gc.spacing.s12))
         ChipFlow {
             BodyMap.parts.filter { it.region == region }.forEach { p ->
                 val on = p.id in chosen
-                Chip(BodyParts.label(p.id, lang), selected = on) { if (on) chosen.remove(p.id) else chosen.add(p.id) }
+                Chip(BodyParts.label(p.id, lang), selected = on, role = Role.Checkbox) { if (on) chosen.remove(p.id) else chosen.add(p.id) }
             }
         }
         DagboekText.partsText(chosen.toList(), lang)?.let {
@@ -300,10 +301,10 @@ private fun Frequency(extras: DagboekStore, today: String, onOpen: (String) -> U
                                 right,
                                 style = Gc.type.footnote,
                                 color = c.ink2,
-                                modifier = if (row.ready) Modifier.heightIn(min = 32.dp).gcClickable { onOpen("insights") }.padding(top = 8.dp) else Modifier,
+                                modifier = if (row.ready) Modifier.heightIn(min = 32.dp).gcClickable(role = Role.Button) { onOpen("insights") }.padding(top = 8.dp) else Modifier,
                             )
                         }
-                        FrequencyStrip(row.days, t.freqA11y(name, row.count), Modifier.padding(top = 6.dp))
+                        FrequencyStrip(row.days, Modifier.padding(top = 6.dp))
                     }
                 }
                 Hairline()
@@ -321,13 +322,13 @@ private fun BodyRow(body: BodyStore, onBody: () -> Unit) {
     val state by body.home.state.collectAsState()
     val open = (state as? LoadState.Data)?.value?.body?.open.orEmpty().filter { it.kind != BodyKind.UNKNOWN && it.severity != BodySeverity.UNKNOWN }
     SectionHeader(v2.body)
-    Panel(Modifier.gcClickable(onClick = onBody).semantics(mergeDescendants = true) { contentDescription = lang.dagboek.openBody }) {
+    Panel(Modifier.gcClickable(role = Role.Button, shape = Gc.shapes.panel, onClick = onBody).semantics(mergeDescendants = true) { contentDescription = lang.dagboek.openBody }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(v2.spotsMarked(open.size), style = Gc.type.body, color = c.ink)
                 DagboekText.bodySummary(open, lang)?.let { Text(it, style = Gc.type.footnote, color = c.ink2) }
             }
-            Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(18.dp))
+            Icon(GcIcons.ChevronRight, contentDescription = null, tint = c.ink2, modifier = Modifier.size(gcIconSize(18.dp)))
         }
     }
 }

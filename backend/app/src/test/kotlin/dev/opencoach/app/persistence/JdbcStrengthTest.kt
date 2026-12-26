@@ -53,6 +53,20 @@ class JdbcStrengthTest @Autowired constructor(
     }
 
     @Test
+    fun `a deleted file (ADR 0046) is no longer pending even when the status is PENDING again, and the stored session stays`() {
+        stored(1)
+        strength.saveStrength(testUser(), 1, StrengthSession("W", listOf(step), listOf(set)))
+        jdbc.update("UPDATE activity SET strength_status = 'PENDING' WHERE activity_id = 1")
+        assertThat(strength.pendingStrengthIds(testUser(), 10)).containsExactly(1L)
+
+        jdbc.update("DELETE FROM activity_file WHERE activity_id = 1")
+
+        assertThat(strength.pendingStrengthIds(testUser(), 10)).describedAs("no file, nothing to decode").isEmpty()
+        assertThat(strength.fitBytes(testUser(), 1)).isNull()
+        assertThat(count("strength_set", 1)).describedAs("the decoded sets stay").isEqualTo(1)
+    }
+
+    @Test
     fun `saving stores steps and sets, marks DONE and reads them back with the workout name`() {
         stored(1)
 
@@ -70,6 +84,22 @@ class JdbcStrengthTest @Autowired constructor(
             set,
             StrengthSet(1, t0, null, null, null, null, 31.5, null),
         )
+    }
+
+    @Test
+    fun `a stored session with no set and no categorised step is left out of the read, rows stay (ADR 0048 R9)`() {
+        stored(1)
+        stored(2, Instant.parse("2026-03-11T08:00:00Z"))
+        stored(3, Instant.parse("2026-03-12T08:00:00Z"))
+        val interval = step.copy(category = null, exerciseName = null)
+        // Rows stored before the rule: DONE with uncategorised steps only.
+        strength.saveStrength(testUser(), 1, StrengthSession("Intervals", listOf(interval, interval.copy(index = 1)), emptyList()))
+        strength.saveStrength(testUser(), 2, StrengthSession("W", listOf(step), emptyList()))
+        strength.saveStrength(testUser(), 3, StrengthSession(null, listOf(interval), listOf(set)))
+
+        assertThat(strength.activities(testUser()).map { it.activityId }).containsExactly(2L, 3L)
+        assertThat(count("strength_workout_step", 1)).isEqualTo(2)
+        assertThat(status(1)).isEqualTo("DONE")
     }
 
     @Test

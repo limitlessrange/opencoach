@@ -10,6 +10,7 @@ import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import jakarta.servlet.http.Cookie
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
@@ -157,6 +158,7 @@ class AuthEndToEndTest {
     // --- enforcement ---
 
     @Test
+    @Tag("guard")
     fun `every existing api endpoint answers 401 UNAUTHENTICATED without a session`() {
         val endpoints = apiEndpoints()
         assertThat(endpoints.size).describedAs("endpoints found: $endpoints").isGreaterThan(40)
@@ -182,6 +184,7 @@ class AuthEndToEndTest {
     }
 
     @Test
+    @Tag("guard")
     fun `every read endpoint lets a valid cookie or bearer token through`() {
         val cookie = webToken()
         val bearer = appToken()

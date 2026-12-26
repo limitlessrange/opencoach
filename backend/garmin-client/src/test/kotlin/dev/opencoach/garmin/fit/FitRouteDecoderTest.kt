@@ -71,6 +71,25 @@ class FitRouteDecoderTest {
     }
 
     @Test
+    fun `the hook before the thinning sees every positioned record and what it keeps is what gets thinned`() {
+        var seen = -1
+        val points = FitRouteDecoder.decode(buildGpsFit(dir, walk(1200))) { all ->
+            seen = all.size
+            all.drop(100) // 1 100 left: stride 3, 367 points plus the last
+        }
+
+        assertThat(seen).describedAs("the hook gets all 1 200 records, not the thinned 400").isEqualTo(1200)
+        assertThat(points.first().timestamp).isEqualTo(at(100))
+        assertThat(points.last().timestamp).isEqualTo(at(1199))
+        assertThat(points.size).isLessThanOrEqualTo(500)
+    }
+
+    @Test
+    fun `a hook that leaves fewer than two points gives an empty route`() {
+        assertThat(FitRouteDecoder.decode(buildGpsFit(dir, walk(50))) { it.take(1) }).isEmpty()
+    }
+
+    @Test
     fun `up to 500 points are kept as they are`() {
         assertThat(FitRouteDecoder.decode(buildGpsFit(dir, walk(500)))).hasSize(500)
     }

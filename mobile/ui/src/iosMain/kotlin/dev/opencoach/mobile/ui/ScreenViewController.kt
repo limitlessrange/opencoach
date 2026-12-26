@@ -19,6 +19,7 @@ import dev.opencoach.mobile.i18n.dagboek
 import dev.opencoach.mobile.i18n.noGarmin
 import dev.opencoach.mobile.i18n.notify
 import dev.opencoach.mobile.i18n.energy
+import dev.opencoach.mobile.i18n.retention
 import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.i18n.deviceCalendar
 import dev.opencoach.mobile.i18n.strength
@@ -60,6 +61,8 @@ import dev.opencoach.mobile.i18n.food
 import dev.opencoach.mobile.i18n.fixedMeal
 import dev.opencoach.mobile.i18n.plan
 import dev.opencoach.mobile.i18n.security
+import dev.opencoach.mobile.i18n.ownData
+import dev.opencoach.mobile.i18n.second
 import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.i18n.auth
 import dev.opencoach.mobile.ui.screens.plan.CoachChatScreen
@@ -98,6 +101,8 @@ import dev.opencoach.mobile.ui.screens.workouts.WorkoutsScreen
 import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcTheme
 import dev.opencoach.mobile.ui.theme.accentTextArgb
+import dev.opencoach.mobile.ui.theme.shellBgArgb
+import dev.opencoach.mobile.ui.theme.shellSurfaceArgb
 import dev.opencoach.mobile.ui.theme.theme
 import platform.UIKit.UIViewController
 
@@ -146,6 +151,7 @@ fun ScreenViewController(
                 LocalInitialScroll provides host.settings.initialScroll,
                 LocalInitialDetail provides arg.ifEmpty { null },
                 LocalBottomClearance provides bottom,
+                LocalDomainSwitcherInPage provides host.domainSwitcherInPage.collectAsState().value,
                 LocalNativeNav provides NativeNav(
                     onNavigate, onBack, forms = host.forms,
                     // A native confirmationDialog: the shell shows (title, verb); its destructive button runs the action.
@@ -470,6 +476,12 @@ fun TodayVisible(visible: Boolean) { iosHost.todayVisible.value = visible }
  */
 fun EnergyVisible(visible: Boolean) { iosHost.energyVisible.value = visible }
 
+/**
+ * #90: the shell's one answer (`DomainSwitcher.inPage` in ShellModel.swift: a compact window, an accessibility size or "Grote letters en veel
+ * contrast"). True: the page draws the domain switcher and the bar has none; false: the bar's picker is the only one.
+ */
+fun DomainSwitcherInPage(inPage: Boolean) { iosHost.domainSwitcherInPage.value = inPage }
+
 /** ⌘R / the shell's refresh: the same as "Bijgewerkt ↻". */
 fun FetchNow() = iosHost.stores.today.fetchNow()
 
@@ -496,12 +508,19 @@ fun AppForeground() {
     s.functions.onForeground()
     // ADR 0034 section 1.5: the display (large text, start screen) is read again (a change on another device).
     s.display.read()
+    // ADR 0049 section 2.7 (#46): "Hoe lang bewaren" is read again (a choice made on another device).
+    s.retention.onForeground()
+    s.routes.onForeground()
     // ADR 0033 section 9: the first-run flow is read again (a flow finished on another device closes an open cover).
     s.onboarding.read()
     // E61: a first-sync poll that gave up (its backoff ran out) starts again while a strip is on show.
     s.firstSync.restart()
     // ADR 0023 section 4: launch and return to the foreground push the busy times (at most once per 60 s).
     s.deviceCalendar.onForeground()
+    // ADR 0050 A5: at each app start with "on" remembered, the device list and the Apple token are checked (once per login); A2: the permission is read
+    // again every time (back from the iOS settings, our button in this visit: it goes on by itself).
+    s.push.startCheck()
+    s.push.onForeground()
 }
 
 /**
@@ -548,6 +567,12 @@ fun ObserveAppearance(onChange: (String, String) -> Unit): AuthObservation = Aut
  */
 fun AccentTextArgb(accent: String, dark: Boolean, highContrast: Boolean): Long =
     accentTextArgb((dev.opencoach.mobile.api.AccentChoice.entries.firstOrNull { it.name == accent } ?: dev.opencoach.mobile.api.AccentChoice.VOLT).theme(), dark, highContrast)
+
+/** #92: the shell's canvas (`bg` of the palette for dark x high contrast) as 0xAARRGGBB: the bars, the first frame and the native pages. */
+fun ShellBgArgb(dark: Boolean, highContrast: Boolean): Long = shellBgArgb(dark, highContrast)
+
+/** #92: the shell's panel (`surface`) as 0xAARRGGBB, for the native model list's rows. */
+fun ShellSurfaceArgb(dark: Boolean, highContrast: Boolean): Long = shellSurfaceArgb(dark, highContrast)
 
 /** ADR 0034 section 1.5: `energy` once after the first display answer when Energie is the start screen (null: Vandaag, or already said). */
 fun ObserveLaunchTab(onChange: (String) -> Unit): AuthObservation = AuthObservation(
@@ -808,6 +833,67 @@ fun SetDeviceCalendars(calendars: SwiftDeviceCalendars) {
     iosHost.deviceCalendars.target = DeviceCalendarsAdapter(calendars)
 }
 
+// ---- ADR 0050 A2 to A6: notifications in the shell ----
+
+/**
+ * What the Swift shell implements with UserNotifications, CryptoKit and the keychain (`DevicePushImpl.swift`); plain types only. Every callback runs
+ * ONCE on the main thread. [supported] false = built without the push right. Keys are `[p256dh, auth]` (base64url), an empty list = none.
+ */
+interface SwiftDevicePush {
+    fun supported(): Boolean
+    fun deviceLabel(): String
+    /** "notDetermined", "allowed" or "refused". */
+    fun permission(onResult: (String) -> Unit)
+    /** Asks iOS once and answers "1" when allowed, else "0". */
+    fun requestPermission(onResult: (String) -> Unit)
+    /** The device token as lower-case hex; "" = none (refused, failed, or iOS said nothing in time). */
+    fun token(onResult: (String) -> Unit)
+    /** Not `newKeys`: Objective-C reads a `new` prefix as an initializer and Kotlin/Native renames it. */
+    fun makeKeys(): List<String>
+    fun keys(): List<String>
+    fun forget()
+    fun openSettings()
+}
+
+private class DevicePushAdapter(private val swift: SwiftDevicePush) : dev.opencoach.mobile.push.DevicePush {
+    override val supported: Boolean get() = swift.supported()
+    override val deviceLabel: String get() = swift.deviceLabel()
+    override fun permission(onResult: (dev.opencoach.mobile.push.PushPermission) -> Unit) = swift.permission {
+        onResult(
+            when (it) {
+                "allowed" -> dev.opencoach.mobile.push.PushPermission.ALLOWED
+                "refused" -> dev.opencoach.mobile.push.PushPermission.REFUSED
+                else -> dev.opencoach.mobile.push.PushPermission.NOT_ASKED
+            },
+        )
+    }
+    override fun requestPermission(onResult: (Boolean) -> Unit) = swift.requestPermission { onResult(it == "1") }
+    override fun token(onResult: (String?) -> Unit) = swift.token { onResult(it.ifEmpty { null }) }
+    override fun newKeys(): dev.opencoach.mobile.push.PushKeys? = pair(swift.makeKeys())
+    override fun keys(): dev.opencoach.mobile.push.PushKeys? = pair(swift.keys())
+    override fun forget() = swift.forget()
+    override fun openSettings() = swift.openSettings()
+
+    private fun pair(parts: List<String>): dev.opencoach.mobile.push.PushKeys? =
+        if (parts.size == 2 && parts.all { it.isNotEmpty() }) dev.opencoach.mobile.push.PushKeys(parts[0], parts[1]) else null
+}
+
+/** The shell hands over its notification services once at start; until then the app says "not in this build" for notifications. */
+fun SetDevicePush(push: SwiftDevicePush) {
+    iosHost.devicePush.target = DevicePushAdapter(push)
+}
+
+/**
+ * ADR 0050 A6: the page a tap on a notification opens, as a token (`PushTaps.target`): [url] is the one the extension kept ("" = none). "wait" =
+ * the functions are not read yet; the shell asks again. [giveUp] true (it has waited long enough, or the read failed) answers with what the app holds.
+ */
+fun PushTapTarget(url: String, giveUp: Boolean): String =
+    dev.opencoach.mobile.push.PushTaps.target(
+        url.ifEmpty { null },
+        iosHost.stores.functions.active.value,
+        giveUp || iosHost.stores.functions.known.value != null,
+    )
+
 /**
  * ADR 0023 section 9: the sport an event's [title] names (`SportWords.classify`), or null. The Swift bridge calls it while it builds each event
  * record and keeps only the result; the title goes nowhere else.
@@ -1030,6 +1116,7 @@ fun ShellWords(): Map<String, String> {
         // ADR 0031: Instellingen › Meldingen and its pushed pages (a device page takes its label from ShellTitle).
         // ADR 0033 (D93): Instellingen › Functies.
         "settings-functions" to lang.onboarding["settings.functions"],
+        "settings-retention" to lang.retention["keep.title"],
         // ADR 0034: Energie (the tab and its settings), Weergave, and the consent / medication steps.
         "energy" to lang.energy["fn.energy"], "energy-yesterday" to lang.energy["energy.yesterday"], "energy-patterns" to lang.energy["energy.patterns.title"], "settings-energy" to lang.energy["fn.energy"], "settings-display" to lang.energy["display.title"],
         "settings-energy-consent" to lang.energy["energy.consent.title"],
@@ -1045,6 +1132,14 @@ fun ShellWords(): Map<String, String> {
         "settings-links-feed" to lang.plan["settings.calendarAdd"], "settings-links-device" to lang.deviceCalendar["calendar.device.pick"], "settings-links-mealie" to lang.plan["settings.mealieConnect"],
         "settings-mealie-server" to lang.plan["setup.step.MEALIE_SERVER"], "settings-password" to lang.forms["account.changeTitle"],
         "settings-security" to lang.security["security.title"],
+        // ADR 0049 (#45): the two pushed pages, not forms (their buttons are in the page).
+        "settings-export" to lang.ownData["export.title"], "settings-delete-account" to lang.ownData["delete.title"],
+        // ADR 0049 (#47): Apparaten (a pushed page, not a form).
+        "settings-devices" to lang.second["devices.title"],
+        // ADR 0049 (#47): Tweede stap (a pushed page, not a form) and the words of its held back button: with the ten codes on screen the shell
+        // hides the back button and the swipe and asks `secondCodesLeave` (Ik heb ze bewaard | Terug naar de codes).
+        "settings-second-step" to lang.second["second.title"], "secondBack" to lang.second["second.back"],
+        "secondCodesLeave" to lang.second["second.codesLeave"], "secondCodesDone" to lang.second["second.codesDone"], "secondCodesStay" to lang.second["second.codesStay"],
         "settings-users" to lang.forms["users.title"], "settings-users-add" to lang.forms["users.add.title"],
         "settings-user" to lang.forms["users.title"], "settings-user-password" to lang.forms["users.resetPassword"],
         // ADR 0032: Feedback geven: the page's title, the ⚙ long-press item, Versturen (the form's confirming item) and its spoken "Versturen…".

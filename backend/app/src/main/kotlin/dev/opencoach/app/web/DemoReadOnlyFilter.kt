@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.app.config.DemoProperties
+import dev.opencoach.app.settings.DemoProperties
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -43,6 +43,11 @@ class DemoReadOnlyFilter(private val demo: DemoProperties) : OncePerRequestFilte
             method == "PUT" && path == "/api/auth/password" -> true
             method == "POST" && path == "/api/auth/logout-all" -> true
             method in WRITES && under(path, "/api/admin/users") -> true
+            // ADR 0049: the demo account is shared; nobody exports or deletes it (the export and the delete are POSTs).
+            method in WRITES && under(path, "/api/account") -> true
+            // ADR 0049 section 3: the sessions are other visitors' devices (every method, GET too), and nobody sets a second step on the shared account.
+            under(path, "/api/auth/sessions") -> true
+            method == "POST" && under(path, "/api/auth/second-factor") -> true
             (method == "PUT" || method == "DELETE") && path == "/api/garmin/key" -> true
             (method == "PUT" || method == "DELETE") && path == "/api/coach/connection" -> true
             method == "POST" && path == "/api/coach/connection/models" -> true

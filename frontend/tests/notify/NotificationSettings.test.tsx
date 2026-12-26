@@ -117,6 +117,8 @@ function server(initial: Settings, devices: NotificationDevice[], over: Routes =
 const ready = async () => {
   render(<NotificationSettings />);
   await waitFor(() => expect(document.querySelector('[data-state="ready"]')).not.toBeNull());
+  // Run the effects of what just mounted (its focus listener): on a busy machine they come after the first paint and a focus was lost.
+  await act(async () => {});
 };
 const calls = () => (fetch as unknown as { mock: { calls: [string, RequestInit?][] } }).mock.calls.map((c) => `${c[1]?.method ?? "GET"} ${c[0]}`);
 const lastPut = (s: Server) => s.puts[s.puts.length - 1];

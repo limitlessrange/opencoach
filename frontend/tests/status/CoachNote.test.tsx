@@ -1,9 +1,10 @@
 // ADR 0028 section 3 / ADR 0027: the coach note on Vandaag. READY shows the card; NONE, failures and unknown statuses are
 // silent; WRITING reads once more after 6 s and never a third time; re-read on a visible tab and on the `note` token; never
 // inserted while the person has scrolled down.
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CoachNoteCard } from "@/components/status/CoachNoteCard";
+import { SWAP_REST_MS } from "@/components/status/NoteFeel";
 import { TodayView } from "@/components/status/TodayView";
 import { NOTE_REREAD_MS, useCoachNote, type NoteTimer } from "@/components/status/useCoachNote";
 import { setActiveLang } from "@/lib/i18n";
@@ -52,7 +53,7 @@ function manualTimer() {
 
 function Probe({ timer }: { timer?: NoteTimer }) {
   const note = useCoachNote(timer);
-  return note ? <CoachNoteCard text={note.text} writtenAt={note.writtenAt} /> : <p data-testid="none">no note</p>;
+  return note ? <CoachNoteCard {...note} /> : <p data-testid="none">no note</p>;
 }
 
 const scrollTo = (y: number) => Object.defineProperty(window, "scrollY", { value: y, configurable: true });
@@ -79,8 +80,8 @@ describe("useCoachNote", () => {
     render(<Probe />);
     const eyebrow = (await screen.findByTestId("coach-note")).querySelector(".cn-eyebrow") as HTMLElement;
     expect(eyebrow.querySelector("svg")).not.toBeNull();
-    expect(eyebrow.textContent).toBe(`Van je coach · ${localTime(READY.writtenAt)}`);
-    expect(eyebrow.textContent).toMatch(/^Van je coach · \d{2}:\d{2}$/);
+    expect(eyebrow.textContent?.replace(/\s/g, " ")).toBe(`Van je coach · ${localTime(READY.writtenAt)}`);
+    expect(eyebrow.textContent).toMatch(/^Van je coach\s· \d{2}:\d{2}$/);
   });
 
   it("no time in the eyebrow when the note has no writtenAt", async () => {
@@ -172,6 +173,155 @@ describe("useCoachNote", () => {
     act(() => announceRefresh(["note"]));
     expect(await screen.findByTestId("coach-note")).toBeInTheDocument();
     expect(fetch.noteReads()).toBe(2);
+  });
+});
+
+describe("a note that asks how a workout went (ADR 0027 N8)", () => {
+  const ASKS = { ...READY, text: "Hoe ging je duurloop van gisteren?", feelAsk: { activityId: 7101 } };
+
+  /** The note asks; each PUT of the feel gets the next answer. */
+  function ask(...answers: Response[]) {
+    const puts: { path: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((path: string, init?: RequestInit) => {
+        if (init?.method !== "PUT") return Promise.resolve(json(ASKS));
+        puts.push({ path, body: JSON.parse(String(init.body)) });
+        return Promise.resolve(answers.shift() ?? json({ code: "NOT_MOCKED" }, 404));
+      }),
+    );
+    return puts;
+  }
+
+  it("two answers between the text and Reageer; one tap saves the label only and the line gets the focus", async () => {
+    const puts = ask(json({ feel: "HARD", note: null, updatedAt: "2026-12-01T09:00:00Z" }));
+    render(<Probe />);
+    const group = await screen.findByRole("group", { name: "Hoe ging het?" });
+    const buttons = within(group).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Ging goed", "Zwaar"]);
+    expect(screen.getByText(ASKS.text).compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group.compareDocumentPosition(screen.getByRole("link", { name: "Reageer" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(buttons[1]);
+    const line = await screen.findByText("Opgeslagen: Zwaar");
+    expect(puts).toEqual([{ path: "/api/workouts/7101/feel", body: { feel: "HARD" } }]);
+    expect(line).toHaveFocus();
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByRole("link", { name: "Reageer" })).toBeInTheDocument();
+  });
+
+  it("a failed save says so and keeps the buttons; the next tap can save", async () => {
+    ask(json({ code: "BOOM" }, 500), json({ feel: "GOOD", note: null, updatedAt: "2026-12-01T09:00:00Z" }));
+    render(<Probe />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ging goed" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Niet opgeslagen.");
+    expect(screen.getByRole("button", { name: "Ging goed" })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Ging goed" }));
+    expect(await screen.findByText("Opgeslagen: Ging goed")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("while saving the pressed button keeps the focus and a second tap does nothing", async () => {
+    const puts = ask(json({ code: "BOOM" }, 500));
+    render(<Probe />);
+    const good = await screen.findByRole("button", { name: "Ging goed" });
+    good.focus();
+    fireEvent.click(good);
+    expect(good).toHaveAttribute("aria-disabled", "true");
+    expect(good).not.toBeDisabled(); // a disabled button would drop the focus to the top of the page
+    fireEvent.click(screen.getByRole("button", { name: "Zwaar" }));
+    await screen.findByRole("alert");
+    expect(puts).toHaveLength(1);
+    expect(good).toHaveFocus();
+  });
+
+  it("Wijzig brings the buttons back with the focus on the stored answer; the other answer replaces it", async () => {
+    const stored = (feel: string) => json({ feel, note: null, updatedAt: "2026-12-01T09:00:00Z" });
+    const puts = ask(stored("HARD"), stored("GOOD"));
+    let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    onTestFinished(() => clock.mockRestore());
+    render(<Probe />);
+    fireEvent.click(await screen.findByRole("button", { name: "Zwaar" }));
+    await screen.findByText("Opgeslagen: Zwaar");
+    fireEvent.click(screen.getByRole("button", { name: "Wijzig" })); // the second tap of a double tap on "Zwaar"
+    expect(screen.getByText("Opgeslagen: Zwaar")).toBeInTheDocument();
+    now += SWAP_REST_MS;
+    fireEvent.click(screen.getByRole("button", { name: "Wijzig" }));
+    expect(screen.queryByText("Opgeslagen: Zwaar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Zwaar" })).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Zwaar" })); // the second tap of a double tap on "Wijzig"
+    expect(puts).toHaveLength(1);
+    now += SWAP_REST_MS;
+    fireEvent.click(screen.getByRole("button", { name: "Ging goed" }));
+    expect(await screen.findByText("Opgeslagen: Ging goed")).toHaveFocus();
+    expect(puts.map((p) => p.body)).toEqual([{ feel: "HARD" }, { feel: "GOOD" }]);
+  });
+
+  it("the answer stays when the card is built anew (a tablet is turned), and the focus is not taken", async () => {
+    ask(json({ feel: "HARD", note: null, updatedAt: "2026-12-01T09:00:00Z" }));
+    function Turning({ layout }: { layout: string }) {
+      const note = useCoachNote();
+      return note && <CoachNoteCard key={layout} {...note} />;
+    }
+    const { rerender } = render(<Turning layout="wide" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Zwaar" }));
+    await screen.findByText("Opgeslagen: Zwaar");
+    rerender(<Turning layout="phone" />);
+    expect(screen.getByText("Opgeslagen: Zwaar")).not.toHaveFocus();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  it("a later read that still asks brings the buttons back (the answer was deleted elsewhere)", async () => {
+    ask(json({ feel: "HARD", note: null, updatedAt: "2026-12-01T09:00:00Z" }));
+    render(<Probe />);
+    fireEvent.click(await screen.findByRole("button", { name: "Zwaar" }));
+    await screen.findByText("Opgeslagen: Zwaar");
+    act(() => announceRefresh(["note"]));
+    expect(await screen.findByRole("group", { name: "Hoe ging het?" })).toBeInTheDocument();
+    expect(screen.queryByText("Opgeslagen: Zwaar")).toBeNull();
+  });
+
+  it("a read that started before the answer does not undo it", async () => {
+    let release: (r: Response) => void = () => undefined;
+    const held = new Promise<Response>((resolve) => (release = resolve));
+    let reads = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_path: string, init?: RequestInit) => {
+        if (init?.method === "PUT") return Promise.resolve(json({ feel: "HARD", note: null, updatedAt: "2026-12-01T09:00:00Z" }));
+        return ++reads === 1 ? Promise.resolve(json(ASKS)) : held;
+      }),
+    );
+    render(<Probe />);
+    const hard = await screen.findByRole("button", { name: "Zwaar" });
+    act(() => announceRefresh(["note"]));
+    expect(reads).toBe(2);
+    fireEvent.click(hard);
+    await screen.findByText("Opgeslagen: Zwaar");
+    release(json({ ...ASKS, text: "Hoe ging je duurloop?" })); // another text, to see that this read did land
+    expect(await screen.findByText("Hoe ging je duurloop?")).toBeInTheDocument();
+    expect(screen.getByText("Opgeslagen: Zwaar")).toBeInTheDocument();
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  it.each([404, 409])("a %s takes the buttons away, without an error, and a later read does not bring them back", async (status) => {
+    ask(json({ code: "FEEL_CLOSED" }, status));
+    render(<Probe />);
+    fireEvent.click(await screen.findByRole("button", { name: "Ging goed" }));
+    await waitFor(() => expect(screen.queryByRole("group")).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByTestId("coach-note")).toBeInTheDocument();
+    act(() => announceRefresh(["note"]));
+    await settle();
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getByTestId("coach-note")).toBeInTheDocument();
+  });
+
+  it("a note without the field has no buttons", async () => {
+    serve(READY);
+    render(<Probe />);
+    await screen.findByTestId("coach-note");
+    expect(screen.queryByRole("group")).toBeNull();
   });
 });
 

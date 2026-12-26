@@ -39,6 +39,17 @@ final class ScreenshotRulesTests: XCTestCase {
         XCTAssertFalse(ScreenshotRules.counts(appActive: true, onboarding: false, screen: feedback))
     }
 
+    func testTheSecondStepPageNeverCountsAndOtherSettingsPagesStillDo() {
+        // ADR 0032 section 12 (#47): a page that shows a secret never offers its screenshot.
+        let secret = Route(key: "settings-second-step", arg: "")
+        XCTAssertFalse(ScreenshotRules.counts(appActive: true, onboarding: false, screen: secret))
+        XCTAssertTrue(ScreenshotRules.counts(appActive: true, onboarding: false, screen: Route(key: "settings-devices", arg: "")))
+        XCTAssertTrue(ScreenshotRules.counts(appActive: true, onboarding: false, screen: Route(key: "settings-account", arg: "")))
+        // the page on top of the settings sheet is the screen a screenshot would show
+        let top = ScreenshotRules.screen(sheet: .settings(""), sheetBusy: true, sheetTop: secret, tabTop: tabTop)
+        XCTAssertFalse(ScreenshotRules.counts(appActive: true, onboarding: false, screen: top))
+    }
+
     func testAnOrdinaryScreenCountsOnlyWhileActiveAndPastOnboarding() {
         XCTAssertTrue(ScreenshotRules.counts(appActive: true, onboarding: false, screen: tabTop))
         XCTAssertFalse(ScreenshotRules.counts(appActive: false, onboarding: false, screen: tabTop))

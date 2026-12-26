@@ -6,9 +6,9 @@ import dev.opencoach.core.energy.StartScreen
 import dev.opencoach.core.energy.StoredDisplay
 import dev.opencoach.core.energy.StoredEnergySettings
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.DisplayRepository
-import dev.opencoach.core.port.EnergyDataWipe
-import dev.opencoach.core.port.EnergySettingsRepository
+import dev.opencoach.core.energy.port.DisplayRepository
+import dev.opencoach.core.energy.port.EnergyDataWipe
+import dev.opencoach.core.energy.port.EnergySettingsRepository
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.time.Clock

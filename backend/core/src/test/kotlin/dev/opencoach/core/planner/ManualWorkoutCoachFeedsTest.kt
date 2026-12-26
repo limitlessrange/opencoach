@@ -4,6 +4,8 @@ import dev.opencoach.core.OTHER_USER
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.body.FakeBodyLogRepository
+import dev.opencoach.core.chat.CoachReads
+import dev.opencoach.core.chat.ServiceCoachReads
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.checkin.FakeCheckinRepository
 import dev.opencoach.core.dashboard.DashboardService
@@ -22,7 +24,9 @@ import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.manual.FakeManualWorkouts
 import dev.opencoach.core.notify.FakeWeighIns
-import dev.opencoach.core.port.TargetQueries
+import dev.opencoach.core.food.port.TargetQueries
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.weight.port.WeightReading
 import dev.opencoach.core.model.UserId
@@ -130,7 +134,7 @@ class ManualWorkoutCoachFeedsTest {
         val sessions = WeekSessions(FakeWeekPlans(), FakePlanOverrides(), world.workouts, ZONE) { today }
         return ServiceCoachReads(
             food = FoodService(foodRepo, FakePlannedMeals(), FakeRecipes(emptyList()), FoodProductService(foodRepo, FakeProductSource(), world.clock), world.clock, ZONE, profiles),
-            targets = TargetService(unusedPort<TargetQueries>(), FakeWeighIns(), WeightService(FakeWeighIns(), world.clock, ZONE), profiles, sessions, world.workouts, world.clock, ZONE),
+            targets = TargetService(unusedPort<TargetQueries>(), FakeWeighIns(), WeightService(FakeWeighIns(), world.clock, ZONE), TargetProfiles(profiles, sessions), world.workouts, world.clock, ZONE),
             checkins = checkins,
             status = StatusService(
                 inputs, body, FakeBodyLogRepository(), checkins, WorkoutResponseService(world.workouts, dashboards, world.clock, ZONE),

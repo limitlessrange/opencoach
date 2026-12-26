@@ -1,7 +1,7 @@
 package dev.opencoach.app.coach
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BackgroundWork
+import dev.opencoach.core.shared.BackgroundWork
 import org.springframework.transaction.support.TransactionSynchronization
 import org.springframework.transaction.support.TransactionSynchronizationManager
 

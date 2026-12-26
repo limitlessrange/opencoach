@@ -11,10 +11,12 @@ import dev.opencoach.app.persistence.JdbcNotificationSettingsRepository
 import dev.opencoach.app.persistence.JdbcPushDeviceRepository
 import dev.opencoach.app.persistence.JdbcServerSettings
 import dev.opencoach.app.push.PushProperties
+import dev.opencoach.app.push.PushRelay
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.port.EnergyQueries
-import dev.opencoach.core.port.EnergySettingsRepository
+import dev.opencoach.core.energy.port.EnergyQueries
+import dev.opencoach.core.energy.port.EnergySettingsRepository
 import dev.opencoach.app.push.VapidKeyStore
 import dev.opencoach.app.push.WebPushSender
 import dev.opencoach.app.scheduling.NotificationRunner
@@ -22,11 +24,11 @@ import dev.opencoach.app.scheduling.NotificationTick
 import dev.opencoach.app.scheduling.SyncUsers
 import dev.opencoach.core.food.TargetService
 import dev.opencoach.core.notify.NotificationService
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.PushSender
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WeighInRefresher
+import dev.opencoach.core.body.port.BodyLogRepository
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.notify.port.PushSender
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.notify.port.WeighInRefresher
 import dev.opencoach.core.sync.SyncService
 import dev.opencoach.core.weight.port.WeightQueries
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -43,7 +45,9 @@ class NotificationConfiguration {
 
     @Bean fun notificationSettingsRepository(jdbc: NamedParameterJdbcTemplate) = JdbcNotificationSettingsRepository(jdbc)
 
-    @Bean fun pushDeviceRepository(jdbc: NamedParameterJdbcTemplate) = JdbcPushDeviceRepository(jdbc)
+    @Bean
+    fun pushDeviceRepository(jdbc: NamedParameterJdbcTemplate, clock: Clock, relay: PushRelay, auth: AuthProperties) =
+        JdbcPushDeviceRepository(jdbc, clock, relay.endpointPrefix, auth.enabled)
 
     @Bean fun notificationLedger(jdbc: NamedParameterJdbcTemplate) = JdbcNotificationLedger(jdbc)
 
@@ -57,9 +61,13 @@ class NotificationConfiguration {
     fun vapidKeyStore(settings: JdbcServerSettings, secrets: SecretsKeyProvider, properties: PushProperties, clock: Clock) =
         VapidKeyStore(settings, secrets, properties.keyFile(), clock)
 
+    /** ADR 0050 P4: read at start; a wrong `garmincoach.push.relay` stops the server with a message that names the setting. */
     @Bean
-    fun pushSender(keys: VapidKeyStore, http: OutboundHttp, mapper: JsonMapper, properties: PushProperties, clock: Clock): PushSender =
-        WebPushSender(keys, http, mapper, properties, clock)
+    fun pushRelay(properties: PushProperties): PushRelay = PushRelay.parse(properties.relay, properties.allowInsecureEndpoints)
+
+    @Bean
+    fun pushSender(keys: VapidKeyStore, http: OutboundHttp, mapper: JsonMapper, properties: PushProperties, clock: Clock, relay: PushRelay): PushSender =
+        WebPushSender(keys, http, mapper, properties, clock, relay)
 
     @Bean
     @Suppress("LongParameterList")

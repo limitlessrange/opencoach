@@ -363,6 +363,12 @@ describe("the number", () => {
     expect(screen.getByText(e["energy.none"])).toBeInTheDocument();
   });
 
+  it("without a Garmin the door goes to the key card on the settings page, not to a page that has none", async () => {
+    backend(fixture("energy-day-no-garmin"));
+    await mount();
+    expect(screen.getByRole("link", { name: e["energy.noGarmin.connect"] })).toHaveAttribute("href", "/settings#garmin");
+  });
+
   it("a changing number is never announced", async () => {
     let level = 29;
     const day = fixture("energy-day-ok-fine");
@@ -536,7 +542,9 @@ describe("reads, writes and the poll", () => {
 
   it("a poll during a write: the answer of that read never replaces the moment just logged", async () => {
     const held = gate();
-    const api = backend(fixture("energy-day-ok-fine"), (c) => (c.method === "PUT" ? held.promise : undefined));
+    const day = fixture("energy-day-ok-fine");
+    let stored: Record<string, unknown> | null = null; // the server holds the moment once it has answered the PUT
+    const api = backend(day, (c) => (c.method === "PUT" ? held.promise : c.method === "GET" && c.path.startsWith("/api/energy/day") && stored ? json({ ...day, moments: [...day.moments, stored] }) : undefined));
     await mount();
     fireEvent.click((await openGrid()).getByRole("button", { name: e["energy.cat.NAP"] }));
     await waitFor(() => expect(api.count("PUT", "/api/energy/moments/")).toBe(1));
@@ -544,8 +552,13 @@ describe("reads, writes and the poll", () => {
     expect(api.count("GET", "/api/energy/day")).toBe(2);
     expect(screen.getByRole("button", { name: /^Nap\s*14:55/ })).toBeInTheDocument();
     const put = api.last("PUT", "/api/energy/moments/") as Call;
-    held.release(json({ id: put.path.split("/").pop(), ...put.body, date: "2026-12-07" }));
+    stored = { id: put.path.split("/").pop(), ...put.body, date: "2026-12-07" };
+    held.release(json(stored));
     await settle();
+    expect(screen.getByRole("button", { name: /^Nap\s*14:55/ })).toBeInTheDocument();
+    await waitFor(() => expect(api.count("GET", "/api/energy/day")).toBe(3)); // R25 (#61): the dropped poll read is done again after the write
+    await settle();
+    expect(api.count("GET", "/api/energy/day")).toBe(3);
     expect(screen.getByRole("button", { name: /^Nap\s*14:55/ })).toBeInTheDocument();
   });
 

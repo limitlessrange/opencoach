@@ -71,13 +71,78 @@ describe("Instellingen > Energie > Eigen activiteiten", () => {
     render(<EnergySettings />);
     expect(await heading(5)).toBeInTheDocument();
     expect(screen.getByText(E()["energy.own.limitHere"])).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: E()["energy.cat.add"] })).toBeNull();
   });
 
-  it("no own activity: no section", async () => {
-    server({ "GET /api/energy/categories": cats([]) });
+  it("without an own activity there is the count and the add row; making one saves it and logs nothing", async () => {
+    const fetch = server({ "GET /api/energy/categories": cats([]), "POST /api/energy/categories": (b) => json({ id: 7, ...(b as object) }, 201) });
     render(<EnergySettings />);
-    await screen.findByRole("button", { name: E()["energy.wipe"] });
-    expect(screen.queryByText(E()["energy.own.listTitle"], { exact: false })).toBeNull();
+    expect(await heading(0)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: E()["energy.cat.add"] }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByRole("button", { name: E()["energy.own.saveLog"] })).toBeNull();
+    expect(within(dialog).queryByText(E()["energy.own.after"].split("{name}")[1].trim(), { exact: false })).toBeNull();
+    await userEvent.type(within(dialog).getByLabelText(E()["energy.own.name"]), "Lezen");
+    await userEvent.click(within(dialog).getByRole("radio", { name: E()["energy.own.icon.BOOK"] }));
+    await userEvent.click(within(dialog).getByRole("button", { name: E()["energy.save"] }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await heading(1)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Lezen" })).toBeInTheDocument();
+    expect(writes(fetch)).toEqual(['POST /api/energy/categories {"name":"Lezen","icon":"BOOK"}']);
+    expect(reads(fetch)).toBe(1); // the answer is the new list state: no follow-up read
+  });
+
+  it("a fifth one made on another device: the form says there are five and the list reads them", async () => {
+    const four = [1, 2, 3, 4].map((id): EnergyOwnCategory => ({ id, name: `Eigen ${id}`, icon: "STAR" }));
+    let n = 0;
+    server({
+      "GET /api/energy/categories": () => cats(++n === 1 ? four : [...four, { id: 5, name: "Eigen 5", icon: "STAR" }]),
+      "POST /api/energy/categories": problem(409, "CATEGORY_LIMIT"),
+    });
+    render(<EnergySettings />);
+    await heading(4);
+    await userEvent.click(screen.getByRole("button", { name: E()["energy.cat.add"] }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(E()["energy.own.name"]), "Lezen");
+    await userEvent.click(within(dialog).getByRole("radio", { name: E()["energy.own.icon.BOOK"] }));
+    await userEvent.click(within(dialog).getByRole("button", { name: E()["energy.save"] }));
+    expect(await within(dialog).findByText(E()["energy.own.limitHere"])).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: E()["energy.cat.add"], hidden: true })).toBeNull());
+    expect(screen.getByRole("dialog")).toBeInTheDocument(); // what was typed stays
+    await userEvent.click(within(dialog).getByRole("button", { name: E()["energy.cancel"] }));
+    await waitFor(async () => expect(await heading(5)).toHaveFocus()); // the add row it was opened from is gone
+  });
+
+  it("an empty new form says both things that are missing at once", async () => {
+    const fetch = server({ "GET /api/energy/categories": cats([]) });
+    render(<EnergySettings />);
+    await userEvent.click(await screen.findByRole("button", { name: E()["energy.cat.add"] }));
+    const dialog = screen.getByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: E()["energy.save"] }));
+    expect(within(dialog).getByText(E()["energy.own.error.name"])).toBeInTheDocument();
+    expect(within(dialog).getByText(E()["energy.own.error.icon"])).toBeInTheDocument();
+    expect(writes(fetch)).toEqual([]);
+  });
+
+  it("the late answer of a form that was cancelled leaves the form that is open now alone", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    server({ "GET /api/energy/categories": cats([walk]), "POST /api/energy/categories": (() => new Promise<Response>((r) => (answer = r))) as never });
+    render(<EnergySettings />);
+    await heading(1);
+    await userEvent.click(screen.getByRole("button", { name: E()["energy.cat.add"] }));
+    await userEvent.type(screen.getByLabelText(E()["energy.own.name"]), "Lezen");
+    await userEvent.click(screen.getByRole("radio", { name: E()["energy.own.icon.BOOK"] }));
+    await userEvent.click(screen.getByRole("button", { name: E()["energy.save"] }));
+    await userEvent.click(screen.getByRole("button", { name: E()["energy.cancel"] }));
+    await userEvent.click(screen.getByRole("button", { name: "Wandelen" }));
+    const name = screen.getByLabelText(E()["energy.own.name"]);
+    await userEvent.clear(name);
+    await userEvent.type(name, "Wandeling");
+    answer(json({ id: 7, name: "Lezen", icon: "BOOK" }, 201));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Lezen", hidden: true })).toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 5)); // the focus would move after a tick
+    expect(screen.getByLabelText(E()["energy.own.name"])).toHaveValue("Wandeling");
+    expect(name).toHaveFocus();
   });
 
   it("a failed read says so and retries", async () => {

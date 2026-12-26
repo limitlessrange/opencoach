@@ -25,9 +25,9 @@ import dev.opencoach.core.model.Vo2MaxRecord
 import dev.opencoach.core.model.Vo2MaxSport
 import dev.opencoach.core.model.WeightEntry
 import dev.opencoach.core.model.WeightGoal
-import dev.opencoach.core.port.ActivityPage
-import dev.opencoach.core.port.GarminDataSource
-import dev.opencoach.core.port.GarminSourceException
+import dev.opencoach.core.sync.port.ActivityPage
+import dev.opencoach.core.sync.port.GarminDataSource
+import dev.opencoach.core.sync.port.GarminSourceException
 import dev.opencoach.garmin.Fetched
 import dev.opencoach.garmin.GarminApiException
 import dev.opencoach.garmin.GarminPersonalApiClient
@@ -140,6 +140,8 @@ class GarminClientDataSource(
                 sleepNeedMinutes = d.sleepNeed?.actual,
                 sleepNeedBaselineMinutes = d.sleepNeed?.baseline,
                 raw = f.raw(),
+                scoreFeedback = d.sleepScoreFeedback?.value,
+                scoreInsight = d.sleepScoreInsight?.value,
             )
         }
     }
@@ -272,13 +274,16 @@ class GarminClientDataSource(
                 date = date,
                 weightKg = kg,
                 bmi = d.bmi,
-                bodyFatPct = d.bodyFat,
-                muscleMass = d.muscleMass?.toDouble(),
+                bodyFatPct = measured(d.bodyFat),
+                muscleMass = measured(d.muscleMass?.toDouble()),
                 raw = f.raw(),
-                bodyWaterPct = d.bodyWater,
+                bodyWaterPct = measured(d.bodyWater),
             )
         }
     }
+
+    /** D12: a weigh-in without a body measurement can carry 0 instead of nothing. No body is 0% fat or water, so it means "not measured". */
+    private fun measured(value: Double?): Double? = value?.takeIf { it > 0 }
 
     /**
      * The goal asked for is "effective from [asOf] for a year". Of several weight goals the one that started last wins

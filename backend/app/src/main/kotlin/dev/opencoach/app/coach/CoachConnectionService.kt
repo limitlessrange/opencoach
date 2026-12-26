@@ -14,7 +14,7 @@ import dev.opencoach.app.coach.model.NotConfiguredLanguageModel
 import dev.opencoach.app.coach.model.OpenAiCompatibleLanguageModel
 import dev.opencoach.app.coach.model.Pause
 import dev.opencoach.app.coach.model.ResilientLanguageModel
-import dev.opencoach.app.config.CoachProperties
+import dev.opencoach.app.settings.CoachProperties
 import dev.opencoach.app.integrations.HttpReply
 import dev.opencoach.app.integrations.IntegrationError
 import dev.opencoach.app.integrations.IntegrationException
@@ -24,12 +24,10 @@ import dev.opencoach.app.integrations.SecretCipher
 import dev.opencoach.app.integrations.SecretsKeyProvider
 import dev.opencoach.app.integrations.SecretsState
 import dev.opencoach.app.integrations.UrlPolicy
-import dev.opencoach.app.persistence.ConnectionRow
-import dev.opencoach.app.persistence.JdbcCoachConnectionRepository
-import dev.opencoach.app.persistence.JdbcIntegrationRepository
-import dev.opencoach.app.persistence.UserScope
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.LanguageModels
+import dev.opencoach.app.integrations.StoredSecrets
+import dev.opencoach.app.scope.UserScope
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.LanguageModels
 import dev.opencoach.core.model.UserId
 import org.slf4j.LoggerFactory
 import tools.jackson.databind.json.JsonMapper
@@ -112,8 +110,8 @@ data class CoachConnectionView(
  * Nothing here logs or returns a key, and error texts are fixed.
  */
 class CoachConnectionService(
-    private val repository: JdbcCoachConnectionRepository,
-    private val integrations: JdbcIntegrationRepository,
+    private val repository: CoachConnectionRepository,
+    private val integrations: StoredSecrets,
     private val secrets: SecretsKeyProvider,
     private val urls: UrlPolicy,
     private val checkHttp: OutboundHttp,

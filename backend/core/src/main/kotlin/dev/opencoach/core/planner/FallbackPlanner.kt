@@ -1,5 +1,13 @@
 package dev.opencoach.core.planner
 
+import dev.opencoach.core.plan.FallbackReason
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.PlannedMinutes
+import dev.opencoach.core.plan.Words
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -34,7 +42,7 @@ object FallbackPlanner {
             for (day in order(candidates, placed)) {
                 val w = PlanWorkout(
                     date = day, kind = u.kind, title = Words.kind(u.kind, language), intensity = Intensity.NORMAL,
-                    start = u.typicalStart ?: DEFAULT_START, minutes = u.medianMinutes.coerceIn(Guardrails.MIN_MINUTES, Guardrails.MAX_MINUTES), why = null,
+                    start = u.typicalStart ?: DEFAULT_START, minutes = u.medianMinutes.coerceIn(PlannedMinutes.MIN, PlannedMinutes.MAX), why = null,
                 )
                 val others = placed.filter { it.date == day }
                 val slot = if (Guardrails.fitsCalendar(w, g) && !g.isPast(day, w.start) && others.none { Guardrails.overlaps(it, w) }) w.start

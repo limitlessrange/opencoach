@@ -1,8 +1,8 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.auth.ClientType
-import dev.opencoach.app.config.SyncProperties
 import dev.opencoach.app.food.AppVersion
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.feedback.FeedbackContext
 import dev.opencoach.core.feedback.FeedbackRequest
 import dev.opencoach.core.feedback.FeedbackScreenshot

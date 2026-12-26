@@ -26,3 +26,12 @@ fun AccentChoice.theme(): AccentTheme = when (this) {
  */
 fun accentTextArgb(accent: AccentTheme, dark: Boolean, highContrast: Boolean): Long =
     GcColors.of(dark, highContrast).accentsFor(accent).accentText.toArgb().toLong() and 0xFFFFFFFFL
+
+/**
+ * #92 (p1-app-rulings): the canvas of the shell (behind Compose's first frame, the opaque navigation bar) = the page's `bg` of the same
+ * four palettes, so there is no seam between bar and page. 0xAARRGGBB; no hex in Swift.
+ */
+fun shellBgArgb(dark: Boolean, highContrast: Boolean): Long = GcColors.of(dark, highContrast).bg.toArgb().toLong() and 0xFFFFFFFFL
+
+/** #92: the panel of a native list on the shell (the model list's rows) = the page's `surface` of the same four palettes. */
+fun shellSurfaceArgb(dark: Boolean, highContrast: Boolean): Long = GcColors.of(dark, highContrast).surface.toArgb().toLong() and 0xFFFFFFFFL

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -51,10 +53,14 @@ import dev.opencoach.mobile.ui.components.LargeTitle
 import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.SectionHeader
 import dev.opencoach.mobile.ui.components.GcSectionHeader
+import dev.opencoach.mobile.ui.components.StepNumber
 import dev.opencoach.mobile.ui.components.SkeletonPanels
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.screens.strength.TextAction
+import dev.opencoach.mobile.ui.components.FailedRetry
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -153,7 +159,7 @@ private fun ExerciseRow(store: BodyCoachStore, part: String, r: SuggestionRow, o
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button, onClick = onClick)
-                .semantics(mergeDescendants = true) { contentDescription = BodyCoachText.rowSpoken(r, done, lang) }
+                .spokenOnce(BodyCoachText.rowSpoken(r, done, lang))
                 .padding(start = Gc.spacing.s16, end = Gc.spacing.s16, top = Gc.spacing.s12, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -177,7 +183,7 @@ private fun HeldRow(h: HeldLine, onClick: () -> Unit) {
     Panel(padding = false) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button, onClick = onClick)
-                .semantics(mergeDescendants = true) { contentDescription = "${h.head}. ${h.items}" }
+                .spokenOnce("${h.head}. ${h.items}")
                 .padding(horizontal = Gc.spacing.s16, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -196,7 +202,7 @@ private fun HeldRow(h: HeldLine, onClick: () -> Unit) {
  * otherwise leave a STRETCHING journal entry). A failed write says "Niet opgeslagen · Opnieuw" under it. Same as the web.
  */
 @Composable
-private fun DoneToggle(store: BodyCoachStore, id: String, part: String, server: Boolean, name: String) {
+internal fun DoneToggle(store: BodyCoachStore, id: String, part: String, server: Boolean, name: String) {
     val t = LocalLang.current.body
     val c = Gc.colors
     val marks by store.marks.collectAsState()
@@ -206,16 +212,17 @@ private fun DoneToggle(store: BodyCoachStore, id: String, part: String, server: 
     Column {
         Box(
             (if (done) base.background(c.surface2) else base).border(BorderStroke(1.dp, c.edge), Gc.shapes.control)
-                .gcClickable(role = Role.Checkbox) { store.toggle(id, part, server) }
-                .semantics { contentDescription = "${t.done}: $name"; toggleableState = ToggleableState(done) }
+                .gcClickable(role = Role.Checkbox, shape = Gc.shapes.control) { store.toggle(id, part, server) }
+                // One label for the button: its child text ("✓ Gedaan") is not read again, so the word is said once and the drawn mark never (A11, #293).
+                .clearAndSetSemantics { contentDescription = "${t.done}: $name"; role = Role.Checkbox; toggleableState = ToggleableState(done) }
                 .padding(horizontal = Gc.spacing.s16),
             contentAlignment = Alignment.Center,
-        ) { Text(if (done) t.doneMarked else t.done, style = Gc.type.subhead, color = c.ink) }
+        ) {
+            val shown = if (done) t.doneMarked else t.done
+            Text(shown, style = Gc.type.subhead.inShape(), color = c.ink)
+        }
         if (failed.containsKey(doneKey(id, part))) {
-            Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${t.notSaved} · ", style = Gc.type.footnote, color = c.ink)
-                TextAction(t.retry, { store.retry(id, part) }, style = Gc.type.footnoteStrong)
-            }
+            FailedRetry(t.notSaved, Modifier.padding(top = 2.dp), polite = false) { flush -> TextAction(t.retry, { store.retry(id, part) }, style = Gc.type.footnoteStrong, flush = flush) }
         }
     }
 }
@@ -261,7 +268,7 @@ fun ExerciseScreen(store: BodyCoachStore, arg: String, onBack: () -> Unit) {
                         m.steps.forEachIndexed { i, step ->
                             if (i > 0) Hairline(Modifier.padding(start = Gc.spacing.s16))
                             Row(Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.s16, vertical = Gc.spacing.s12).semantics(mergeDescendants = true) { }) {
-                                Text("${i + 1}", style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.widthIn(min = 24.dp))
+                                StepNumber(i + 1)
                                 Text(step, style = Gc.type.body, color = Gc.colors.ink)
                             }
                         }
@@ -309,7 +316,7 @@ fun BodyForYouSection(store: BodyCoachStore, onOpenSpot: (String) -> Unit) {
                 if (i > 0) Hairline(Modifier.padding(start = Gc.spacing.s16))
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).gcClickable(role = Role.Button) { onOpenSpot(r.part) }
-                        .semantics(mergeDescendants = true) { contentDescription = r.spoken }
+                        .spokenOnce(r.spoken)
                         .padding(horizontal = Gc.spacing.s16, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

@@ -1,6 +1,7 @@
 package dev.opencoach.core.insights
 
 import dev.opencoach.core.dashboard.EffectMetric
+import dev.opencoach.core.effect.Strength
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

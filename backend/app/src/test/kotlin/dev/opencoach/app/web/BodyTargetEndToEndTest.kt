@@ -1,6 +1,7 @@
 package dev.opencoach.app.web
 
 import dev.opencoach.app.support.ALLOWED_ORIGIN
+import dev.opencoach.app.support.LogMessages
 import dev.opencoach.app.support.truncateData
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
+import org.springframework.test.context.TestPropertySource
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.delete
 
@@ -17,6 +19,7 @@ import org.springframework.test.web.servlet.delete
  * the stored target. The owner starts without a key (mode PENDING) and with the bootstrap's functions (all on).
  */
 @ExtendWith(OutputCaptureExtension::class)
+@TestPropertySource(properties = ["logging.level.dev.opencoach=DEBUG", "logging.level.org.springframework.web=DEBUG"]) // MVC then logs each body it read, the check below needs lines to read
 class BodyTargetEndToEndTest : OnboardingWebTestBase() {
 
     @BeforeEach
@@ -317,8 +320,10 @@ class BodyTargetEndToEndTest : OnboardingWebTestBase() {
         get("/api/food/target/history?weeks=1")
         deleteBody()
 
-        // Values only: a refusal may name its field (BODY_INVALID's `field`), never what was sent.
-        val logged = output.substring(start)
+        // Values only: a refusal may name its field (BODY_INVALID's `field`), never what was sent. The message of each line only: the prefix holds the
+        // time, the PID and the thread, where "219" or "2011" turn up by accident (ADR 0048 R4, #39).
+        val logged = LogMessages.messages(output.substring(start))
+        assertThat(logged).describedAs("not vacuous: Spring logged the body it read at DEBUG, without its content").contains("FoodBodyRequest(***)")
         assertThat(logged).doesNotContain("219", "1911", "2011", "1947", "FEMALE", "HEAVY")
     }
 }

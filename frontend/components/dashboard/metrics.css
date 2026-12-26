@@ -10,6 +10,13 @@
 .mrow > details > summary::after { flex: none; }
 .mrow-plain, .mrow-more { display: flex; }
 .mrow-more { display: block; }
+/* #318, a phone with a much bigger text: the value under the name on the name's edge, only the chevron at the end of the row */
+@media (max-width: 18rem) {
+  .ui-list > .mrow-plain, .mrow > details > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 0; }
+  .mrow-label { overflow-wrap: anywhere; hyphens: auto; }
+  .mrow-value, .mrow > details > summary .mrow-value { grid-column: 1; margin-left: 0; text-align: left; white-space: normal; }
+  .mrow > details > summary::after { grid-column: 2; grid-row: 1; }
+}
 .mrow-more > details { border-top: 0; }
 .mrow-body { display: grid; gap: var(--sp-3); padding: var(--sp-1) 0 var(--sp-3); min-width: 0; }
 .mrow-body > * { min-width: 0; }

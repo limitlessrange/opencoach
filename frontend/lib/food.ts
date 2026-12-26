@@ -7,15 +7,17 @@ import { activeLocale } from "@/lib/i18n";
 import type { Vars } from "@/lib/planWords";
 import type { FoodKey } from "@/lib/foodWords";
 import { followKcal } from "@/lib/micros";
+import { keepRanges } from "@/lib/rangeText";
 
 export type F = (key: FoodKey, vars?: Vars) => string;
 
 export const SLOTS: readonly FoodSlot[] = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"];
 const NBSP = " ";
 
-/** food.md section 11: a number never parts from its unit, a sign never from its number. */
+/** food.md section 11: a number never parts from its unit, a sign never from its number; a range never breaks at its dash and "✓" keeps its word (#319). */
 export function nb(text: string): string {
-  return text
+  return keepRanges(text)
+    .replace(/✓ /g, `✓${NBSP}`)
     .replace(/(\d) (kcal|kg|g|ml|%|portie|porties|serving|servings)(?![\p{L}\p{N}])/gu, `$1${NBSP}$2`)
     .replace(/([−+]) (?=\d)/gu, `$1${NBSP}`)
     // a part's word never parts from its value ("koolhydraten 9 g"), and the dot stays with the part before it,

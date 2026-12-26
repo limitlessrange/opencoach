@@ -59,7 +59,8 @@ data class WeekPageModel(
     val evidenceTitle: String,
     val evidenceSub: String,
     val evidence: List<WeekEvidenceRow>,
-    val key: String,
+    /** ADR 0048 R23: "+ in je voordeel · - in je nadeel", only when at least one row has a mark; null = the key is not drawn. */
+    val key: String?,
     val lede: String,
     val cadence: String,
     val weeksTitle: String,
@@ -275,7 +276,7 @@ object WeekText {
             evidenceTitle = w.sectionEvidence,
             evidenceSub = w.sectionEvidenceSub,
             evidence = rows,
-            key = w.key,
+            key = w.key.takeIf { rows.any { it.mark != null } },
             lede = w.pageLede,
             cadence = w.pageCadence,
             weeksTitle = w.sectionWeeks,

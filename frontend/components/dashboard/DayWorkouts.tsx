@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { DayWorkout } from "@/lib/api";
+import { nb } from "@/lib/food";
 import { formatDuration } from "@/lib/format";
 import { Chevron } from "@/components/ui/Chevron";
 import { ListRow } from "@/components/ui/List";
@@ -17,7 +18,7 @@ export function DayWorkoutRows({ workouts }: { workouts: DayWorkout[] | undefine
               <span className="dayWorkoutTitle">{workoutTitle(w)}</span>
               <span className="ui-sub">
                 {/* The type only when the title doesn't already say it ("Basketball / Basketball"). */}
-                {`${workoutTitle(w) !== formatTypeKey(w.typeKey) ? `${formatTypeKey(w.typeKey)} · ` : ""}${formatClock(w.startTimeLocal)} · ${formatDuration(w.durationSeconds)}`}
+                {nb(`${workoutTitle(w) !== formatTypeKey(w.typeKey) ? `${formatTypeKey(w.typeKey)} · ` : ""}${formatClock(w.startTimeLocal)} · ${formatDuration(w.durationSeconds)}`)}
               </span>
             </span>
             <Chevron />

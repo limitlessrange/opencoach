@@ -4,13 +4,14 @@ import dev.opencoach.core.model.UserId
 import dev.opencoach.core.body.BodyKind
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
+import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.StretchingJournal
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.ExerciseDone
-import dev.opencoach.core.port.ExerciseDoneRepository
-import dev.opencoach.core.port.ExerciseLibrarySource
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.status.HealingRules
+import dev.opencoach.core.body.port.BodyLogQueries
+import dev.opencoach.core.bodycoach.port.ExerciseDone
+import dev.opencoach.core.bodycoach.port.ExerciseDoneRepository
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.body.HealingRules
 import dev.opencoach.core.status.InvalidPartException
 import dev.opencoach.core.strength.Advice
 import dev.opencoach.core.strength.StrengthService
@@ -40,7 +41,7 @@ data class PartSuggestions(val part: BodyPart, val spot: SpotSuggestion?, val he
 
 /** ADR 0016 sections 2, 4 and 5. One clock read per request; dates are in [zone]. */
 class BodyCoachService(
-    private val bodyLog: BodyLogRepository,
+    private val bodyLog: BodyLogQueries,
     private val source: ExerciseLibrarySource,
     private val coach: BodyCoach,
     private val done: ExerciseDoneRepository,
@@ -80,6 +81,9 @@ class BodyCoachService(
         val now = clock.instant()
         val today = LocalDate.ofInstant(now, zone)
         transactions.run {
+            // ADR 0048 R15: the person's journal lock is the FIRST statement (also before `done.find`), so a mark and an undo
+            // never wait for each other in opposite order. A STRENGTH exercise never touches the journal.
+            if (exercise.role.writesJournal()) journal.findForUpdate(userId, today)
             val existing = done.find(userId, today, exercise.id, part.id)
             val createdNow = exercise.role.writesJournal() && journal.add(userId, today, part, now)
             // A creating mark carries the entry's created_at: that is how undo recognises its own entry (P10).
@@ -98,9 +102,12 @@ class BodyCoachService(
         val now = clock.instant()
         val today = LocalDate.ofInstant(now, zone)
         transactions.run {
+            // ADR 0048 R15: lock first (see [markDone]); the entry is read under that lock, before any done row is touched.
+            val writes = exercise.role.writesJournal()
+            val entry = if (writes) journal.findForUpdate(userId, today) else null
             val removed = done.find(userId, today, exercise.id, part.id)
-            if (removed != null && done.delete(userId, today, exercise.id, part.id) && exercise.role.writesJournal()) {
-                removeFromJournal(userId, today, part, removed, now)
+            if (removed != null && done.delete(userId, today, exercise.id, part.id) && writes) {
+                removeFromJournal(userId, today, part, removed, entry, now)
             }
         }
         return of(userId, part, today)
@@ -116,8 +123,8 @@ class BodyCoachService(
      * `created_at` is the entry's `created_at`); an entry the user made by hand, also one re-made after ours was
      * deleted, stays. When the creator mark is removed while the entry stays, its identity moves to a remaining mark.
      */
-    private fun removeFromJournal(userId: UserId, today: LocalDate, part: BodyPart, removed: ExerciseDone, now: Instant) {
-        val entry = journal.findForUpdate(userId, today) ?: return
+    private fun removeFromJournal(userId: UserId, today: LocalDate, part: BodyPart, removed: ExerciseDone, locked: JournalEntry?, now: Instant) {
+        val entry = locked ?: return
         val remaining = done.on(userId, today).filter { library.find(it.exerciseId)?.role?.writesJournal() == true }
         val parts = if (remaining.any { it.part == part.id }) entry.parts else entry.parts.filter { it != part }
         fun ExerciseDone.createdThis() = createdJournal && createdAt == entry.createdAt

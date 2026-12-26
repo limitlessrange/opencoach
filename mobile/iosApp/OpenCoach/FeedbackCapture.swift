@@ -52,6 +52,8 @@ final class CaptureBarModel: ObservableObject {
     @Published var prompt = ""
     @Published var notNow = ""
     @Published var accept = ""
+    /// #92: the shell's tint (`ShellBus.tint`: the accent for dark, Increase Contrast and the app's large-text switch), not the asset's.
+    @Published var tint = Color.accentColor
     var onNotNow: () -> Void = {}
     var onAccept: () -> Void = {}
     /// The bar's frame in window coordinates, reported by the view; the window uses it to decide which touches are the bar's.
@@ -86,7 +88,7 @@ struct FeedbackCaptureBar: View {
             .accessibilityElement(children: .contain)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .tint(Color("AccentColor"))
+        .tint(model.tint)
     }
 
     // The tap target is the button itself: the label carries the 44 pt minimum height inside the button style (a frame outside it would only
@@ -119,7 +121,8 @@ final class FeedbackCaptureBarController {
 
     /// Shows the bar (or only updates its words when it already shows: a replaced capture keeps the window). The words come from Kotlin
     /// (`ShellWords`): `feedbackCapturePrompt`, `feedbackCaptureNotNow` and `feedbackTitle` for the primary button.
-    func show(words: [String: String], onNotNow: @escaping () -> Void, onAccept: @escaping () -> Void) {
+    func show(words: [String: String], tint: Color, onNotNow: @escaping () -> Void, onAccept: @escaping () -> Void) {
+        model.tint = tint
         model.prompt = words["feedbackCapturePrompt"] ?? ""
         model.notNow = words["feedbackCaptureNotNow"] ?? ""
         model.accept = words["feedbackTitle"] ?? ""

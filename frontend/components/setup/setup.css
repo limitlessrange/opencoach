@@ -15,8 +15,8 @@
 .su-link { color: var(--ink); text-decoration: none; }
 .su-link:hover { background: var(--surface); }
 .su-state { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--ink2); font-size: var(--fs-sub); white-space: nowrap; }
-.su-state .ui-chev { width: 18px; height: 18px; color: var(--ink3); flex: none; }
-.su-gap { display: inline-block; width: 18px; flex: none; }
+.su-state .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); flex: none; }
+.su-gap { display: inline-block; width: calc(18 * var(--gl)); flex: none; }
 
 /* N1: the primary stays trailing whether or not "Niet meer tonen" is shown */
 .su-foot .wk-primary { margin-left: auto; }

@@ -5,8 +5,8 @@ export const settings: Dict["settings"] = {
   retry: "Retry",
   note: { ok: "Done:", warn: "Heads up:", error: "Problem:" },
   confirmWord: "Confirm:",
-  unreachable: "Cannot reach the backend. Is it running?",
-  unreachableLong: "Cannot reach the backend right now. Check that it is running, then reload.",
+  unreachable: "Can't reach the server. Try again in a moment.",
+  unreachableLong: "Can't reach the server. Try again in a moment.",
   somethingWrong: "Something went wrong. Try again in a moment.",
   groups: {
     data: "Data",

@@ -17,13 +17,13 @@ import dev.opencoach.core.food.NovaSource
 import dev.opencoach.core.food.Portion
 import dev.opencoach.core.food.PortionSize
 import dev.opencoach.core.journal.JournalItem
-import dev.opencoach.core.planner.WorkoutStatus
+import dev.opencoach.core.plan.WorkoutStatus
 import dev.opencoach.core.food.FoodUnit
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.notify.Feel
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.MealSlot
 import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.Instant

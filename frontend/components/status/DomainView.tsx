@@ -9,6 +9,7 @@ import { MetricMark } from "@/components/v2/Marks";
 import { getHistory, type History, type HistoryDays, type RecoveryMetric, type Status } from "@/lib/api";
 import { loadError } from "@/lib/errors";
 import { formatNumber } from "@/lib/format";
+import { wholeRange } from "@/lib/rangeText";
 import {
   performingLine,
   performingWord,
@@ -158,7 +159,7 @@ function Charts({ d, s, days, focused }: { d: Domain; s: Status; days: number; f
                 </b>{" "}
                 {t.detail.lastNight}
                 {pl ? `, ${pl.word}` : ""}
-                {band ? ` (${formatNumber(band.low)}–${formatNumber(band.high)})` : ""}
+                {band ? ` (${wholeRange(`${formatNumber(band.low)}–${formatNumber(band.high)}`)})` : ""}
                 {/* S32: in the 28-day range but worse than the last 7 days: say so, and never call it "onder je normaal" */}
                 {lastSevenDaysClause(t, m)}.
               </p>
@@ -183,7 +184,7 @@ function Charts({ d, s, days, focused }: { d: Domain; s: Status; days: number; f
                   <div>
                     <dt>{t.detail.normalNights}</dt>
                     <dd className="num">
-                      {formatNumber(band.low)}–{formatNumber(band.high)}
+                      {wholeRange(`${formatNumber(band.low)}–${formatNumber(band.high)}`)}
                       {unit && <>&nbsp;{unit}</>}
                     </dd>
                   </div>

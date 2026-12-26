@@ -10,21 +10,21 @@ import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.onboarding.ActiveFunctions
 import dev.opencoach.core.onboarding.ActiveFunctionsReader
-import dev.opencoach.core.port.EnergyQueries
-import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.ActivityFeelRepository
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.NotificationLedger
-import dev.opencoach.core.port.NotificationReads
-import dev.opencoach.core.port.NotificationSettingsRepository
-import dev.opencoach.core.port.PushDeviceRepository
-import dev.opencoach.core.port.PushMessage
-import dev.opencoach.core.port.PushResult
-import dev.opencoach.core.port.PushSender
-import dev.opencoach.core.port.TransactionRunner
-import dev.opencoach.core.port.WeighInRefresh
-import dev.opencoach.core.port.WeighInRefresher
+import dev.opencoach.core.energy.port.EnergyQueries
+import dev.opencoach.core.energy.port.EnergySettingsQueries
+import dev.opencoach.core.notify.port.ActivityFeelRepository
+import dev.opencoach.core.body.port.BodyLogQueries
+import dev.opencoach.core.profile.port.CoachProfileQueries
+import dev.opencoach.core.notify.port.NotificationLedger
+import dev.opencoach.core.notify.port.NotificationReads
+import dev.opencoach.core.notify.port.NotificationSettingsRepository
+import dev.opencoach.core.notify.port.PushDeviceRepository
+import dev.opencoach.core.notify.port.PushMessage
+import dev.opencoach.core.notify.port.PushResult
+import dev.opencoach.core.notify.port.PushSender
+import dev.opencoach.core.shared.TransactionRunner
+import dev.opencoach.core.sync.WeighInRefresh
+import dev.opencoach.core.notify.port.WeighInRefresher
 import dev.opencoach.core.weight.port.WeightQueries
 import org.slf4j.LoggerFactory
 import java.time.Clock
@@ -38,8 +38,25 @@ import java.time.temporal.TemporalAdjusters
 /** `POST /api/notifications/pause` (ADR 0031 section 6, section 10 ruling 4). */
 enum class PauseUntil { MORNING, SEVEN_DAYS }
 
-/** A subscribe request (section 6). [origin] is the web origin it came from (the VAPID `sub` fallback, rulings L3). */
-data class Subscription(val endpoint: String, val p256dh: String, val auth: String, val label: String?, val language: String?, val origin: String?)
+/** The login session of a request: its id (never from a body) and whether it is the iPhone app's (`APP`) rather than a browser's (ADR 0050 P5). */
+data class CallerSession(val id: Long, val app: Boolean)
+
+/**
+ * A subscribe request (section 6). [origin] is the web origin it came from (the VAPID `sub` fallback, rulings L3). [session] is the
+ * caller's login, null on a server without logins.
+ */
+data class Subscription(
+    val endpoint: String,
+    val p256dh: String,
+    val auth: String,
+    val label: String?,
+    val language: String?,
+    val origin: String?,
+    val session: CallerSession? = null,
+)
+
+/** ADR 0050 P5: the session the device was to belong to ended during the call. Answered 401. Fixed text. */
+class SessionEndedException : RuntimeException("The login of this request ended")
 
 /** `POST /api/notifications/devices/{id}/test`: [reason] is null when a push service accepted it, `GONE` when it was deleted. */
 data class TestResult(val ok: Boolean, val status: Int?, val reason: String?)
@@ -68,8 +85,8 @@ class NotificationService(
     private val feels: ActivityFeelRepository,
     private val reads: NotificationReads,
     private val weight: WeightQueries,
-    private val profiles: CoachProfileRepository,
-    private val body: BodyLogRepository,
+    private val profiles: CoachProfileQueries,
+    private val body: BodyLogQueries,
     /** A5: the target's learning (complete log days, weight grip); read only while T2 is on. */
     private val learning: TargetLearningSource,
     private val sender: PushSender,
@@ -85,7 +102,7 @@ class NotificationService(
     private val functions: ActiveFunctionsReader? = null,
     private val modes: GarminModes? = null,
     /** ADR 0034 section 7: the consent and the threshold of T6; null = Energie is not wired (T6 never goes). */
-    private val energySettings: EnergySettingsRepository? = null,
+    private val energySettings: EnergySettingsQueries? = null,
     /** ADR 0034 section 7.2: today's report points and own samples, the line T6 reads. */
     private val energyQueries: EnergyQueries? = null,
 ) {
@@ -168,7 +185,10 @@ class NotificationService(
         val message = PushMessage(push.payload, PushType.TTL)
         var accepted = false
         try {
-            for (device in claimed.targets) {
+            for (chosen in claimed.targets) {
+                // ADR 0050 P5: read again right before each send (a plain read, between two sends and in no transaction): a login that ended
+                // after the choice was made, or a device that was deleted or turned off, gets nothing; what is sent is what was found now.
+                val device = devices.find(userId, chosen.id)?.takeIf { it.enabled } ?: continue
                 val result = sender.send(device, message)
                 // Before the result is stored: a push that went out keeps its claim, also when storing the result fails.
                 if (result is PushResult.Accepted) accepted = true
@@ -283,10 +303,21 @@ class NotificationService(
         val p256dh = subscription.p256dh.trim()
         val auth = subscription.auth.trim()
         if (!sender.accepts(endpoint, p256dh, auth)) throw InvalidSubscriptionException("subscription")
+        val sessionId = sessionOf(endpoint, subscription.session)
         val now = clock.instant()
-        val device = devices.upsert(userId, endpoint, p256dh, auth, label, subscription.origin, now)
+        val device = devices.upsert(userId, endpoint, p256dh, auth, label, subscription.origin, sessionId, now)
         if (language != null) settings.saveLanguage(userId, language, now)
         return device
+    }
+
+    /**
+     * ADR 0050 P5: a device of the project's relay is the iPhone app's and ends with its login, so it is stored with the caller's session; a
+     * browser's session may not make one (400). A browser's own subscription never has a session. A server without logins has no session: null.
+     */
+    private fun sessionOf(endpoint: String, session: CallerSession?): Long? {
+        if (!sender.viaRelay(endpoint) || session == null) return null
+        if (!session.app) throw InvalidSubscriptionException("session")
+        return session.id
     }
 
     fun updateDevice(userId: UserId, id: Long, enabled: Boolean?, label: String?): PushDevice =

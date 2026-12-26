@@ -16,5 +16,6 @@
   "offAttribution" : false,
   "weekBalance" : null,
   "targetNeeds" : "BODY",
-  "micros" : null
+  "micros" : null,
+  "nova" : null
 }

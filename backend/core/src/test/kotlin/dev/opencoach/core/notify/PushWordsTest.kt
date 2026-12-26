@@ -2,7 +2,7 @@ package dev.opencoach.core.notify
 
 import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.builder.BodyPartWords
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.PlannedKind
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.nio.file.Files

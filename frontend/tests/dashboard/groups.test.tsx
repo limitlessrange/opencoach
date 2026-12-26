@@ -5,6 +5,7 @@ import { MetricGroups, hasNoData } from "@/components/dashboard/MetricGroups";
 import type { DashboardDay, Metric } from "@/lib/api";
 import { DASH } from "@/lib/format";
 import { dashboardInsufficient, dashboardNoData, dashboardOk } from "../fixtures/dashboard";
+import { drawn } from "../drawnRange";
 
 const group = (name: string) => within(screen.getByRole("region", { name }));
 /** A metric row (an li of the ruled list) by its label text. */
@@ -105,7 +106,7 @@ describe("Last night: recovery metrics are judged (direction colour with words)"
     expect(deltaOf("HRV")).toHaveAttribute("data-tone", "neutral");
     expect(hrv.getByText("61 ms")).toBeInTheDocument();
     expect(hrv.getByText("Balanced")).toBeInTheDocument();
-    expect(hrv.getByText("Balanced 52–71 ms, low below 45 ms")).toBeInTheDocument();
+    expect(hrv.getByText(drawn("Balanced 52–71 ms, low below 45 ms"))).toBeInTheDocument();
     expect(rowOf("HRV").querySelector(".sparkBand")).not.toBeNull();
     expect(rowOf("Sleep score").querySelector(".sparkBand")).toBeNull();
   });

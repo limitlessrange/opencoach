@@ -40,6 +40,8 @@ class AppHost(
     private val todayDate: (() -> String)? = null,
     /** The clock of the slot default in the add flow (minutes since midnight); the JVM snapshots pin it. Null = the device's. */
     private val minuteOfDay: (() -> Int)? = null,
+    /** The client of a notification cleanup (a DELETE with the server and login something began with); a test records what it was asked for. Null = by [apiFor]. */
+    pushApiWith: ((server: String, token: String?) -> OpenCoachApi)? = null,
 ) {
     /** The barcode scanner of the platform (ADR 0022): the iOS shell sets its VisionKit scanner here; there is none on the JVM. */
     val scanner = dev.opencoach.mobile.scan.ScannerSlot()
@@ -50,11 +52,33 @@ class AppHost(
     /** The phone's calendars (ADR 0023): the iOS shell sets its EventKit bridge here; the JVM harness may set a fake; none by default. */
     val deviceCalendars = dev.opencoach.mobile.calendar.DeviceCalendarsSlot()
 
+    /** The phone's notification services (ADR 0050): the iOS shell sets its bridge here; the JVM harness may set a fake; none by default ("not in this build"). */
+    val devicePush = dev.opencoach.mobile.push.DevicePushSlot()
+
+    /** What the app remembers about notifications on this phone (ADR 0050 A2): "on", this phone's row id, the Apple token; never the keys. */
+    val pushMemory = dev.opencoach.mobile.push.PushMemory(settings.keyValues)
+
+    /** ADR 0050 A4: the one way out, run by logout, logout everywhere, account deleted, a rejected login and another server. A harness with its own API answers the DELETE through it. */
+    val pushLeaver = dev.opencoach.mobile.push.PushLeaver(
+        scope, devicePush, pushMemory,
+        pushApiWith ?: if (apiFor == null) dev.opencoach.mobile.push.PushLeaver.Companion::apiWithLogin else { server, _ -> apiFor(server) },
+        // The harness's own client is shared, not ours to close.
+        closeAfter = apiFor == null || pushApiWith != null,
+    )
+
     private val build: (String) -> OpenCoachApi =
         apiFor ?: { OpenCoachApi(it, tokens = tokens, onUnauthenticated = { auth.onUnauthenticated() }, onPasswordChangeRequired = { auth.onPasswordChangeRequired() }) }
 
     /** Login and session (ADR 0018). Starts in `Checking` (`Ready` when a harness supplies its own API); the shell calls [AuthStore.start]. */
-    val auth: AuthStore = AuthStore(scope, settings, tokens, build, initial = initialAuth ?: if (apiFor == null) AuthState.Checking else AuthState.Ready)
+    val auth: AuthStore = AuthStore(
+        scope, settings, tokens, build, initial = initialAuth ?: if (apiFor == null) AuthState.Checking else AuthState.Ready,
+        push = pushLeaver,
+    )
+
+    init {
+        // ADR 0050 A4: another server address is a way out too; the old address and the old login are handed over before the token goes.
+        settings.onLeavingServer = { url, token -> if (url.isNotEmpty()) pushLeaver.leaveInBackground(url, token) }
+    }
 
     /**
      * The login's entry animation of this app launch (docs/design/brand/login.md): its start time lives here, above the checking and the login
@@ -82,10 +106,18 @@ class AppHost(
             // (v5 §13.5: the old stores' check-in queue sees its `sessionAlive` turn false and sends nothing that waits.)
             // D98 section 8: a save of "Ik heb alles ingevuld" that is still on its way lands nowhere once the session or the server is another one.
             existing?.food?.endLog()
+            // ADR 0050 A2: an attempt of the old stores never writes into the new ones.
+            existing?.push?.stop()
             existing?.api?.close()
             return AppStores(
                 scope, build(now), todayDate ?: ::deviceToday, { settings.lang.value.code }, scanner, minuteOfDay ?: ::deviceMinuteOfDay,
                 deviceCalendars = deviceCalendars, prefs = settings.keyValues, photos = photos,
+                // ADR 0050 A4: an attempt and the start check keep the server and the login of the moment they begin, and clean up with those.
+                pushEnv = dev.opencoach.mobile.state.PushEnv(
+                    devicePush, pushMemory, pushLeaver, demo = { auth.demoServer.value },
+                    server = { settings.serverUrl.value }, token = { tokens.get() },
+                    demoKnown = { auth.demoKnown.value }, readDemo = { auth.readDemo() },
+                ),
                 // ADR 0023: the source belongs to the user logged in on this server, not to the server.
                 deviceScope = { auth.identity()?.let { who -> "$now|$who" } },
                 // v5 §13.5: "still the session the queue was made in", not "is the user's name known" (a launch on a bad line has none).
@@ -170,6 +202,12 @@ class AppHost(
      * sets it; false before it says, so no poll runs behind a screen nobody sees.
      */
     val energyVisible = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /**
+     * #90: the shell's answer to "does the domain switcher stand in the page?" (a phone, an accessibility size or the large-text switch). False
+     * before it says: the native bar's picker, so there is never a moment with two.
+     */
+    val domainSwitcherInPage = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     private var holders: PageHolders? = null
     private var holdersFor: AppStores? = null

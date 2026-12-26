@@ -59,8 +59,9 @@ val GcCapsule = CircleShape
  * component. (`GcTheme` forces `fontScale = 1`: a slot copied from Material's own sizes would stay at 1× and ignore the
  * text size setting.) display* = the verdict, headline* = the lede, titleLarge/Medium = the title, titleSmall = subheadline
  * strong, body* = body / subheadline / footnote, labelLarge = button, labelMedium = footnote strong, labelSmall = caption.
- * The display, headline, titleSmall and label* slots stop growing at AX3 (design pass S2: a label never outgrows the headline);
- * title*, body* keep growing to AX5.
+ * Only labelLarge (`button`) and labelSmall (`caption`) stop growing at AX3 (the named exceptions of #327); the display and
+ * headline slots (heads) grow on past AX3 to the size of `body` and stop there (#82: a head is never smaller than the text under it);
+ * title*, body* and the labelMedium slot keep growing to AX5, a bold slot as far as its plain twin.
  */
 fun gcMaterialTypography(t: GcType): Typography = Typography(
     displayLarge = t.verdict, displayMedium = t.verdict, displaySmall = t.verdict,

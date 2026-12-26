@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoachSettings } from "@/components/settings/CoachSettings";
 import { ModelGroup } from "@/components/settings/ModelGroup";
+import { NBSP } from "@/lib/allSpotsRow";
 import { setActiveLang } from "@/lib/i18n";
 import { connection, integrations, json, NO_CONNECTION, problem, profile, serve, weight, type Routes } from "./fixtures";
 
@@ -211,7 +212,7 @@ describe("Taalmodel: Perplexity", () => {
     await open();
     await choosePerplexity();
     const link = screen.getByRole("link", { name: /Sleutel aanmaken/ });
-    expect(link).toHaveAccessibleName("Sleutel aanmaken (opent in een nieuw tabblad)");
+    expect(link).toHaveAccessibleName(`Sleutel aanmaken${NBSP}(opent in een nieuw tabblad)`); // the no-break space keeps the ↗ on the last word's line
     expect(link.querySelector('[aria-hidden="true"]')).toHaveTextContent("↗");
     expect(link.querySelector(".ui-sr")).toHaveTextContent("(opent in een nieuw tabblad)");
   });

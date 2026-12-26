@@ -1,6 +1,6 @@
 package dev.opencoach.app
 
-import dev.opencoach.app.config.GarminProperties
+import dev.opencoach.app.settings.GarminProperties
 import dev.opencoach.app.connection.UserKeyStore
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.core.model.UserId

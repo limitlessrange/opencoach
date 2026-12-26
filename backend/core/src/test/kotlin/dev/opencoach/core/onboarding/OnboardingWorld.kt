@@ -29,8 +29,8 @@ class OnboardingWorld(now: Instant = Instant.parse("2026-12-05T09:14:03Z")) {
     val onboarding = OnboardingService(onboardingRepo, functionsService, DirectTransactions, clock)
     val reader = ActiveFunctionsReader(functions, defaults)
     val energySettings = EnergySettingsService(energySettingsRepo, DirectTransactions, clock)
-    val display = DisplayService(displayRepo, reader, DirectTransactions, clock)
-    val energyWipe = EnergyWipeService(energyWipeRepo, functionsService, display, DirectTransactions)
+    val display = DisplayService(displayRepo, { reader.read(it).energy }, DirectTransactions, clock)
+    val energyWipe = EnergyWipeService(energyWipeRepo, { functionsService.set(it, FunctionName.ENERGY, false) }, display, DirectTransactions)
 
     fun mode(mode: GarminMode, user: UserId = TEST_USER) {
         modes.modes[user] = mode

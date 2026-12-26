@@ -26,9 +26,10 @@ object FitRouteDecoder {
 
     /**
      * Positioned `record` messages in file order, downsampled to at most [MAX_POINTS]; empty when fewer than two
-     * records carry a valid position.
+     * records carry a valid position. [beforeThinning] sees every positioned record (not the thinned ones) and returns the ones to keep, in order; the
+     * caller's privacy cut (ADR 0046 section 2.4) runs there, because a hop of one thinned stride hides a wrong first fix. Fewer than two left: empty.
      */
-    fun decode(fit: ByteArray): List<RoutePoint> {
+    fun decode(fit: ByteArray, beforeThinning: (List<RoutePoint>) -> List<RoutePoint> = { it }): List<RoutePoint> {
         val points = ArrayList<RoutePoint>()
         try {
             // Decode keeps state between calls, so each check and the read get their own instance.
@@ -59,7 +60,9 @@ object FitRouteDecoder {
         } catch (e: FitRuntimeException) {
             throw GarminApiException.InvalidResponse("FIT file cannot be decoded", e)
         }
-        return if (points.size < 2) emptyList() else downsample(points)
+        if (points.size < 2) return emptyList()
+        val kept = beforeThinning(points)
+        return if (kept.size < 2) emptyList() else downsample(kept)
     }
 
     /** Stride k = ceil(n / 500), indexes 0, k, 2k, ... plus the last; the last replaces the final stride point when the cap would be exceeded. */

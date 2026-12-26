@@ -6,7 +6,7 @@ import dev.opencoach.core.feedback.port.FeedbackRepository
 import dev.opencoach.core.feedback.port.IssueResult
 import dev.opencoach.core.feedback.port.IssueTracker
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test

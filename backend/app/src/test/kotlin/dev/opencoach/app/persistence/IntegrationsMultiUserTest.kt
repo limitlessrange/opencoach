@@ -1,14 +1,16 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.integrations.AddFeedResult
 import dev.opencoach.app.integrations.LinkStatus
 import dev.opencoach.app.integrations.RecipeRow
 import dev.opencoach.app.integrations.SealedSecret
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.INTEGRATION_TABLES
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.BusyInterval
+import dev.opencoach.core.planner.port.BusyInterval
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

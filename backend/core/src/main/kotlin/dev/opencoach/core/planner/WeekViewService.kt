@@ -2,20 +2,29 @@ package dev.opencoach.core.planner
 
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.food.FuelAdvice
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.WeekPlan
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.weight.WeighDays
 import dev.opencoach.core.weight.WeighInState
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CheckinRepository
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.CoachStatusQueries
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.PlanOverrideRepository
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.checkin.port.CheckinQueries
+import dev.opencoach.core.profile.port.CoachProfileQueries
+import dev.opencoach.core.planner.port.CoachStatusQueries
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.planner.port.PlanOverrideRepository
+import dev.opencoach.core.planner.port.WeekPlanRepository
 import java.time.Clock
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 enum class WeekViewKind { DRAFT, ACCEPTED, NONE }
@@ -62,8 +71,8 @@ data class WeekView(
 /** `GET /api/week` (ADR 0021 section 9, R4, R6). */
 class WeekViewService(
     private val plans: WeekPlanRepository,
-    private val profiles: CoachProfileRepository,
-    private val checkins: CheckinRepository,
+    private val profiles: CoachProfileQueries,
+    private val checkins: CheckinQueries,
     private val contexts: PlannerContexts,
     private val signals: PlannerSignalSource,
     private val coach: CoachStatusQueries,
@@ -131,7 +140,10 @@ class WeekViewService(
         }
         val proposals = accepted?.let { a ->
             // A chat proposal lasts one local day (R28.1, R29.4): an earlier day's is hidden here, judged on the read path.
-            plans.proposals(userId, a.id, ProposalStatus.OPEN).filterNot { it.trigger.lastsItsDay && it.createdAt.atZone(zone).toLocalDate() != today }.mapNotNull { p -> acceptedWorkouts.firstOrNull { it.id == p.workoutId }?.let { ProposalView(p, it) } }
+            plans.proposals(userId, a.id, ProposalStatus.OPEN)
+                .filterNot { it.trigger.lastsItsDay && it.createdAt.atZone(zone).toLocalDate() != today }
+                .mapNotNull { p -> acceptedWorkouts.firstOrNull { it.id == p.workoutId }?.let { ProposalView(p, it) } }
+                .filterNot { tooLate(it, LocalDateTime.now(clock.withZone(zone))) }
         }.orEmpty()
         val status = coach.status(userId)
         val refKg = if (profile.carbGuide) weights?.trend(userId)?.let { it.goalKg ?: it.avg7Kg ?: it.latestKg } else null
@@ -143,5 +155,12 @@ class WeekViewService(
             coachEnabled = profile.enabled, coachAvailable = status.available, providerName = status.providerName,
             fuel = fuel,
         )
+    }
+
+    /** ADR 0048 R37: the clock already refuses this proposal: a session that has started changes only to rest (R26.2), one that is over not at all. */
+    private fun tooLate(view: ProposalView, now: LocalDateTime): Boolean {
+        val start = view.workout.date.atTime(view.workout.start)
+        val until = if (view.proposal.change.rest) start.plusMinutes(view.workout.minutes.toLong()) else start
+        return view.workout.date < now.toLocalDate() || until <= now
     }
 }

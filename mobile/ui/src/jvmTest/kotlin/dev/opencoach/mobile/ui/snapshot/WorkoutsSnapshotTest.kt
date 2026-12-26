@@ -30,6 +30,12 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import org.jetbrains.skia.EncodedImageFormat
 import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -75,6 +81,11 @@ class WorkoutsSnapshotTest {
         val files = listOf(
             render("workouts-walk", WALK, Variant("iphone-long-light", 393, 2200)),
             render("workouts-walk", WALK, Variant("iphone-long-dark", 393, 2200, dark = true)),
+            // ADR 0046 (#41): the caption "route.cut" under the map, at the largest size.
+            render("workouts-walk", WALK, Variant("iphone-long-ax5", 393, 9000, ax5 = true)),
+            // ADR 0046 section 2.4: a route cut at both ends and in the middle; the line breaks at the gap.
+            render("workouts-walk-cut", WALK_CUT, Variant("iphone-long-light", 393, 2200)),
+            render("workouts-walk-cut", WALK_CUT, Variant("iphone-long-ax5", 393, 9000, ax5 = true)),
             render("workouts-404", 999L, Variant("iphone-light", 393, 852)),
         )
         assertTrue(files.all { it.length() > 10_000 }, files.map { "${it.name}=${it.length()}" }.toString())
@@ -105,7 +116,7 @@ class WorkoutsSnapshotTest {
         val regular = v.width >= 700
         val scope = rememberCoroutineScope()
         val store = remember { WorkoutsStore(scope, api).also { it.open(id) } }
-        GcTheme(regular = regular, darkOverride = v.dark, a11yOverride = if (v.ax3) PlatformA11y.Ax3 else null) {
+        GcTheme(regular = regular, darkOverride = v.dark, a11yOverride = if (v.ax5) PlatformA11y.Ax5 else if (v.ax3) PlatformA11y.Ax3 else null) {
             CompositionLocalProvider(
                 LocalLang provides lang,
                 LocalRegular provides regular,
@@ -132,6 +143,7 @@ class WorkoutsSnapshotTest {
     /** The stub fixtures; a workout id picks its detail fixture, an unknown id answers 404 WORKOUT_NOT_FOUND. */
     private fun fixtureClient(): HttpClient = HttpClient(MockEngine { req ->
         val path = req.url.encodedPath
+        if (path == "/api/workouts/$WALK_CUT") return@MockEngine respond(cutWalk(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         val (status, name) = when {
             path == "/api/workouts" -> HttpStatusCode.OK to "workouts"
             path == "/api/workouts/$BASKETBALL" -> HttpStatusCode.OK to "workout-detail-basketball"
@@ -141,7 +153,20 @@ class WorkoutsSnapshotTest {
         respond(File(fixtures, "$name.json").readText(), status, headersOf(HttpHeaders.ContentType, "application/json"))
     })
 
+    /**
+     * The stub walk as the server stores it (ADR 0046 section 2.4): 20 points cut off at the start and at the end, and a stretch in the middle where the
+     * loop passed its start: a gap in place and in time (t 490 to 710 s), so the line must break there.
+     */
+    private fun cutWalk(): String {
+        val root = Json.parseToJsonElement(File(fixtures, "workout-detail.json").readText()).jsonObject
+        val route = root.getValue("route").jsonObject
+        val kept = route.getValue("points").jsonArray.filterIndexed { i, _ -> i in 20..49 || i in 71..99 }
+        val cut = JsonObject(route + mapOf("points" to JsonArray(kept), "pointCount" to JsonPrimitive(kept.size)))
+        return JsonObject(root + ("route" to cut)).toString()
+    }
+
     private companion object {
+        const val WALK_CUT = 99002077901L
         const val BASKETBALL = 99002077801L
         const val WALK = 99002077900L
     }

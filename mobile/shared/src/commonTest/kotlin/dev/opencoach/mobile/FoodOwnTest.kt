@@ -434,6 +434,13 @@ class FoodOwnTest {
         assertTrue(line.contains("$nb· "))
     }
 
+    @Test
+    fun `a part on a line of its own may wrap before its number and never between the number and its unit`() {
+        val parts = FixedMealItems.previewParts(FoodText.Nutrition(1430.0, 3.0, 38.0, null, null), Lang.NL)
+        assertEquals(listOf("1.430${nb}kcal", "eiwit 3${nb}g", "koolhydraten 38${nb}g"), parts.map(FixedMealItems::stacked))
+        assertEquals("eiwit onbekend", FixedMealItems.stacked("eiwit onbekend"))
+    }
+
     private fun TestScope.profileCoach(): Pair<CoachStore, PlanServer> {
         val server = PlanServer { m, p, _, _ ->
             when {

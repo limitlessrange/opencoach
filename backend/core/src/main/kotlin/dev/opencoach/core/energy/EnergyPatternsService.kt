@@ -4,9 +4,9 @@ import dev.opencoach.core.dashboard.DashboardInputs
 import dev.opencoach.core.dashboard.MetricSeries
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.EnergyQueries
-import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.insights.port.InsightsQueries
+import dev.opencoach.core.energy.port.EnergyQueries
+import dev.opencoach.core.energy.port.EnergySettingsRepository
+import dev.opencoach.core.effect.port.InsightsQueries
 import dev.opencoach.core.journal.port.JournalEntryQueries
 import dev.opencoach.core.journal.port.JournalQueries
 import java.time.Clock

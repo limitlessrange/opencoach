@@ -1,0 +1,20 @@
+{
+  "source": "RFC 6238 appendix B, SHA-1, the last 6 of the 8 digits",
+  "secretBase32": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+  "codes": [
+    {"unixSeconds": 59, "step": 1, "code": "287082"},
+    {"unixSeconds": 1111111109, "step": 37037036, "code": "081804"},
+    {"unixSeconds": 1111111111, "step": 37037037, "code": "050471"},
+    {"unixSeconds": 1234567890, "step": 41152263, "code": "005924"},
+    {"unixSeconds": 2000000000, "step": 66666666, "code": "279037"},
+    {"unixSeconds": 20000000000, "step": 666666666, "code": "353130"}
+  ],
+  "accepted": [
+    {"unixSeconds": 1111111111, "lastUsedStep": null, "code": "050471", "ok": true, "why": "the step of now"},
+    {"unixSeconds": 1111111111, "lastUsedStep": null, "code": "081804", "ok": true, "why": "one step before"},
+    {"unixSeconds": 1111111109, "lastUsedStep": null, "code": "050471", "ok": true, "why": "one step ahead"},
+    {"unixSeconds": 1111111140, "lastUsedStep": null, "code": "081804", "ok": false, "why": "two steps before"},
+    {"unixSeconds": 1111111111, "lastUsedStep": 37037037, "code": "050471", "ok": false, "why": "used"},
+    {"unixSeconds": 1111111111, "lastUsedStep": 37037037, "code": "081804", "ok": false, "why": "older than the last used one"}
+  ]
+}

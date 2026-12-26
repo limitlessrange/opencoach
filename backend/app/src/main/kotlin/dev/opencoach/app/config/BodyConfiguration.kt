@@ -1,8 +1,9 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.body.BodyService
 import dev.opencoach.core.journal.port.JournalEntryQueries
-import dev.opencoach.core.port.BodyLogRepository
+import dev.opencoach.core.body.port.BodyLogRepository
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Clock

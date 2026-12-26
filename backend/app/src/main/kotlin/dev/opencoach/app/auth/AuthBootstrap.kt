@@ -33,26 +33,43 @@ class AuthBootstrap(
             repository.findOwner()?.takeIf { it.isPlaceholder }?.let { onUserReady(it.id) }
             return
         }
-        if (properties.reset) log.warn("OPENCOACH_AUTH_RESET is set: remove it after this start, it resets the password on every start.")
+        if (properties.reset) log.warn("OPENCOACH_AUTH_RESET is set: remove it after this start, it resets the password and takes the second step off on every start.")
         val users = repository.countUsers()
         val owner = repository.findOwner()
         if (users == 0L) {
             val (username, password) = credentials("Authentication is enabled and there is no user yet")
-            val id = repository.createUser(username, service.hash(password), Role.ADMIN, clock.instant())
+            val id = repository.createFirstUserIfEmpty(username, service.hash(password), Role.ADMIN, clock.instant())
+            if (id == null) {
+                // ADR 0048 R14: another start (a second server on the same database) made the first user in the meantime, under
+                // whatever name it had. Go on with that user; the winner readies it. No second admin, no value in the log.
+                // A winner that is a placeholder owner (a server without logins that started at the same moment) is claimed now, in
+                // this same start: it is the owner with the environment's name and password, not a user nobody can log in as.
+                val winner = repository.findOwner()
+                if (winner != null && winner.isPlaceholder) {
+                    claim(winner.id, "Authentication is enabled and the owner has no password yet")
+                } else {
+                    log.info("Another start created the first user at the same moment. Going on with that user; the environment values are ignored.")
+                }
+                return
+            }
             onUserReady(id)
             log.info("Created the admin user from the environment. The environment values are ignored from now on.")
         } else if (users == 1L && owner != null && owner.isPlaceholder) {
-            val (username, password) = credentials("Authentication is enabled and the owner has no password yet")
-            repository.claimPlaceholder(owner.id, username, service.hash(password))
-            onUserReady(owner.id)
-            log.info("Gave the owner the admin name and password from the environment; it keeps its data. The environment values are ignored from now on.")
+            claim(owner.id, "Authentication is enabled and the owner has no password yet")
         } else if (properties.reset) {
             val (username, password) = credentials("OPENCOACH_AUTH_RESET is set")
             val user = repository.findUser(username)
                 ?: error("OPENCOACH_AUTH_RESET is set, but there is no user with the name in OPENCOACH_AUTH_USERNAME")
             repository.resetUser(user.id, service.hash(password))
-            log.warn("Auth reset: the password of the configured user was reset, the user was re-enabled and all their sessions ended.")
+            log.warn("Auth reset: the password of the configured user was reset, the user was re-enabled, their second step and recovery codes were removed and all their sessions ended.")
         }
+    }
+
+    private fun claim(ownerId: Long, context: String) {
+        val (username, password) = credentials(context)
+        repository.claimPlaceholder(ownerId, username, service.hash(password))
+        onUserReady(ownerId)
+        log.info("Gave the owner the admin name and password from the environment; it keeps its data. The environment values are ignored from now on.")
     }
 
     private fun credentials(context: String): Pair<String, String> {

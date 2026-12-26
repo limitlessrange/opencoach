@@ -1,6 +1,6 @@
 /*
  * Shared UI, design v5 "Floodlight" on the v4/v2 components (docs/design/v5/system.md, v4/system.md; v2/system.md §2, §6,
- * §7): the shell (flat full-width tab bar < 700 px, 220 px floating sidebar from 700 px), the large title, sections and
+ * §7): the shell (flat full-width tab bar < 700 px, floating sidebar in `--rail` from 700 px), the large title, sections and
  * panels, rows, controls, and the instrument components every screen shares (metric marks, word scale, readouts, band
  * rows, explained charts, effect strips, receipts). Tokens only (app/globals.css). Rules of this look:
  *  - grouped panels with hairlines, at most two emphasis levels per panel; no elevation in content;
@@ -23,44 +23,60 @@
 .ui-nav { position: fixed; inset: auto 0 0 0; z-index: 5; padding: 0 8px env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--hair); }
 .ui-brand, .ui-nav-settings { display: none; }
 .ui-brandrow { display: none; } /* the sidebar's brand row: the mark beside the wordmark, shown from 700 px */
-.ui-tabs { display: flex; max-width: 560px; margin: 0 auto; padding: 4px 0; }
+.ui-tabs { display: flex; max-width: 35rem; margin: 0 auto; padding: 4px 0; }
 .ui-tabs li { flex: 1; min-width: 0; }
 .ui-tabs a {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: max(52px, var(--tap-min));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: var(--tab-h);
   border-radius: var(--r-control); font-size: var(--fs-tab); font-weight: 560; color: var(--ink2); white-space: nowrap; line-height: 1.1;
 }
-.ui-tabs a svg { width: 24px; height: 24px; flex: none; }
+.ui-tabs a svg { width: calc(24 * var(--gl)); height: calc(24 * var(--gl)); flex: none; }
 .ui-tabs a:active { background: var(--surface2); }
 /* v5 §2.7: the selected tab is the one accent fill of the bar (placed after :active so it wins) */
 .ui-tabs a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 640; }
-@media (max-width: 380px) { .ui-tabs a { font-size: calc(var(--fs-tab) * 0.909); } }
+/* #318: a bigger browser text makes the tab words grow with it up to 17 px on a 360 px screen: more, and the five do not fit beside each other */
+@media (max-width: 43.749rem) { .ui-tabs a { font-size: min(var(--fs-tab), 4.75vw); } }
+@media (max-width: 380px) { .ui-tabs a { font-size: min(var(--fs-tab) * 0.909, 4.75vw); } }
 /* V5-2 (the app's dock): on a phone the bar floats as a stadium pill, inset 12 px from the edges and above the safe-area bottom, on
    `surface` with a `hair` ring (flat: no shadow, no glow); each item is a stadium too, so the selected one is the accent pill (volt in
-   dark; in light an ink pill with the theme's hue as label, no edge: v5-3 §2.5). The page keeps room under it (.ui-content). From 700 px the sidebar below replaces all of this. */
-@media (max-width: 699.98px) {
+   dark; in light an ink pill with the theme's hue as label, no edge: v5-3 §2.5). The page keeps room under it (.ui-content). From 700 px the sidebar below replaces all of this.
+   That step is 43.75rem (#314): 700 px at the usual text size, further on when the browser's text is bigger, as when a person zooms in; in px the
+   sidebar took 39 % of a 700 px page at 200 %. Every rule that goes with the bar or the sidebar uses the same step. */
+@media (max-width: 43.749rem) {
   .ui-content { padding-bottom: calc(var(--dock-h) + 20px); }
-  .ui-nav { inset: auto 12px calc(8px + env(safe-area-inset-bottom)) 12px; max-width: 576px; margin: 0 auto; padding: 4px; border: 0; border-radius: 999px; box-shadow: 0 0 0 1px var(--hair); }
+  /* #320: just under the step at a much bigger text the page is wider than its column (1240 px); it stands in the middle, as the bar below it.
+     At the usual text size the step is 700 px, so this never shows there */
+  .ui-content { max-width: 1240px; margin-inline: auto; }
+  .ui-nav { inset: auto 12px calc(8px + env(safe-area-inset-bottom)) 12px; max-width: 36rem; margin: 0 auto; padding: 4px; border: 0; border-radius: 999px; box-shadow: 0 0 0 1px var(--hair); }
   .ui-tabs { padding: 0; }
   .ui-tabs a { border-radius: 999px; }
   html[data-display="large"] .ui-tabs li { flex: 1 1 auto; } /* large text: an item takes its label's width, so a label never overflows its pill (320 px) */
   html[data-display="large"] .ui-tabs a { padding-inline: 6px; }
 }
+/* the same for a bigger browser text. A `max-width` of 18rem is the app's one step for "a phone with a much bigger text" (360 px from 125 %, 393 px from
+   137 %): at the usual size it is 288 px, narrower than any phone (docs/design/v5/system.md "A bigger browser text") */
+@media (max-width: 18rem) {
+  .ui-tabs li { flex: 1 1 auto; }
+  .ui-tabs a { padding-inline: 4px; border-radius: 18px; } /* a full half circle cut through the grown word of the chosen tab (#319) */
+  .ui-nav { border-radius: 22px; }
+}
 /* ADR 0034 section 1.2: with six tabs (Energie, Eten, Week on) Week leaves the phone bar and is reached from Vandaag's "Gepland" row. */
-@media (max-width: 699.98px) { .ui-tabs li[data-compact="off"] { display: none; } }
+@media (max-width: 43.749rem) { .ui-tabs li[data-compact="off"] { display: none; } }
 
 /* ADR 0033 D93 "Hidden routes": the page of an off function: one left-aligned line and the way to Functies. */
 .fn-hidden { gap: var(--sp-2); }
 /* W2: the page takes the column and the offset of the page it replaces (left, never the centred 75rem column) */
 .ui-main.fn-hidden { margin: 0; max-width: 38rem; }
 .ui-head:has(+ .ui-main.fn-hidden) { margin-left: 0; }
+@media (min-width: 1240px) and (max-width: 43.749rem) { .ui-main.fn-hidden { max-width: none; } } /* #320, as .st-main */
 .fn-hidden-p { max-width: 38rem; font-size: var(--fs-body); line-height: 1.5; color: var(--ink); text-align: left; }
 .fn-hidden-link { display: inline-flex; align-items: center; align-self: flex-start; gap: var(--sp-1); min-height: var(--tap-min); font-size: var(--fs-body); font-weight: 600; color: var(--ink); }
-.fn-hidden-link .ui-chev { width: 20px; height: 20px; color: var(--ink3); flex: none; }
+.fn-hidden-link .ui-chev { color: var(--ink3); flex: none; }
 
 /* ---------------------------------------------------------------- the large title */
 .ui-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-6) var(--gutter) var(--sp-4); max-width: 75rem; margin: 0 auto; }
 .ui-head-lead { display: flex; flex-direction: column; min-width: 0; }
 .ui-head h1 { font-size: var(--fs-large-title); line-height: var(--lh-lede); font-weight: 760; font-stretch: 86%; text-wrap: balance; }
+@media (max-width: 18rem) { .ui-head h1 { font-size: min(var(--fs-large-title), 16vw); } } /* #319: "Koppelingen" at 200 % text fits a 320 px phone */
 .ui-head-deck { font-size: var(--fs-lede); line-height: var(--lh-lede); font-weight: 440; color: var(--ink); max-width: 24em; text-wrap: balance; }
 .ui-head-sub { font-size: var(--fs-subhead); color: var(--ink2); margin-top: 2px; }
 .ui-meta { color: var(--ink2); font-size: var(--fs-footnote); white-space: nowrap; padding-bottom: 4px; }
@@ -69,7 +85,7 @@
 .ui-back:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ui-setbtn, .ui-addbtn { width: var(--tap-min); height: var(--tap-min); flex: none; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 0.5px var(--hair); display: grid; place-items: center; color: var(--ink); }
 .ui-setbtn:hover, .ui-addbtn:hover { background: var(--surface2); }
-.ui-setbtn svg, .ui-addbtn svg { width: 20px; height: 20px; }
+.ui-setbtn svg, .ui-addbtn svg { width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); }
 /* ADR 0028 section 7: the global actions (+ · Instellingen) of a tab root's header; on a wide screen only the + stays. */
 .ui-actions { display: flex; align-items: center; gap: var(--sp-2); flex: none; margin-left: auto; }
 .ui-main { display: flex; flex-direction: column; gap: var(--sp-5); padding: 0 var(--gutter) var(--sp-6); max-width: 75rem; margin: 0 auto; }
@@ -85,6 +101,8 @@
 .ui-sec { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .ui-sec-h { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-2); padding: 0 2px; }
 .ui-sec-h h2 { font-size: var(--fs-subhead); font-weight: 650; color: var(--ink2); line-height: 1.3; }
+/* #321, a phone with a much bigger text: what stands behind a heading goes under it, at its edge (beside it both had half a line) */
+@media (max-width: 18rem) { .ui-sec-h { flex-wrap: wrap; } .ui-sec-h > .ui-foot { flex-basis: 100%; } }
 .ui-sec-link { font-size: var(--fs-subhead); font-weight: 600; min-height: var(--tap-min); display: inline-flex; align-items: center; margin: -12px 0; white-space: nowrap; color: var(--accent-text); }
 .ui-sec-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ui-panel { background: var(--surface); border-radius: var(--r-panel); padding: var(--sp-4); min-width: 0; }
@@ -105,26 +123,26 @@
 .m-bb { --m: var(--bb); --mt: var(--bb-tint); } .m-load { --m: var(--load); --mt: var(--load-tint); } .m-ink { --m: var(--ink); }
 /* v5 §5: Eten and Gewicht are domains too (hue, tint, shape) */
 .m-food { --m: var(--food); --mt: var(--food-tint); } .m-weight { --m: var(--weight); --mt: var(--weight-tint); }
-.mk { display: inline-block; width: 10px; height: 10px; background: var(--m); flex: none; }
+.mk { display: inline-block; width: calc(10 * var(--gl)); height: calc(10 * var(--gl)); background: var(--m); flex: none; }
 .mk-join { white-space: nowrap; } /* D89: a mark and its word never split across lines */
 .mk.sq { border-radius: 1.5px; }
 .mk.ci { border-radius: 50%; }
 .mk.di { transform: rotate(45deg) scale(0.84); border-radius: 1px; }
-.mk.tr { clip-path: polygon(50% 0, 100% 100%, 0 100%); width: 12px; height: 11px; }
-.mk.ba { width: 5px; height: 12px; border-radius: 1px; }
+.mk.tr { clip-path: polygon(50% 0, 100% 100%, 0 100%); width: calc(12 * var(--gl)); height: calc(11 * var(--gl)); }
+.mk.ba { width: calc(5 * var(--gl)); height: calc(12 * var(--gl)); border-radius: 1px; }
 /* v5 §5 new shapes, drawn (clip paths), never typed characters: hexagon = Eten, down-triangle = Gewicht */
-.mk.hx { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); width: 11px; height: 10px; }
-.mk.dn { clip-path: polygon(0 0, 100% 0, 50% 100%); width: 12px; height: 11px; }
+.mk.hx { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); width: calc(11 * var(--gl)); height: calc(10 * var(--gl)); }
+.mk.dn { clip-path: polygon(0 0, 100% 0, 50% 100%); width: calc(12 * var(--gl)); height: calc(11 * var(--gl)); }
 /* SeverityMark (body only, ink): ring = licht, half = matig, full = ernstig */
-.sev { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); flex: none; }
+.sev { display: inline-block; width: calc(12 * var(--gl)); height: calc(12 * var(--gl)); border-radius: 50%; border: calc(2 * var(--gl)) solid var(--ink); flex: none; }
 .sev.half { position: relative; overflow: hidden; }
 .sev.half::after { content: ""; position: absolute; inset: 0 50% 0 0; background: var(--ink); }
 .sev.full { background: var(--ink); }
-.bodyglyph { width: 14px; height: 14px; flex: none; color: var(--ink); }
+.bodyglyph { width: calc(14 * var(--gl)); height: calc(14 * var(--gl)); flex: none; color: var(--ink); }
 .dir { font-size: var(--fs-chart); color: var(--ink); }
 
 /* ---------------------------------------------------------------- rows and lists */
-.ui-list { display: grid; }
+.ui-list { display: grid; grid-template-columns: minmax(0, 1fr); } /* never wider than its panel: a row that does not fit wraps inside itself */
 .ui-list > li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: max(48px, var(--tap-min)); padding: var(--sp-2) 0; }
 .ui-list > li + li { border-top: 1px solid var(--hair); }
 .ui-list > li > span:first-child { min-width: 0; }
@@ -140,13 +158,13 @@
 .ui-rowlink { color: var(--ink); }
 .ui-link:hover, .ui-rowlink:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ui-rowlink { width: 100%; justify-content: space-between; font-weight: 400; }
-.ui-chev { flex: none; color: var(--ink3); }
+.ui-chev { flex: none; width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); color: var(--ink3); }
 .ui-wait { padding-top: var(--sp-1); }
 .ui-row-d { width: 100%; }
 .ui-row-d > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); font-weight: 400; list-style: none; }
 .ui-row-d > summary::-webkit-details-marker, .ui-more > summary::-webkit-details-marker { display: none; }
-.ui-row-d > summary::after, .ui-more > summary::after { content: ""; flex: none; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: -4px 4px 0 0; transition: transform var(--motion) ease-out; }
-.ui-row-d[open] > summary::after, .ui-more[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+.ui-row-d > summary::after, .ui-more > summary::after { content: ""; flex: none; width: calc(8 * var(--gl)); height: calc(8 * var(--gl)); border: solid var(--ink3); border-width: 0 calc(2 * var(--gl)) calc(2 * var(--gl)) 0; transform: rotate(45deg); margin: calc(-4 * var(--gl)) 4px 0 0; transition: transform var(--motion) ease-out; }
+.ui-row-d[open] > summary::after, .ui-more[open] > summary::after { transform: rotate(-135deg); margin-top: calc(4 * var(--gl)); }
 .ui-row-d > p { padding-bottom: var(--sp-2); }
 .ui-more { border-top: 1px solid var(--hair); }
 .ui-more > summary { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap-min); gap: var(--sp-2); list-style: none; font-size: var(--fs-subhead); font-weight: 600; }
@@ -181,6 +199,7 @@
 .ui-btn2, .wk-outline, .st-outline, .kr-done, .kr-save, .kr-reset, .wh-done, .bm-actions button { padding: 0 18px; border: 1px solid var(--edge); background: transparent; color: var(--ink); }
 .ui-btn2:hover:not(:disabled):not([aria-disabled="true"]), .wk-outline:hover:not(:disabled), .st-outline:hover:not(:disabled), .kr-done:hover:not(:disabled), .kr-save:hover:not(:disabled), .kr-reset:hover:not(:disabled), .wh-done:hover:not(:disabled), .bm-actions button:not(.bm-primary):hover:not(:disabled) { background: var(--surface2); }
 .wk-textbtn, .v4-textbtn, .v3-linkbtn, .kr-dismiss, .dp-today, .bm-whole { padding: 0 10px; border: 0; background: transparent; color: var(--accent-text); font-size: inherit; font-weight: 600; }
+@media (max-width: 18rem) { .wk-textbtn, .v4-textbtn, .v3-linkbtn { text-align: left; } } /* #319: words on the column's edge stay there when they wrap */
 .wk-textbtn:hover:not(:disabled), .v4-textbtn:hover:not(:disabled), .v3-linkbtn:hover:not(:disabled), .kr-dismiss:hover:not(:disabled), .dp-today:hover:not(:disabled), .bm-whole:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
 .ui-shell .ui-btn:disabled, .ui-shell .wk-primary:disabled, .ui-shell .v3-btn:disabled, .ui-shell .bm-actions .bm-primary:disabled { border: 0; background: var(--surface2); color: var(--ink2); box-shadow: none; cursor: default; }
 .ui-shell .ui-btn2:disabled, .ui-shell .wk-outline:disabled, .ui-shell .st-outline:disabled, .ui-shell .kr-done:disabled, .ui-shell .kr-save:disabled, .ui-shell .kr-reset:disabled, .ui-shell .wh-done:disabled, .ui-shell .bm-actions button:not(.bm-primary):disabled { border: 1px solid var(--hair); background: transparent; color: var(--ink3); cursor: default; }
@@ -200,7 +219,7 @@
 .ui-seg { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ui-seg legend { padding: 0; margin-bottom: var(--sp-2); font-size: var(--fs-subhead); font-weight: 600; }
 .ui-seg > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; background: var(--seg-track); border-radius: var(--r-control); box-shadow: inset 0 0 0 1px var(--hair); }
-.ui-seg > div > span { position: relative; display: block; min-width: 0; }
+.ui-seg > div > span { position: relative; display: grid; min-width: 0; } /* grid: a chosen one-line word fills the row beside a two-line one */
 /* The visible label takes the tap (its `for` selects the radio). The invisible radio under it once took the taps instead,
    but iPhone Safari sized it to its own small box, so only the top-left corner of a segment reacted (2026-12-13:
    Perplexity could not be chosen). */
@@ -255,7 +274,7 @@
 .ui-fchips > a::after, .ui-fchips > button::after { content: ""; position: absolute; inset: -5px 0; }
 .ui-fchips > a:hover, .ui-fchips > button:hover:not(:disabled) { color: var(--ink); background: var(--surface2); }
 .ui-fchips > [aria-current], .ui-fchips > [aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 640; padding-left: 10px; background: var(--surface); }
-.ui-fchips svg { width: 14px; height: 14px; flex: none; }
+.ui-fchips svg { width: calc(14 * var(--gl)); height: calc(14 * var(--gl)); flex: none; }
 .ui-fchips select { min-height: max(34px, var(--tap-min)); max-width: 9rem; padding: 0 var(--sp-3); border: 1px solid var(--edge); border-radius: 999px; background: var(--surface); color: var(--ink2); font: inherit; font-size: var(--fs-subhead); }
 /* A two-way choice that heads the content below it (Dagboek's Vandaag / Gisteren): text, not a third segmented bar. The
    chosen day is ink 650 with a straight 2 px rule under it; the other is ink2 500. Native radios, so keys and screen
@@ -269,9 +288,11 @@
 .ui-chip:hover:not(:disabled) { background: var(--surface2); }
 .ui-chip[aria-pressed="true"] { background: var(--ink); color: var(--surface); border-color: var(--ink); font-weight: 600; }
 .ui-chip-dash { border-style: dashed; color: var(--ink2); }
-.ui-check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--edge); flex: none; display: grid; place-items: center; color: var(--surface); }
+.ui-check { width: calc(26 * var(--gl)); height: calc(26 * var(--gl)); border-radius: 50%; border: 2px solid var(--edge); flex: none; display: grid; place-items: center; color: var(--surface); }
 .ui-check[data-on] { background: var(--ink); border-color: var(--ink); }
-.ui-check svg { width: 14px; height: 14px; }
+.ui-check svg { width: calc(14 * var(--gl)); height: calc(14 * var(--gl)); }
+/* a small phone with 200 % text: the round stays small, so "Sportmassage" stays whole (#320) */
+@media (max-width: 12rem) { .ui-check { width: calc(17 * var(--gl)); height: calc(17 * var(--gl)); } .ui-check svg { width: calc(9 * var(--gl)); height: calc(9 * var(--gl)); } }
 .ui-skel { background: var(--surface2); border-radius: var(--r-panel); }
 .ui-banner { display: flex; gap: var(--sp-3); align-items: flex-start; padding: var(--sp-3) var(--sp-4); border-left: 3px solid var(--ink); background: var(--surface); border-radius: 0 var(--r-panel) var(--r-panel) 0; font-size: var(--fs-subhead); }
 
@@ -348,15 +369,21 @@ a.ui-tile:hover { background: var(--surface2); }
 .ui-band-dot[data-out="high"] { margin-left: -3px; clip-path: polygon(100% 50%, 0 0, 0 100%); }
 .ui-band-d > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--sp-2); }
 .ui-band-d > summary::-webkit-details-marker { display: none; }
-.ui-band-d > summary::after { content: ""; flex: none; width: 7px; height: 7px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(45deg); margin: -4px 4px 0 0; }
-.ui-band-d[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
-:has(> .ui-band .ui-band-d) > .ui-band:not(:has(.ui-band-d)) .ui-band-in { padding-right: calc(var(--sp-2) + 15px); }
+.ui-band-d > summary::after { content: ""; flex: none; width: calc(7 * var(--gl)); height: calc(7 * var(--gl)); border: solid var(--ink3); border-width: 0 calc(2 * var(--gl)) calc(2 * var(--gl)) 0; transform: rotate(45deg); margin: calc(-4 * var(--gl)) 4px 0 0; }
+.ui-band-d[open] > summary::after { transform: rotate(-135deg); margin-top: calc(4 * var(--gl)); }
+:has(> .ui-band .ui-band-d) > .ui-band:not(:has(.ui-band-d)) .ui-band-in { padding-right: calc(var(--sp-2) + 4px + 11 * var(--gl)); }
 .ui-band-d > summary:hover .ui-band-label { text-decoration: underline; text-underline-offset: 3px; }
 .ui-band-how { display: grid; gap: var(--sp-1); padding: 0 0 var(--sp-3); color: var(--ink2); font-size: var(--fs-subhead); max-width: 34rem; }
 @container (min-width: 34rem) {
   .ui-band-in { grid-template-columns: minmax(7rem, 11rem) 5.5rem minmax(6rem, 1fr) 10rem; grid-template-areas: "label val scale word"; }
   .ui-band-word { text-align: left; }
   .ui-band-pts { grid-column: 1 / -1; }
+}
+/* #318, a phone with a much bigger text: the name on its own line, the strip under it, then the value and its word */
+@media (max-width: 18rem) {
+  .ui-band-in { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "label label" "scale scale" "val word"; }
+  .ui-band-word { white-space: normal; }
+  .ui-band-label { overflow-wrap: anywhere; hyphens: auto; hyphenate-limit-chars: 14; } /* #321: "Trainingsbelasting" was cut off at 320 px */
 }
 
 /* ---------------------------------------------------------------- "Wat zie je?" (§7 WatZieJe) */
@@ -384,26 +411,26 @@ a.ui-tile:hover { background: var(--surface2); }
 .ui-chart .dash { fill: none; stroke: var(--m); stroke-width: 1.5; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .ui-chart .bar { fill: var(--m); }
 
-/* ---------------------------------------------------------------- from 700 px: the sidebar (v4 D20/D22): 220 wide,
+/* ---------------------------------------------------------------- from 700 px: the sidebar (v4 D20/D22): `--rail` less 8,
    floating inset on `bg` (8 from the window edges, radius 22, `surface`), the OpenCoach mark (`accent`) beside the ink
    wordmark above the five items,
    selected = `surface2` pill + 640 label + filled icon, foot = Instellingen only. */
-@media (min-width: 700px) {
-  .ui-shell { display: grid; grid-template-columns: 228px minmax(0, 1fr); }
+@media (min-width: 43.75rem) {
+  .ui-shell { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); }
   .ui-content { grid-column: 2; grid-row: 1; padding-bottom: var(--sp-7); }
   .ui-nav {
     grid-column: 1; grid-row: 1; position: sticky; top: 8px; height: calc(100vh - 16px); margin: 8px 0 8px 8px; padding: 20px 10px 12px;
     display: flex; flex-direction: column; gap: 2px; background: var(--surface); border: 0; border-radius: var(--r-sheet); overflow-y: auto;
   }
   .ui-brandrow { display: flex; align-items: center; gap: var(--sp-2); padding: 4px 12px 0; margin-bottom: 8px; }
-  .ui-brandrow .oc-mark { width: 18px; height: 18px; flex: none; color: var(--accent-text); } /* readable on bg in every theme and mode (docs/design/brand) */
+  .ui-brandrow .oc-mark { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); flex: none; color: var(--accent-text); } /* readable on bg in every theme and mode (docs/design/brand) */
   .ui-brand { display: flex; align-items: center; font-weight: 720; font-stretch: 90%; font-size: 1.0625rem; line-height: 1.4; color: var(--ink); min-height: 32px; }
   .ui-tabs { display: flex; flex-direction: column; gap: 2px; max-width: none; margin: 0; padding: 0; background: none; border: 0; flex: 1; }
   .ui-tabs li { flex: none; }
   .ui-tabs a, .ui-nav-settings { flex-direction: row; justify-content: flex-start; gap: var(--sp-3); min-height: var(--tap-min); padding: 0 12px; border-radius: var(--r-control); font-size: var(--fs-body); font-weight: 400; color: var(--ink2); }
   .ui-nav-settings { display: flex; align-items: center; }
-  .ui-nav-settings svg { width: 22px; height: 22px; flex: none; }
-  .ui-tabs a svg { width: 22px; height: 22px; }
+  .ui-nav-settings svg { width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); flex: none; }
+  .ui-tabs a svg { width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); }
   .ui-tabs a:hover, .ui-nav-settings:hover { color: var(--ink); background: var(--surface2); }
   .ui-tabs a[aria-current], .ui-nav-settings[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 640; }
   .ui-setbtn { display: none; }
@@ -424,18 +451,26 @@ a.ui-tile:hover { background: var(--surface2); }
 /* ---------------------------------------------------------------- answer track (components/ui/Track.tsx; D1 as amended
    by ADR 0028 items 12 + 18, D72): the segmented look above (track, chosen = the lighter knob + `edge` ring + 640, never
    ink) plus the check on the chosen answer, so a saved answer reads as one; 48 (spot, Week's status) / 56 (energy).
-   No overflow clip, so the 2 pt focus ring (offset 2) is never cut off. */
-.ui-track { display: flex; gap: 2px; min-height: max(48px, var(--tap-min)); padding: 3px; border-radius: var(--r-control); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--hair); }
+   No overflow clip, so the 2 pt focus ring (offset 2) is never cut off.
+   Large text (#311): a word never runs into the next one. The track asks its own width in `rem`, so a bigger browser text counts, which a
+   media query cannot see: under 15 rem the options stand one under the other with `hair` between them, as the app's do. `min-content` and
+   the wrap are the net under it: a word that still does not fit goes to the next row. */
+.ui-track { container: track / inline-size; display: flex; flex-wrap: wrap; gap: 2px; min-height: max(48px, var(--tap-min)); padding: 3px; border-radius: var(--r-control); background: var(--seg-track); box-shadow: inset 0 0 0 1px var(--hair); }
 .ui-track-56 { min-height: 56px; }
 .ui-track > button {
-  position: relative; flex: 1; min-width: 0; min-height: 0; padding: 0 2px; border: 0; border-radius: var(--r-inner); background: transparent;
+  position: relative; flex: 1; min-width: min-content; min-height: calc(var(--tap-min) - 6px); padding: 0 2px; border: 0; border-radius: var(--r-inner); background: transparent;
   display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: var(--fs-sub); font-weight: 500; color: var(--ink2);
   overflow-wrap: normal; line-height: 1.15; text-align: center;
 }
 .ui-track > button:hover { color: var(--ink); }
 .ui-track > button[aria-checked="true"] { background: var(--seg-knob); color: var(--ink); font-weight: 640; box-shadow: 0 0 0 1.5px var(--accent-text); }
 .ui-track > button:focus-visible { z-index: 1; }
-.ui-track > button svg { width: 13px; height: 13px; flex: none; }
+.ui-track > button svg { width: max(13px, 0.8em); height: max(13px, 0.8em); flex: none; }
+@container track (max-width: 15rem) {
+  /* the forms' own one-per-row and three-column tracks have their rules in nogarmin.css */
+  .ui-track:not(.ng-track-stack, .ng-track-grid, .ng-track-row) > button { flex: 1 0 100%; min-height: var(--tap-min); }
+  .ui-track:not(.ng-track-stack, .ng-track-grid, .ng-track-row) > button[aria-checked="false"] + button[aria-checked="false"]::before { content: ""; position: absolute; top: -1.5px; left: 14px; right: 14px; height: 1px; background: var(--hair); }
+}
 @media (prefers-reduced-motion: no-preference) { .ui-track > button { transition: background-color var(--motion) ease-out; } }
 
 /* v4 §5 the range control (detail pages) and the domain switcher (nav bar): the segmented track and knob (D72) + 640. */

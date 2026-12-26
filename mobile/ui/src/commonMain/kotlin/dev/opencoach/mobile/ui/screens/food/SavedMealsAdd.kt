@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
 import dev.opencoach.mobile.i18n.food
@@ -41,6 +42,7 @@ import dev.opencoach.mobile.state.MealNotice
 import dev.opencoach.mobile.state.MealPage
 import dev.opencoach.mobile.state.MealStack
 import dev.opencoach.mobile.text.DoorView
+import dev.opencoach.mobile.text.FixedMealItems
 import dev.opencoach.mobile.text.FoodText
 import dev.opencoach.mobile.text.SavedMealText
 import dev.opencoach.mobile.text.known
@@ -49,6 +51,8 @@ import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.GcSearchField
 import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.probeLayout
+import dev.opencoach.mobile.ui.components.FailedRetry
 import dev.opencoach.mobile.ui.theme.Gc
 
 // "Mijn maaltijden" in the add flow (docs/design/v4/saved-meals.md D97 3-4): the door on the root, the list page, the group in Zoeken. Every decision (which
@@ -115,7 +119,7 @@ internal fun MealsDoor(add: FoodAddStore) {
         if (a?.target == MealFocusTarget.DOOR) { withFrameNanos { }; runCatching { doorFocus.requestFocus() }; add.meals.focusTaken(a.seq) }
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).focusRequester(doorFocus).gcClickable { add.meals.openList() }
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).focusRequester(doorFocus).gcClickable(role = Role.Button) { add.meals.openList() }
             .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; testTag = MealTags.DOOR },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -179,17 +183,31 @@ internal fun PartsText(
 ) {
     val spoken = FoodText.plain(line)
     if (Gc.a11y.accessibilitySize && parts.isNotEmpty()) {
-        Column(modifier.clearAndSetSemantics { contentDescription = spoken; testTag = tag; if (live) liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }) {
+        Column(modifier.clearAndSetSemantics { contentDescription = spoken; testTag = tag; if (live) liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }, verticalArrangement = PartGap) {
             head?.let { Text(it, style = style, color = color) }
-            // A part's own spaces do not break (right in the joined line); at this size a part can be wider than the screen and then broke inside
-            // "760 g". So here it may wrap between its words, and only the number stays with its unit.
-            parts.forEach { Text(it.replace(FoodText.NBSP, ' ').replace(Regex("(\\d) (g|kcal)$"), "$1${FoodText.NBSP}$2"), style = style, color = color) }
+            parts.forEach { Text(FixedMealItems.stacked(it), style = partStyle(style), color = color) }
         }
     } else Text(
         line, style = style, color = color,
         modifier = modifier.semantics { testTag = tag; contentDescription = spoken; if (live) liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
     )
 }
+
+/**
+ * A line of parts for an accessibility size: every part of [parts] on its own line and no " · " (#312: next to "Zwaar" and "90 min" there is no
+ * room for the dot, which then stood alone on a line or split a word). Spoken as the whole line, [spoken]. [name] is what a test's probe calls part `n`: "name:n".
+ */
+@Composable
+internal fun StackedParts(
+    parts: List<androidx.compose.ui.text.AnnotatedString>, spoken: String, name: String,
+    style: androidx.compose.ui.text.TextStyle, color: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier,
+) = Column(modifier.clearAndSetSemantics { contentDescription = spoken }) {
+    parts.forEachIndexed { i, part -> Text(part, style = partStyle(style), color = color, onTextLayout = probeLayout("$name:$i")) }
+}
+
+/** Parts under each other: a part that wraps ("koolhydraten / 38 g") holds together, tighter inside than to the next part, so its number is not read with that one. */
+internal fun partStyle(style: androidx.compose.ui.text.TextStyle): androidx.compose.ui.text.TextStyle = style.copy(lineHeight = 1.15.em)
+internal val PartGap = Arrangement.spacedBy(8.dp)
 
 /** Annuleren | the commit capsule on one row; at an accessibility size they stack, the commit on top, so no word breaks inside a button. */
 @Composable
@@ -354,10 +372,7 @@ fun SavedMealLogStep(add: FoodAddStore, page: MealPage.Detail, inline: Boolean, 
         )
         RecentSlotMenu(st.slot, st.slotMissing, st.slotAsks, form::pickSlot)
         PartsText(view.previewLine, view.previewParts, null, Gc.type.num, Gc.colors.ink, MealLogTags.PREVIEW, live = true)
-        if (st.failed) Row(Modifier.testTag(MealLogTags.FAILED), verticalAlignment = Alignment.CenterVertically) {
-            Polite(lang.food["food.saveFailed"] + " · ", style = Gc.type.footnote)
-            Verb(lang.food["food.saveRetry"]) { form.commit(onDone) }
-        }
+        if (st.failed) FailedRetry(lang.food["food.saveFailed"], Modifier.testTag(MealLogTags.FAILED)) { Verb(lang.food["food.saveRetry"]) { form.commit(onDone) } }
         if (inline) MealButtons(
             { m -> GcButton(lang.v4.cancel, { add.meals.back() }, m.testTag(MealLogTags.CANCEL), kind = dev.opencoach.mobile.ui.components.ActionKind.Secondary, enabled = !st.busy) },
             { m -> Box(m.testTag(MealLogTags.ADD)) { CommitCapsule(lang.food["food.amount.add"], busy = st.busy, onClick = { form.commit(onDone) }) } },

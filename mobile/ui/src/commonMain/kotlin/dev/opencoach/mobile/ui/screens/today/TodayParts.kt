@@ -8,7 +8,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,11 +22,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,6 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +71,12 @@ import dev.opencoach.mobile.state.FoodStore
 import dev.opencoach.mobile.state.GarminStore
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.PlanStore
+import dev.opencoach.mobile.text.AllSpotsRow
 import dev.opencoach.mobile.text.FoodText
 import dev.opencoach.mobile.api.Status
 import dev.opencoach.mobile.text.PlanText
 import dev.opencoach.mobile.text.TodayLine
+import dev.opencoach.mobile.ui.LocalBottomClearance
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
@@ -76,11 +88,13 @@ import dev.opencoach.mobile.ui.components.PromptCard
 import dev.opencoach.mobile.ui.components.TileDomain
 import dev.opencoach.mobile.ui.components.Readout
 import dev.opencoach.mobile.ui.components.ResultLine
-import dev.opencoach.mobile.ui.components.StairGlyph
+import dev.opencoach.mobile.ui.components.MiniStair
 import dev.opencoach.mobile.ui.screens.plan.WeightMini
 import dev.opencoach.mobile.ui.screens.plan.WorkoutRow
 import dev.opencoach.mobile.ui.screens.plan.draftDoor
 import dev.opencoach.mobile.ui.theme.Gc
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Vandaag's answers above the fold (redesign R12–R15, docs/redesign.md §8.1): today's plan (the collapsed workout and the current
 // planned meal with an inline "Gegeten"), the Eten | Gewicht readouts and the one prompt slot (blocked key → check-in → one proposal →
@@ -95,6 +109,8 @@ const val SPOT_ADD = "spot-add"
 /** Test tags of the four answers (the fold test measures them). */
 internal object TodayTags {
     const val DATE = "today.date"
+    /** #90: the domain switcher in the page (Compose bar or, under the shell, the in-page segmented); absent while the native bar holds it. */
+    const val DOMAIN_SWITCHER = "today.domainSwitcher"
     /** The hero panel, the verdict column and the "Past / Liever niet" column inside it (wide, v5 §4). */
     const val HERO = "today.hero"
     const val HERO_VERDICT = "today.hero.verdict"
@@ -128,10 +144,15 @@ internal object TodayTags {
     const val NOTE = "today.note"
     const val NOTE_REPLY = "today.note.reply"
     const val NOTE_EYEBROW = "today.note.eyebrow"
+    const val NOTE_SAVED = "today.note.saved"
+    const val NOTE_CHANGE = "today.note.change"
+    const val NOTE_NOT_SAVED ="today.note.notSaved"
     /** ADR 0014 S31: the hero's reason line ("Door lagere HRV en hogere rusthartslag ›"), one target of at least 44. */
     const val HERO_REASON = "today.hero.reason"
     /** ADR 0014 S9a: the because line when it is a link to the first mover's page. */
     const val BECAUSE = "today.because"
+    /** The because line as plain text: the sentence of a state (ADR 0014 S31.6) or a mover without a page. */
+    const val BECAUSE_PLAIN = "today.because.plain"
     /** ADR 0033 E6: `nog.honest`, the foot line under the because line of a CHECKIN-basis verdict. */
     const val HONEST = "today.honest"
     /** ADR 0033 E43: the answered check-in on a CHECKIN call, the one door "Check-in aanpassen". */
@@ -172,6 +193,15 @@ internal object TodayTags {
     const val CHECKIN_SAVED = "today.checkin.saved"
     /** BL-265 (v5 §13.2): "Er doet iets pijn", a row of the check-in card in every state of it (also without a spot): opens the body editor sheet at the region picker. */
     const val SPOT_NEW = "today.spots.new"
+    /** The line between the rows of Je lijf: `SPOT_HAIR + i` above row i (the first has none), `SPOT_HAIR + "more"` above the "more" row. */
+    const val SPOT_HAIR = "today.spots.hair."
+
+    /** `SPOT_MARK + part`: the mark of a row of Je lijf. */
+    const val SPOT_MARK = "today.spots.mark."
+    /** The day rail (#91): the words "meestal weg", the bracket over the usual days, and cell i (`RAIL_CELL + i`). */
+    const val RAIL_WORDS = "today.rail.words"
+    const val RAIL_BRACKET = "today.rail.bracket"
+    const val RAIL_CELL = "today.rail.cell."
     /** The Even checken card (any state), as one box; the check-in's own PROMPT tag is on the card and moves to the next-step card when one stands under it. */
     const val CHECKIN_CARD = "today.checkin.card"
     /** The line under "Er doet iets pijn" (its drawn tick is "<this>.tick"). */
@@ -189,6 +219,17 @@ internal object TodayTags {
     const val SLEEP_END = "domain.sleep.end"
     /** The Presteren per-day bars' ink now cap is drawn on the last day; the "je normaal" key swatch. */
     const val NORMAL_KEY = "domain.normal.key"
+
+    /** The chart of a Herstel card and the value at its end (at large text it must stay inside the chart, #283). */
+    const val METRIC_CHART = "domain.metric.chart"
+    const val METRIC_END = "domain.metric.end"
+    /** The VO2 max card's plot and the value at its end (level with its dot). */
+    const val VO2_CHART = "domain.vo2.chart"
+    const val VO2_END = "domain.vo2.end"
+    /** A head with a mark in front (the Herstel answer line, the chart panels' titles): the row, the mark and the words. */
+    const val MARKED_HEAD = "domain.marked.head"
+    const val MARKED_HEAD_MARK = "domain.marked.head.mark"
+    const val MARKED_HEAD_TEXT = "domain.marked.head.text"
 }
 
 /**
@@ -249,11 +290,15 @@ internal fun PlanBlock(
     status: Status? = null,
     /** The fold's first step: the Gepland header row gives 8 pt of its air (the "Je week ›" target keeps its 44). */
     tight: Boolean = false,
+    /** False while Vandaag is kept alive but not on show: the minute tick waits (ADR 0048 R32). */
+    visible: Boolean = true,
 ) {
     val lang = LocalLang.current
     val week = (plan?.thisWeek?.state?.collectAsState()?.value as? LoadState.Data)?.value
     val row = (food?.row?.state?.collectAsState()?.value as? LoadState.Data)?.value
-    val current = food?.let { currentPlannedMeal(row, it.env.minuteOfDay()) }
+    // ADR 0048 R32: one device minute for the rows that depend on the time (the meal and "tijd voorbij"), kept current while the page is up.
+    val minute = rememberDeviceMinute(visible) { plan?.nowMinute() ?: food?.env?.minuteOfDay?.invoke() ?: 0 }
+    val current = food?.let { currentPlannedMeal(row, minute) }
     val meal = eaten.value ?: current
     if (week == null && meal == null) return
     val expanded = remember { mutableStateMapOf<Long, Boolean>() }
@@ -266,21 +311,35 @@ internal fun PlanBlock(
                 when {
                     week.acceptedToday.isEmpty() && accepted == null -> Text(lang.plan["week.none"], style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.heightIn(min = 28.dp))
                     week.acceptedToday.isEmpty() -> Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-                        StairGlyph(PlanText.step(PlanIntensity.REST), width = 22.dp, height = 12.dp)
+                        MiniStair(PlanText.step(PlanIntensity.REST))
                         Text(" " + PlanText.intensity(PlanIntensity.REST, lang), style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = Gc.colors.ink)
                     }
-                    else -> week.acceptedToday.forEachIndexed { i, w ->
-                        // Several sessions: the web's hairline and row padding between them (the sign line of one never touches the next title).
-                        if (i > 0) Hairline(Modifier.padding(vertical = Gc.spacing.s8).testTag(TodayTags.PLAN_SEP))
-                        val open = expanded[w.id] ?: false
-                        WorkoutRow(
-                            w, open, { expanded[w.id] = !open },
-                            why = if (fallback) null else w.why,
-                            track = w.activityId == null, plan = plan,
-                            onOpenStrength = { onOpen("strength") }, onOpenWorkout = { id -> onOpen("workout:$id") }, onOpenTemplate = { id -> onOpen("workout-template:$id") },
-                            fallbackPlan = fallback, chip = true,
-                            sign = status?.let { TodayLine.planSign(it, w) },
-                        )
+                    else -> {
+                        val rows: @Composable (Boolean?) -> Unit = { chipAboveAll ->
+                            week.acceptedToday.forEachIndexed { i, w ->
+                                // Several sessions: the web's hairline and row padding between them (the sign line of one never touches the next title).
+                                if (i > 0) Hairline(Modifier.padding(vertical = Gc.spacing.s8).testTag(TodayTags.PLAN_SEP))
+                                val open = expanded[w.id] ?: false
+                                WorkoutRow(
+                                    w, open, { expanded[w.id] = !open },
+                                    why = if (fallback) null else w.why,
+                                    track = w.activityId == null, plan = plan,
+                                    onOpenStrength = { onOpen("strength") }, onOpenWorkout = { id -> onOpen("workout:$id") }, onOpenTemplate = { id -> onOpen("workout-template:$id") },
+                                    fallbackPlan = fallback, chip = true,
+                                    // ADR 0048 R37: no advice for beforehand once the session's time is over.
+                                    sign = if (PlanText.timeOver(w, minute)) null else status?.let { TodayLine.planSign(it, w) },
+                                    passed = PlanText.sessionPassed(w, minute),
+                                    chipAboveAll = chipAboveAll,
+                                )
+                            }
+                        }
+                        // At an accessibility size ONE choice for the whole list where the chip stands (S17): above every row or beside every row.
+                        if (Gc.a11y.accessibilitySize) androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val above = dev.opencoach.mobile.ui.screens.plan.chipAboveList(
+                                week.acceptedToday.map { PlanText.workoutTitle(it, lang, fallback) }, week.acceptedToday.map { PlanText.workoutLine(it, lang) }, maxWidth,
+                            )
+                            Column(Modifier.fillMaxWidth()) { rows(above) }
+                        } else rows(null)
                     }
                 }
             }
@@ -429,6 +488,7 @@ internal fun WeightReadout(state: LoadState<WeightResponse>?, onOpen: () -> Unit
         // The spoken label starts with the word Gewicht ("Gewicht 84,2 kg, gewogen 28 november. Nog 4,5 kg tot 80,0 kg. Je gewicht daalt …").
         spoken = wl.spoken,
         line2 = (wl.tileLine2 ?: wl.line2)?.takeIf { lines },
+        line2Apart = wl.noTrendYet,
         lineTag = if (wl.goalLine) TodayTags.GOAL_LINE else TodayTags.TREND_LINE,
         line2Tag = TodayTags.TREND_LINE,
         tile = TileDomain.WEIGHT, dense = !lines,
@@ -497,6 +557,10 @@ internal data class TodayDoor(val title: String, val preview: String?, val tag: 
 /**
  * D78: the one disclosure at the end of Vandaag. The row sits in its own plain section; [body] appears BELOW it (nothing above moves, focus
  * stays on the row): 200 ms ease-out height, none under Reduce Motion. Spoken as a button with the state `disclosure.collapsed` / `.expanded`.
+ *
+ * #212: the row is the last thing on the page, so what opened stood under the tab bar and the tap seemed to do nothing. A tap that opens
+ * moves the page up until the content stands clear of the bar, never so far that the row leaves the page ([AllSpotsRow.scrollDelta], the
+ * same rule as the spots; at large text the row comes to the top). A row that was remembered open moves nothing.
  */
 @Composable
 internal fun MoreDisclosure(
@@ -507,17 +571,44 @@ internal fun MoreDisclosure(
     doors: List<TodayDoor> = emptyList(),
     /** False (no Garmin, CHECKIN call): the card has the doors only. */
     disclosure: Boolean = true,
+    /** The page's scroll and its scrolling area (null in a preview: the page is not moved). */
+    scroll: ScrollState? = null,
+    area: () -> LayoutCoordinates? = { null },
     body: @Composable () -> Unit = {},
 ) {
     val r = LocalLang.current.redesign
     val reduced = Gc.motion.reduced
+    var tapped by remember { mutableStateOf(false) }
+    var row by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var section by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var bodyHeight by remember { mutableIntStateOf(0) }
+    val clearancePx = with(LocalDensity.current) { LocalBottomClearance.current.toPx() }
+    val marginPx = with(LocalDensity.current) { 8.dp.toPx() }
+    val titleToTop = Gc.a11y.accessibilitySize
+    LaunchedEffect(open) {
+        if (!open || !tapped || scroll == null) return@LaunchedEffect
+        tapped = false
+        // The content has its full height after two frames (only its clip still grows), so the place it ends is known before it is all there.
+        withFrameNanos { }
+        withFrameNanos { }
+        val page = area()?.takeIf { it.isAttached } ?: return@LaunchedEffect
+        val top = row?.takeIf { it.isAttached }?.let { page.localPositionOf(it, Offset.Zero).y } ?: return@LaunchedEffect
+        val bottom = section?.takeIf { it.isAttached }?.let { page.localPositionOf(it, Offset.Zero).y + it.size.height + bodyHeight } ?: return@LaunchedEffect
+        val delta = AllSpotsRow.scrollDelta(top, bottom, page.size.height.toFloat(), clearancePx, marginPx, titleToTop)
+        if (delta <= 0f) return@LaunchedEffect
+        // The page can only move into room that is there, and the clip is still opening. The limit is for a page that never gets that long
+        // (large text brings the row to the top): it then moves as far as it can.
+        val target = (scroll.value + delta).toInt()
+        withTimeoutOrNull(500) { snapshotFlow { scroll.maxValue }.first { it >= target } }
+        if (reduced) scroll.scrollBy(delta) else scroll.animateScrollBy(delta)
+    }
     Column(modifier) {
-        GcListSection(Modifier.testTag(TodayTags.DOORS)) {
+        GcListSection(Modifier.testTag(TodayTags.DOORS).onGloballyPositioned { section = it }) {
             doors.forEach { d -> GcListItem(d.title, supporting = d.preview, onClick = d.onOpen, modifier = d.tag?.let { Modifier.testTag(it) } ?: Modifier) }
             if (disclosure) GcListItem(
-                r["today.more"], supporting = r["today.more.sub"], disclosure = open, onClick = onToggle,
+                r["today.more"], supporting = r["today.more.sub"], disclosure = open, onClick = { tapped = !open; onToggle() },
                 stateDescription = r[if (open) "disclosure.expanded" else "disclosure.collapsed"],
-                modifier = Modifier.testTag(TodayTags.MORE),
+                modifier = Modifier.testTag(TodayTags.MORE).onGloballyPositioned { row = it },
             )
         }
         AnimatedVisibility(
@@ -525,7 +616,7 @@ internal fun MoreDisclosure(
             enter = if (reduced) EnterTransition.None else expandVertically(tween(200, easing = LinearOutSlowInEasing)),
             exit = if (reduced) ExitTransition.None else shrinkVertically(tween(200, easing = LinearOutSlowInEasing)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag(TodayTags.MORE_BODY), verticalArrangement = Arrangement.spacedBy(12.dp)) { body() }
+            Column(Modifier.fillMaxWidth().onSizeChanged { bodyHeight = it.height }.padding(top = 12.dp).testTag(TodayTags.MORE_BODY), verticalArrangement = Arrangement.spacedBy(12.dp)) { body() }
         }
     }
 }

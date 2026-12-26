@@ -11,7 +11,7 @@ import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem
 import dev.opencoach.core.journal.StretchingJournal
-import dev.opencoach.core.port.ExerciseDone
+import dev.opencoach.core.bodycoach.port.ExerciseDone
 import dev.opencoach.core.status.InvalidPartException
 import dev.opencoach.core.strength.FakeAdviceStates
 import dev.opencoach.core.strength.FakeStrengthQueries

@@ -6,15 +6,19 @@ import { PageError, PageLoading } from "@/components/home/PageState";
 import { SpotHelp } from "@/components/coach/SpotHelp";
 import { SeverityMark } from "@/components/v2/Marks";
 import { Track } from "@/components/ui/Track";
-import { queueDayAnswering, readStarted } from "@/lib/checkinSaver";
+import { isOffline, queueDayAnswering, readStarted } from "@/lib/checkinSaver";
 import { ApiError, getHealing, getStatus, INVALID_PART, type BodyAnswer, type Healing } from "@/lib/api";
 import { useSpotAnswer } from "./useCheckinSaver";
 import { partPhrase } from "@/lib/bodyParts";
 import { NBSP } from "@/lib/allSpotsRow";
 import { ANSWERS } from "@/lib/followUps";
+import { nb } from "@/lib/food";
 import { patternKey, patternWhat } from "@/lib/painCopy";
 import { fill } from "@/lib/planWords";
+import { keepRanges, wholeRange } from "@/lib/rangeText";
+import { knownProvisional } from "@/lib/lastStatus";
 import { isAsked } from "@/lib/spotAsk";
+import { useDayChange } from "@/components/useDayChange";
 import { healingWord, kindWord, shortDate, weekdayShort } from "@/lib/status";
 import { Lede } from "./AllNumbersView";
 import { Tick } from "./CheckInPanel";
@@ -36,6 +40,21 @@ interface Ask {
 type State = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; h: Healing; ask: Ask | null };
 
 /**
+ * ADR 0048 R28: is the verdict of `day` provisional? The last status served for that day says (any page read it); none known: the
+ * status is read once, and a failed read (or a status of another day) means not provisional.
+ */
+async function provisionalOn(day: string): Promise<boolean> {
+  const known = knownProvisional(day);
+  if (known !== null) return known;
+  try {
+    const s = await getStatus();
+    return s.date === day && s.verdict.provisional;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Which question the page asks, and from which day's queue. An open spot is asked by the shared rule (`isAsked`: open before today, or an
  * answer of today, stored or held). A spot that is not open (closed by "Weg", or removed): the queue's answer of it, else - the web-only
  * line - today's answer from `GET /api/status`; when that read fails there is no question and the head stands.
@@ -48,9 +67,9 @@ async function askFor(h: Healing, readAt: number): Promise<Ask | null> {
     const day = todays?.date ?? open.lastEntryDate; // the last day of an open episode is today
     const answered = new Set(queued !== null || open.answeredToday ? [h.part] : []);
     if (!isAsked(open, day, answered)) return null;
-    return { day, server: open.answeredToday ? (todays?.answer ?? null) : null, readAt, provisional: false };
+    return { day, server: open.answeredToday ? (todays?.answer ?? null) : null, readAt, provisional: await provisionalOn(day) };
   }
-  if (queued !== null) return { day: queued, server: null, readAt, provisional: false };
+  if (queued !== null) return { day: queued, server: null, readAt, provisional: await provisionalOn(queued) };
   const statusAt = readStarted();
   try {
     const s = await getStatus();
@@ -121,7 +140,7 @@ function Question({ h, ask, onSaved }: { h: Healing; ask: Ask; onSaved: () => vo
         )}
         {failed !== null && (
           <>
-            {fill(t.checkin.failed, { answer: t.strip.answers[failed.value as BodyAnswer] })}
+            {fill(isOffline(failed.error) ? t.checkin.failedOffline : t.checkin.failed, { answer: t.strip.answers[failed.value as BodyAnswer] })}
             {NBSP}·{" "}
             <button type="button" className="v4-textbtn" aria-disabled={failed.retrying || undefined} onClick={() => {
                 if (failed.retrying) return;
@@ -173,6 +192,9 @@ export function SpotView({ part }: { part: string }) {
   }, [part, attempt]);
 
   const reread = useCallback(() => setAttempt((n) => n + 1), []);
+  // ADR 0048 R27: left open over midnight, the page asks again through the new day (its question remounts per day, see below);
+  // the answers held for the old day stay in their queue.
+  useDayChange(reread);
   const title = t.cap(partPhrase(part));
   const back = { href: "/", label: t.spotPage.back };
   if (state.kind === "loading") return <PageLoading title={title} back={back} text={t.loading} />;
@@ -188,7 +210,10 @@ export function SpotView({ part }: { part: string }) {
   const eyebrow = open ? (
     <>
       <SeverityMark severity={open.severity} />
-      {title} · {kindWord(t, open.kind)} · {t.spotPage.since(shortDate(open.since))} · <span className="v3-w">{healingWord(t, open)}</span>
+      <span>
+        {nb(`${title} · ${kindWord(t, open.kind)} · ${t.spotPage.since(shortDate(open.since))} · `)}
+        <span className="v3-w">{healingWord(t, open)}</span>
+      </span>
     </>
   ) : (
     title
@@ -201,7 +226,7 @@ export function SpotView({ part }: { part: string }) {
         eyebrow={eyebrow}
         // a spot that is not open: the head says so (the name stays in the eyebrow, not twice), the earlier times are named only when there are any
         title={open ? t.spotPage.day(open.day) : t.spotPage.closed}
-        soft={open ? (usual ? t.spotPage.usual(usual.low, usual.high) : t.spotPage.nth(open.earlierEpisodes + 1)) : h.past.length > 0 ? ` ${t.spotPage.earlierBelow}` : undefined}
+        soft={open ? (usual ? keepRanges(t.spotPage.usual(usual.low, usual.high)) : t.spotPage.nth(open.earlierEpisodes + 1)) : h.past.length > 0 ? ` ${t.spotPage.earlierBelow}` : undefined}
         sub={open ? (open.trend ? t.spot.last[open.trend] : undefined) : undefined}
       />
       <div className="v3-cols">
@@ -216,7 +241,7 @@ export function SpotView({ part }: { part: string }) {
               </div>
             </section>
           )}
-          {state.ask && <Question h={h} ask={state.ask} onSaved={reread} />}
+          {state.ask && <Question key={state.ask.day} h={h} ask={state.ask} onSaved={reread} />}
           {/* a spot that is not open has no "Wat helpt" and no strength line (§13.5 "The spot page") */}
           {open && (
             <div className="v3-block">
@@ -237,7 +262,7 @@ export function SpotView({ part }: { part: string }) {
                 {pattern.map((p) => (
                   <p key={patternKey(h.part, p)}>
                     {p.direction === "WORSE" ? t.spotPage.assocWorse(patternWhat(p)) : t.spotPage.assocBetter(patternWhat(p))}
-                    <small>{t.spotPage.assocN(p.direction === "WORSE" ? p.worse : p.better, p.n)}</small>
+                    <small>{nb(t.spotPage.assocN(p.direction === "WORSE" ? p.worse : p.better, p.n))}</small>
                   </p>
                 ))}
                 {open && <p className="v3-physio">{t.spotPage.physio}</p>}
@@ -283,7 +308,7 @@ export function SpotView({ part }: { part: string }) {
           <section aria-labelledby="v3-past-h">
             <div className="v3-sechead">
               <h2 id="v3-past-h">{t.spotPage.past}</h2>
-              {h.past.length > 0 && <span>{t.spotPage.pastSub(h.past.length, open === null)}</span>}
+              {h.past.length > 0 && <span>{nb(t.spotPage.pastSub(h.past.length, open === null))}</span>}
             </div>
             <ul className="v3-panel v3-eps">
               {h.past.length === 0 && (
@@ -294,11 +319,11 @@ export function SpotView({ part }: { part: string }) {
               {h.past.map((p) => (
                 <li key={p.since}>
                   <b className="num">
-                    {shortDate(p.since)} – {shortDate(p.until)}
+                    {wholeRange(`${shortDate(p.since)} – ${shortDate(p.until)}`)}
                   </b>
                   <span>
                     {t.spotPage.pastDays(p.days)}
-                    {p.closedBy === "LAPSED" ? ` · ${t.spotPage.lapsed}` : ""}
+                    {p.closedBy === "LAPSED" ? nb(` · ${t.spotPage.lapsed}`) : ""}
                   </span>
                 </li>
               ))}

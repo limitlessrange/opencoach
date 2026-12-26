@@ -5,7 +5,7 @@ import dev.opencoach.core.onboarding.CompletedVia
 import dev.opencoach.core.onboarding.GarminAnswer
 import dev.opencoach.core.onboarding.OnboardingStep
 import dev.opencoach.core.onboarding.StoredOnboarding
-import dev.opencoach.core.port.OnboardingRepository
+import dev.opencoach.core.onboarding.port.OnboardingRepository
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.time.Instant

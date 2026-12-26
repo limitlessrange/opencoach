@@ -5,6 +5,7 @@ import { WorkoutDetailView } from "@/components/workouts/WorkoutDetailView";
 import type { WorkoutDetail } from "@/lib/api";
 import { route } from "../fixtures/home";
 import { workoutDetail, workoutDetailSparse } from "../fixtures/workouts";
+import { drawn } from "../drawnRange";
 
 // The loading state already has an h1: wait for the data (main[data-state="ready"]), not for any heading.
 const ready = () => waitFor(() => expect(document.querySelector('main[data-state="ready"]')).not.toBeNull());
@@ -32,6 +33,20 @@ describe("WorkoutDetailView route", () => {
     expect(within(summary).getByRole("img", { name: "Route, 8.4 km" })).toBeInTheDocument();
     expect(summary.querySelectorAll(".rl-arrow").length).toBeGreaterThan(0);
     expect(within(summary).getByText("Direction")).toBeInTheDocument();
+    expect(within(summary).getByText("Your route is left out within 200 metres of where you started and finished.")).toBeInTheDocument(); // ADR 0046 section 2.4: route.cut
+  });
+
+  it("draws no route.cut caption when no route is drawn (null, or fewer than two points)", async () => {
+    stub(json(workoutDetail));
+    const first = render(<WorkoutDetailView id="1" />);
+    await screen.findByRole("heading", { level: 1, name: "Basketball" });
+    expect(screen.queryByText(/200 metres are left out/)).toBeNull();
+    first.unmount();
+    stub(json({ ...workoutDetail, route: { ...route, points: route.points.slice(0, 1) } }));
+    render(<WorkoutDetailView id="1" />);
+    await screen.findByRole("heading", { level: 1, name: "Basketball" });
+    expect(document.querySelector(".rl")).toBeNull();
+    expect(screen.queryByText(/200 metres are left out/)).toBeNull();
   });
 
   it("shows no route section, and no empty box, when route is null", async () => {
@@ -53,7 +68,7 @@ describe("WorkoutDetailView", () => {
     expect(screen.getByRole("link", { name: "Workouts" })).toHaveAttribute("href", "/workouts");
     expect(screen.getByTestId("morning-1-score")).toHaveTextContent("71");
     expect(rowOf("Sleep score")).toHaveTextContent("82");
-    expect(screen.getByText("Balanced 52–71 ms, low below 45 ms")).toBeInTheDocument();
+    expect(screen.getByText(drawn("Balanced 52–71 ms, low below 45 ms"))).toBeInTheDocument();
   });
 
   it("uses the dashboard verdict rules: a resting HR above its margin is a strain sign", async () => {
@@ -142,7 +157,7 @@ describe("WorkoutDetailView", () => {
   it("shows the unreachable card for a network error and retries", async () => {
     const fn = stub(new TypeError("down"), json(workoutDetail));
     render(<WorkoutDetailView id="1" />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Basketball" })).toBeInTheDocument();
     expect(fn).toHaveBeenCalledTimes(2);

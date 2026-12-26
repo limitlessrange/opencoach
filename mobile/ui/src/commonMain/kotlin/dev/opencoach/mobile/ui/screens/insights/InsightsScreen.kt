@@ -1,5 +1,6 @@
 package dev.opencoach.mobile.ui.screens.insights
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -7,7 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.DisclosureArrow
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,6 +20,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -46,6 +51,8 @@ import dev.opencoach.mobile.ui.components.Panel
 import dev.opencoach.mobile.ui.components.RoundIconButton
 import dev.opencoach.mobile.ui.components.SectionHeader
 import dev.opencoach.mobile.ui.components.TwoColumns
+import dev.opencoach.mobile.ui.components.atFirstLine
+import androidx.compose.ui.platform.testTag
 import dev.opencoach.mobile.ui.components.gcClickable
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
@@ -90,11 +97,9 @@ fun InsightsScreen(store: InsightsStore, today: TodayStore, onSettings: () -> Un
             val pushed = if (wide) null else openId?.let { id -> all.ranked.firstOrNull { it.id == id } }
             if (pushed != null) {
                 Page {
-                    Text(
+                    dev.opencoach.mobile.ui.components.BackText(
                         "‹ ${w.back}",
-                        style = Gc.type.body,
-                        color = Gc.colors.ink,
-                        modifier = Modifier.heightIn(min = Gc.spacing.target).padding(top = 10.dp).gcClickable { openId = null },
+                        modifier = Modifier.heightIn(min = Gc.spacing.target).padding(top = 10.dp).gcClickable(role = Role.Button) { openId = null },
                     )
                     SectionHeader(w.evidenceHeading(pushed.name))
                     Panel { EffectDetail(pushed, lang, d.v2.watZieJe) }
@@ -105,7 +110,7 @@ fun InsightsScreen(store: InsightsStore, today: TodayStore, onSettings: () -> Un
                     // Design pass S10: no settings circle in the Compose chrome either (it is only the snapshot host).
                     RootTitle(w.title, w.subtitle)
                     ChipFlow(Modifier.padding(top = Gc.spacing.s4, bottom = Gc.spacing.s4)) {
-                        w.chips.forEachIndexed { i, label -> Chip(label, selected = i == filter) { filter = i } }
+                        w.chips.forEachIndexed { i, label -> Chip(label, selected = i == filter, role = Role.RadioButton) { filter = i } }
                     }
                     when {
                         all.isEmpty -> EmptyState(w.emptyTitle, w.emptySentence(all.min))
@@ -257,25 +262,31 @@ private fun Wide(model: WhatWorksModel, w: WhatWorksDict, lang: Lang, selectedId
     )
 }
 
+/** The signs of the legend in "Zo lees je een kaart", for the position test: the tag plus the name of the [LegendGlyph]. */
+internal const val HOW_SIGN_TAG = "insights.how.sign."
+
 /** "Zo lees je een kaart" (§7 HowToRead): the legend and the guardrail; open on the first visit, collapsible. */
 @Composable
-private fun HowToRead(w: WhatWorksDict, startOpen: Boolean) {
+internal fun HowToRead(w: WhatWorksDict, startOpen: Boolean) {
     var open by rememberSaveable { mutableStateOf(startOpen) }
     val c = Gc.colors
+    val expanded = dev.opencoach.mobile.ui.LocalLang.current.redesign["disclosure.expanded"]
+    val collapsed = dev.opencoach.mobile.ui.LocalLang.current.redesign["disclosure.collapsed"]
     if (!open) {
         Panel(padding = false) {
-            dev.opencoach.mobile.ui.components.GcListItem(w.howTitle, Modifier.padding(horizontal = Gc.spacing.panel), onClick = { open = true })
+            dev.opencoach.mobile.ui.components.GcListItem(w.howTitle, Modifier.padding(horizontal = Gc.spacing.panel), onClick = { open = true }, stateDescription = collapsed)
         }
         return
     }
     Panel {
         val collapse: @Composable () -> Unit = {
-            Text(
-                "${w.collapse} ⌃",
-                style = Gc.type.footnoteStrong,
-                color = c.ink2,
-                modifier = Modifier.heightIn(min = Gc.spacing.target).gcClickable { open = false }.padding(top = 12.dp),
-            )
+            Row(
+                Modifier.heightIn(min = Gc.spacing.target).gcClickable(role = Role.Button) { open = false }.semantics(mergeDescendants = true) { stateDescription = expanded },
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(w.collapse, style = Gc.type.footnoteStrong, color = c.ink2)
+                DisclosureArrow(open = true)
+            }
         }
         if (Gc.a11y.accessibilitySize) {
             // At accessibility sizes the link drops under the title instead of squeezing it.
@@ -289,7 +300,9 @@ private fun HowToRead(w: WhatWorksDict, startOpen: Boolean) {
         }
         listOf(LegendGlyph.MEAN to w.howMean, LegendGlyph.BAND to w.howBand, LegendGlyph.COUNT to w.howCount).forEach { (glyph, text) ->
             Row(Modifier.padding(top = Gc.spacing.s8), verticalAlignment = Alignment.Top) {
-                Legend(glyph, Modifier.padding(top = 2.dp, end = Gc.spacing.s12))
+                // The sign (24 x 18) stands at the FIRST line of its sentence at an accessibility size (#323); at the usual size it keeps its 2 pt.
+                val top = if (Gc.a11y.accessibilitySize) Modifier.atFirstLine(Gc.type.subheadRegular, 18.dp) else Modifier.padding(top = 2.dp)
+                Legend(glyph, top.padding(end = Gc.spacing.s12).testTag(HOW_SIGN_TAG + glyph.name))
                 Text(text, style = Gc.type.subheadRegular, color = c.ink)
             }
         }

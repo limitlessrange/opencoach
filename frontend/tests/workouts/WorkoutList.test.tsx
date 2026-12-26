@@ -2,7 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { WorkoutList } from "@/components/workouts/WorkoutList";
-import { summary, workoutListEmpty, workoutListPage1, workoutListPage2 } from "../fixtures/workouts";
+import overview from "../fixtures/adr0015/strength-overview.json";
+import { summary,workoutListEmpty, workoutListPage1, workoutListPage2 } from "../fixtures/workouts";
 
 /** The workout rows: the list links, not the door to Kracht above the filters. */
 // workout rows only: not the Kracht door and not the Verloop segments (ADR 0028 section 2)
@@ -118,7 +119,7 @@ describe("WorkoutList", () => {
   it("shows the unreachable card and retries", async () => {
     stub(new TypeError("down"), json(workoutListPage1));
     render(<WorkoutList />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("link", { name: /Basketball/ })).toBeInTheDocument();
   });
@@ -158,5 +159,33 @@ describe("WorkoutList cap and filter", () => {
     await screen.findByRole("link", { name: /Run 77/ });
     expect(fn.mock.calls[1][0]).toBe("/api/workouts?type=e");
     expect(within(group).getByRole("button", { name: "E", pressed: true })).toBeInTheDocument();
+  });
+
+  describe("R24 (#56): the Kracht door counts the advice that is not a HOLD", () => {
+    const strengthWith = (kinds: string[]) => {
+      const one = (overview.advice as unknown as { kind: string }[])[0];
+      vi.stubGlobal("fetch", (path: string) =>
+        path === "/api/strength"
+          ? Promise.resolve(json({ ...overview, advice: kinds.map((kind) => ({ ...one, kind })) }))
+          : path === "/api/functions"
+            ? Promise.resolve(json({}, 404))
+            : path === "/api/workouts/manual"
+              ? Promise.resolve(json({ workouts: [] }))
+              : Promise.resolve(json(workoutListPage1)),
+      );
+    };
+    const door = () => screen.findByRole("link", { name: /Strength|Kracht/ });
+
+    it("two holds and one change: 1 suggestion open", async () => {
+      strengthWith(["HOLD", "HOLD", "ADD_WEIGHT"]);
+      render(<WorkoutList />);
+      expect(await door()).toHaveTextContent("1 suggestion open");
+    });
+
+    it("only holds: 'No suggestion open'", async () => {
+      strengthWith(["HOLD", "HOLD"]);
+      render(<WorkoutList />);
+      expect(await door()).toHaveTextContent("No suggestion open");
+    });
   });
 });

@@ -1,9 +1,9 @@
 package dev.opencoach.core.energy
 
+import dev.opencoach.core.energy.port.EnergyCategoryRepository
+import dev.opencoach.core.energy.port.EnergyMomentRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.EnergyCategoryRepository
-import dev.opencoach.core.port.EnergyMomentRepository
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate

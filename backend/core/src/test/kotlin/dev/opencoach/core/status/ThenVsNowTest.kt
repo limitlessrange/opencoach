@@ -6,7 +6,8 @@ import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.body.rating
 import dev.opencoach.core.dashboard.Dashboard
 import dev.opencoach.core.dashboard.TrendDirection
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.Valence
+import dev.opencoach.core.recovery.RecoveryState
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate

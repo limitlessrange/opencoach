@@ -45,7 +45,7 @@ class BodyServiceTest {
         repo.activities += activity(7, "running", "2026-11-18T18:00:00")
         put(rating("2026-11-19", BodyPart.KNEE_LEFT), rating("2026-11-19", BodyPart.NECK_BACK))
         val dayReads = mutableListOf<Pair<java.time.LocalDate, java.time.LocalDate>>()
-        val counting = object : dev.opencoach.core.port.BodyLogRepository by repo {
+        val counting = object : dev.opencoach.core.body.port.BodyLogRepository by repo {
             override fun activitiesByLocalDate(userId: dev.opencoach.core.model.UserId, from: java.time.LocalDate, to: java.time.LocalDate) =
                 repo.activitiesByLocalDate(TEST_USER, from, to).also { dayReads += from to to }
         }

@@ -1,0 +1,78 @@
+/* ADR 0049 section 1.4: "Je gegevens downloaden" and "Account verwijderen". One column in the settings panel: sentences, the password, the verb.
+   Large text (AX5): fields and buttons under each other at full width, no sentence cut off, the confirmation card grows with the page. */
+.od-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); max-width: 28rem; min-width: 0; }
+.od-text { margin: 0; font-size: var(--fs-body); line-height: 1.45; overflow-wrap: anywhere; }
+@media (max-width: 18rem) { .od-text { hyphens: auto; hyphenate-limit-chars: 16; } } /* #321: "trainingsbestanden" at 200 % text on a phone */
+.od-note { color: var(--ink2); font-size: var(--fs-subhead); }
+.od-line { margin: 0; overflow-wrap: anywhere; }
+.od-consequence { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.od-actions, .od-confirm-actions { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.od-confirm-actions { justify-content: flex-start; }
+.od-actions > button, .od-confirm-actions > button { max-width: 100%; white-space: normal; padding-block: var(--sp-2); }
+/* The question stands inside a panel here, on the panel's own white: a line sets it apart and its words keep the panel's text edge (no card in a card). */
+.od-form .st-confirm, .dv-page > .st-confirm { padding: var(--sp-4) 0 0; border-radius: 0; box-shadow: inset 0 1px 0 var(--hair); }
+.sf-page > .st-confirm { padding: 0 0 var(--sp-4); border-radius: 0; box-shadow: inset 0 -1px 0 var(--hair); }
+.auth-row.od-link { font-weight: 600; }
+/* the two actions of the on-state: rows with a chevron (as the Account page's disclosures), each form directly under its own row */
+.auth-row.sf-row[aria-expanded]::after {
+  content: ""; flex: none; width: calc(8 * var(--gl)); height: calc(8 * var(--gl)); border: solid var(--ink3); border-width: 0 calc(2 * var(--gl)) calc(2 * var(--gl)) 0;
+  transform: rotate(45deg); margin: calc(-4 * var(--gl)) 4px 0 0;
+}
+.auth-row.sf-row[aria-expanded="true"]::after { transform: rotate(-135deg); margin-top: calc(4 * var(--gl)); }
+[data-display="large"] .od-form { max-width: none; }
+[data-display="large"] .od-actions, [data-display="large"] .od-confirm-actions { flex-direction: column; align-items: stretch; }
+[data-display="large"] .od-actions > button, [data-display="large"] .od-confirm-actions > button { width: 100%; }
+/* ADR 0049 section 2.6, "Hoe lang bewaren": the choice rows of Weergave (es-seg); on a narrow screen and with large text they stand under each other with
+   the mark in front and the words on as many lines as needed. The card's two buttons stack there too. */
+.kp-page { max-width: 36rem; }
+.kp-seg button { text-align: center; overflow-wrap: anywhere; }
+/* the choice the open question is about; the stored one keeps the mark */
+.kp-seg button[data-asked] { color: var(--ink); font-weight: 640; box-shadow: inset 0 0 0 1px var(--edge); }
+@media (max-width: 30rem) {
+  .kp-seg { grid-auto-flow: row; grid-auto-columns: auto; }
+}
+@media (max-width: 30rem) {
+  .kp-seg button { display: flex; align-items: center; justify-content: start; text-align: start; }
+  .kp-seg button::before { content: "\25CB" / ""; margin-inline-end: var(--sp-2); }
+  .kp-seg button[aria-pressed="true"]::before { content: "\25CF" / ""; }
+}
+[data-display="large"] .kp-seg { grid-auto-flow: row; grid-auto-columns: auto; }
+[data-display="large"] .kp-seg button { display: flex; align-items: center; justify-content: start; text-align: start; height: auto; padding-block: var(--sp-2); white-space: normal; }
+[data-display="large"] .kp-seg button::before { content: "\25CB" / ""; margin-inline-end: var(--sp-2); }
+[data-display="large"] .kp-seg button[aria-pressed="true"]::before { content: "\25CF" / ""; }
+/* ADR 0049 section 3.6, "Apparaten": one row per device, the end button at the right; with large text it moves under the words. */
+.dv-page { display: grid; gap: var(--sp-3); max-width: 36rem; min-width: 0; }
+.dv-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.dv-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-block: var(--sp-3); box-shadow: inset 0 1px 0 var(--hair); min-width: 0; }
+.dv-row:first-child { box-shadow: none; }
+.dv-text { min-width: 0; display: grid; gap: 2px; }
+.dv-name { margin: 0; font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.dv-this { font-weight: 400; color: var(--ink2); }
+.dv-meta { margin: 0; font-size: var(--fs-subhead); color: var(--ink2); overflow-wrap: anywhere; }
+.dv-end { flex: none; }
+.dv-row[aria-busy="true"] { opacity: 0.6; }
+@media (max-width: 30rem) {
+  .dv-row { flex-wrap: wrap; }
+}
+[data-display="large"] .dv-row { flex-direction: column; align-items: stretch; }
+[data-display="large"] .dv-end { width: 100%; white-space: normal; }
+/* ADR 0049 section 3.6, "Tweede stap". The QR code is black on white in every theme (a scanner needs that); it is at least 200 px and never wider than the
+   page. The key and the recovery codes break between groups; with large text the codes stand in one column. */
+.sf-page { display: grid; gap: var(--sp-3); max-width: 36rem; min-width: 0; }
+.sf-step { display: grid; gap: var(--sp-3); min-width: 0; outline: none; }
+.sf-h { margin: 0; font-size: var(--fs-title, 1.25rem); }
+.sf-qr { display: block; width: 16rem; max-width: 100%; min-width: min(200px, 100%); height: auto; aspect-ratio: 1; background: #fff; border-radius: var(--r-sm, 6px); }
+.sf-keybox { display: grid; gap: var(--sp-2); justify-items: start; min-width: 0; }
+.sf-key { margin: 0; display: flex; flex-wrap: wrap; gap: 0 0.6em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); font-weight: 600; }
+.sf-group { white-space: nowrap; }
+.sf-codes { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2) var(--sp-4); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 600; }
+.sf-codes li { overflow-wrap: anywhere; }
+.sf-open { font-weight: 600; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+@media (max-width: 24rem) {
+  .sf-codes { grid-template-columns: minmax(0, 1fr); }
+}
+[data-display="large"] .sf-codes { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 24rem) {
+  .od-actions, .od-confirm-actions { flex-direction: column; align-items: stretch; }
+  .od-actions > button, .od-confirm-actions > button { width: 100%; }
+}

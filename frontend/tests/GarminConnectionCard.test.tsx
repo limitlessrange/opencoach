@@ -112,7 +112,7 @@ describe("connection states", () => {
   it("backend unreachable on load: shows an error and Retry", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
     render(<GarminConnectionCard onChanged={() => {}} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server. Try again in a moment.");
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
 });
@@ -234,7 +234,7 @@ describe("error messages", () => {
     ["409 MANAGED_BY_ENVIRONMENT", 409, { code: "MANAGED_BY_ENVIRONMENT" }, /managed by the environment variable/],
     ["403 ORIGIN_NOT_ALLOWED", 403, { code: "ORIGIN_NOT_ALLOWED" }, GENERIC_KEY_ERROR],
     ["415 UNSUPPORTED_MEDIA_TYPE", 415, { code: "UNSUPPORTED_MEDIA_TYPE" }, GENERIC_KEY_ERROR],
-    ["proxy 502 without code", 502, { title: "Backend unreachable" }, /Cannot reach the backend/],
+    ["proxy 502 without code", 502, { title: "Backend unreachable" }, /Can't reach the server/],
   ];
 
   it.each(cases)("save: %s", async (_name, status, body, expected) => {
@@ -264,7 +264,7 @@ describe("error messages", () => {
     fireEvent.change(keyInput(), { target: { value: FAKE_KEY } });
     fireEvent.click(screen.getByRole("button", { name: "Save key" }));
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Cannot reach the backend");
+    expect(alert).toHaveTextContent("Can't reach the server");
     expect(alert.textContent).not.toContain(FAKE_KEY);
   });
 });

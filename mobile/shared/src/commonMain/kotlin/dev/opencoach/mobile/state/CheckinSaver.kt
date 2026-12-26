@@ -22,8 +22,11 @@ sealed interface CheckinAnswer {
 sealed interface TrackState {
     data object Pending : TrackState
     data object Saved : TrackState
-    /** [retrying]: "Opnieuw" sent [value] again and has no answer yet (the button stays in place and is not usable). */
-    data class Failed(val value: CheckinAnswer, val retrying: Boolean) : TrackState
+    /**
+     * [retrying]: "Opnieuw" sent [value] again and has no answer yet (the button stays in place and is not usable). [offline]: the server gave
+     * no answer (no connection, or none within the time a save gets), so the line names that cause (`checkin.failedOffline`).
+     */
+    data class Failed(val value: CheckinAnswer, val retrying: Boolean, val offline: Boolean = false) : TrackState
     /**
      * The server refused [value] for good (409 `NO_FOLLOW_UP`: the spot was removed elsewhere meanwhile; v5 section 13.5 "Refused for good"):
      * no "Opnieuw", and it is not held ([SaverView.heldKeys]), so the next visit is without it. Ends with the next tap on that track, or the next visit.
@@ -247,19 +250,21 @@ class CheckinSaver(
         sentAt[key] = clock.tick()
         scope.launch {
             var refusedNow = false
+            var noAnswer = false
             val ok = try {
-                withTimeoutOrNull(timeoutMs) { send(key, value); true } ?: false
+                withTimeoutOrNull(timeoutMs) { send(key, value); true } ?: false.also { noAnswer = true }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 refusedNow = refused(e)
+                noAnswer = isOffline(e)
                 false
             }
-            settle(key, value, ok, refusedNow)
+            settle(key, value, ok, refusedNow, noAnswer)
         }
     }
 
-    private fun settle(key: String, value: CheckinAnswer, ok: Boolean, refusedForGood: Boolean = false) {
+    private fun settle(key: String, value: CheckinAnswer, ok: Boolean, refusedForGood: Boolean, noAnswer: Boolean) {
         inflight.remove(key)
         if (ended) return
         // Not the session the queue was made in any more (a log-out, another server): the answer that landed counts, nothing that waits is sent.
@@ -293,7 +298,7 @@ class CheckinSaver(
             // A failure goes back to the last answer the server STORED (D3), the line names the one that was lost.
             val back = stored[key]
             picked = if (back == null) picked - key else picked + (key to back)
-            tracks = tracks + (key to if (refusedForGood) TrackState.Refused(value) else TrackState.Failed(value, retrying = false))
+            tracks = tracks + (key to if (refusedForGood) TrackState.Refused(value) else TrackState.Failed(value, retrying = false, offline = noAnswer))
         }
         if (due && !busy()) fire()
         emit()
@@ -358,6 +363,9 @@ class CheckinSaver(
          * code, a 5xx, a timeout and a missing connection are all retried with "Opnieuw".
          */
         fun isRefused(e: Throwable): Boolean = e is ApiException && e.status == 409 && e.code == NO_FOLLOW_UP
+
+        /** A save the server gave no answer to: the request itself failed (no connection, or the request's own time-out). An odd or an error answer is an answer. */
+        fun isOffline(e: Throwable): Boolean = e is ApiException && e.kind == ApiException.Kind.NETWORK
 
         /** D2: the verdict is read again 1.2 s after the last tap, so it changes once. */
         const val REREAD_DELAY_MS = 1200L

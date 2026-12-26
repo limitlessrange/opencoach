@@ -32,4 +32,31 @@ class SaveTimeoutTest {
         assertEquals(SAVE_TIMEOUT_MS to SAVE_TIMEOUT_MS, seen["/api/checkin/today"])
         assertEquals(SAVE_TIMEOUT_MS to SAVE_TIMEOUT_MS, seen["/api/body/today/knee/follow-up"])
     }
+
+    @Test
+    fun `confirm new codes and the second step read carry the ten second limit while start and turn off keep the engine's`() = runTest {
+        val seen = mutableMapOf<String, Pair<Long?, Long?>>()
+        val http = HttpClient(MockEngine { req ->
+            val cap = req.getCapabilityOrNull(HttpTimeoutCapability)
+            seen[req.method.value + " " + req.url.encodedPath] = cap?.requestTimeoutMillis to cap?.socketTimeoutMillis
+            val body = when {
+                req.url.encodedPath.endsWith("/setup") -> """{"secret":"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","otpauthUri":"otpauth://totp/OpenCoach:sam?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=OpenCoach"}"""
+                req.url.encodedPath.endsWith("/off") -> ""
+                req.method.value == "GET" -> """{"on":true,"since":"2026-12-22T19:30:00Z","recoveryCodesLeft":10}"""
+                else -> """{"recoveryCodes":["7K2M-9XQ4-T0VB-3HNP"]}"""
+            }
+            respond(body, if (body.isEmpty()) HttpStatusCode.NoContent else HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        })
+        val api = OpenCoachApi("http://stub", http)
+        api.secondFactor()
+        api.confirmSecondFactor("123456")
+        api.newRecoveryCodes("pw", "123456")
+        api.startSecondFactor("pw")
+        api.turnOffSecondFactor("pw", "123456")
+        assertEquals(SAVE_TIMEOUT_MS to SAVE_TIMEOUT_MS, seen["GET /api/auth/second-factor"])
+        assertEquals(SAVE_TIMEOUT_MS to SAVE_TIMEOUT_MS, seen["POST /api/auth/second-factor/confirm"])
+        assertEquals(SAVE_TIMEOUT_MS to SAVE_TIMEOUT_MS, seen["POST /api/auth/second-factor/recovery-codes"])
+        assertEquals(null to null, seen["POST /api/auth/second-factor/setup"])
+        assertEquals(null to null, seen["POST /api/auth/second-factor/off"])
+    }
 }

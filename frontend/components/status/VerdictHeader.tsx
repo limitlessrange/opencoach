@@ -5,12 +5,15 @@ import { useContext, useEffect, useState } from "react";
 import { PreviewSyncContext } from "@/components/onboarding/WeekStrip";
 import { useT } from "@/components/i18n/LangProvider";
 import { MetricMark } from "@/components/v2/Marks";
-import { triggerSync, type Home, type Status } from "@/lib/api";
+import type { Home, Status } from "@/lib/api";
+import { useRefresh } from "./useRefresh";
 import { formatNumber } from "@/lib/format";
 import {
   becauseHref,
   becauseSpoken,
+  firstNight,
   fitRows,
+  nothingFetched,
   plain,
   readinessScore,
   sentence1,
@@ -94,47 +97,38 @@ export function Fits({ rows, className, tile = false }: { rows: FitRow[]; classN
   );
 }
 
-/** "Nu ophalen": the existing POST /api/sync, a spinner, then the page re-reads until the night is in (or gives up). */
-function FetchNow({ onSynced }: { onSynced: () => Promise<boolean> }) {
+/**
+ * "Nu ophalen": the existing POST /api/sync, a spinner while its run is followed on the status (ADR 0048 R29), then the page
+ * re-reads once. It follows the same outcome as the readout: a failure is said beside the button, also when it was remembered
+ * from another page (R30); a run that went well says nothing here (the verdict changes).
+ */
+function FetchNow({ lastSyncedAt, onSynced }: { lastSyncedAt: string | null; onSynced: () => Promise<boolean> }) {
   const { status: t } = useT();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-
-  async function fetchNow() {
-    setBusy(true);
-    setNote(null);
-    try {
-      const r = await triggerSync();
-      if (r.result === "DISABLED") {
-        setNote(r.reason);
-      } else {
-        setNote(r.result === "ALREADY_RUNNING" ? t.fetch.running : t.fetch.started);
-        // The sync runs in the background (ADR 0004): read again a few times while it runs.
-        for (let i = 0; i < 4; i++) {
-          await new Promise((res) => setTimeout(res, 4000));
-          await onSynced();
-        }
-        setNote(null);
-      }
-    } catch {
-      setNote(t.fetch.failed);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, outcome, started, reason, failed, start } = useRefresh(lastSyncedAt, onSynced);
+  const note = busy
+    ? started === "ALREADY_RUNNING"
+      ? t.fetch.running
+      : started
+        ? t.fetch.started
+        : null
+    : outcome === "FAILED"
+      ? (reason ?? t.fetch.failed)
+      : outcome === null && failed
+        ? t.fetch.failed
+        : null;
 
   return (
     <div className="v3-fetch">
-      <button type="button" className="v3-btn" onClick={fetchNow} disabled={busy} aria-busy={busy || undefined}>
+      <button type="button" className="v3-btn" onClick={() => void start()} disabled={busy} aria-busy={busy || undefined}>
         {busy && <span className="v3-spin" aria-hidden="true" />}
         {busy ? t.fetch.busy : t.fetch.now}
       </button>
-      <span>{t.fetch.hint}</span>
-      {note && (
-        <span role="status" className="v3-fetch-note">
-          {note}
-        </span>
-      )}
+      {/* R36: before the first fetch there is no night "not in Garmin Connect yet" to look for */}
+      {lastSyncedAt !== null && <span>{t.fetch.hint}</span>}
+      {/* always there: a screen reader only hears a line that fills, not one that arrives filled */}
+      <span role="status" className="v3-fetch-note">
+        {note}
+      </span>
     </div>
   );
 }
@@ -151,9 +145,10 @@ function LearningRows({ s }: { s: Status }) {
     <ul className="v3-learn" aria-label={t.learnRows.label}>
       {rows.map(({ key, metric, name, a }) => {
         const learning = a.status === "LEARNING" && a.have != null && a.need != null && a.need > 0;
-        const notIn = a.status === "NOT_IN_YET"; // O5 V3: nothing is in yet, so no full bar and no "works already"
+        const first = firstNight(s, a); // R36: nothing was ever fetched
+        const notIn = first || a.status === "NOT_IN_YET"; // O5 V3: nothing is in yet, so no full bar and no "works already"
         const pct = learning ? Math.min(100, Math.round(((a.have ?? 0) / (a.need ?? 1)) * 100)) : notIn ? 0 : 100;
-        const count = notIn ? t.notInYet : !learning ? t.learnRows.sleepWorks :a.unit === "DAYS" ? t.learnRows.days(a.have ?? 0, a.need ?? 0) : t.learnRows.nights(a.have ?? 0, a.need ?? 0);
+        const count = first ? t.firstNight : notIn ? t.notInYet :!learning ? t.learnRows.sleepWorks :a.unit === "DAYS" ? t.learnRows.days(a.have ?? 0, a.need ?? 0) : t.learnRows.nights(a.have ?? 0, a.need ?? 0);
         return (
           <li key={key}>
             <span className="v3-learn-lab">
@@ -206,7 +201,7 @@ function useCall(s: Status, home: Home | null, hasPlan: boolean, firstSync: bool
   const { status: t, onboarding } = useT();
   const { n } = useNog();
   // ADR 0033 section 4: during the first sync the headline is `today.first` / `today.firstDeck`, not the pending words
-  const first = firstSync ? { s1: onboarding.words["today.first"], s2: onboarding.words["today.firstDeck"] } : null;
+  const first = firstSync ? { s1: onboarding.words["today.first"], s2: onboarding.words[nothingFetched(s) ? "today.waitDeck" : "today.firstDeck"] } : null;
   // ADR 0033 section 5.2 / D92: a call decided from the check-in alone has its own sentences and no Garmin parts
   const cv = isCheckin(s) ? checkinVerdict(t, n, s, home, hasPlan, heavier) : null;
   // ADR 0014 S31: the one reason line of the hero; neither the first-sync headline nor a CHECKIN call has one (S31.1). Where it
@@ -246,10 +241,13 @@ export function VerdictHeader({
   hasPlan = true,
   heavier = false,
   firstSync = false,
+  stripOn = false,
 }: {
   s: Status;
   home: Home | null;
   onSynced: () => Promise<boolean>;
+  /** R22 (#54): the strip is on the page and holds the one fetch button: "Nu ophalen" is not drawn. */
+  stripOn?: boolean;
   /** S30: today has a planned session and none of the items is heavier than the call. */
   hasPlan?: boolean;
   /** S30: an item that is not SKIPPED is heavier than the call. */
@@ -304,7 +302,7 @@ export function VerdictHeader({
             </span>
           </p>
         ))}
-      {pending && !firstSync && <FetchNow onSynced={onSynced} />}
+      {pending && !firstSync && !stripOn && <FetchNow lastSyncedAt={s.lastSyncedAt} onSynced={onSynced} />}
     </section>
   );
 }

@@ -9,7 +9,10 @@
    15/21 560, on the 16 px inset of `.fa-field > label`); a question's help and error line stand on the same inset */
 .ng-label, .ng-qh { margin: 0; padding-left: var(--sp-4); font-size: var(--fs-sub); line-height: 1.4; font-weight: 560; color: var(--ink2); }
 .ng-q > .ng-help, .ng-q > .fa-err { padding-left: var(--sp-4); }
-.ng-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+/* D92 (O3 fix W10): kg and date, or date and minutes, stay one row at 360; a narrower screen, or bigger text, stacks them (#311: the date
+   field slid under the minutes) */
+.ng-row2 { --half: 9.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(var(--half), (100% - var(--sp-3)) / 2)), 1fr)); gap: var(--sp-3); }
+html[data-display="large"] .ng-row2 { --half: 12rem; }
 /* D92 (O3 fix W9): one commit row on every form: Plain Annuleren left, the Primary right; a lone Primary stands left */
 .ng-commit { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .ng-cancel { margin-inline-start: -10px; display: inline-flex; align-items: center; min-height: var(--tap-min); }
@@ -36,7 +39,7 @@
 /* ---- Trainingen: the group "Zelf ingevoerd" ---- */
 .ng-manual { margin-top: var(--sp-5); margin-bottom: var(--sp-6); }
 .ng-add { min-height: var(--tap-min); width: 100%; justify-self: stretch; }
-@media (min-width: 700px) { .ng-add { width: auto; justify-self: start; } }
+@media (min-width: 43.75rem) { .ng-add { width: auto; justify-self: start; } }
 .ng-rowbtn { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: 56px; padding: var(--sp-2) 0; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .ng-rowbtn:hover { background: var(--surface2); }
 .ng-rowtxt { display: grid; gap: 2px; min-width: 0; }
@@ -53,6 +56,16 @@
 .ng-whead { padding-bottom: var(--sp-1); color: var(--ink2); font-size: var(--fs-footnote); font-weight: 600; }
 .ng-whead > span:nth-child(2), .ng-dist { text-align: right; }
 .ng-dist { color: var(--ink); font-variant-numeric: tabular-nums lining-nums; font-stretch: 84%; font-weight: 650; white-space: nowrap; }
+/* #321, a phone with a much bigger text: the name takes the row and the distance stands beside the line under it, as in Garmin's list (D91) */
+@media (max-width: 18rem) {
+  .ng-wtable .ng-rowtxt { display: contents; }
+  .ng-wtable .ng-rowbtn, .ng-wtable .ng-item { row-gap: 2px; }
+  .ng-wtable .ng-rowtxt > b { grid-column: 1 / 3; hyphens: auto; hyphenate-limit-chars: 14; }
+  .ng-wtable .ng-rowtxt > .ui-sub { grid-column: 1; grid-row: 2; }
+  .ng-wtable .ng-dist { grid-column: 2; grid-row: 2; align-self: start; }
+  .ng-wtable .ng-rowbtn > .ui-chev { grid-column: 3; grid-row: 1 / span 2; }
+  .ng-wtable .ng-item > .ng-del { grid-column: 1 / -1; grid-row: 3; }
+}
 
 /* ---- the workout sheet (shell: .wk-scrim / .wk-sheet of the Week) ---- */
 .wk-sheet.ng-sheet { max-width: 38rem; } /* D92: the dialog is 38rem (O3 fix 2 W10) */
@@ -71,7 +84,7 @@
 .ng-help { margin: 0; color: var(--ink2); font-size: var(--fs-sub); line-height: var(--lh-body); max-width: 46ch; }
 /* D92 / D72 one option per row (O3 fix W5): rows of 48 px, `hair` dividers between them, the knob on the chosen row (the
    divider beside the knob gives way to its ring). The kind track of the workout sheet (B9) is a 3 x 3 grid that turns
-   into the same one-per-row track below 360 px. */
+   into the same one-per-row track when it is too narrow for its words. */
 .ng-track-stack, .ng-track-grid { height: auto; }
 .ng-track-stack { flex-direction: column; gap: 0; }
 .ng-track-stack > button, .ng-track-grid > button { flex: none; width: 100%; min-height: max(48px, var(--tap-min)); }
@@ -79,20 +92,22 @@
 /* the divider is a 1 px rule between two options (not a control boundary: the track's own ring is that) */
 .ng-track-stack > button + button::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 1px; background: var(--hair); }
 .ng-track-stack > button[aria-checked="true"]::before, .ng-track-stack > button[aria-checked="true"] + button::before { background: transparent; }
-.ng-track-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.ng-track-grid > button { min-height: var(--tap-min); padding: 0 4px; }
-@media (max-width: 359px) {
-  .ng-track-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .ng-track-grid > button { min-height: max(48px, var(--tap-min)); justify-content: flex-start; text-align: left; padding: 0 14px; }
-  .ng-track-grid > button + button::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; height: 1px; background: var(--hair); }
-  .ng-track-grid > button[aria-checked="true"]::before, .ng-track-grid > button[aria-checked="true"] + button::before { background: transparent; }
+/* six columns of the track: three kinds a row (a phone from 360 px at 100 % text = 20.1 rem of track), two a row at "Grote letters" (a lone
+   "Anders" as wide as the others), one a row below that. Asked of the track in `rem`, so a bigger browser text counts (#311). "Hoe zwaar was
+   het?" (`ng-track-row`) goes one a row at the same step, and both lists then stand on the leading edge (#320). */
+.ng-track-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.ng-track-grid > button { grid-column: span 2; min-width: 0; min-height: var(--tap-min); padding: 0 4px; }
+@container track (max-width: 23rem) {
+  html[data-display="large"] .ng-track-grid > button { grid-column: span 3; }
+}
+@container track (max-width: 20rem) {
+  .ng-track-grid.ng-track-grid.ng-track-grid > button:nth-child(n) { grid-column: 1 / -1; }
+  .ng-track-row > button { flex: 1 0 100%; }
+  :is(.ng-track-grid, .ng-track-row) > button { min-height: max(48px, var(--tap-min)); justify-content: flex-start; text-align: left; padding: 0 14px; }
+  :is(.ng-track-grid, .ng-track-row) > button[aria-checked="false"] + button[aria-checked="false"]::before { content: ""; position: absolute; top: -1.5px; left: 14px; right: 14px; height: 1px; background: var(--hair); }
 }
 
 /* ---- Vandaag chrome ---- */
 .nog-top { color: var(--ink2); white-space: nowrap; }
 .v3-honest { margin: var(--sp-3) 0 0; max-width: 46ch; font-size: var(--fs-sub); line-height: 1.4; color: var(--ink2); text-wrap: pretty; }
 
-/* D92 (O3 fix W10): kg and date stay one row at 360; only a narrower screen stacks them */
-@media (max-width: 359px) {
-  .ng-row2 { grid-template-columns: minmax(0, 1fr); }
-}

@@ -12,14 +12,14 @@ import java.util.UUID
 
 /**
  * V45 `feedback` (ADR 0032 section 7). Every statement names `user_id` itself (ADR 0019); nothing here logs a row. [lockAndCountSince] takes
- * `pg_advisory_xact_lock(30e9 + userId)` (the namespaces so far: 21e9 to 29e9, see `JdbcNotificationLedger`), so two sends of one user count one
+ * the user's `AdvisoryLock.FEEDBACK`, so two sends of one user count one
  * after the other. Only meaningful inside the caller's transaction.
  */
 @Repository
 class JdbcFeedbackRepository(private val jdbc: NamedParameterJdbcTemplate) : FeedbackRepository {
 
     override fun lockAndCountSince(userId: UserId, since: Instant): Int {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.FEEDBACK.key(userId)))
         return checkNotNull(
             jdbc.queryForObject(
                 "SELECT count(*) FROM feedback WHERE user_id = :userId AND created_at >= :since",
@@ -57,9 +57,4 @@ class JdbcFeedbackRepository(private val jdbc: NamedParameterJdbcTemplate) : Fee
         "DELETE FROM feedback WHERE user_id = :userId AND created_at < :cutoff",
         mapOf("userId" to userId.value, "cutoff" to cutoff.toUtc()),
     )
-
-    companion object {
-        /** Advisory-lock namespace of the feedback send (ADR 0032 section 7). */
-        const val LOCK_BASE = 30_000_000_000L
-    }
 }

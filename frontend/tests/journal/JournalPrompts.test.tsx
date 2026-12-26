@@ -113,7 +113,7 @@ describe("moment question", () => {
     setup();
     openRelaxed();
     fireEvent.click(screen.getByRole("button", { name: "Something else" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the backend right now.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Can't reach the server.");
   });
 
   it("Today: one moment at a time, no 'Show all' (the next takes its place once answered)", () => {

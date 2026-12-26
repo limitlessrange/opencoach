@@ -5,11 +5,14 @@ import dev.opencoach.app.support.PersistenceTest
 import dev.opencoach.app.support.activityDetail
 import dev.opencoach.app.support.activityFile
 import dev.opencoach.app.support.activitySummary
-import dev.opencoach.core.port.PendingActivity
+import dev.opencoach.app.support.TEST_NOW
+import dev.opencoach.core.sync.port.FailedRetryRule
+import dev.opencoach.core.sync.port.PendingActivity
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.jdbc.core.JdbcTemplate
+import java.time.Duration
 import java.time.Instant
 
 @PersistenceTest
@@ -165,6 +168,65 @@ class JdbcActivityRepositoryTest @Autowired constructor(
         assertThat(status(1)["file_status"]).isEqualTo("UNAVAILABLE")
         assertThat(status(1)["file_error"]).isEqualTo("manual entry")
         assertThat(repository.findPending(testUser(), 10)).isEmpty()
+    }
+
+    /** Puts the last failed attempt of [part] this long before now; null = a row from before the time was kept. */
+    private fun failedAgo(id: Long, part: String, ago: Duration?, attempts: Int = 3) = jdbc.update(
+        "UPDATE activity SET ${part}_status = 'FAILED', ${part}_attempts = ?, ${part}_failed_at = CAST(? AS timestamptz) WHERE activity_id = ?",
+        attempts, ago?.let { TEST_NOW.minus(it).toString() }, id,
+    )
+
+    @Test
+    fun `findFailedDue gives what is due by the rule, the longest waiting first, only the parts that are due (ADR 0048 R38)`() {
+        val day = Duration.ofDays(1)
+        repository.upsertSummaries(testUser(), (1L..8L).map { activitySummary(it) })
+        failedAgo(1, "detail", day) // due, to the second
+        failedAgo(2, "detail", day.minusSeconds(1)) // not yet
+        failedAgo(3, "file", null) // from before the time was kept: due, before all others
+        failedAgo(4, "file", day.multipliedBy(6), attempts = 10) // once a week from the tenth attempt
+        failedAgo(5, "file", day.multipliedBy(7), attempts = 10)
+        failedAgo(6, "detail", day.multipliedBy(2), attempts = 9)
+        failedAgo(6, "file", Duration.ofHours(1))
+        repository.markFileUnavailable(testUser(), 7, "HTTP 404")
+
+        val due = repository.findFailedDue(testUser(), FailedRetryRule(), 10)
+
+        assertThat(due).containsExactly(
+            PendingActivity(3, needsDetail = false, needsFile = true),
+            PendingActivity(5, needsDetail = false, needsFile = true),
+            PendingActivity(6, needsDetail = true, needsFile = false),
+            PendingActivity(1, needsDetail = true, needsFile = false),
+        )
+        assertThat(repository.findFailedDue(testUser(), FailedRetryRule(), 2).map { it.activityId }).containsExactly(3, 5)
+    }
+
+    @Test
+    fun `a failed attempt keeps its time, so a FAILED part is not due again at once (ADR 0048 R38)`() {
+        repository.upsertSummaries(testUser(), listOf(activitySummary(1)))
+
+        repository.recordDetailFailure(testUser(), 1, "x", maxAttempts = 1)
+        repository.recordFileFailure(testUser(), 1, "x", maxAttempts = 1)
+
+        assertThat(repository.findFailedDue(testUser(), FailedRetryRule(), 10)).isEmpty()
+        assertThat(repository.findFailedDue(testUser(), FailedRetryRule(after = Duration.ZERO), 10))
+            .containsExactly(PendingActivity(1, needsDetail = true, needsFile = true))
+    }
+
+    @Test
+    fun `a file that comes in after it was given up on has its sets read again, a normal one keeps its status (ADR 0048 R38)`() {
+        fun strength(id: Long) = jdbc.queryForObject("SELECT strength_status FROM activity WHERE activity_id = ?", String::class.java, id)
+        repository.upsertSummaries(testUser(), listOf(activitySummary(1), activitySummary(2)))
+        repository.recordFileFailure(testUser(), 1, "x", maxAttempts = 1)
+        assertThat(strength(1)).isEqualTo("NONE")
+        jdbc.update("UPDATE activity SET strength_status = 'NONE' WHERE activity_id = 2")
+
+        repository.saveFile(testUser(), activityFile(1, 100))
+        repository.saveFile(testUser(), activityFile(2, 100))
+
+        assertThat(status(1)["file_status"]).isEqualTo("DONE")
+        assertThat(strength(1)).isEqualTo("PENDING")
+        assertThat(strength(2)).isEqualTo("NONE")
+        assertThat(jdbc.queryForObject("SELECT route_status FROM activity WHERE activity_id = 1", String::class.java)).isNotEqualTo("PENDING")
     }
 
     private fun detail(id: Long): Map<String, Any?> = jdbc.queryForMap(

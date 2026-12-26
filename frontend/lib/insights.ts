@@ -183,6 +183,11 @@ function statParts(card: InsightCard): { sd: string; n: string } | null {
   return { sd, n: formatCount(card.sampleSize, card.kind === "BACK_TO_BACK" ? "time" : "session") };
 }
 
+/** N alone ("7 sessies"), for Vandaag: the size in SD means nothing there without the page that explains it (#223). */
+export function countText(card: InsightCard): string | null {
+  return statParts(card)?.n ?? null;
+}
+
 /** The meta line: SD and N, always with N (designer section 5). NOT_ENOUGH_DATA: "3 of 5 sessions so far". */
 export function metaText(card: InsightCard, min: number = MIN_SESSIONS): string {
   const parts = statParts(card);

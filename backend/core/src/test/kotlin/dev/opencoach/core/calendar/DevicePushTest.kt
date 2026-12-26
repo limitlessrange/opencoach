@@ -123,7 +123,7 @@ class DevicePushTest {
     @Test
     fun `a timed interval keeps its sport and a plain one has none`() {
         val busy = validate(intervals = listOf(RawInterval(Instant.parse("2026-12-05T18:00:00Z"), Instant.parse("2026-12-05T19:00:00Z"), null, "YOGA"), ok())).intervals
-        assertThat(busy.map { it.sport }).containsExactly(dev.opencoach.core.planner.PlannedKind.YOGA, null)
+        assertThat(busy.map { it.sport }).containsExactly(dev.opencoach.core.plan.PlannedKind.YOGA, null)
     }
 
     @Test

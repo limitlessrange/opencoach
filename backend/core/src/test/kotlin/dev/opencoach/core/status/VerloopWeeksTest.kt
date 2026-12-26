@@ -9,7 +9,7 @@ class VerloopWeeksTest {
     // Wednesday 2026-11-18; its ISO week is 16 to 22 Nov.
     private val today = LocalDate.of(2026, 11, 18)
 
-    private fun weeks(vararg sessions: dev.opencoach.core.port.StatusSession) =
+    private fun weeks(vararg sessions: dev.opencoach.core.status.port.StatusSession) =
         VerloopWeeks.weeks(today, emptyMap(), null, sessions = sessions.toList()) { null }
 
     @Test

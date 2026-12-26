@@ -1,12 +1,13 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.PartOfDay
-import dev.opencoach.core.port.DailyNote
-import dev.opencoach.core.port.NoteStatus
+import dev.opencoach.core.chat.PartOfDay
+import dev.opencoach.core.chat.port.DailyNote
+import dev.opencoach.core.chat.port.NoteStatus
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach

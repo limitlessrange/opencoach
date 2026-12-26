@@ -2,6 +2,11 @@ package dev.opencoach.core.status
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.body.BodyAnswer
+import dev.opencoach.core.body.HealingState
+import dev.opencoach.core.body.Usual
+import dev.opencoach.core.model.Availability
+import dev.opencoach.core.model.AvailabilityStatus
+import dev.opencoach.core.model.AvailabilityUnit
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.body.BodyActivity
 import dev.opencoach.core.body.BodyKind
@@ -20,7 +25,8 @@ import dev.opencoach.core.fitness.WeekSignal
 import dev.opencoach.core.fitness.WeekVerdict
 import dev.opencoach.core.call.ReasonEffect
 import dev.opencoach.core.call.CallStatus
-import dev.opencoach.core.call.SignVerdict
+import dev.opencoach.core.recovery.RecoveryState
+import dev.opencoach.core.recovery.SignVerdict
 import dev.opencoach.core.checkin.CheckIn
 import dev.opencoach.core.checkin.CheckinService
 import dev.opencoach.core.checkin.FakeCheckinRepository
@@ -34,14 +40,15 @@ import dev.opencoach.core.journal.FakeJournalQueries
 import dev.opencoach.core.journal.FakeJournalRepository
 import dev.opencoach.core.journal.JournalService
 import dev.opencoach.core.model.BodyBatterySample
-import dev.opencoach.core.insights.port.InsightSession
-import dev.opencoach.core.port.ProgressPoint
-import dev.opencoach.core.port.Vo2Point
+import dev.opencoach.core.effect.port.InsightSession
+import dev.opencoach.core.status.port.ProgressPoint
+import dev.opencoach.core.fitness.port.Vo2Point
 import dev.opencoach.core.fitness.WeekVerdictService
 import dev.opencoach.core.insights.InsightsService
 import dev.opencoach.core.insights.effectDays
 import dev.opencoach.core.model.Vo2MaxSport
 import dev.opencoach.core.workout.FakeWorkoutQueries
+import dev.opencoach.core.workout.Intensity
 import dev.opencoach.core.workout.WorkoutActivity
 import dev.opencoach.core.workout.WorkoutResponseService
 import org.assertj.core.api.Assertions.assertThat

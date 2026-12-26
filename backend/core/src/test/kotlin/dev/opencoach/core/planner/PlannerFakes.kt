@@ -1,31 +1,50 @@
 package dev.opencoach.core.planner
 
 import dev.opencoach.core.TEST_USER
+import dev.opencoach.core.bodycoach.OpenSpot
 import dev.opencoach.core.call.CallLevel
 import dev.opencoach.core.checkin.CheckIn
+import dev.opencoach.core.checkin.port.CheckinRepository
 import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.FakeLanguageModels
-import dev.opencoach.core.coach.port.LanguageModel
+import dev.opencoach.core.food.FixedMealSource
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.AcceptResult
-import dev.opencoach.core.port.BusyInterval
-import dev.opencoach.core.port.CalendarBusyQueries
-import dev.opencoach.core.port.CheckinRepository
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.CoachStatus
-import dev.opencoach.core.port.CoachStatusQueries
-import dev.opencoach.core.port.MealPlanWriter
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.MealieRecipe
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.MealieWriteException
-import dev.opencoach.core.port.OverrideKind
-import dev.opencoach.core.port.OverrideSession
-import dev.opencoach.core.port.PlanOverride
-import dev.opencoach.core.port.PlanOverrideRepository
-import dev.opencoach.core.port.StoredWorkout
-import dev.opencoach.core.port.WeekPlanRepository
+import dev.opencoach.core.onboarding.CoachSwitch
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.MealieSync
+import dev.opencoach.core.plan.OneVoiceKind
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.WeekPlan
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.planner.port.AcceptResult
+import dev.opencoach.core.planner.port.BusyInterval
+import dev.opencoach.core.planner.port.CalendarBusyQueries
+import dev.opencoach.core.planner.port.CoachStatus
+import dev.opencoach.core.planner.port.CoachStatusQueries
+import dev.opencoach.core.planner.port.MealPlanWriter
+import dev.opencoach.core.planner.port.MealieWriteException
+import dev.opencoach.core.planner.port.OverrideKind
+import dev.opencoach.core.planner.port.OverrideSession
+import dev.opencoach.core.planner.port.PlanOverride
+import dev.opencoach.core.planner.port.PlanOverrideRepository
+import dev.opencoach.core.planner.port.StoredWorkout
+import dev.opencoach.core.planner.port.WeekPlanRepository
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.profile.CoachProfiles
+import dev.opencoach.core.profile.ProfileReads
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.shared.LanguageModel
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.weight.port.WeightReading
@@ -143,9 +162,15 @@ class FakeWeightQueries : WeightQueries {
     override fun garminGoalGrams(userId: UserId): Double? = null
 }
 
-class FakeProfiles : CoachProfileRepository {
+/** Also what `food` and `onboarding` read of the profile, mapped by the real [ProfileReads]. */
+class FakeProfiles : CoachProfileRepository, FixedMealSource, CoachSwitch {
     val rows = mutableMapOf<UserId, CoachProfile>()
+
+    /** What a feature gets that also changes a part of the profile. */
+    val changes get() = CoachProfiles(this)
     override fun find(userId: UserId) = rows[userId]
+    override fun fixedMeals(userId: UserId) = ProfileReads(this).fixedMeals(userId)
+    override fun coachOn(userId: UserId) = ProfileReads(this).coachOn(userId)
     override fun save(userId: UserId, profile: CoachProfile, now: Instant) {
         rows[userId] = profile.copy(setupDismissedAt = rows[userId]?.setupDismissedAt)
     }
@@ -412,7 +437,7 @@ class FakePlanOverrides : PlanOverrideRepository {
 /** Everything a planner test needs, wired with fakes. */
 class PlannerWorld(
     val clock: MutableTestClock = clockAt(),
-    model: LanguageModel = FakeLanguageModel(dev.opencoach.core.coach.port.ModelStatus.NOT_CONFIGURED) { _, _ -> error("no model call expected") },
+    model: LanguageModel = FakeLanguageModel(dev.opencoach.core.shared.ModelStatus.NOT_CONFIGURED) { _, _ -> error("no model call expected") },
     val user: UserId = TEST_USER,
 ) {
     val plans = FakeWeekPlans()
@@ -429,7 +454,7 @@ class PlannerWorld(
     val sessions get() = WeekSessions(plans, overrides, workouts, ZONE) { LocalDate.now(clock.withZone(ZONE)) }
     val occurrences get() = OccurrenceService(overrides, profiles, plans, clock, ZONE)
     val contexts get() = PlannerContexts(sig, calendar, recipes, WeightService(FakeWeightQueries(), clock, ZONE), workouts, clock, ZONE, sessions = sessions, overrides = overrides)
-    val planner get() = WeekPlannerService(plans, profiles, contexts, models, writer, clock, ZONE)
+    val planner get() = WeekPlannerService(plans, profiles.changes, contexts, models, writer, clock, ZONE)
     val adjust get() = AdjustService(plans, profiles, contexts, sig, models, clock, ZONE)
     val adjustWithOneVoiceCheck get() = AdjustService(plans, profiles, contexts, sig, models, clock, ZONE, oneVoiceCheck = true)
     val proposalService get() = ProposalService(plans, profiles, contexts, sig, clock, ZONE)

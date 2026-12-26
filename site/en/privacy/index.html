@@ -51,17 +51,18 @@
     <!-- Source: PRIVACY.md, the "English" half, verbatim (the date line is the file's shared "Laatst bijgewerkt" line in English).
          Change PRIVACY.md and both privacy pages in one commit. -->
     <h1>Privacy</h1>
-    <p class="updated">Last updated: 16 December 2026</p>
+    <p class="updated">Last updated: 23 December 2026</p>
 
     <p class="intro">OpenCoach is an iPhone and iPad app and a web app. Both talk only to <strong>an OpenCoach server you choose</strong>: your own,
     one run by someone you trust, or the public demo server with made-up data. The maker of OpenCoach hosts no server
     with your data.</p>
 
     <h2>What the maker of OpenCoach receives</h2>
-    <p>No data from the app. The app contains no analytics, no ads, no tracking and no crash reporting of its own. The
-    maker sees something only through Apple: anonymous crash reports if you turned on "Share with App Developers" in iOS,
-    and during the beta the feedback and screenshots you send yourself through TestFlight. Apple's privacy policy covers
-    those too.</p>
+    <p>No health data. The app contains no analytics, no ads, no tracking and no crash reporting of its own. If you turn on
+    notifications in the app, they go through a relay server run by the maker; see "Notifications". Beyond that the maker
+    sees something only through Apple: anonymous crash reports if you turned on "Share with App Developers" in iOS, and
+    during the beta the feedback and screenshots you send yourself through TestFlight. Apple's privacy policy covers those
+    too.</p>
 
     <h2>What goes to your server</h2>
     <p>Everything you enter in the app or have it fetch is stored on the server you chose: your account, check-ins, food,
@@ -69,7 +70,9 @@
     that is you.</p>
     <ul>
       <li><strong>Garmin.</strong> If you enter a Garmin key, your server uses it to fetch your own data from Garmin Connect. The key is
-      stored only on your server.</li>
+      stored only on your server. Your server deletes the raw data as Garmin sends it after 90 days and the file of a workout
+      after a day, unless the admin sets something else. What you see in the app stays. You choose whether your server keeps
+      routes; it keeps them without the part around the start and the end.</li>
       <li><strong>Camera and photos.</strong> The camera scans barcodes and takes a photo of your food. A food photo goes through your
       server to the language model configured on that server, only to estimate what is on it, and is not kept: not on the
       phone and not on the server. Your server looks up a barcode, or the brand and name of a product, at Open Food Facts.</li>
@@ -79,8 +82,13 @@
       administrator chose (a local model or a service such as Google Gemini). For a service, its terms apply as well.</li>
       <li><strong>Feedback.</strong> If your server has feedback turned on, your message (with your username and, if you choose, a
       screenshot) becomes an issue in the GitHub repository the administrator configured.</li>
-      <li><strong>Notifications.</strong> Push notifications in the web app go through your browser's push service. They contain no weight,
-      food, sleep or other health data; at most training numbers (distance, duration) if you turn that on.</li>
+      <li><strong>Notifications.</strong> Notifications in the web app go through your browser's push service. Notifications in the iPhone and
+      iPad app go through a relay server run by the maker (push.opencoach.nl, behind Cloudflare) and through Apple. Your own
+      server encrypts the text, and only your phone can read it. The relay server, Cloudflare and Apple do see that a
+      notification comes, when, and your phone's address at Apple. The relay server and Cloudflare also see your server's
+      address. The relay server stores nothing on disk.
+      A notification never contains your weight, what you ate or how you slept. It can say that your energy was low. Training
+      numbers and the number of your energy are only in it if you turn that on.</li>
     </ul>
 
     <h2>On your phone</h2>
@@ -97,11 +105,14 @@
     replace a doctor or other health professional.</p>
 
     <h2>Your rights</h2>
-    <p>Your data is on the server you choose; ask that server's administrator to see, correct or delete it. Questions about
-    this policy or the app: <strong><a href="mailto:opencoach@orlandosmits.nl">opencoach@orlandosmits.nl</a></strong>.</p>
+    <p>Your data is on the server you choose. If you log in there and the server's version is new enough, you can download your
+    data in Settings. Not in that file: passwords, keys, the secret links of your calendars, the devices you are logged in on
+    and the addresses for your notifications. You can also delete your account with all your data there, unless you are the
+    owner or the only admin of the server. Older backups of the server still hold your data then, and feedback you sent may
+    stay on GitHub. For anything else, ask that server's administrator. Questions about this policy or the app: <strong><a href="mailto:opencoach@orlandosmits.nl">opencoach@orlandosmits.nl</a></strong>.</p>
 
     <h2>Changes</h2>
-    <p>When something changes (for example push notifications through Apple), we update this page and the date at the top.</p>
+    <p>When something changes, we update this page and the date at the top.</p>
 
     <p class="back"><a href="/en/">Back to the home page</a></p>
   </article>

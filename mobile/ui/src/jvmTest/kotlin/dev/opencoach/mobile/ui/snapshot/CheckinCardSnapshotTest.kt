@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -156,7 +157,7 @@ class CheckinCardSnapshotTest {
 
     @Test
     fun `a failed refresh says so in front of the age`() = shoot("refresh-failed", read("status"), mutableMapOf(sync to failed), height = 852) {
-        onAllNodes(hasText("Bijgewerkt", substring = true) and hasClickAction()).onFirst().performClick()
+        onAllNodes(hasContentDescription("Bijgewerkt", substring = true) and hasClickAction()).onFirst().performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodes(hasText("Ophalen lukte niet", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -185,6 +186,24 @@ class CheckinCardSnapshotTest {
     @Test
     fun `at the largest text size a failed save keeps the track and the line`() =
         shoot("failed-save", read("status"), mutableMapOf(put to failed), height = 5200, ax5 = true) { tapEnergy("Moe", "‘Moe’ is niet opgeslagen") }
+
+    /** #211: no answer from the server names the cause, beside the spots link and at the largest text size. */
+    @Test
+    fun `a save without a connection names the cause`() =
+        shoot("failed-offline", read("status"), mutableMapOf(put to "NETWORK")) { tapEnergy("Moe", "‘Moe’ is niet opgeslagen: geen verbinding") }
+
+    @Test
+    fun `a save without a connection on the narrowest iPhone`() = runDesktopComposeUiTest(375, 1300) {
+        setContent { CheckinHarness.Today(read("status"), mutableMapOf(put to "NETWORK"), mutableListOf()) }
+        ready()
+        tapEnergy("Moe", "‘Moe’ is niet opgeslagen: geen verbinding")
+        waitForIdle()
+        save("failed-offline", "iphone-se-light")
+    }
+
+    @Test
+    fun `at the largest text size a save without a connection names the cause`() =
+        shoot("failed-offline", read("status"), mutableMapOf(put to "NETWORK"), height = 5200, ax5 = true) { tapEnergy("Moe", "‘Moe’ is niet opgeslagen: geen verbinding") }
 
     @Test
     fun `the first view in English`() = shoot("first-view", read("status"), lang = Lang.EN)

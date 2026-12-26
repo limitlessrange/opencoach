@@ -17,9 +17,9 @@ import dev.opencoach.app.support.stubFixtures
 import dev.opencoach.app.support.stubToken
 import dev.opencoach.app.support.truncateData
 import dev.opencoach.core.notify.PushDevice
-import dev.opencoach.core.port.PushMessage
-import dev.opencoach.core.port.PushResult
-import dev.opencoach.core.port.PushSender
+import dev.opencoach.core.notify.port.PushMessage
+import dev.opencoach.core.notify.port.PushResult
+import dev.opencoach.core.notify.port.PushSender
 import dev.opencoach.garmin.ApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
@@ -72,6 +72,8 @@ class EnergyLowPushEndToEndTest {
         val sent = CopyOnWriteArrayList<PushMessage>()
 
         override fun accepts(endpoint: String, p256dh: String, auth: String) = true
+
+        override fun viaRelay(endpoint: String) = false
 
         override fun send(device: PushDevice, message: PushMessage): PushResult {
             sent += message

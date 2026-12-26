@@ -6,24 +6,29 @@
 #   tools/verify.sh [--wait]            run what HEAD still needs (--wait: wait up to 100 min for a free machine)
 #   tools/verify.sh --plan              only say what is needed
 #   tools/verify.sh --machine           no runs: is the machine free for a heavy job? (CLAUDE.md "Machine resources")
+#   tools/verify.sh --run <command>     a gradlew, xcodebuild or `npm run` job, in the caller's folder and only on a free machine: else 75
+#                                       and nothing started; otherwise the job's own exit code
 #   tools/verify.sh --check <sha> <base>   no runs: exit 3 when a receipt is missing (what the hook calls)
 #
 # Commit and merge origin/main first: only committed files count, and the merged tree is what goes to main.
 # A check is needed when a file it depends on differs from origin/main. Its receipt is keyed by the content of those
 # files, not by the commit, and is shared by every worktree: the same code is never tested twice on this machine.
-# Changed this script? tools/verify-test.sh runs its cases in half a minute.
+# Changed this script? tools/verify-test.sh runs its cases in half a minute; the area `repo` runs them too, so a change here
+# never reaches main without them.
 #
 # Exit: 0 all receipts present, 1 a check failed, 2 cannot run here (dirty tree, behind main, also after the wait, missing tool),
 #       3 receipts missing (--check), 75 the machine is busy (another heavy job or verify.sh, load, disk).
 set -uo pipefail
 
+CALLER="$PWD"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 2
 COMMON="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
 RECEIPTS="$COMMON/verify-receipts"
 LOGS="$COMMON/verify-logs"
 LOCK="$COMMON/verify.lock"
-AREAS="public words backup frontend backend mobile"
+AREAS="public repo words swift backup frontend backend mobile"
+LIGHT=" public repo "   # seconds, no build: these need no free machine
 MIN_DISK_GIB=15
 WAIT_MAX_S=6000
 
@@ -35,20 +40,25 @@ die() { echo "verify: $1" >&2; exit "${2:-2}"; }
 files_of() {
   case "$1" in
     public)   echo '.' ;;
-    backend)  echo '^(backend/|docs/adr/([^/]+-fixtures/|[^/]+\.json$)|tools/stub/|deploy/(demo/)?compose\.yml$)' ;;
+    # The scripts and workflows themselves, the migrations and the fixtures with their copies (tools/repo-check.sh).
+    repo)     echo '^(tools/|\.claude/hooks/|\.github/|docs/adr/[^/]+-fixtures/|docs/design/v5/v5-3-tokens\.json$|frontend/tests/fixtures/|mobile/shared/src/commonTest/fixtures/|backend/app/src/main/resources/db/migration/)|\.sh$' ;;
+    backend) echo '^(backend/|docs/adr/([^/]+-fixtures/|[^/]+\.json$)|tools/stub/|deploy/(demo/)?compose\.yml$)' ;;
     frontend) echo '^(frontend/|docs/adr/|docs/design/v4/[^/]+\.md$|docs/design/brand/|mobile/shared/src/commonMain/.*/i18n/|tools/fixtures/)' ;;
     mobile)   echo '^mobile/' ;;
+    # PushUrlsTests.swift compares the app's list of pages with what the server's words can produce.
+    swift)    echo '^(mobile/iosApp/|backend/core/src/main/kotlin/dev/opencoach/core/notify/PushWords\.kt$)' ;;
     backup)   echo '^(deploy/(backup\.sh|compose\.yml)$|tools/backup-test\.sh$)' ;;
     # The tests in core and the app that compare code with files outside their module (word tables, fixtures, the web's
     # texts) or with Swift. Both sides count: a merge can change only the other one, after the full build's receipt.
     words)    echo '^(docs/adr/[^/]+\.(md|json)$|docs/design/v4/[^/]+\.md$|frontend/lib/i18n/|tools/fixtures/|backend/core/|mobile/)' ;;
   esac
 }
-# Never part of a check: documentation inside a module, and for the app's build Swift (its own note in `plan`).
+# Never part of a check: documentation inside a module, and for the app's build Swift (its own area).
 ignored() {
   case "$1" in
-    public) echo '^$' ;;
+    public|repo) echo '^$' ;;
     mobile) echo '^mobile/(([^/]+/)*[^/]+\.md|iosApp/.*)$' ;;
+    swift)  echo '^mobile/iosApp/(scripts|Entitlements|UITests)/' ;;
     *)      echo '^(backend|frontend|mobile)/([^/]+/)*[^/]+\.md$' ;;
   esac
 }
@@ -75,9 +85,14 @@ changed_in() { # <sha> <area>: what the check reads and is no longer as in <sha>
 # --- the checks -------------------------------------------------------------------------------------------------------
 # Each runs in a subshell with -e; stdout and stderr go to the log.
 run_public() { tools/public-check.sh HEAD; }
+run_repo() { tools/repo-check.sh "$base"; }
 run_words() {
   (cd backend && ./gradlew :core:test --rerun --max-workers=2 --console=plain)
   (cd mobile && ./gradlew :shared:jvmTest --rerun :mobile-ui:jvmTest --rerun --tests '*ParityTest*' --max-workers=1 --console=plain -Dorg.gradle.jvmargs=-Xmx6g)
+}
+run_swift() { # the logic tests of the iPhone shell, seconds, no Kotlin; they do not compile OpenCoachApp.swift
+  dd=$(mktemp -d); trap 'rm -rf "$dd"' EXIT
+  cd mobile/iosApp && xcodegen -q && xcodebuild test -project OpenCoach.xcodeproj -scheme ShellLogic -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath "$dd" -jobs 2
 }
 run_backup() { tools/backup-test.sh; }   # a server with the published images, backed up and restored
 run_frontend() { cd frontend && npm ci && npm run lint && npm run typecheck && npm test && npm run build; }
@@ -150,8 +165,23 @@ case "${1:-}" in
   --plan) mode=plan ;;
   --check) mode=check ;;
   --machine) mode=machine ;;
-  *) die "usage: tools/verify.sh [--wait | --plan | --machine | --check <sha> <base>]" ;;
+  --run) mode=job; shift ;;
+  *) die "usage: tools/verify.sh [--wait | --plan | --machine | --run <command> | --check <sha> <base>]" ;;
 esac
+
+# The check and the job in one command: as two calls they landed in one batch, and the job started on a "busy" (retros 067, 069).
+if [ "$mode" = job ]; then
+  case "$(basename "${1:-none}") ${2:-}" in
+    gradlew\ ?* | xcodebuild\ ?* | npm\ run) ;;
+    *) die "--run is only for gradlew, xcodebuild and npm run" ;;
+  esac
+  case " $* " in *" --stop "* | *" -exportArchive "*) die "--run does not take --stop or -exportArchive" ;; esac
+  "$ROOT/tools/verify.sh" --machine || exit $?
+  take_lock || die "the machine is busy: another verify.sh just started" 75
+  cd "$CALLER" || exit 2
+  "$@"
+  exit $?
+fi
 
 if [ "$mode" = machine ]; then
   df -h "$ROOT" | tail -1; uptime
@@ -182,16 +212,27 @@ for a in $AREAS; do
   elif [ -f "$(receipt "$head" "$a")" ]; then echo "  $a: done ($(head -1 "$(receipt "$head" "$a")"))"
   else echo "  $a: to run"; fi
 done
-git diff --quiet "$base" "$head" -- mobile/iosApp || echo "  note: Swift changed (mobile/iosApp): run the xcodebuild ShellLogic tests yourself (mobile/README.md), this script does not"
+git diff --quiet "$base" "$head" -- mobile/iosApp || echo "  note: Swift changed (mobile/iosApp): build the app once yourself (xcodebuild -scheme OpenCoach, mobile/README.md); the area swift only runs the logic tests"
+# Fixes went to main unread (retros 048, 055, 066, 067, 069). Only a note: only this worktree's hand-backs are read. A hand-back names a
+# commit itself or a range it falls in ("Reviewed: <base>..<sha>", retro 070).
+read_ranges=$(cat .claude/handbacks/reviewer-*.md 2>/dev/null | grep '^ *Reviewed' | grep -oE '[0-9a-f]{7,40}\.\.[0-9a-f]{7,40}' | sort -u |
+  while read -r r; do git rev-list --abbrev-commit --abbrev=7 "$r" 2>/dev/null; done)
+for c in $(git rev-list --no-merges --abbrev-commit --abbrev=7 "$base..$head" -- backend frontend mobile deploy tools .github .claude .gitleaks.toml); do
+  grep -qs "$c" .claude/handbacks/reviewer-*.md || grep -q "^$c" <<<"$read_ranges" || echo "  note: no review names $(git log -1 --format='%h %s' "$c")"
+done
 [ "$mode" = plan ] && exit 0
-[ -z "$todo" ] && { echo "verify: nothing to run"; exit 0; }
 
 git merge-base --is-ancestor "$base" "$head" || die "HEAD is behind origin/main: merge it first, the merged tree is what goes to main"
+[ -z "$todo" ] && { echo "verify: nothing to run"; exit 0; }
 [ -z "$(git status --porcelain)" ] || die "uncommitted or untracked files: commit them first (git status)"
 case "$todo" in *frontend*) [ "$(git rev-parse --absolute-git-dir)" != "$COMMON" ] || die "not in the main checkout: its next dev and node_modules are the owner's. Use a worktree" ;; esac
+case "$todo" in *swift*) for tool in xcodegen xcodebuild; do command -v "$tool" >/dev/null || die "$tool is not installed"; done ;; esac
+case "$todo" in *repo*) for tool in shellcheck actionlint; do command -v "$tool" >/dev/null || die "$tool is not installed: brew install $tool"; done ;; esac
 [ "$(uname)" != Darwin ] || grep -q "'AC Power'" <<<"$(pmset -g batt)" || die "on battery: the Mac can sleep during the run (verification.md)" 75
 
-if [ "$todo" != public ]; then   # the secrets check alone is light
+heavy=no
+for a in $todo; do case "$LIGHT" in *" $a "*) ;; *) heavy=yes ;; esac; done
+if [ "$heavy" = yes ]; then
   wait_for_machine "$wait"
   # Main can move during the wait (retros 046, 052). Then the merge changes what is tested here, and this run would be for
   # nothing; a change in other files leaves these receipts valid. The same change on both sides stops it too: one merge more.
@@ -212,6 +253,7 @@ for a in $todo; do
   code=$?
   if [ $code -ne 0 ]; then echo "$a: FAILED (exit $code)"; tail -25 "$log"; exit 1; fi
   if not_run "$log"; then echo "$a: FAILED, the test tasks above did not run"; exit 1; fi
+  if [ "$a" = swift ] && ! grep -qE 'Executed [1-9][0-9]* tests?, with 0 failures' "$log"; then echo "swift: FAILED, no test ran"; exit 1; fi
   # Only what this check reads: another document written meanwhile costs no run (retros 049-051). A git error counts as
   # changed.
   if ! changed=$(changed_in "$head" "$a") || [ -n "$changed" ]; then

@@ -133,7 +133,8 @@ export function GarminStep({ view, onNext, onLater, busy: parentBusy }: { view: 
             {(["read", "own", "hidden", "revoke"] as const).map((k) => (
               <div key={k}>
                 <dt>{o[`garmin.fact.${k}.label`]}</dt>
-                <dd>{o[`garmin.fact.${k}`]}</dd>
+                {/* on the web the key has its own card, Garmin-koppeling, and is not under Koppelingen (ADR 0033 §12, the `.web` rows) */}
+                <dd>{o[`garmin.fact.${k === "revoke" ? "revoke.web" : k}`]}</dd>
               </div>
             ))}
           </dl>
@@ -197,7 +198,7 @@ export function GarminStep({ view, onNext, onLater, busy: parentBusy }: { view: 
               <dd>{o["nogarmin.not"]}</dd>
             </div>
           </dl>
-          <p className="ob-sub">{o["nogarmin.later"]}</p>
+          <p className="ob-sub">{o["nogarmin.later.web"]}</p>
           <div className="ob-actions">
             <button type="button" className="wk-primary ob-primary" disabled={parentBusy} onClick={onNext}>
               {o["nogarmin.next"]}

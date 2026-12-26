@@ -5,15 +5,16 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.garmin.GarminConnectedException
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.onboarding.FakeGarminModes
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.planner.PlanItems
 import dev.opencoach.core.planner.PlannerWorld
-import dev.opencoach.core.planner.WorkoutStatus
+import dev.opencoach.core.plan.WorkoutStatus
 import dev.opencoach.core.planner.WEEK
 import dev.opencoach.core.planner.clockAt
 import dev.opencoach.core.planner.content
 import dev.opencoach.core.planner.day
 import dev.opencoach.core.planner.workout
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.shared.TransactionRunner
 import dev.opencoach.core.workout.InvalidManualWorkoutException
 import dev.opencoach.core.workout.ManualWorkoutField
 import dev.opencoach.core.workout.ManualWorkoutInput
@@ -32,7 +33,7 @@ class ManualWorkoutServiceTest {
     private val manual = FakeManualWorkouts()
     private val modes = FakeGarminModes(GarminMode.NONE)
     private val service = ManualWorkoutService(
-        manual, modes, world.plans, world.planner, world.occurrences,
+        manual, modes, PlanItems(world.plans, world.planner, world.occurrences),
         object : TransactionRunner { override fun <T> run(block: () -> T): T = block() }, world.clock, ZoneOffset.UTC,
     )
 

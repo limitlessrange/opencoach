@@ -21,7 +21,7 @@
 
 /* the rows share four columns (subgrid), so bars start and words end on one line. The date and word columns have ONE width in
    all weeks (design R1): else the bars' column changes with ‹ › and the same length is another number. */
-.be-days { --be-date: calc(var(--fs-sub) * 3); --be-word: calc(var(--fs-sub) * 6.4); display: grid; grid-template-columns: var(--be-date) minmax(0, 1fr) var(--be-word) 18px; column-gap: var(--sp-3); list-style: none; margin: var(--sp-3) 0 0; padding: 0; border-bottom: 1px solid var(--hair); }
+.be-days { --be-date: calc(var(--fs-sub) * 3); --be-word: calc(var(--fs-sub) * 6.4); display: grid; grid-template-columns: var(--be-date) minmax(0, 1fr) var(--be-word) calc(18 * var(--gl)); column-gap: var(--sp-3); list-style: none; margin: var(--sp-3) 0 0; padding: 0; border-bottom: 1px solid var(--hair); }
 :lang(en) .be-days { --be-date: calc(var(--fs-sub) * 3.6); }
 /* from 30rem of own width every word stands on one line */
 .be-wide .be-days { --be-word: calc(var(--fs-sub) * 9.6); }
@@ -48,7 +48,8 @@ button.be-row:focus-visible { outline: 2px solid var(--accent-text); outline-off
 .be-num-null { margin-left: 0; }
 .be-word { text-align: right; font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .be-word-strong { font-size: var(--fs-sub); font-weight: 640; color: var(--ink); }
-.be-chev { display: flex; align-items: center; justify-content: center; width: 18px; color: var(--ink3); }
+.be-chev { display: flex; align-items: center; justify-content: center; width: calc(18 * var(--gl)); color: var(--ink3); }
+.be-chev svg { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
 @media (prefers-reduced-motion: no-preference) {
   .be-chev svg { transition: transform 200ms var(--ease); }
 }
@@ -84,7 +85,7 @@ button.be-row:focus-visible { outline: 2px solid var(--accent-text); outline-off
 .be-foot { margin: var(--sp-3) 0 0; font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink3); }
 
 /* section 5: stacked rows (date + word, then eaten + burned; no bars, no key; nothing is cut) */
-.be-stacked .be-days { grid-template-columns: auto minmax(0, 1fr) 18px; }
+.be-stacked .be-days { grid-template-columns: auto minmax(0, 1fr) calc(18 * var(--gl)); }
 .be-stacked .be-label-name, .be-stacked .be-label-range { display: block; }
 .be-stacked .be-word { text-align: left; }
 .be-stacked .be-chev { align-self: start; padding-top: 3px; }

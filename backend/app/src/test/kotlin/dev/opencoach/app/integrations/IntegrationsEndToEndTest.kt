@@ -20,11 +20,11 @@ import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
 import dev.opencoach.app.support.testUser
 import dev.opencoach.app.scheduling.IntegrationsScheduler
-import dev.opencoach.core.port.CalendarBusyQueries
-import dev.opencoach.core.port.MealPlanWriter
-import dev.opencoach.core.port.MealSlot
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.MealieWriteException
+import dev.opencoach.core.planner.port.CalendarBusyQueries
+import dev.opencoach.core.planner.port.MealPlanWriter
+import dev.opencoach.core.plan.MealSlot
+import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.planner.port.MealieWriteException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach

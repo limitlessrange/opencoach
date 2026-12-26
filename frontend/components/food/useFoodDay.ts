@@ -10,7 +10,7 @@ type Settled = { key: string; day: FoodDay } | { key: string; error: unknown };
 
 /**
  * One day of the food log. `date` null = today (GET /api/food without a date). A new date or a retry is a new read (back to
- * loading); `reread` is quiet (keeps what is shown, only the newest read may land, a failure changes nothing).
+ * loading), except when that very day is on screen already; `reread` is quiet (keeps what is shown, only the newest read may land, a failure changes nothing).
  */
 export function useFoodDay(date: string | null) {
   const [attempt, setAttempt] = useState(0);
@@ -30,7 +30,12 @@ export function useFoodDay(date: string | null) {
         setSettled({ key, day });
         setFailedKey(null);
       },
-      (error: unknown) => read === latest.current && setSettled({ key, error }),
+      (error: unknown) => {
+        if (read !== latest.current) return;
+        // the day itself is on screen already (#280): keep it and say so, like a failed reread
+        setSettled((cur) => (cur !== null && "day" in cur && cur.day.date === date ? cur : { key, error }));
+        setFailedKey(key);
+      },
     );
     return () => {
       latest.current++;
@@ -64,6 +69,8 @@ export function useFoodDay(date: string | null) {
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
-  const state: FoodState = settled?.key !== key ? { kind: "loading" } : "day" in settled ? { kind: "ready", day: settled.day } : { kind: "error", error: settled.error };
+  // today's page that goes on as the page of that same date (#280) never shows a loading state: its day is there
+  const onScreen = settled !== null && (settled.key === key || ("day" in settled && settled.day.date === date));
+  const state: FoodState = !onScreen ? { kind: "loading" } : "day" in settled ? { kind: "ready", day: settled.day } : { kind: "error", error: settled.error };
   return { state, refreshFailed, reread, rereadDay, retry };
 }

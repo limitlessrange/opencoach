@@ -2,6 +2,9 @@ package dev.opencoach.app.config
 
 import dev.opencoach.app.food.AppVersion
 import dev.opencoach.app.persistence.AppLogin
+import dev.opencoach.app.push.PushRelay
+import dev.opencoach.app.settings.CoachProperties
+import dev.opencoach.app.settings.FeedbackProperties
 import org.apache.commons.logging.Log
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -81,6 +84,19 @@ class OpenCoachEnvironmentTest {
 
         assertThat(environment.resolvePlaceholders("\${GARMINCOACH_ONE_VOICE_CHECK:false}")).isEqualTo("true")
         assertThat(processed(emptyMap()).resolvePlaceholders("\${GARMINCOACH_ONE_VOICE_CHECK:false}")).isEqualTo("false")
+    }
+
+    @Test
+    fun `ADR 0050 P4 OPENCOACH_PUSH_RELAY=off turns the relay off, an empty name leaves the default, an address is kept`() {
+        val placeholder = "\${GARMINCOACH_PUSH_RELAY:https://push.opencoach.nl}"
+        fun relayFor(env: Map<String, String>) = PushRelay.parse(processed(env).resolvePlaceholders(placeholder), allowInsecure = false).address
+
+        assertThat(relayFor(mapOf("OPENCOACH_PUSH_RELAY" to "off"))).isNull()
+        assertThat(relayFor(mapOf("OPENCOACH_PUSH_RELAY" to " OFF "))).isNull()
+        assertThat(relayFor(mapOf("OPENCOACH_PUSH_RELAY" to "false"))).isNull()
+        assertThat(relayFor(mapOf("OPENCOACH_PUSH_RELAY" to ""))).describedAs("empty counts as not set: the default").isEqualTo("https://push.opencoach.nl")
+        assertThat(relayFor(emptyMap())).isEqualTo("https://push.opencoach.nl")
+        assertThat(relayFor(mapOf("OPENCOACH_PUSH_RELAY" to "https://relay.example"))).isEqualTo("https://relay.example")
     }
 
     @Test

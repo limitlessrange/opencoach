@@ -143,8 +143,8 @@ describe("YourMorning save failures", () => {
   const problem = (status: number, code: string) => json({ code }, status);
   it.each([
     ["400 INVALID_CHECKIN", () => problem(400, "INVALID_CHECKIN"), /values were not accepted/],
-    ["502", () => problem(502, "BACKEND_UNREACHABLE"), /Couldn't reach the backend/],
-    ["network", () => new TypeError("failed"), /Couldn't reach the backend/],
+    ["502", () => problem(502, "BACKEND_UNREACHABLE"), /^Can't reach the server\. Your answers are still here; try again in a moment\./],
+    ["network", () => new TypeError("failed"), /^Can't reach the server\. Your answers are still here; try again in a moment\./],
     ["500", () => problem(500, "X"), /Couldn't save your check-in/],
   ])("%s shows an alert and keeps the answers", async (_n, make, text) => {
     stub(make());

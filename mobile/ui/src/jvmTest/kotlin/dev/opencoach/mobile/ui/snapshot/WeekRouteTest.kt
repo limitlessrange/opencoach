@@ -90,7 +90,7 @@ class WeekRouteTest {
         setContent { App(settingsTab("days"), apiFor = { api }, darkOverride = false) }
         // The sub is part of the label, joined with " · " (never "Per weekdezelfde ...").
         waitUntil(timeoutMillis = 10_000) {
-            onAllNodesWithText("Per week · dezelfde drie antwoorden en je weekoordeel", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            onAllNodesWithText("Per week${Char(0xA0)}· dezelfde drie antwoorden en je weekoordeel", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
 

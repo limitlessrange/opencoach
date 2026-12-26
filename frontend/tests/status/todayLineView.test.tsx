@@ -234,7 +234,7 @@ describe("U4: 'normaal' only means the 28-day range (S32)", () => {
     await ready();
     await waitFor(() => expect(container.querySelector("[data-state=ready]")).not.toBeNull());
     // Alle cijfers also holds the sleep score (64, under its band, honestly "onder normaal"): only its Herstel block counts here
-    const herstel = Array.from(container.querySelectorAll("h2")).find((h) => /^Herstel ·/.test(h.textContent ?? ""))?.parentElement;
+    const herstel = Array.from(container.querySelectorAll("h2")).find((h) => /^Herstel\s·/.test(h.textContent ?? ""))?.parentElement;
     const text = (_n === "Alle cijfers" ? herstel : container)?.textContent ?? "";
     expect(text.length).toBeGreaterThan(0);
     expect(text).not.toMatch(BANNED);

@@ -1,6 +1,6 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.TOKEN_PATH
 import dev.opencoach.app.support.truncateData
@@ -29,7 +29,7 @@ class ManualWorkoutEndToEndTest : OnboardingWebTestBase() {
 
     @Autowired lateinit var syncService: SyncService
     @Autowired lateinit var contexts: dev.opencoach.core.planner.PlannerContexts
-    @Autowired lateinit var coachReads: dev.opencoach.core.planner.CoachReads
+    @Autowired lateinit var coachReads: dev.opencoach.core.chat.CoachReads
 
     private val mapper = JsonMapper.builder().build()
 
@@ -481,7 +481,7 @@ class ManualWorkoutEndToEndTest : OnboardingWebTestBase() {
         created("""{"date":"2026-12-04","kind":"SWIM","title":"zwem-titel-geheim","minutes":30,"intensity":"EASY","distanceKm":1.2}""")
         val userId = UserId(owner)
 
-        val json = UserScope.run(owner) { contexts.context(userId, java.time.LocalDate.parse("2026-11-30"), dev.opencoach.core.planner.CoachProfile()).toJson() }
+        val json = UserScope.run(owner) { contexts.context(userId, java.time.LocalDate.parse("2026-11-30"), dev.opencoach.core.profile.CoachProfile()).toJson() }
         val rows = UserScope.run(owner) { coachReads.activities(userId, java.time.LocalDate.parse("2026-12-01"), java.time.LocalDate.parse("2026-12-05")) }
 
         assertThat(json).contains("\"type\":\"lap_swimming\"", "\"source\":\"MANUAL\"", "\"intensity\":\"EASY\"").doesNotContain("zwem-titel-geheim")

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.opencoach.mobile.api.EnergyDay
 import dev.opencoach.mobile.api.EnergyMoment
 import dev.opencoach.mobile.i18n.energy
@@ -128,7 +129,9 @@ internal fun EnergyPlot(
         }
         Box(Modifier.fillMaxWidth().padding(top = Gc.spacing.s4).heightIn(min = 18.dp).clearAndSetSemantics { }) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                for ((frac, label) in listOf(0.25f to "06:00", 0.5f to "12:00", 0.75f to "18:00")) {
+                // At an accessibility size three hours do not fit beside each other (they almost touched, #283): the noon between the two goes.
+                val hours = listOf(0.25f to "06:00", 0.5f to "12:00", 0.75f to "18:00").filter { !Gc.a11y.accessibilitySize || it.first != 0.5f }
+                for ((frac, label) in hours) {
                     Text(label, style = ET.smallStrong, color = c.ink2, textAlign = TextAlign.Center, softWrap = false, modifier = Modifier.width(88.dp).offset(x = maxWidth * frac - 44.dp))
                 }
             }
@@ -158,7 +161,7 @@ private fun MarkerButton(
     else words.fill("energy.marker.label", "category" to nameOf(s.moment), "time" to EnergyChart.hhmm(s.moment.at))
     Box(
         Modifier.offset(x = (cx - 28).dp, y = (cy - 28).dp).size(56.dp)
-            .gcClickable(role = Role.Button) { if (count) onMore() else onOpen(s.moment) }
+            .gcClickable(role = Role.Button, shape = CircleShape) { if (count) onMore() else onOpen(s.moment) }
             .clearAndSetSemantics { contentDescription = label; role = Role.Button; testTag = DayTags.MARKER },
         contentAlignment = Alignment.Center,
     ) {
@@ -166,10 +169,14 @@ private fun MarkerButton(
             Modifier.size(EnergyChart.MARKER_PX.dp).clip(CircleShape).background(c.surface).border(1.5.dp, c.ink, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (count) Text("+${s.more}", style = ET.smallStrong, color = c.ink)
+            // The circle keeps its size (it is data on the plot), so its count does too: at large text "+2" filled it to the edge (#283).
+            if (count) Text("+${s.more}", style = ET.smallStrong.let { if (it.fontSize.value > MARKER_COUNT_MAX) it.copy(fontSize = MARKER_COUNT_MAX.sp) else it }, color = c.ink, maxLines = 1)
             else EnergyGlyphIcon(glyphOf(s.moment), c.ink, 20.dp)
         }
     }
 }
+
+/** The largest count in a marker of 36: "+2" with 6 pt of air on both sides. */
+private const val MARKER_COUNT_MAX = 18f
 
 internal val PLOT_HEIGHT = 168.dp

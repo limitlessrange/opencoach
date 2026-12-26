@@ -1,5 +1,11 @@
 package dev.opencoach.core.planner
 
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.PlannedMinutes
+import dev.opencoach.core.plan.Words
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -54,7 +60,7 @@ object PlanFixer {
 
     private fun dropInvalid(workouts: List<PlanWorkout>, g: GuardrailInput, base: PlanContent): List<PlanWorkout> {
         val out = workouts.filter { w ->
-            w.date in g.days && !g.isPast(w.date, w.start) && w.minutes in Guardrails.MIN_MINUTES..Guardrails.maxMinutesOf(w)
+            w.date in g.days && !g.isPast(w.date, w.start) && w.minutes in PlannedMinutes.MIN..Guardrails.maxMinutesOf(w)
         }.toMutableList()
         for (date in out.map { it.date }.distinct()) {
             while (out.count { it.date == date } > Guardrails.MAX_PER_DAY) {

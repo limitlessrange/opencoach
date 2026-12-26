@@ -586,12 +586,18 @@ describe("reads and writes (agent-os/standards/frontend/ui-states.md)", () => {
     await settle();
     await act(async () => void (await vi.advanceTimersByTimeAsync(5 * 60_000 + 100))); // the 5-minute poll fires while the PUT is on its way
     expect(api.gets()).toHaveLength(2);
-    heldPut.release(json(after(bat(fixture35("battery-day-new")), { answers: { BODY_STRENGTH: 3 } })));
+    const stored = after(bat(fixture35("battery-day-new")), { answers: { BODY_STRENGTH: 3 } });
+    api.setState(stored); // the server holds the write once it answers
+    heldPut.release(json(stored));
     await settle();
     heldGet.release(json(fixture35("battery-day-new"))); // the older read answers last, with the state before the write
     await settle();
     fireEvent.click(dialog().getByRole("button", { name: e["energy.close"] }));
     expect(screen.getByText("1 of 10 answered")).toBeInTheDocument(); // the write's state stays
+    // R25 (#61): the dropped read is done again once, after the write ended, and says what the server holds
+    await waitFor(() => expect(api.gets()).toHaveLength(3));
+    await settle();
+    expect(api.gets()).toHaveLength(3);
   });
 
   it("responses out of order: the older write's body never replaces the newer one", async () => {

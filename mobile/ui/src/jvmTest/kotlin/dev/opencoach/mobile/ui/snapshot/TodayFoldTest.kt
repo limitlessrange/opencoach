@@ -369,7 +369,12 @@ class TodayFoldTest {
             }
             // The last layout per text (a text is laid out again as data arrives).
             (synchronized(found) { found.toList() } + semantic).associate { it }.forEach { (text, r) ->
-                out += text to (0 until r.lineCount).map { i -> r.layoutInput.text.text.substring(r.getLineStart(i), r.getLineEnd(i)) }
+                // A line that ends at a typed line break keeps it ("Per week" / "dezelfde ..." under each other, D1): that is no break inside a word.
+                val whole = r.layoutInput.text.text
+                out += text to (0 until r.lineCount).map { i ->
+                    val end = r.getLineEnd(i)
+                    whole.substring(r.getLineStart(i), if (end < whole.length && whole[end] == '\n') end + 1 else end)
+                }
             }
         }
         return out

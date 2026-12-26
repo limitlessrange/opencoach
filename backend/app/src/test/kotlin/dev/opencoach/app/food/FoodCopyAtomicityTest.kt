@@ -6,7 +6,7 @@ import dev.opencoach.app.persistence.JdbcFoodRepository
 import dev.opencoach.app.persistence.JdbcIntegrationRepository
 import dev.opencoach.app.persistence.JdbcPlannedMealQueries
 import dev.opencoach.app.persistence.JdbcWeekPlanRepository
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.food.FoodEntry
@@ -18,11 +18,12 @@ import dev.opencoach.core.food.FoodSource
 import dev.opencoach.core.food.FoodUnit
 import dev.opencoach.core.food.NewFoodEntry
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.FoodProductSource
-import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.MealieRecipeQueries
-import dev.opencoach.core.port.PlannedMealQueries
+import dev.opencoach.core.profile.ProfileReads
+import dev.opencoach.core.profile.port.CoachProfileRepository
+import dev.opencoach.core.food.port.FoodProductSource
+import dev.opencoach.core.food.port.FoodRepository
+import dev.opencoach.core.plan.port.MealieRecipeQueries
+import dev.opencoach.core.food.port.PlannedMealQueries
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -81,7 +82,7 @@ class FoodCopyAtomicityTest @Autowired constructor(
                 override fun product(code: String): FoodProduct = error("not called")
                 override fun search(query: String): List<FoodProduct> = error("not called")
             }
-            return FoodService(failsOnTheSecondInsert, planned, recipes, FoodProductService(real, noProducts, clock), clock, ZoneOffset.UTC, profiles)
+            return FoodService(failsOnTheSecondInsert, planned, recipes, FoodProductService(real, noProducts, clock), clock, ZoneOffset.UTC, ProfileReads(profiles))
         }
 
         @Bean

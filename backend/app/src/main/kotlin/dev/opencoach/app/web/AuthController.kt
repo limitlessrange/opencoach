@@ -6,27 +6,42 @@ import dev.opencoach.app.auth.AuthService
 import dev.opencoach.app.auth.AuthenticatedSession
 import dev.opencoach.app.auth.ClientType
 import dev.opencoach.app.auth.normalizeUsername
-import dev.opencoach.app.config.DemoProperties
+import dev.opencoach.app.settings.DemoProperties
 import dev.opencoach.app.food.AppVersion
 import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import java.time.Instant
 
 /** `toString` hides the password so that logging or debugging the request can never leak it. */
-data class LoginRequest(val username: String?, val password: String?, val client: String?, val label: String? = null) {
+data class LoginRequest(val username: String?, val password: String?, val client: String?, val label: String? = null, val code: String? = null) {
     override fun toString() = "LoginRequest(***)"
 }
 
-data class ChangePasswordRequest(val currentPassword: String?, val newPassword: String?) {
+data class ChangePasswordRequest(val currentPassword: String?, val newPassword: String?, val code: String? = null) {
     override fun toString() = "ChangePasswordRequest(***)"
 }
+
+/** One device in `GET /api/auth/sessions` (ADR 0049 section 3.2). [label] is null for a session of before or a client that gave none. */
+data class SessionItemResponse(
+    val id: Long,
+    val client: String,
+    val label: String?,
+    val createdAt: Instant,
+    val lastUsedAt: Instant,
+    val current: Boolean,
+)
+
+data class SessionsResponse(val sessions: List<SessionItemResponse>)
 
 data class TokenResponse(val token: String) {
     override fun toString() = "TokenResponse(***)"
@@ -73,7 +88,7 @@ class AuthController(
         if (username.isNullOrBlank() || password.isNullOrEmpty() || client == null || (label != null && label.length > MAX_LABEL)) {
             throw AuthException.invalidLogin()
         }
-        val result = service.login(username, password, client, label, ClientIp.of(http))
+        val result = service.login(username, password, client, label, ClientIp.of(http), http.getHeader(HttpHeaders.USER_AGENT), request.code)
         // A browser that logs in again with a still-valid cookie must not leave the old session behind.
         SessionRequests.token(http)?.takeIf { it.fromCookie }?.let { service.logout(it.value) }
         return when (result.client) {
@@ -109,7 +124,7 @@ class AuthController(
         val current = request.currentPassword
         val new = request.newPassword
         if (current == null || new == null) throw AuthException.invalidLogin()
-        service.changePassword(session.user, session, current, new)
+        service.changePassword(session.user, session, current, new, request.code)
         return ResponseEntity.noContent().build()
     }
 
@@ -127,6 +142,29 @@ class AuthController(
     fun logoutAll(http: HttpServletRequest): ResponseEntity<Void> {
         service.logoutAll(currentSession(http).user)
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, cookies.clear()).build()
+    }
+
+    /** ADR 0049 section 3.2: the person's devices, the current one first. */
+    @GetMapping("/sessions")
+    fun sessions(http: HttpServletRequest): SessionsResponse {
+        val session = currentSession(http)
+        return SessionsResponse(service.sessions(session.user, session.sessionId).map { SessionItemResponse(it.id, it.client.name, it.label, it.createdAt, it.lastUsedAt, it.current) })
+    }
+
+    /** Ends another session of the person at once (its next request is 401). 404 also for another person's id and for an id that is no number. */
+    @DeleteMapping("/sessions/{id}")
+    fun endSession(@PathVariable id: String, http: HttpServletRequest): ResponseEntity<Void> {
+        val session = currentSession(http)
+        val sessionId = id.toLongOrNull() ?: throw AuthException.sessionNotFound()
+        service.endSession(session.user, session.sessionId, sessionId)
+        return ResponseEntity.noContent().build()
+    }
+
+    @PostMapping("/sessions/end-others")
+    fun endOtherSessions(http: HttpServletRequest): ResponseEntity<Void> {
+        val session = currentSession(http)
+        service.endOtherSessions(session.user, session.sessionId)
+        return ResponseEntity.noContent().build()
     }
 
     private fun requireEnabled() {

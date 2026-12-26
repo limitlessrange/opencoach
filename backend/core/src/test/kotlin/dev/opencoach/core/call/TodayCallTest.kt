@@ -5,6 +5,8 @@ import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.body.BodySeverity
 import dev.opencoach.core.dashboard.ReadinessBand
 import dev.opencoach.core.dashboard.EffectMetric
+import dev.opencoach.core.recovery.RecoverySign
+import dev.opencoach.core.recovery.SignVerdict
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 

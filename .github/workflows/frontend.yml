@@ -15,7 +15,7 @@ name: frontend
 
 on:
   schedule:
-    - cron: '23 23 * * *'   # UTC: 00:23 or 01:23 in Amsterdam; GitHub may start it late, the servers update at 04:00
+    - cron: '23 19 * * *'   # UTC: 20:23 or 21:23 in Amsterdam; GitHub starts it up to 5 hours late, the servers update at 04:00
   # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
   pull_request:
     paths:   # the same paths as in the `changed` job and, for main, in tools/verify.sh

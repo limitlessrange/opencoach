@@ -17,11 +17,10 @@ import dev.opencoach.core.notify.FakeTargetLearning
 import dev.opencoach.core.notify.FakeWeighIns
 import dev.opencoach.core.notify.NotificationService
 import dev.opencoach.core.notify.TestClock
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
-import dev.opencoach.core.port.GarminSourceException
-import dev.opencoach.core.port.WeighInRefresh
-import dev.opencoach.core.port.WeighInRefresher
+import dev.opencoach.core.sync.port.GarminSourceException
+import dev.opencoach.core.notify.port.WeighInRefresher
 import dev.opencoach.core.weight.WeightDirection
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -95,7 +94,7 @@ class WeighInRefreshTest {
         for ((i, user) in listOf(a, b).withIndex()) {
             profiles.rows[user] = CoachProfile(weightDirection = WeightDirection.LOSE, weightPaceKgPerWeek = 0.5, weighDays = setOf(DayOfWeek.WEDNESDAY))
             weighIns.dates[user] = mutableListOf(LocalDate.parse("2026-11-25"))
-            devices.upsert(user, "https://push.example/$i", "p256dh", "auth", "phone", null, Instant.parse("2026-11-01T00:00:00Z"))
+            devices.upsert(user, "https://push.example/$i", "p256dh", "auth", "phone", null, null, Instant.parse("2026-11-01T00:00:00Z"))
         }
         rateLimitedWeight()
 

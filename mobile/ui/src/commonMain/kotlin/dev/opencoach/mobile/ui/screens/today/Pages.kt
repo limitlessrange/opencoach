@@ -11,13 +11,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.dotsBound
+import dev.opencoach.mobile.ui.components.atFirstLine
+import dev.opencoach.mobile.ui.components.gcIconSize
+import dev.opencoach.mobile.ui.components.markAlignment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -25,8 +30,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +51,7 @@ import dev.opencoach.mobile.format.formatDayShort
 import dev.opencoach.mobile.format.formatNumber
 import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.i18n.hm
+import dev.opencoach.mobile.i18n.onboarding
 import dev.opencoach.mobile.i18n.v3
 import dev.opencoach.mobile.state.LoadState
 import dev.opencoach.mobile.state.TodayStore
@@ -128,7 +135,11 @@ private fun ReceiptSection(store: TodayStore, status: Status) {
     val day by store.day.state.collectAsState()
     GcSectionHeader(t.readiness, aside = t.ourScore)
     Panel {
-        Row(verticalAlignment = Alignment.Bottom) {
+        // "van 100" under the score at an accessibility size (#323), as on the day page: beside it the line broke before "100".
+        if (Gc.a11y.accessibilitySize) Column {
+            Numeral(r.score, null, Gc.type.score)
+            Text(t.outOf100, style = Gc.type.body, color = c.ink2)
+        } else Row(verticalAlignment = Alignment.Bottom) {
             Numeral(r.score, null, Gc.type.score)
             Text("  ${t.outOf100}", style = Gc.type.body, color = c.ink2, modifier = Modifier.padding(bottom = 10.dp))
         }
@@ -147,14 +158,18 @@ private fun ReceiptSection(store: TodayStore, status: Status) {
             val sx = (score.coerceIn(0.0, 100.0) / 100.0).toFloat() * usable + gap * r.thresholdIndex
             drawCircle(c.ink, 5.dp.toPx(), Offset(sx, size.height / 2))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        val stacked = Gc.a11y.accessibilitySize
+        val thresholds: @Composable ((Int) -> Modifier) -> Unit = { place ->
             t.thresholds.forEachIndexed { i, label ->
                 Text(
                     label, style = if (i == r.thresholdIndex) Gc.type.footnoteStrong else Gc.type.footnote, color = if (i == r.thresholdIndex) c.ink else c.ink3,
-                    modifier = Modifier.weight(if (i == 0) 2f else 1f), textAlign = if (i == 0) TextAlign.Start else TextAlign.Center,
+                    modifier = place(i), textAlign = if (i == 0 || stacked) TextAlign.Start else TextAlign.Center,
                 )
             }
         }
+        // Under each other at an accessibility size (#323), as the scale of the day page: beside each other a quarter of the line cut the words.
+        if (stacked) Column(Modifier.fillMaxWidth().padding(top = 4.dp)) { thresholds { Modifier } }
+        else Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { thresholds { i -> Modifier.weight(if (i == 0) 2f else 1f) } }
         if (r.cap.isNotEmpty()) {
             Text(
                 buildAnnotatedString {
@@ -183,16 +198,33 @@ private fun ReceiptSection(store: TodayStore, status: Status) {
 private fun NumberRow(mark: Mark, name: String, value: String, unit: String?, strip: (@Composable () -> Unit)?, foot: String, source: String) {
     val c = Gc.colors
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) { }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MarkGlyph(mark, Modifier.size(12.dp))
+        if (Gc.a11y.accessibilitySize) {
+            // The value under the name: beside it "Slaap" ran into "6 u 21" and "Slaapscore" into "64" on 320 pt (#283).
+            MarkedHead(mark, name, Gc.type.subhead, c.ink)
+            Numeral(value, unit, Gc.type.bodyStrong)
+        } else Row(verticalAlignment = Alignment.CenterVertically) {
+            MarkGlyph(mark, Modifier.size(gcIconSize(12.dp)))
             Text("  $name", style = Gc.type.subhead, color = c.ink, modifier = Modifier.weight(1f))
             Numeral(value, unit, Gc.type.bodyStrong)
         }
         if (strip != null) Box(Modifier.padding(vertical = 6.dp)) { strip() }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (strip == null) 4.dp else 0.dp)) {
-            Text(foot, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.weight(1f))
-            SourcePill(source)
-        }
+        RowFoot(foot, source, Modifier.padding(top = if (strip == null) 4.dp else 0.dp))
+    }
+}
+
+/** The small line of a number row with its source pill beside it; at an accessibility size the pill stands under the words, which need the width ("Op schem-/a"). */
+@Composable
+private fun RowFoot(foot: String, source: String, modifier: Modifier = Modifier) {
+    // Drawn with the dot at the word before it, so no line starts with it (#312); spoken and searched as the plain text.
+    val text: @Composable (Modifier) -> Unit = { m ->
+        Text(dotsBound(foot), style = Gc.type.footnote, color = Gc.colors.ink2, modifier = m.semantics { this.text = androidx.compose.ui.text.AnnotatedString(foot) })
+    }
+    if (Gc.a11y.accessibilitySize) Column(modifier) {
+        text(Modifier)
+        SourcePill(source)
+    } else Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        text(Modifier.weight(1f))
+        SourcePill(source)
     }
 }
 
@@ -281,7 +313,9 @@ internal fun SleepRowsCard(status: Status, modifier: Modifier = Modifier) {
                         NumberRow(
                             Mark.SLEEP, t.sleepName, SleepRows.duration(slept, lang), null,
                             if (slept != null && need != null) ({ BandStrip(Metric.SLEEP, slept.toDouble(), need * 0.9, need.toDouble(), need * 0.6, need * 1.2) }) else null,
-                            need?.let { t.sleepNeedLine(SleepRows.duration(it, lang),night?.percentOfNeed?.toString(), s.debt7dMinutes?.takeIf { d -> d > 0 }?.let(lang::hm)) } ?: t.notInYet,
+                            need?.let { t.sleepNeedLine(SleepRows.duration(it, lang),night?.percentOfNeed?.toString(), s.debt7dMinutes?.takeIf { d -> d > 0 }?.let(lang::hm)) }
+                                // ADR 0048 R36: before the first fetch it does not come with the sleep, but with the fetch
+                                ?: if (StatusText.nothingFetched(status)) lang.onboarding["night.first.word"] else t.notInYet,
                             t.sourceGarmin,
                         )
                     }
@@ -299,15 +333,16 @@ internal fun SleepRowsCard(status: Status, modifier: Modifier = Modifier) {
                     SleepRow.STRESS -> s.stress?.let { stress ->
                         stress.avgSoFar?.let { avg ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp).semantics(mergeDescendants = true) { }) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                val value: @Composable () -> Unit = { Numeral(formatNumber(avg, lang), stress.level?.let { t.stressLevel[it] }, Gc.type.bodyStrong) }
+                                if (Gc.a11y.accessibilitySize) {
+                                    Text(t.stressName, style = Gc.type.subhead, color = Gc.colors.ink)
+                                    value()
+                                } else Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(t.stressName, style = Gc.type.subhead, color = Gc.colors.ink, modifier = Modifier.weight(1f))
-                                    Numeral(formatNumber(avg, lang), stress.level?.let { t.stressLevel[it] }, Gc.type.bodyStrong)
+                                    value()
                                 }
                                 // The web's measurement note: today's average so far, over the earlier days at this time.
-                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                                    Text(t.stressNote(stress.n), style = Gc.type.footnote, color = Gc.colors.ink2, modifier = Modifier.weight(1f))
-                                    SourcePill(t.sourceGarmin)
-                                }
+                                RowFoot(t.stressNote(stress.n), t.sourceGarmin, Modifier.padding(top = 4.dp))
                             }
                         }
                     }
@@ -317,20 +352,23 @@ internal fun SleepRowsCard(status: Status, modifier: Modifier = Modifier) {
     }
 }
 
-/** LoadTwoLines (§7): daily load bars, the rolling 7-day sum (2.25 pt ink) and the 28-day average week (1.75 pt dashed). */
+/**
+ * LoadTwoLines (§7): daily load bars, the rolling 7-day sum (2.25 pt ink) and the 28-day average week (1.75 pt dashed). Out of the spoken
+ * tree (#304): the rows under it say both numbers and "Wat zie je?" says what the lines are.
+ */
 @Composable
 internal fun LoadTwoLines(days: List<LoadDay>, label7: String, labelAvg: String, modifier: Modifier = Modifier) {
     val c = Gc.colors
     val lang = LocalLang.current
-    Column(modifier.fillMaxWidth()) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { }) {
         Row(Modifier.fillMaxWidth()) {
             Box(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
-                Text(label7, style = Gc.type.chart, color = c.ink)
-                Text(labelAvg, style = Gc.type.chart, color = c.ink2)
+                Text(label7, style = Gc.type.chartKey, color = c.ink)
+                Text(labelAvg, style = Gc.type.chartKey, color = c.ink2)
             }
         }
-        Canvas(Modifier.fillMaxWidth().height(150.dp).semantics { contentDescription = "$label7, $labelAvg" }) {
+        Canvas(Modifier.fillMaxWidth().height(150.dp)) {
             if (days.isEmpty()) return@Canvas
             val lineMax = (days.mapNotNull { it.acute7d } + days.mapNotNull { it.chronic28dWeekly }).maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
             val barMax = days.mapNotNull { it.load }.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
@@ -435,6 +473,9 @@ private fun MethodSection() {
     }
 }
 
+/** The tag of the mark of a spot row on a domain page, followed by the part (a position test finds it by it). */
+internal const val DOMAIN_SPOT_MARK_TAG = "domain.spot.mark."
+
 /** A domain page (§3 "Domain pages"): lede with Today's words → explained charts → the door. */
 @Composable
 internal fun DomainPage(store: TodayStore, status: Status, domain: Domain, onBack: () -> Unit, open: (TodaySub) -> Unit) {
@@ -455,8 +496,10 @@ internal fun DomainPage(store: TodayStore, status: Status, domain: Domain, onBac
     }
     WidePage { wide ->
         BackLink(t.back(lang.dict.common.nav.today), onBack)
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-            MarkGlyph(mark, Modifier.size(12.dp))
+        // At an accessibility size the label may wrap: the mark stands at its first line ([MarkedHead], #323 review 5).
+        if (Gc.a11y.accessibilitySize) MarkedHead(mark, answer.label, Gc.type.subhead, c.ink2, Modifier.padding(top = 4.dp))
+        else Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            MarkGlyph(mark, Modifier.size(gcIconSize(12.dp)))
             Text("  ${answer.label}", style = Gc.type.subhead, color = c.ink2)
         }
         GcLede(answer.word, "", Modifier.padding(top = 2.dp))
@@ -482,21 +525,26 @@ internal fun DomainPage(store: TodayStore, status: Status, domain: Domain, onBac
                             status.recovery.spots.forEachIndexed { i, s ->
                                 val l = StatusText.healLine(s, lang)
                                 if (i > 0) Hairline(Modifier.padding(vertical = 8.dp))
-                                Column(Modifier.fillMaxWidth().gcClickable { open(TodaySub.Spot(s.part)) }) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        MarkGlyph(l.mark, Modifier.size(13.dp))
+                                Column(Modifier.fillMaxWidth().gcClickable(role = Role.Button) { open(TodaySub.Spot(s.part)) }) {
+                                    // The mark stands at the FIRST line of a name that wraps at an accessibility size (#323, review 5).
+                                    Row(verticalAlignment = markAlignment()) {
+                                        MarkGlyph(l.mark, Modifier.atFirstLine(Gc.type.subheadRegular, gcIconSize(13.dp)).size(gcIconSize(13.dp)).testTag(DOMAIN_SPOT_MARK_TAG + s.part))
+                                        // The room after the mark: two typed spaces at the usual size, a gap where the text wraps, so its lines have one left edge.
+                                        val wraps = Gc.a11y.accessibilitySize
                                         Text(
-                                            buildAnnotatedString {
-                                                withStyle(SpanStyle(fontWeight = FontWeight(650), color = c.ink)) { append("  ${l.name}") }
-                                                append(" ${l.kind} · ${l.day}")
-                                                l.word?.let { w -> append(" · "); withStyle(SpanStyle(fontWeight = FontWeight(650), color = c.ink)) { append(w) } }
+                                            modifier = if (wraps) Modifier.padding(start = 9.dp) else Modifier,
+                                            text = buildAnnotatedString {
+                                                withStyle(SpanStyle(fontWeight = FontWeight(650), color = c.ink)) { append(if (wraps) l.name else "  ${l.name}") }
+                                                append(dotsBound(" ${l.kind} · ${l.day}"))
+                                                l.word?.let { w -> append(dotsBound(" · ")); withStyle(SpanStyle(fontWeight = FontWeight(650), color = c.ink)) { append(w) } }
                                                 append("  ›")
                                             },
                                             style = Gc.type.subheadRegular, color = c.ink2,
                                         )
                                     }
-                                    l.sentence?.let { Text(it, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(start = 22.dp, top = 2.dp)) }
-                                    if (l.cells.isNotEmpty()) HealMini(l.cells, t.usuallyGoneLabel, Modifier.padding(start = 22.dp, top = 8.dp))
+                                    val under = gcIconSize(13.dp) + 9.dp
+                                    l.sentence?.let { Text(it, style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(start = under, top = 2.dp)) }
+                                    if (l.cells.isNotEmpty()) HealMini(l.cells, t.usuallyGoneLabel, Modifier.padding(start = under, top = 8.dp))
                                 }
                             }
                         }

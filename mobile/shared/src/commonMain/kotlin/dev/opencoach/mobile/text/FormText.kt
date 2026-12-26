@@ -6,6 +6,7 @@ import dev.opencoach.mobile.i18n.cost
 import dev.opencoach.mobile.i18n.deviceCalendar
 import dev.opencoach.mobile.i18n.forms
 import dev.opencoach.mobile.i18n.plan
+import dev.opencoach.mobile.i18n.second
 import dev.opencoach.mobile.state.AdminNote
 import dev.opencoach.mobile.state.FormError
 import dev.opencoach.mobile.state.KeyNotice
@@ -28,7 +29,8 @@ object FormText {
         return when (e.msg) {
             Msg.NOT_SAVED -> p["action.notSaved"]
             Msg.NETWORK -> f["account.unreachable"]
-            Msg.BACKEND_UNREACHABLE -> f["form.unreachable"]
+            // ADR 0048 R31: one sentence for a server that does not answer, in words for anyone (no "backend", no "draait hij").
+            Msg.BACKEND_UNREACHABLE -> f["account.unreachable"]
             Msg.SOMETHING_WRONG -> f["form.somethingWrong"]
             Msg.INVALID_URL_FEED -> p["error.INVALID_URL.feed"]
             Msg.INVALID_URL_MEALIE -> p["error.INVALID_URL.mealie"]
@@ -37,6 +39,7 @@ object FormText {
             Msg.MEALIE_TOKEN_REJECTED -> p["error.MEALIE_TOKEN_REJECTED"]
             Msg.COACH_UNREACHABLE -> p["error.COACH_UNREACHABLE"]
             Msg.COACH_KEY_REJECTED -> p["error.COACH_KEY_REJECTED"]
+            Msg.MODEL_URL_REQUIRED -> p["model.urlRequired"]
             Msg.MODEL_REQUIRED -> p["model.required"]
             Msg.PRICE_BOTH -> lang.cost["model.price.both"]
             Msg.PRICE_INVALID -> lang.cost["model.price.invalid"]
@@ -87,6 +90,22 @@ object FormText {
                 ?: if (n.code == "NETWORK") f["account.unreachable"] else f["form.somethingWrong"]
         }
     }
+
+    /** The own lines under a user (ADR 0049 section 3.6, #47): `second.adminOn` when the second step is on, and the start-password flag. */
+    fun userNotes(u: AdminUser, lang: Lang): List<String> =
+        listOfNotNull(lang.second["second.adminOn"].takeIf { u.secondFactor }, lang.forms["users.mustChangeBadge"].takeIf { u.mustChangePassword })
+
+    /**
+     * The lines under ONE user's facts (their own page): only the start-password flag. The second step stands in the facts list as a row "Tweede stap" =
+     * "Aan" ([secondFactorFact]), not as a grey line that reads as the title of the actions below it (ADR 0049 section 3.6).
+     */
+    fun userPageNotes(u: AdminUser, lang: Lang): List<String> = listOfNotNull(lang.forms["users.mustChangeBadge"].takeIf { u.mustChangePassword })
+
+    /** The value of the facts row `second.title` on a person's page: `second.on` when it is on, null (no row) when it is off. */
+    fun secondFactorFact(u: AdminUser, lang: Lang): String? = lang.second["second.on"].takeIf { u.secondFactor }
+
+    /** An admin may turn another person's second step off, never their own, and only where it is on (nothing to turn off otherwise). */
+    fun mayResetSecondFactor(u: AdminUser, own: Boolean): Boolean = u.secondFactor && !own
 
     /** "Beheerder · Actief · Garmin-sleutel gekoppeld" (the users list's second line); a start-password flag is its own line. */
     fun userLine(u: AdminUser, lang: Lang): String {

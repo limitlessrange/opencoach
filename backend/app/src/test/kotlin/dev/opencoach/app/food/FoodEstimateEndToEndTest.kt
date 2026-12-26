@@ -520,6 +520,17 @@ class FoodEstimateEndToEndTest {
         assertThat(modelCalls()).isZero()
     }
 
+    @Test
+    fun `ADR 0048 R3 the 1 MB limit of an ordinary route also runs after the login, so an unauthenticated oversize body is 401 and a logged in one 413 BODY_TOO_LARGE`() {
+        linked()
+        val huge = """{"date":"2026-11-29","slot":"SNACK","source":"QUICK","kcal":100,"name":"${"x".repeat(1_100_000)}"}"""
+
+        assertThat(call("POST", "/api/food/entries", null, huge).status).describedAs("without a session").isEqualTo(401)
+        val loggedIn = call("POST", "/api/food/entries", cookieA, huge)
+        assertThat(loggedIn.status).isEqualTo(413)
+        assertThat(code(loggedIn)).isEqualTo("BODY_TOO_LARGE")
+    }
+
     // ------------------------------------------------------------------------------------------------ two users
 
     @Test

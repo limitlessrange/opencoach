@@ -32,12 +32,13 @@ describe("Dutch: body wording", () => {
 });
 
 describe("Dutch: components", () => {
-  it("BodyMap speaks Dutch: view switch, hint, marked list and a catalogue label", () => {
+  it("BodyMap speaks Dutch: front and back, hint, marked list and a catalogue label", () => {
     setActiveLang("nl");
     render(<BodyMap entries={body.today} open={body.open} />);
     expect(screen.getByRole("heading", { name: "Je lichaam" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Weergave" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Voor" })).toBeInTheDocument();
+    expect(screen.getByText("Voor")).toBeInTheDocument();
+    expect(screen.getByText("Achter")).toBeInTheDocument();
+    expect(screen.getByText("Een dikke rand is licht, gearceerd is matig, helemaal gevuld is ernstig.")).toBeInTheDocument();
     expect(screen.getByText("Gemarkeerd")).toBeInTheDocument();
     expect(screen.getByText("Alle 70 lichaamsdelen als lijst")).toBeInTheDocument();
     expect(screen.getAllByText("Linker bovenste kuit").length).toBeGreaterThan(0);

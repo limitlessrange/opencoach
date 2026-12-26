@@ -1,16 +1,16 @@
 package dev.opencoach.core.food
 
-import dev.opencoach.core.coach.port.LanguageModels
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelImage
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelImage
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
+import dev.opencoach.core.onboarding.CoachSwitch
 import org.slf4j.LoggerFactory
 import java.math.BigDecimal
 import java.time.Clock
@@ -88,7 +88,7 @@ data class FoodEstimate(
  * parallel requests cannot overshoot) and given back when the call fails (a failed call is the user's to retry).
  */
 class FoodEstimateService(
-    private val profiles: CoachProfileRepository,
+    private val coach: CoachSwitch,
     private val models: LanguageModels,
     private val limits: EstimateLimits,
     private val clock: Clock,
@@ -115,7 +115,7 @@ class FoodEstimateService(
         val description = text.trim()
         val length = description.codePointCount(0, description.length)
         if (length < (if (photo != null) 0 else MIN_TEXT) || length > MAX_TEXT || (language != "nl" && language != "en")) throw EstimateException(EstimateError.INVALID_PARAMETER)
-        if (profiles.find(userId)?.enabled != true) throw EstimateException(EstimateError.COACH_DISABLED)
+        if (!coach.coachOn(userId)) throw EstimateException(EstimateError.COACH_DISABLED)
         val model = models.forUser(userId)
         if (model.status != ModelStatus.AVAILABLE) throw EstimateException(EstimateError.COACH_UNAVAILABLE)
 

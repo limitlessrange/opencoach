@@ -89,7 +89,10 @@ class TodayRedesignSnapshotTest {
     fun `the check-in is the prompt while it is open`() = check(shoot("checkin", "status", emptyMap(), phone + dark + ax5 + ipad))
 
     @Test
-    fun `one proposal takes the slot once the check-in has collapsed`() = check(shoot("proposal", "status-evening", emptyMap(), phone + ipad.take(1)))
+    fun `one proposal takes the slot once the check-in has collapsed`() = check(
+        // The narrow ones: "Pas het plan aan" beside "Hou het plan" (#223).
+        shoot("proposal", "status-evening", emptyMap(), phone + ax5 + ipad.take(1) + listOf(Variant("iphone-320-long-light", 320, 2600), Variant("iphone-375-long-xxxl", 375, 3200, xxxl = true))),
+    )
 
     @Test
     fun `the Sunday draft takes the slot without a proposal`() = check(shoot("draft", "status-evening", mapOf("/api/week" to read("adr21-week-draft")), phone))

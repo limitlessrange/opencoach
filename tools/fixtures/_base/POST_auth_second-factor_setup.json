@@ -1,0 +1,4 @@
+{
+  "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+  "otpauthUri": "otpauth://totp/OpenCoach:sam?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=OpenCoach"
+}

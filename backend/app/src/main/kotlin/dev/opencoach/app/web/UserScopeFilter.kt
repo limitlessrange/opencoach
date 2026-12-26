@@ -3,7 +3,7 @@ package dev.opencoach.app.web
 import dev.opencoach.app.auth.AuthProperties
 import dev.opencoach.app.auth.AuthRepository
 import dev.opencoach.app.auth.CurrentUser
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse

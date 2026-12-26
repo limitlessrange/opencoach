@@ -18,6 +18,7 @@ import type {
 } from "@/lib/api";
 import { partLabel, partPhrase } from "@/lib/bodyParts";
 import { addDays } from "@/lib/dates";
+import { nb } from "@/lib/food";
 import { DASH, formatNumber } from "@/lib/format";
 import { activeLocale, type Dict } from "@/lib/i18n";
 import { openBeforeToday } from "@/lib/spotAsk";
@@ -66,12 +67,12 @@ export function weekdayLong(date: string): string {
   return new Intl.DateTimeFormat(activeLocale(), { weekday: "long", timeZone: "UTC" }).format(d);
 }
 
-/** "2026-11-22" -> "Zondag 22 november" / "Sunday 22 November". */
-export function longDate(date: string): string {
+/** "2026-11-22" -> "Zondag 22 november" / "Sunday 22 November"; with a short month "Zondag 22 nov" / "Sunday 22 Nov". */
+export function longDate(date: string, month: "long" | "short" = "long"): string {
   const d = new Date(`${date}T12:00:00Z`);
   if (Number.isNaN(d.getTime())) return date;
-  const s = new Intl.DateTimeFormat(activeLocale(), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(d);
-  return s.charAt(0).toUpperCase() + s.slice(1).replace(",", "");
+  const s = new Intl.DateTimeFormat(activeLocale(), { weekday: "long", day: "numeric", month, timeZone: "UTC" }).format(d);
+  return s.charAt(0).toUpperCase() + s.slice(1).replace(/[,.]/g, "");
 }
 
 /** "2026-11-16" -> "16 nov". */
@@ -148,6 +149,7 @@ export function performingWord(t: S, s: Status): DomainWord {
 
 export function recoveryWord(t: S, s: Status): DomainWord {
   const r = s.recovery;
+  if (firstNight(s, r.availability)) return { word: t.firstNight, mode: "pending" };
   if (r.availability.status === "NOT_IN_YET") return { word: t.notInYet, mode: "pending" };
   if (r.availability.status === "NO_DATA") return { word: t.noNight, mode: "missing" };
   const w = own(t.recovery, r.state);
@@ -157,6 +159,7 @@ export function recoveryWord(t: S, s: Status): DomainWord {
 
 export function sleepWord(t: S, s: Status): DomainWord {
   const sl = s.sleepStress;
+  if (firstNight(s, sl.availability)) return { word: t.firstNight, mode: "pending" };
   if (sl.availability.status === "NOT_IN_YET") return { word: t.notInYet, mode: "pending" };
   if (sl.availability.status === "NO_DATA") return { word: t.noNight, mode: "missing" };
   const w = own(t.sleep, sl.state);
@@ -202,8 +205,24 @@ export function feelLead(t: S, s: Status): string {
   return e != null && e >= 1 && e <= 5 ? t.lead.feel(t.energyFeel[e - 1]) : t.lead.none;
 }
 
+/**
+ * ADR 0048 R36 (#276): nothing was ever fetched and no night is in. Then no sentence may say that the sleep is still on the
+ * watch, comes from it or was not sent: it comes with the first fetch.
+ */
+export const nothingFetched = (s: Pick<Status, "lastSyncedAt" | "night">): boolean => s.lastSyncedAt === null && s.night.status !== "IN";
+
+/**
+ * R36: the hero says that the first advice is coming. Not when the server has a call already (a complaint, a low energy or one sign is enough
+ * for it once the night is no longer awaited): then the advice stands there (ADR 0033 E61).
+ */
+export const awaitsFirstFetch = (s: Status): boolean => nothingFetched(s) && (s.night.status === "PENDING" || s.verdict.call.status !== "OK");
+
+/** The two empty states of a night (not in yet, or not in at all) while nothing was ever fetched: "Nog niet binnen" (R36). */
+export const firstNight = (s: Status, a: { status: string }): boolean => nothingFetched(s) && (a.status === "NOT_IN_YET" || a.status === "NO_DATA");
+
 /** Sentence 1 (`verdict`, the body + time anchor) from the served lead; "" when the call sentence stands alone. */
 export function sentence1(t: S, s: Status, home?: Pick<Home, "body"> | null): string {
+  if (awaitsFirstFetch(s)) return t.lead.firstFetch;
   const lead = s.verdict.lead;
   if (s.phase === "EVENING" && s.night.status === "IN") {
     if (easyLevel(s) && allLight(s)) return t.lead.heldLight;
@@ -257,6 +276,7 @@ export function sentence1(t: S, s: Status, home?: Pick<Home, "body"> | null): st
 
 /** Sentence 2 (`verdict-act`, the verb). */
 export function sentence2(t: S, s: Status, hasPlan = true): string {
+  if (awaitsFirstFetch(s)) return t.act.firstFetch;
   const level = s.verdict.call.status === "OK" ? s.verdict.call.level : null;
   if (s.night.status === "PENDING") {
     const day = hardDay(s);
@@ -313,23 +333,27 @@ export function mover(t: S, r: CallReason, today: string): Rich | null {
 
 /** The line under the verdict: movers, or the state's own sentence (pending, missing, learning, evening, feel lower). */
 export function becauseLine(t: S, s: Status): Rich {
+  if (awaitsFirstFetch(s)) return []; // R36: the headline has said it
   if (s.night.status === "PENDING") {
     const at = s.night.expectedAround;
     if (!at) return [t.because.pendingNoTime];
     const [pre] = t.because.pendingBasis("\u0000").split("\u0000");
     return [pre, { b: at }, "."];
   }
-  if (s.night.status === "MISSING") return [t.because.missing];
+  if (s.night.status === "MISSING" && !nothingFetched(s)) return [t.because.missing];
   if (s.verdict.lead.domain === "LEARNING") return [t.because.learning];
   if (s.verdict.disagreement === "FEEL_LOWER") return [t.because.feelLower];
   if (s.phase === "EVENING") {
     const bb = s.sleepStress.bodyBattery?.latest;
     if (bb != null) return [{ mark: "bb" }, { b: t.because.eveningBold(formatNumber(bb)) }, bb < 40 ? t.because.eveningTailLow : t.because.eveningTail];
   }
-  if (s.phase === "AFTER_SESSION" && s.performing.todaySessions.length > 0) {
-    return [t.because.today, ...todaySessionsRich(t, s), "."];
-  }
+  if (afterSessionSentence(s)) return [t.because.today, ...todaySessionsRich(t, s), "."];
   return moversLine(t, s);
+}
+
+/** R33 (#76): after a session the because line says the session, unless WEEK_CAREFUL is among the served movers: then it names the movers. */
+function afterSessionSentence(s: Status): boolean {
+  return s.phase === "AFTER_SESSION" && s.performing.todaySessions.length > 0 && !s.verdict.because.some((r) => r.code === "WEEK_CAREFUL");
 }
 
 /** The because line of the served movers alone (no night, learning or evening sentence): also the whole line of a CHECKIN call. */
@@ -341,10 +365,10 @@ export function moversLine(t: S, s: Status): Rich {
 
 /** The because slot holds one of the state sentences (night pending, missing, learning, FEEL_LOWER, evening, after-session): never a link (S9a). Mirrors the order in `becauseLine`. */
 function becauseIsState(s: Status): boolean {
-  if (s.night.status === "PENDING" || s.night.status === "MISSING") return true;
+  if (awaitsFirstFetch(s) || s.night.status === "PENDING" || (s.night.status === "MISSING" && !nothingFetched(s))) return true;
   if (s.verdict.lead.domain === "LEARNING" || s.verdict.disagreement === "FEEL_LOWER") return true;
   if (s.phase === "EVENING" && s.sleepStress.bodyBattery?.latest != null) return true;
-  return s.phase === "AFTER_SESSION" && s.performing.todaySessions.length > 0;
+  return afterSessionSentence(s);
 }
 
 export type BecauseTarget = { href: string; page: (t: S) => string } | null;
@@ -501,7 +525,7 @@ export function fitRows(t: S, s: Status): FitRow[] {
     if (hard) known.push({ mark: "load" }, ` ${t.because.hard(sport(hard.typeKey))} ${weekdayLong(addDays(s.date, -1))}`);
     const spot = s.recovery.spots[0];
     if (spot) {
-      if (known.length) known.push(" · ");
+      if (known.length) known.push(nb(" · "));
       known.push({ sev: spot.severity }, ` ${partPhrase(spot.part)}${t.spot.line(spot.day).replace(/ · $/, "").replace(/^ · /, " ")}`);
     }
     return known.length ? [{ term: t.fits.known, rich: known }] : [];
@@ -577,6 +601,7 @@ export function performingLine(t: S, s: Status, jargon: boolean, vo2Tail = true)
 
 export function recoveryLine(t: S, s: Status, jargon: boolean): Rich {
   const r = s.recovery;
+  if (firstNight(s, r.availability)) return [t.rec.firstFetch];
   if (r.availability.status === "NOT_IN_YET") return [t.rec.pending];
   if (r.availability.status === "NO_DATA") return [t.because.missing];
   const key = recoveryKey(s);
@@ -614,6 +639,7 @@ export function sleepLine(t: S, s: Status): Rich {
     const text = t.sl.evening(stress, from, to, sl.bedtimeAround);
     return text ? [text] : [DASH];
   }
+  if (firstNight(s, sl.availability)) return [t.sl.firstFetch];
   if (sl.availability.status === "NOT_IN_YET") return [t.sl.pending];
   if (sl.availability.status === "NO_DATA") return [t.sl.missing];
   const night = sl.night;

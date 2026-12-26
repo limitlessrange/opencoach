@@ -3,13 +3,7 @@ package dev.opencoach.app.integrations
 import dev.opencoach.app.calendar.IcsParser
 import dev.opencoach.app.calendar.NotIcsException
 import dev.opencoach.app.calendar.TooManyIntervalsException
-import dev.opencoach.app.mealie.MealieCheck
-import dev.opencoach.app.mealie.MealieClient
-import dev.opencoach.app.mealie.RecipesResult
-import dev.opencoach.app.persistence.AddFeedResult
-import dev.opencoach.app.persistence.JdbcIntegrationRepository
-import dev.opencoach.app.persistence.PushDeviceResult
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.core.calendar.DevicePush
 import dev.opencoach.core.calendar.InvalidIntervalsException
 import dev.opencoach.core.calendar.RawInterval
@@ -64,7 +58,7 @@ data class IntegrationsOverview(
  * or a token: failures are logged with ids and fixed codes only.
  */
 class IntegrationsService(
-    private val repository: JdbcIntegrationRepository,
+    private val repository: IntegrationRepository,
     private val secrets: SecretsKeyProvider,
     private val urls: UrlPolicy,
     private val http: OutboundHttp,

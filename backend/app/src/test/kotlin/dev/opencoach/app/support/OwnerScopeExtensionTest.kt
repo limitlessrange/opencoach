@@ -1,6 +1,6 @@
 package dev.opencoach.app.support
 
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test

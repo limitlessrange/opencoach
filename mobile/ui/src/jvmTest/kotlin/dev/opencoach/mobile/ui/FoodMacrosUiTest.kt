@@ -10,6 +10,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.v2.runDesktopComposeUiTest
+import androidx.compose.ui.unit.em
 import dev.opencoach.mobile.api.OpenCoachApi
 import dev.opencoach.mobile.api.MealSlot
 import dev.opencoach.mobile.i18n.Lang
@@ -74,5 +75,15 @@ class FoodMacrosUiTest {
         val day = onAllNodesWithTag(FOOD_DAY_MACROS, useUnmergedTree = true).fetchSemanticsNodes().single()
         assertEquals(listOf("Eiwit 96 van 144 g, koolhydraten 150 g, vet 48 g"), day.config.getOrNull(SemanticsProperties.ContentDescription))
         assertTrue(day.size.height / density.density >= 3 * 37f, "the day line also has one part per line: ${day.size.height / density.density} dp")
+        // #312: a part that wraps ("Koolhydraten / 150 g") holds together: tighter inside than to the next part.
+        listOf("the day" to day, "a meal" to line).forEach { (where, block) ->
+            assertEquals(3, block.children.size, "$where: three parts")
+            block.children.zipWithNext { a, b -> assertEquals(8f, (b.positionInRoot.y - a.positionInRoot.y - a.size.height) / density.density, 0.5f, "$where: 8 between the parts") }
+            block.children.forEach { part ->
+                val layouts = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                part.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                assertEquals(1.15.em, layouts.single().layoutInput.style.lineHeight, "$where: the tighter line of partStyle")
+            }
+        }
     }
 }

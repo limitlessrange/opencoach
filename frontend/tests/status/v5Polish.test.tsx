@@ -118,9 +118,28 @@ describe("V5-2 tiles: the numeral is `stat`, tabular, one line, steps down 8 % t
 describe("V5-2 top line: the separator is never last on a line", () => {
   const s = { date: "2026-12-08", lastSyncedAt: "2026-12-08T09:24:00Z" };
 
+  /** The line as a wide page draws it: the phone's short date is there too, and the stylesheet hides it. */
+  const wide = (container: HTMLElement): HTMLElement => {
+    const p = container.querySelector(".v3-date") as HTMLElement;
+    p.querySelector(".v4-date[data-short]")?.remove();
+    return p;
+  };
+
+  it.each([
+    ["nl", "Donderdag 24 december", "Donderdag 24 dec"],
+    ["en", "Thursday 24 December", "Thursday 24 Dec"],
+  ] as const)("#175 - on a phone the month is short, on a wider page it is whole (%s)", (lang, long, short) => {
+    setActiveLang(lang);
+    const { container } = render(<TopLine s={{ ...s, date: "2026-12-24" }} onSynced={async () => true} />);
+    expect(Array.from(container.querySelectorAll(".v4-date")).map((d) => [d.hasAttribute("data-short"), d.textContent])).toEqual([[false, long], [true, short]]);
+    const status = css("components/status/status.css");
+    expect(status).toMatch(/\.v4-date\[data-short\] \{ display: none; \}/);
+    expect(status).toMatch(/@media \(max-width: 43\.749rem\) \{\n\s*\.v3-top (?:[^\n]*\n)+?\s*\.v3-top \.v4-date:not\(\[data-short\]\) \{ display: none; \}\n\s*\.v3-top \.v4-date\[data-short\] \{ display: inline; \}\n\}/);
+  });
+
   it("is two units; the ' · ' is the first thing inside the second one, never a sibling at a line end", () => {
     const { container } = render(<TopLine s={s} onSynced={async () => true} />);
-    const p = container.querySelector(".v3-date") as HTMLElement;
+    const p = wide(container);
     expect(Array.from(p.children).map((c) => c.className)).toEqual(["v4-date", "v3-date-b"]);
     const second = p.querySelector(".v3-date-b") as HTMLElement;
     const sep = second.firstElementChild as HTMLElement;
@@ -133,11 +152,11 @@ describe("V5-2 top line: the separator is never last on a line", () => {
   it("the date alone, or the no-Garmin word, keep the same shape; date only has no separator", () => {
     const only = render(<TopLine s={s} onSynced={async () => true} dateOnly />);
     expect(only.container.querySelector(".v3-date-sep")).toBeNull();
-    expect(only.container.querySelector(".v3-date")?.textContent).toBe("Dinsdag 8 december");
+    expect(wide(only.container).textContent).toBe("Dinsdag 8 december");
     only.unmount();
     const nog = render(<TopLine s={s} onSynced={async () => true} noGarmin="Zonder Garmin" />);
     expect(nog.container.querySelector(".v3-date-b > .v3-date-sep + .nog-top")).not.toBeNull();
-    expect(nog.container.querySelector(".v3-date")?.textContent).toBe("Dinsdag 8 december · Zonder Garmin");
+    expect(wide(nog.container).textContent).toBe("Dinsdag 8 december · Zonder Garmin");
   });
 
   it("the stylesheet draws the separator in the gap before the second unit, clipped when that unit wraps to column 0", () => {
@@ -390,7 +409,9 @@ describe("F3 fix round: CSS pins", () => {
 
   it("S1: the top line's second unit and sync control wrap at large text; the clip row has room for a focus ring", () => {
     expect(status).toMatch(/\.v3-date-b \{[^}]*flex-wrap: wrap;/);
-    expect(status).toMatch(/\.v3-date \.v4-sync \{ white-space: normal; text-align: start; min-width: 0; flex-wrap: wrap; \}/);
+    // the label wraps inside its own box and the glyph stays beside it (it used to drop to a line of its own at 360 px)
+    expect(status).toMatch(/\.v3-date \.v4-sync \{ white-space: normal; text-align: start; min-width: 0; \}/);
+    expect(status).toMatch(/\.v3-date \.v4-sync > span \{ min-width: 0; \}/);
     // S-A: the clip edge sits 4 px out (where the sync button's hover pill starts) and that button's focus ring is drawn
     // inset, so the ring stays whole at the row's edge while a wrapped unit's "·" (at -gap/2) is clipped
     expect(status).toMatch(/\.v3-date \{[^}]*overflow: clip; overflow-clip-margin: 0px; padding-inline: 4px; margin-inline: -4px;/);

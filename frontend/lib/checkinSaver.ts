@@ -31,6 +31,9 @@ export type TrackState =
 /** A save the server refused for good: a 409 with the code `NO_FOLLOW_UP`. The code decides, never the status alone. */
 export const isRefused = (e: unknown): boolean => e instanceof ApiError && e.status === 409 && e.code === NO_FOLLOW_UP;
 
+/** A save the server gave no answer to (no connection, or none within the 10 s): the line then says so (`checkin.failedOffline`). */
+export const isOffline = (e: unknown): boolean => e instanceof ApiError && e.status === null;
+
 /** One counter for "a read started" and "an answer was stored": a later number means later, whoever took it. */
 let clock = 0;
 /** The start moment of a read: take it BEFORE its request leaves, never from the served data. */

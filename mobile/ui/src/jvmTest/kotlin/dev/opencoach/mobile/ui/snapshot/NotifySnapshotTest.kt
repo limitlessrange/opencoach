@@ -1,6 +1,9 @@
 package dev.opencoach.mobile.ui.snapshot
 
 import dev.opencoach.mobile.state.AuthState
+import dev.opencoach.mobile.ui.FakeDevicePush
+import dev.opencoach.mobile.ui.screens.settings.EnergyTags
+import dev.opencoach.mobile.ui.screens.settings.NotifyTags
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -49,6 +52,98 @@ class NotifySnapshotTest {
     @Test fun `a device that is on`() = page("device-on", "notifications-device:11", short)
     @Test fun `a device that is off and failing`() = page("device-off", "notifications-device:12", short)
     @Test fun `the weigh picker`() = page("weigh", "notifications-weigh", short)
+
+    // ---- ADR 0050 A2, design 2026-12-23 section 9: "In deze app" in every state ----
+
+    private val devices = read("notify-devices")
+    private fun appRow(enabled: Boolean = true) =
+        """{"id":"13","label":"iPhone · app","enabled":$enabled,"createdAt":"2026-12-02T12:05:00Z","lastSuccessAt":null,"lastFailureAt":null}"""
+    private fun withApp(enabled: Boolean = true) = devices.trimEnd().dropLast(1) + "," + appRow(enabled) + "]"
+    private fun onlyApp(enabled: Boolean = true) = "[" + appRow(enabled) + "]"
+    private val accepted = mapOf(
+        "POST /api/notifications/devices" to "201 ${appRow()}",
+        "POST /api/notifications/devices/13/test" to """{"ok":true,"status":201,"reason":null}""",
+    )
+    private val relayOn = mapOf("/api/notifications/app-push" to """{"relay":"https://push.opencoach.nl"}""")
+    private val onHere = mapOf("push.on" to "1", "push.deviceId" to "13", "push.token" to "aa11", "push.wasOn" to "1")
+    private val ax5 = Variant("iphone-long-ax5", 393, 9500, ax5 = true)
+    private val first = Variant("iphone-light", 393, 852)
+    private val both = listOf(first, Variant("iphone-dark", 393, 852, dark = true))
+    private val tall = listOf(Variant("iphone-long-light", 393, 3000), Variant("iphone-long-dark", 393, 3000, dark = true))
+
+    private fun push(
+        state: String, v: List<Variant>, phone: () -> FakeDevicePush, routes: Map<String, String> = emptyMap(), prefs: Map<String, String> = emptyMap(),
+        lang: String = "nl", detail: String = "notifications", session: Boolean = false, tab: String = "settings", tag: String = NotifyTags.APP_BLOCK,
+        ready: (dev.opencoach.mobile.ui.AppHost) -> Boolean = { h -> h.stores.push.known() && h.stores.notifications.devices.state.value is dev.opencoach.mobile.state.LoadState.Data },
+        act: (dev.opencoach.mobile.ui.AppHost) -> Unit = {},
+    ) = check(
+        Snapshots.render(
+            "notify/app-$state", tab, v, detail = detail, auth = AuthState.Ready, routes = relayOn + routes, prefs = prefs, lang = lang, session = session,
+            ready = ready, prepare = { h -> h.devicePush.target = phone(); act(h) }, onScreenTag = tag,
+        ),
+    )
+
+    private fun allowed() = FakeDevicePush(permission = dev.opencoach.mobile.push.PushPermission.ALLOWED)
+    private fun refused() = FakeDevicePush(permission = dev.opencoach.mobile.push.PushPermission.REFUSED)
+
+    @Test fun `app block off and never on`() = push("off", both, ::allowed)
+    @Test fun `app block with everything off draws none`() = push(
+        "all-off", listOf(Variant("iphone-long-light", 393, 3000)), ::allowed, mapOf("/api/notifications/settings" to settings.replace("\"enabled\": true", "\"enabled\": false")), tag = NotifyTags.ALL_OFF,
+    )
+    @Test fun `app block off and never on long`() = push("off-long", tall + ax5, ::allowed)
+    @Test fun `app block busy`() = push(
+        "busy", listOf(first), { FakeDevicePush(holdAsk = true) }, accepted,
+        ready = { h -> h.stores.push.known() && h.stores.push.state.value.phase == dev.opencoach.mobile.push.PushPhase.BUSY }, act = { h -> h.stores.push.turnOn() },
+    )
+    @Test fun `app block failed`() = push(
+        "failed", listOf(first), { FakeDevicePush(token = null) }, accepted,
+        ready = { h -> h.stores.push.state.value.phase == dev.opencoach.mobile.push.PushPhase.FAILED }, act = { h -> h.stores.push.turnOn() },
+    )
+    /** The tap comes after the page is open (opening the page ends an earlier visit's "test sent"), so it is made a moment after the first frame. */
+    private fun tapLater(h: dev.opencoach.mobile.ui.AppHost) { kotlin.concurrent.thread(isDaemon = true) { Thread.sleep(1_500); h.stores.push.turnOn() } }
+    private val sent: (dev.opencoach.mobile.ui.AppHost) -> Boolean =
+        { h -> h.stores.push.state.value.justOn && h.stores.notifications.devices.state.value is dev.opencoach.mobile.state.LoadState.Data }
+
+    @Test fun `app block on just turned on with the web app on the same phone`() = push(
+        "on-just", tall + ax5, ::allowed, accepted + mapOf("/api/notifications/devices" to withApp()), ready = sent, act = ::tapLater,
+    )
+    @Test fun `app block on just turned on in English`() = push(
+        "on-just-en", listOf(Variant("iphone-long-light", 393, 3000)), ::allowed, accepted + mapOf("/api/notifications/devices" to withApp()), lang = "en",
+        ready = sent, act = ::tapLater,
+    )
+    @Test fun `app block on later`() = push("on", tall, ::allowed, mapOf("/api/notifications/devices" to withApp()), onHere)
+    @Test fun `app block in the list but off`() = push("in-list-off", listOf(first), ::allowed, mapOf("/api/notifications/devices" to withApp(enabled = false)), onHere)
+    @Test fun `app block refused`() = push(
+        "refused", listOf(first, Variant("iphone-ax5", 393, 3200, ax5 = true)), ::refused,
+        mapOf("/api/notifications/devices" to withApp()), onHere,
+    )
+    @Test fun `app block refused on an iPad in English`() = push(
+        "refused-ipad-en", listOf(Variant("ipad-dark", 820, 1180, dark = true)), { FakeDevicePush(deviceLabel = "iPad", permission = dev.opencoach.mobile.push.PushPermission.REFUSED) },
+        mapOf("/api/notifications/devices" to withApp()), onHere, lang = "en",
+    )
+    @Test fun `app block ended`() = push("ended", listOf(Variant("iphone-ax5", 393, 3200, ax5 = true)), ::allowed, prefs = mapOf("push.wasOn" to "1"))
+    @Test fun `app block not on this server`() = push("not-server", listOf(first), ::allowed, mapOf("/api/notifications/app-push" to """{"relay":null}"""))
+    @Test fun `app block not in this build`() = push("not-build", listOf(first), { FakeDevicePush(supported = false) })
+    @Test fun `app block on a demo`() = push(
+        "demo", listOf(first), ::allowed,
+        mapOf("/api/auth/session" to """{"authEnabled":true,"authenticated":true,"user":{"username":"demo","role":"ADMIN"},"demo":{"username":"demo","password":"Vr1jdag-Demo-2026"}}"""),
+        session = true,
+        ready = { h -> h.auth.demoServer.value && h.stores.push.known() && h.stores.notifications.devices.state.value is dev.opencoach.mobile.state.LoadState.Data },
+    )
+    @Test fun `this phone's page with the confirm open`() = push("device-confirm", listOf(first), ::allowed, mapOf("/api/notifications/devices" to withApp()), onHere, detail = "notifications-device:13!confirm", tag = "confirm-verb")
+    @Test fun `this phone's page while iOS refuses`() = push("device-refused", listOf(first), ::refused, mapOf("/api/notifications/devices" to onlyApp()), onHere, detail = "notifications-device:13", tag = NotifyTags.APP_BLOCKED)
+    @Test fun `Energie with the door`() = push("energy-off", both, ::allowed, energyRoutes, detail = "energy", tag = NotifyTags.ENERGY_DOOR)
+    @Test fun `Energie without the door while on here`() = push("energy-on", listOf(first), ::allowed, energyRoutes + mapOf("/api/notifications/devices" to withApp()), onHere, detail = "energy", tag = EnergyTags.PUSH)
+    @Test fun `Account with the note while on here`() = push(
+        "account", listOf(first), ::allowed, mapOf("/api/auth/session" to """{"authEnabled":true,"authenticated":true,"user":{"username":"alex","role":"ADMIN"}}""", "/api/notifications/devices" to withApp()),
+        onHere, detail = "account", session = true, tag = NotifyTags.APP_LOGOUT_NOTE, ready = { h -> h.auth.canLogOut.value },
+    )
+
+    private val energyRoutes: Map<String, String>
+        get() = mapOf(
+            "/api/functions" to read("adr33-functions-all-on").replace("\"energy\" : {\n    \"on\" : false,\n    \"why\" : null,\n    \"consent\" : \"NONE\"\n  }", "\"energy\" : {\n    \"on\" : true,\n    \"why\" : null,\n    \"consent\" : \"CURRENT\"\n  }"),
+            "/api/energy/consent" to read("adr35-energy-consent-current"), "/api/energy/settings" to """{"heartRateMedication":null,"threshold":25}""",
+        )
 
     /** The t4 status with every open spot answered today: no due spot, so the feel states below show the block alone (D82 has its own shots). */
     private val noDueSpot = read("adr-t4-morning-healing").replace("\"answeredToday\" : false", "\"answeredToday\" : true")

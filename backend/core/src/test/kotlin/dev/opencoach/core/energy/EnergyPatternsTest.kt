@@ -1,10 +1,10 @@
 package dev.opencoach.core.energy
 
 import dev.opencoach.core.dashboard.Rounding
-import dev.opencoach.core.insights.EffectSeries
-import dev.opencoach.core.insights.EffectStats
-import dev.opencoach.core.insights.Strength
-import dev.opencoach.core.insights.Valence
+import dev.opencoach.core.effect.EffectSeries
+import dev.opencoach.core.effect.EffectStats
+import dev.opencoach.core.effect.Strength
+import dev.opencoach.core.effect.Valence
 import dev.opencoach.core.journal.EntrySource
 import dev.opencoach.core.journal.JournalEntry
 import dev.opencoach.core.journal.JournalItem

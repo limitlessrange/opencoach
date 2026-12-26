@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.DisclosureArrowAtFirstLine
+import dev.opencoach.mobile.ui.components.Text
+import dev.opencoach.mobile.ui.components.dotsBound
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -25,11 +27,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import dev.opencoach.mobile.ui.i18n.redesign
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -51,8 +57,12 @@ import dev.opencoach.mobile.state.PlanStore
 import dev.opencoach.mobile.state.WeekSlot
 import dev.opencoach.mobile.state.message
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import dev.opencoach.mobile.text.PlanText
+import dev.opencoach.mobile.text.StatusText
 import dev.opencoach.mobile.text.WeighText
+import dev.opencoach.mobile.ui.components.probeLayout
+import dev.opencoach.mobile.ui.screens.food.StackedParts
 import dev.opencoach.mobile.ui.LocalBottomClearance
 import dev.opencoach.mobile.ui.LocalLang
 import dev.opencoach.mobile.ui.LocalNativeNav
@@ -72,8 +82,9 @@ import dev.opencoach.mobile.ui.components.ListStyle
 import dev.opencoach.mobile.ui.components.ResultLine
 import dev.opencoach.mobile.ui.components.RoundIconButton
 import dev.opencoach.mobile.ui.components.Spinner
-import dev.opencoach.mobile.ui.components.StairGlyph
+import dev.opencoach.mobile.ui.components.MiniStair
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.icons.GcIcons
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -126,6 +137,13 @@ fun PlanScreen(plan: PlanStore, coach: CoachStore, nav: PlanNav, onSettings: (()
 }
 
 /** Loading: the eyebrow's place, then static `band` blocks at their final positions (no shimmer). */
+/** The tag of the "Deze week / Volgende week" switch. */
+const val WEEK_SWITCH_TAG = "plan.week.switch"
+
+/** The week switch is at most 280 wide at the usual text size; once text is larger it takes the room its words need. */
+@Composable
+internal fun weekSwitchCapped(): Boolean = Gc.a11y.scale(dev.opencoach.mobile.ui.theme.TextStyleKey.Body) <= 1f
+
 @Composable
 private fun WeekSkeleton() {
     val band = Gc.colors.surface2
@@ -181,12 +199,13 @@ private fun WeekContent(
                     ActionLine(plan)
                     if (justAccepted && week.view == WeekView.ACCEPTED) ResultLine(lang.plan["draft.accepted"])
                     if (week.view == WeekView.ACCEPTED) MealieLine(week, plan, nav)
-                    // §8.6: the week switch, GcSegmented(Switch) at most 280 pt.
+                    // §8.6: the week switch, GcSegmented(Switch) at most 280 pt at the usual size; once text is larger the words need the room ("Volgende / week"
+                    // wrapped with room beside it).
                     GcSegmented(
                         listOf(lang.plan["week.this"], lang.plan["week.next"]),
                         if (slot == WeekSlot.THIS) 0 else 1,
                         { plan.select(if (it == 0) WeekSlot.THIS else WeekSlot.NEXT) },
-                        Modifier.padding(top = 20.dp).widthIn(max = 280.dp),
+                        Modifier.padding(top = 20.dp).let { if (weekSwitchCapped()) it.widthIn(max = 280.dp) else it }.testTag(WEEK_SWITCH_TAG),
                         a11yLabel = lang.plan["nav.week"],
                     )
                     val next = (nextState as? LoadState.Data)?.value
@@ -330,18 +349,29 @@ private fun Phone(
 }
 
 @Composable
-private fun PastRow(d: PlanDay, expanded: Boolean, fallbackPlan: Boolean, hasPlan: Boolean, onToggle: () -> Unit) {
+internal fun PastRow(d: PlanDay, expanded: Boolean, fallbackPlan: Boolean, hasPlan: Boolean, onToggle: () -> Unit) {
     val lang = LocalLang.current
     val (titles, status) = PlanText.pastRow(d, lang, fallbackPlan, hasPlan)
-    val spoken = "${PlanText.daySpoken(d, null, false, lang).removeSuffix(".")}: $titles${status?.let { ", $it" } ?: ""}. ${if (expanded) lang.plan["week.collapse"] else lang.plan["week.expand"]}"
+    val spoken = PlanText.pastRowSpoken(d, lang, fallbackPlan, hasPlan)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(onClick = onToggle).semantics(mergeDescendants = true) { contentDescription = spoken },
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onToggle)
+            // One label for the row: the day, titles and status texts (with their drawn mark) are not read again (A11, #293), as PlanParts.WorkoutRow.
+            .clearAndSetSemantics { contentDescription = spoken; role = Role.Button; stateDescription = lang.redesign[if (expanded) "disclosure.expanded" else "disclosure.collapsed"] },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(PlanText.dayShort(d.date, lang), style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.width(84.dp))
-        Text(titles, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = Modifier.weight(1f))
-        if (status != null) Text(status, style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.padding(start = 8.dp))
-        Text(if (expanded) "⌃" else "⌄", style = Gc.type.subhead, color = Gc.colors.ink3, modifier = Modifier.padding(start = 8.dp))
+        // At an accessibility size the three stand under each other: beside the day and the status the name had a column of one letter (#312).
+        if (Gc.a11y.accessibilitySize) Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            val day = PlanText.dayShort(d.date, lang)
+            Text(day, style = Gc.type.subhead, color = Gc.colors.ink2, onTextLayout = probeLayout(day))
+            Text(titles, style = Gc.type.subheadRegular, color = Gc.colors.ink, onTextLayout = probeLayout(titles))
+            if (status != null) Text(status, style = Gc.type.subheadRegular, color = Gc.colors.ink2)
+        } else {
+            Text(PlanText.dayShort(d.date, lang), style = Gc.type.subhead, color = Gc.colors.ink2, modifier = Modifier.width(84.dp))
+            Text(titles, style = Gc.type.subheadRegular, color = Gc.colors.ink, modifier = Modifier.weight(1f))
+            if (status != null) Text(status, style = Gc.type.subheadRegular, color = Gc.colors.ink2, modifier = Modifier.padding(start = 8.dp))
+        }
+        // At an accessibility size the arrow stands at the first line (the day), not halfway down the three; 4 is the column's own top padding.
+        DisclosureArrowAtFirstLine(expanded, Gc.type.subhead, Modifier.padding(start = 8.dp), firstLineTop = 4.dp)
     }
 }
 
@@ -352,16 +382,23 @@ private fun PhoneDay(d: PlanDay, ctx: DayCtx, first: Boolean, showStripAxis: Boo
     val isToday = d.date == ctx.today
     Column(Modifier.fillMaxWidth()) {
         if (showStripAxis) StripAxis(ctx.hours)
-        Row(
-            Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 4.dp).semantics(mergeDescendants = true) { contentDescription = PlanText.daySpoken(d, ctx.today, ctx.linked, lang) },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(PlanText.dayHead(d.date, ctx.today, lang), style = if (isToday) Gc.type.subhead.copy(fontWeight = FontWeight(720)) else Gc.type.subhead.copy(fontWeight = FontWeight(640)), color = c.ink, modifier = Modifier.weight(1f))
+        val headModifier = Modifier.fillMaxWidth().padding(top = if (first) 0.dp else 4.dp).spokenOnce(PlanText.daySpoken(d, ctx.today, ctx.linked, lang))
+        val headStyle = Gc.type.subhead.copy(fontWeight = FontWeight(if (isToday) 720 else 640))
+        val aside: @Composable () -> Unit = {
             if (isToday) CallWord(d)
             // D49 (phone): a day without a busy block and a workout has no strip; its head says "Geen afspraken" instead.
             else if (ctx.linked && d.busy.isEmpty() && !d.allDayBusy && d.workouts.isEmpty()) {
                 Text(lang.plan["busy.none"], style = Gc.type.subheadRegular, color = c.ink2)
             }
+        }
+        val head = PlanText.dayHead(d.date, ctx.today, lang)
+        // At an accessibility size the day has the whole line and its word the next: side by side "Vandaag" broke into three pieces (#312).
+        if (Gc.a11y.accessibilitySize) Column(headModifier) {
+            StatusText.parts(head).forEach { Text(it, style = headStyle, color = c.ink, onTextLayout = probeLayout(it)) }
+            aside()
+        } else Row(headModifier, verticalAlignment = Alignment.CenterVertically) {
+            Text(dotsBound(head), style = headStyle, color = c.ink, modifier = Modifier.weight(1f))
+            aside()
         }
         if (ctx.linked && (isToday || d.busy.isNotEmpty() || d.allDayBusy || d.workouts.isNotEmpty())) {
             DayStrip(d, ctx.hours, if (isToday) ctx.plan.nowMinute() else null, Modifier.padding(top = 4.dp))
@@ -381,10 +418,28 @@ private fun CallWord(d: PlanDay) {
         dev.opencoach.mobile.api.CallLevel.GO -> 4
         else -> 0
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        StairGlyph(step, width = 22.dp, height = 12.dp)
-        Text(" $word", style = Gc.type.subhead, color = Gc.colors.ink)
+    // At an accessibility size "Goed om te gaan" can wrap: the stair at the first line, one left edge for the words, and as large as the day above it.
+    val style = Gc.type.subhead
+    if (Gc.a11y.accessibilitySize) Row {
+        Box(Modifier.padding(top = stairTop(style))) { MiniStair(step) }
+        Text(word, style = style, color = Gc.colors.ink, onTextLayout = probeLayout(word), modifier = Modifier.padding(start = 8.dp))
+    } else Row(verticalAlignment = Alignment.CenterVertically) {
+        MiniStair(step)
+        Text(" $word", style = style, color = Gc.colors.ink)
     }
+}
+
+/** A meal or weigh-in line at an accessibility size: its parts under each other on the workouts' left edge, without dots (#312); [note]: the last part is a note, in `ink3`. */
+@Composable
+private fun MealParts(line: String, spoken: String, name: String, note: Boolean = false) {
+    val parts = StatusText.parts(line)
+    val c = Gc.colors
+    StackedParts(
+        parts.mapIndexed { i, part ->
+            AnnotatedString(part, if (i == 0) SpanStyle(fontWeight = FontWeight(560), color = c.ink2) else if (note && i == parts.lastIndex) SpanStyle(color = c.ink3) else SpanStyle())
+        },
+        spoken, name, Gc.type.subheadRegular, c.ink, Modifier.padding(top = 6.dp).testTag(name),
+    )
 }
 
 /** Workouts then meals of one day (the plan cell). A plan day without workouts says "▁ Rust". */
@@ -402,9 +457,9 @@ private fun DayPlan(d: PlanDay, ctx: DayCtx, modifier: Modifier = Modifier) {
         }
         if (ctx.hasPlan && d.workouts.isEmpty()) {
             // The title column, like the workouts' titles (A6).
-            Row(Modifier.heightIn(min = 32.dp).padding(start = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                StairGlyph(PlanText.step(dev.opencoach.mobile.api.PlanIntensity.REST), width = 22.dp, height = 12.dp)
-                Text(" " + PlanText.intensity(dev.opencoach.mobile.api.PlanIntensity.REST, lang), style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
+            Row(Modifier.heightIn(min = 32.dp).padding(start = titleColumn()), verticalAlignment = Alignment.CenterVertically) {
+                MiniStair(PlanText.step(dev.opencoach.mobile.api.PlanIntensity.REST))
+                Text(" " + PlanText.intensity(dev.opencoach.mobile.api.PlanIntensity.REST, lang), style = planTitleStyle(), color = c.ink)
             }
         }
         d.workouts.forEach { w ->
@@ -437,26 +492,28 @@ private fun DayPlan(d: PlanDay, ctx: DayCtx, modifier: Modifier = Modifier) {
             val suffix = " · " + if (m.fixed) dev.opencoach.mobile.text.FixedMealText.note(lang) else lang.plan["mealie.FAILED"]
             val failedSuffix = line.endsWith(suffix)
             val body = line.removeSuffix(suffix).removePrefix(slot)
-            Text(
+            if (Gc.a11y.accessibilitySize) MealParts(line, line, "meal", note = failedSuffix)
+            else Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight(560), color = c.ink2)) { append(slot) }
-                    append(PlanText.nb(body))
-                    if (failedSuffix) withStyle(SpanStyle(color = c.ink3)) { append(suffix) }
+                    append(dotsBound(PlanText.nb(body))) // no line starts with the dot (#312)
+                    if (failedSuffix) withStyle(SpanStyle(color = c.ink3)) { append(dotsBound(suffix)) }
                 },
                 style = Gc.type.subheadRegular, color = c.ink,
-                modifier = Modifier.padding(start = 52.dp, top = 2.dp).heightIn(min = 24.dp),
+                modifier = Modifier.padding(start = titleColumn(), top = 2.dp).heightIn(min = 24.dp),
             )
         }
         // ADR 0022 F25 (D80 section 3): the weigh-in is the day's last line, in the meal-line grammar: label 560 ink2, the rest 400 ink, in the
         // title column, 24 pt min, top 2, not tappable. A missed past day reads like a planned one: no status, no colour, no count. No weight.
         WeighText.weekLine(d.weighIn, lang)?.let { line ->
-            Text(
+            if (Gc.a11y.accessibilitySize) MealParts(line.label + WeighText.SEP + line.rest, line.spoken, WEIGH_LINE_TAG)
+            else Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight(560), color = c.ink2)) { append(line.label) }
                     append(WeighText.SEP + line.rest)
                 },
                 style = Gc.type.subheadRegular, color = c.ink,
-                modifier = Modifier.padding(start = 52.dp, top = 2.dp).heightIn(min = 24.dp).testTag(WEIGH_LINE_TAG).semantics { contentDescription = line.spoken },
+                modifier = Modifier.padding(start = titleColumn(), top = 2.dp).heightIn(min = 24.dp).testTag(WEIGH_LINE_TAG).semantics { contentDescription = line.spoken },
             )
         }
     }
@@ -477,16 +534,21 @@ private fun Ledger(
     val ctx = DayCtx(week, hours, linked, hasPlan, today, open, showWhy, plan, coach, nav)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val strip = ((maxWidth - 128.dp - 56.dp) * 0.42f).coerceIn(240.dp, 400.dp)
+        // At an accessibility size the 128 pt day column was a column of one word ("Vandaag" in three pieces): the day stands above its strip and plan (#327).
+        val ax = Gc.a11y.accessibilitySize
         Column {
-            if (linked) Row(Modifier.fillMaxWidth()) {
+            if (linked && !ax) Row(Modifier.fillMaxWidth()) {
                 Spacer(Modifier.width(128.dp + 28.dp))
                 Box(Modifier.width(strip)) { StripAxis(hours) }
             }
             week.days.forEachIndexed { i, d ->
                 if (i > 0) Hairline()
                 val isToday = d.date == today
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.width(128.dp).semantics(mergeDescendants = true) { contentDescription = PlanText.daySpoken(d, today, linked, lang) }) {
+                val energy = if (isToday || d.allDayBusy) null else PlanText.energyWord(d, lang)
+                // The energy word stands on this cell only, so it joins the day's sentence here.
+                val spoken = PlanText.daySpoken(d, today, linked, lang) + energy?.let { " ${it.replaceFirstChar(Char::uppercaseChar)}." }.orEmpty()
+                val dayCell: @Composable (Modifier) -> Unit = { m ->
+                    Column(m.spokenOnce(spoken)) {
                         Text(PlanText.dayShort(d.date, lang), style = Gc.type.subhead.copy(fontWeight = FontWeight(if (isToday) 720 else 640)), color = c.ink)
                         when {
                             isToday -> {
@@ -494,9 +556,21 @@ private fun Ledger(
                                 CallWord(d)
                             }
                             d.allDayBusy -> Text(lang.plan["busy.allDay"], style = Gc.type.footnote, color = c.ink2)
-                            else -> PlanText.energyWord(d, lang)?.let { Text(it, style = Gc.type.footnote, color = c.ink2) }
+                            else -> energy?.let { Text(it, style = Gc.type.footnote, color = c.ink2) }
                         }
                     }
+                }
+                if (ax) Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dayCell(Modifier.fillMaxWidth())
+                    if (linked) Box(Modifier.widthIn(max = 400.dp).fillMaxWidth()) {
+                        Column {
+                            if (i == 0) StripAxis(hours)
+                            DayStrip(d, hours, if (isToday) plan.nowMinute() else null, Modifier.padding(top = if (i == 0) 4.dp else 0.dp))
+                        }
+                    }
+                    DayPlan(d, ctx)
+                } else Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.Top) {
+                    dayCell(Modifier.width(128.dp))
                     if (linked) Box(Modifier.width(strip).padding(top = 2.dp)) { DayStrip(d, hours, if (isToday) plan.nowMinute() else null) }
                     Box(Modifier.weight(1f)) { DayPlan(d, ctx) }
                 }

@@ -1,11 +1,12 @@
 package dev.opencoach.app.config
 
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.fitness.WeekVerdictService
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.StrengthAdviceStateRepository
-import dev.opencoach.core.port.StrengthPinRepository
-import dev.opencoach.core.port.StrengthQueries
-import dev.opencoach.core.port.StrengthSettingsRepository
+import dev.opencoach.core.body.port.BodyLogRepository
+import dev.opencoach.core.strength.port.StrengthAdviceStateRepository
+import dev.opencoach.core.strength.port.StrengthPinRepository
+import dev.opencoach.core.strength.port.StrengthQueries
+import dev.opencoach.core.strength.port.StrengthSettingsRepository
 import dev.opencoach.core.strength.HoldRule
 import dev.opencoach.core.strength.StrengthService
 import org.springframework.context.annotation.Bean

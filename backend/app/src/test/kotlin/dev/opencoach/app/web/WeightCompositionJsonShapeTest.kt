@@ -173,8 +173,8 @@ class WeightCompositionJsonShapeTest {
         val node = json.readTree(body(garmin(gainMixed), WeightDirection.LOSE))
 
         assertThat(node.propertyNames().asSequence().toList()).containsExactly(
-            "latestKg", "latestDate", "avg7Kg", "changePerWeekKg", "noTrend", "goalKg", "goalSource", "garminGoalKg", "points", "canEnter",
-            "composition",
+            "latestKg", "latestDate", "avg7Kg", "changePerWeekKg", "noTrend", "goalKg", "goalSource", "garminGoalKg", "toGoalKg", "goalReached", "points",
+            "canEnter", "composition",
         )
         assertThat(node.get("composition").propertyNames().asSequence().toList()).containsExactly(
             "latestDate", "fatKg", "fatPct", "muscleKg", "fatChangePerWeekKg", "muscleChangePerWeekKg", "verdict", "course",

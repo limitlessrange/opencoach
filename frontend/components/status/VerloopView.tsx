@@ -7,8 +7,10 @@ import { PageError, PageLoading } from "@/components/home/PageState";
 import { useNog, useModeOf } from "@/components/nogarmin/useNog";
 import { MetricMark } from "@/components/v2/Marks";
 import { getHistory, type History, type Status, type ThenVsNow } from "@/lib/api";
+import { nb } from "@/lib/food";
 import { DASH, formatNumber } from "@/lib/format";
 import { loadError } from "@/lib/errors";
+import { rangeLabel } from "@/lib/planWeek";
 import { hm, isoWeek, shortDate, sport, sportLines, weekdayShort } from "@/lib/status";
 import { weekWord } from "@/lib/week";
 import { SHAPE, type MetricId } from "@/lib/v2";
@@ -117,7 +119,8 @@ function Slope({ s }: { s: Status }) {
     <section aria-labelledby="v3-slope-h">
       <h2 id="v3-slope-h" className="v4-sec">
         <span>
-          <b className="v4-sec-b">{t.verloop.slope}</b> · {t.verloop.slopeMean}
+          <b className="v4-sec-b">{t.verloop.slope}</b>
+          {nb(` · ${t.verloop.slopeMean}`)}
         </span>
       </h2>
       <div className="v3-panel v4-slope" role="table" aria-label={t.verloop.slopeA11y}>
@@ -182,7 +185,8 @@ function Weeks({ s, sportsOnly = false, emptyWord }: { s: Status; sportsOnly?: b
           <b className="v4-sec-b">{t.verloop.weeks}</b>
         ) : (
           <span>
-            <b className="v4-sec-b">{t.verloop.weeks}</b> · {t.verloop.weeksSub}
+            <b className="v4-sec-b">{t.verloop.weeks}</b>
+            {nb(` · ${t.verloop.weeksSub}`)}
           </span>
         )}
       </h2>
@@ -194,10 +198,8 @@ function Weeks({ s, sportsOnly = false, emptyWord }: { s: Status; sportsOnly?: b
           <li key={w.from}>
             <div>
               <span className="v3-wk">
-                {i === 0 ? t.verloop.thisWeek : i === 1 ? t.verloop.lastWeek : t.verloop.weekN(isoWeek(w.from))}{" "}
-                <span>
-                  · {shortDate(w.from, w.from.slice(5, 7) !== w.to.slice(5, 7))} – {shortDate(w.to)}
-                </span>
+                {i === 0 ? t.verloop.thisWeek : i === 1 ? t.verloop.lastWeek : t.verloop.weekN(isoWeek(w.from))}
+                <span>{nb(` · ${rangeLabel(w.from, w.to)}`)}</span>
               </span>
               {!sportsOnly && (
               <span className="v4-wword" data-tone={word.tone}>

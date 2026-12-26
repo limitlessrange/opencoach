@@ -7,7 +7,7 @@ import dev.opencoach.app.auth.ClientType
 import dev.opencoach.app.auth.CurrentUser
 import dev.opencoach.app.auth.Role
 import dev.opencoach.app.persistence.JdbcFeedbackRepository
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.NoOwnerScope
 import dev.opencoach.app.support.PostgresTestContainer

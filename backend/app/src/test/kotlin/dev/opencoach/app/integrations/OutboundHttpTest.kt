@@ -19,6 +19,9 @@ import org.springframework.transaction.IllegalTransactionStateException
 import java.net.InetAddress
 import java.net.URI
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 
 /** ADR 0021 section 6.1: 15 s (here shorter), 5 MB (here smaller), no cross-host redirect, no link-local host. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -209,6 +212,135 @@ class OutboundHttpTest {
         assertThatThrownBy { transactionsWithoutDatabase().execute { http.send("GET", uri("/ok")) } }.isInstanceOf(IllegalTransactionStateException::class.java)
 
         assertThat(server.allServeEvents).isEmpty()
+    }
+
+    // ------------------------------------------------------------------------------------------------ ADR 0048 R5: the name lookup counts in the deadline
+
+    /** A lookup the JDK could not interrupt either: it holds until [release], on whatever thread runs it. [loopbackFirst] answers that many calls at once. */
+    private class StuckLookup(private val loopbackFirst: Int = 0, private val linkLocalAfter: Boolean = false) {
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val threads = CopyOnWriteArrayList<Thread>()
+
+        fun resolve(host: String): List<InetAddress> {
+            val call = calls.incrementAndGet()
+            threads += Thread.currentThread()
+            if (call <= loopbackFirst) return listOf(InetAddress.getLoopbackAddress())
+            if (linkLocalAfter) return listOf(InetAddress.getByAddress(host, byteArrayOf(169.toByte(), 254.toByte(), 169.toByte(), 254.toByte())))
+            release.await()
+            return listOf(InetAddress.getLoopbackAddress())
+        }
+    }
+
+    private fun elapsed(since: Long): Duration = Duration.ofNanos(System.nanoTime() - since)
+
+    @Test
+    fun `a name lookup that never answers ends at the deadline as UNREACHABLE and is left behind, for get and for send`() {
+        val lookup = StuckLookup()
+        val stuck = OutboundHttp(timeout = Duration.ofMillis(500), maxBodyBytes = 1024, resolve = lookup::resolve)
+        try {
+            for (call in listOf({ stuck.get(uri("/ok"), emptyMap(), anyScheme) }, { stuck.send("GET", uri("/ok")) })) {
+                val started = System.nanoTime()
+
+                assertThat(kindOf(call)).isEqualTo(OutboundException.Kind.UNREACHABLE)
+
+                assertThat(elapsed(started)).describedAs("ends at the deadline, not when the lookup answers").isBetween(Duration.ofMillis(400), Duration.ofMillis(2000))
+            }
+            assertThat(lookup.threads).describedAs("each lookup ran on a thread of its own").hasSize(2).doesNotContain(Thread.currentThread())
+            assertThat(lookup.threads).allSatisfy { assertThat(it.isAlive).describedAs("left behind, still waiting").isTrue(); assertThat(it.isDaemon).isTrue() }
+        } finally {
+            lookup.release.countDown()
+        }
+        lookup.threads.forEach { it.join(2000) }
+        assertThat(lookup.threads).noneMatch { it.isAlive }
+    }
+
+    @Test
+    fun `the lookup of isRefusedHost ends at the deadline too, and does not refuse`() {
+        val lookup = StuckLookup()
+        val stuck = OutboundHttp(timeout = Duration.ofMillis(500), resolve = lookup::resolve)
+        try {
+            val started = System.nanoTime()
+
+            assertThat(stuck.isRefusedHost("slow.example")).isFalse()
+
+            assertThat(elapsed(started)).isBetween(Duration.ofMillis(400), Duration.ofMillis(2000))
+        } finally {
+            lookup.release.countDown()
+        }
+    }
+
+    @Test
+    fun `addressesOf answers every address of a name once, and null for a name that does not resolve or does not answer in time (R34)`() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val two = OutboundHttp(resolve = { host ->
+            calls.incrementAndGet()
+            if (host == "two.example") listOf(java.net.InetAddress.getByName("10.0.0.1"), java.net.InetAddress.getByName("93.184.216.34")) else throw java.net.UnknownHostException()
+        })
+        assertThat(two.addressesOf("two.example")?.map { it.hostAddress }).containsExactly("10.0.0.1", "93.184.216.34")
+        assertThat(calls.get()).describedAs("one lookup").isEqualTo(1)
+        assertThat(two.addressesOf("nothing.example")).isNull()
+
+        val lookup = StuckLookup()
+        val stuck = OutboundHttp(timeout = Duration.ofMillis(300), resolve = lookup::resolve)
+        try {
+            assertThat(stuck.addressesOf("slow.example")).isNull()
+        } finally {
+            lookup.release.countDown()
+        }
+    }
+
+    @Test
+    fun `an interrupt during the name lookup is INTERRUPTED and the flag stays set`() {
+        val lookup = StuckLookup()
+        val stuck = OutboundHttp(timeout = Duration.ofSeconds(10), resolve = lookup::resolve)
+        val interrupter = Thread.currentThread()
+        val timer = java.util.Timer(true).also { it.schedule(object : java.util.TimerTask() { override fun run() = interrupter.interrupt() }, 200) }
+        try {
+            val started = System.nanoTime()
+
+            assertThat(kindOf { stuck.get(uri("/ok"), emptyMap(), anyScheme) }).isEqualTo(OutboundException.Kind.INTERRUPTED)
+
+            assertThat(Thread.interrupted()).describedAs("the flag is kept for the caller").isTrue()
+            assertThat(elapsed(started)).isLessThan(Duration.ofSeconds(3))
+        } finally {
+            timer.cancel()
+            Thread.interrupted()
+            lookup.release.countDown()
+        }
+    }
+
+    @Test
+    fun `the lookup of a redirect hop shares the one deadline of the call`() {
+        // Hop 0 answers after 700 ms and redirects; the lookup of hop 1 never answers. A fresh deadline per hop would end at 700 + 1500 ms.
+        server.stubFor(get(urlPathEqualTo("/hop0")).willReturn(aResponse().withFixedDelay(700).withStatus(302).withHeader("Location", "/hop1")))
+        server.stubFor(get(urlPathEqualTo("/hop1")).willReturn(aResponse().withBody("end")))
+        val lookup = StuckLookup(loopbackFirst = 1)
+        val stuck = OutboundHttp(timeout = Duration.ofMillis(1500), resolve = lookup::resolve)
+        try {
+            val started = System.nanoTime()
+
+            assertThat(kindOf { stuck.get(uri("/hop0"), emptyMap(), anyScheme) }).isEqualTo(OutboundException.Kind.UNREACHABLE)
+
+            assertThat(elapsed(started)).isBetween(Duration.ofMillis(1300), Duration.ofMillis(2200))
+            assertThat(lookup.calls.get()).describedAs("hop 0 and hop 1 were looked up").isEqualTo(2)
+            server.verify(0, getRequestedFor(urlPathEqualTo("/hop1")))
+        } finally {
+            lookup.release.countDown()
+        }
+    }
+
+    @Test
+    fun `a redirect hop whose name resolves to a link-local address is refused before it is requested`() {
+        server.stubFor(get(urlPathEqualTo("/hop0")).willReturn(aResponse().withStatus(302).withHeader("Location", "/hop1")))
+        server.stubFor(get(urlPathEqualTo("/hop1")).willReturn(aResponse().withBody("must not be fetched")))
+        val lookup = StuckLookup(loopbackFirst = 1, linkLocalAfter = true)
+        val rebinding = OutboundHttp(timeout = Duration.ofSeconds(5), resolve = lookup::resolve)
+
+        assertThat(kindOf { rebinding.get(uri("/hop0"), emptyMap(), anyScheme) }).isEqualTo(OutboundException.Kind.REFUSED)
+
+        server.verify(1, getRequestedFor(urlPathEqualTo("/hop0")))
+        server.verify(0, getRequestedFor(urlPathEqualTo("/hop1")))
     }
 
     @Test

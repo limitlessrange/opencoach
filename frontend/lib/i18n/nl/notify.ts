@@ -14,7 +14,6 @@ export const notify = {
     "notify.resume": "Hervatten",
     "notify.allOff": "Alles uit",
     "notify.allOn": "Alles weer aan",
-    "notify.app.hint": "Deze app kan nog geen meldingen ontvangen. Zet ze aan in de web-app op je beginscherm.",
     "notify.here.title": "Op dit apparaat",
     "notify.enable.intro": "Hooguit {n} per dag en nooit in je stille uren.",
     "notify.enable": "Meldingen aanzetten",

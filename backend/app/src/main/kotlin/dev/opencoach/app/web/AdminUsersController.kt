@@ -49,6 +49,7 @@ data class AdminUserResponse(
     val hasGarminKey: Boolean,
     val lastSyncAt: Instant?,
     val mustChangePassword: Boolean,
+    val secondFactor: Boolean,
 )
 
 /**
@@ -92,6 +93,14 @@ class AdminUsersController(
     fun delete(@PathVariable id: String, http: HttpServletRequest): ResponseEntity<Void> {
         val actor = requireAdmin(http)
         service.delete(actor, userId(id))
+        return ResponseEntity.noContent().build()
+    }
+
+    /** ADR 0049 section 3.5: same order as the delete (auth, admin, unknown id 404, own row 409); 204 also when the person had none. */
+    @DeleteMapping("/{id}/second-factor")
+    fun resetSecondFactor(@PathVariable id: String, http: HttpServletRequest): ResponseEntity<Void> {
+        val actor = requireAdmin(http)
+        service.resetSecondFactor(actor, userId(id))
         return ResponseEntity.noContent().build()
     }
 
@@ -143,5 +152,6 @@ class AdminUsersController(
         hasGarminKey = hasGarminKey,
         lastSyncAt = lastSyncAt,
         mustChangePassword = mustChangePassword,
+        secondFactor = secondFactor,
     )
 }

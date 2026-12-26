@@ -5,8 +5,8 @@ export const settings = {
   retry: "Probeer opnieuw",
   note: { ok: "Gelukt:", warn: "Let op:", error: "Probleem:" },
   confirmWord: "Bevestig:",
-  unreachable: "Kan de backend niet bereiken. Draait die wel?",
-  unreachableLong: "Kan de backend nu niet bereiken. Controleer of die draait en laad de pagina opnieuw.",
+  unreachable: "Kan de server niet bereiken. Probeer het zo nog eens.",
+  unreachableLong: "Kan de server niet bereiken. Probeer het zo nog eens.",
   somethingWrong: "Er ging iets mis. Probeer het zo nog eens.",
   // ADR 0028 item 9: the app's group words, verbatim (V4Dict `data`, redesign `settings.adminGroup`, SettingsDict `about`...
   // `privacy`). Account, Coach, Koppelingen and Taal reuse auth.account.title, week `settings.coach`/`settings.links`,

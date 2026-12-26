@@ -1,28 +1,29 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.config.UserScopeConfiguration
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.PLAN_TABLES
 import dev.opencoach.app.support.PostgresTestContainer
 import dev.opencoach.app.support.TestDatabase
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.CoachProfile
-import dev.opencoach.core.planner.FallbackReason
-import dev.opencoach.core.planner.FixedSession
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.MealieSync
-import dev.opencoach.core.planner.OneVoiceKind
-import dev.opencoach.core.planner.PlanContent
-import dev.opencoach.core.planner.PlanMeal
-import dev.opencoach.core.planner.PlanSource
-import dev.opencoach.core.planner.PlanStatus
-import dev.opencoach.core.planner.PlanWorkout
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.planner.Proposal
-import dev.opencoach.core.planner.ProposalChange
-import dev.opencoach.core.planner.ProposalStatus
-import dev.opencoach.core.planner.ProposalTrigger
-import dev.opencoach.core.planner.WorkoutStatus
-import dev.opencoach.core.port.MealSlot
+import dev.opencoach.core.profile.CoachProfile
+import dev.opencoach.core.plan.FallbackReason
+import dev.opencoach.core.profile.FixedSession
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.MealieSync
+import dev.opencoach.core.plan.OneVoiceKind
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanMeal
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanStatus
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.Proposal
+import dev.opencoach.core.plan.ProposalChange
+import dev.opencoach.core.plan.ProposalStatus
+import dev.opencoach.core.plan.ProposalTrigger
+import dev.opencoach.core.plan.WorkoutStatus
+import dev.opencoach.core.plan.MealSlot
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -277,7 +278,7 @@ class PlanTablesTest @Autowired constructor(
             }
             plans.setWorkoutStatus(UserId(a), w.id, WorkoutStatus.DONE)
             assertThat(plans.workout(UserId(a), w.id)).isEqualTo(
-                dev.opencoach.core.port.StoredWorkout(w.copy(status = WorkoutStatus.DONE, statusManual = true), id, PlanStatus.DRAFT),
+                dev.opencoach.core.planner.port.StoredWorkout(w.copy(status = WorkoutStatus.DONE, statusManual = true), id, PlanStatus.DRAFT),
             )
         }
         val withMeal = draft(b)

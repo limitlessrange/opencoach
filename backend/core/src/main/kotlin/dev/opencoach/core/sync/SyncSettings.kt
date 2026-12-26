@@ -1,5 +1,6 @@
 package dev.opencoach.core.sync
 
+import dev.opencoach.core.sync.port.FailedRetryRule
 import java.time.Duration
 import java.time.LocalTime
 import java.time.ZoneId
@@ -77,6 +78,12 @@ data class SyncSettings(
     val maxActivityEnrichmentsPerRun: Int = 50,
     /** Failed attempts before an activity's detail, or its FIT file, is marked FAILED (counted separately). */
     val maxActivityEnrichmentAttempts: Int = 3,
+    /** ADR 0048 R41: attempts at a day Garmin refuses before that day no longer fails its stream. */
+    val maxRefusedDayAttempts: Int = 3,
+    /** ADR 0048 R41: a run stops walking after this many refused days that were not known yet; bounds the calls into an outage. */
+    val maxNewlyRefusedDaysPerRun: Int = 5,
+    /** ADR 0048 R38: how a FAILED detail or file is tried again, and (R41) a day that was given up on. */
+    val failedRetry: FailedRetryRule = FailedRetryRule(),
     /** Max stored FIT files re-decoded for their route per run (ADR 0009 §6); no Garmin call. */
     val maxRouteDecodesPerRun: Int = 200,
     /** Max stored FIT files re-decoded for their sets and workout per run (ADR 0015 section 3); no Garmin call. */
@@ -102,6 +109,7 @@ data class SyncSettings(
         // At least one day: the zone of `today` can differ from the zone Garmin used for its calendar dates.
         require(overlapDays >= 1) { "overlapDays must be at least 1" }
         require(activityPageSize in 1..1000 && maxActivityEnrichmentsPerRun >= 0 && maxActivityEnrichmentAttempts >= 1)
+        require(maxRefusedDayAttempts >= 1 && maxNewlyRefusedDaysPerRun >= 1)
         require(maxRouteDecodesPerRun >= 0 && maxStrengthDecodesPerRun >= 0)
     }
 }

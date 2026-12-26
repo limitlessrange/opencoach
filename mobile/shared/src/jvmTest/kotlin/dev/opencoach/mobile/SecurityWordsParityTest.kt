@@ -33,9 +33,9 @@ class SecurityWordsParityTest {
     }
 
     @Test
-    fun `the words table of ADR 0046 is found and has its 23 rows`() {
+    fun `the words table of ADR 0046 is found and has its 32 rows`() {
         val rows = adrRows()
-        assertEquals(23, rows.size, "rows read: ${rows.keys}")
+        assertEquals(32, rows.size, "rows read: ${rows.keys}")
         assertTrue(rows.containsKey("security.title") && rows.containsKey("security.version.text"), "the first and the last row must be read")
     }
 

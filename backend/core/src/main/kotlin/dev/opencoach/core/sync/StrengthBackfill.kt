@@ -1,14 +1,14 @@
 package dev.opencoach.core.sync
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.StrengthBackfillRepository
-import dev.opencoach.core.port.StrengthDecoder
 import dev.opencoach.core.strength.StrengthStatus
+import dev.opencoach.core.sync.port.StrengthBackfillRepository
+import dev.opencoach.core.sync.port.StrengthDecoder
 import org.slf4j.LoggerFactory
 
 /**
  * Decodes the sets and the Garmin workout of stored FIT files whose strength status is still PENDING (ADR 0015 section
- * 3), at most `maxStrengthDecodesPerRun` per run. No sets and no steps is NONE; a decode error is FAILED and never
+ * 3), at most `maxStrengthDecodesPerRun` per run. No sets and no step with an exercise category is NONE (ADR 0048 R9); a decode error is FAILED and never
  * retried (the bytes will not change). No Garmin call. Only the activity id is logged.
  */
 internal class StrengthBackfill(
@@ -23,10 +23,8 @@ internal class StrengthBackfill(
             // Up to maxStrengthDecodesPerRun CPU-bound decodes: do not delay a shutdown.
             if (Thread.currentThread().isInterrupted) break
             val fit = repository.fitBytes(userId, id)
-            if (fit == null) {
-                repository.markStrength(userId, id, StrengthStatus.FAILED)
-                continue
-            }
+            // ADR 0046 section 2.1: a file the server no longer has is no failure; the status and the sets stay as they are.
+            if (fit == null) continue
             val session = try {
                 decoder.decode(fit)
             } catch (e: Exception) {
@@ -36,7 +34,8 @@ internal class StrengthBackfill(
                 continue
             }
             try {
-                if (session.sets.isEmpty() && session.steps.isEmpty()) {
+                // ADR 0048 R9: steps without any category and no sets (a run with intervals) are no strength: NONE, final.
+                if (!session.isStrength) {
                     repository.markStrength(userId, id, StrengthStatus.NONE)
                 } else {
                     repository.saveStrength(userId, id, session)

@@ -4,6 +4,9 @@ import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.manual.FakeManualWorkouts
 import dev.opencoach.core.model.UserId
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.IsoWeeks
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.core.weight.WeightService
 import dev.opencoach.core.weight.port.WeightQueries
 import dev.opencoach.core.weight.port.WeightReading

@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import dev.opencoach.mobile.i18n.Lang
 import dev.opencoach.mobile.settings.AppSettings
 import dev.opencoach.mobile.state.AuthState
 import dev.opencoach.mobile.state.LoadState
+import dev.opencoach.mobile.ui.components.BackLabel
 import dev.opencoach.mobile.ui.components.GcScaffold
 import dev.opencoach.mobile.ui.components.NavItem
 import dev.opencoach.mobile.ui.components.TabBarClearance
@@ -60,7 +62,7 @@ import dev.opencoach.mobile.ui.theme.Gc
 import dev.opencoach.mobile.ui.theme.GcTheme
 import dev.opencoach.mobile.ui.theme.PlatformA11y
 import dev.opencoach.mobile.ui.theme.theme
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 
 /**
  * The five tabs, fixed and never disabled (ADR 0024 §4.2: Vandaag · Coach · Eten · Week · Verloop; five, so the iPhone never
@@ -110,20 +112,14 @@ private fun PushedPage(backLabel: String, title: String, onBack: () -> Unit, con
         // Design pass S10: at an accessibility size the back link and the title would overlap ("‹ Va/Gewicht"): they stack.
         if (Gc.a11y.accessibilitySize) {
             Column(Modifier.fillMaxWidth().padding(horizontal = Gc.spacing.gutter)) {
-                Row(Modifier.heightIn(min = 44.dp).gcClickable(onClick = onBack), verticalAlignment = Alignment.CenterVertically) {
-                    Text("‹ ", style = Gc.type.title3, color = Gc.colors.ink)
-                    Text(backLabel, style = Gc.type.body, color = Gc.colors.ink)
-                }
+                BackLabel(backLabel, onBack)
                 Text(title, style = Gc.type.takeaway, color = Gc.colors.ink)
             }
             androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { content() }
             return@Column
         }
         androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = Gc.spacing.gutter)) {
-            Row(Modifier.align(Alignment.CenterStart).heightIn(min = 44.dp).gcClickable(onClick = onBack), verticalAlignment = Alignment.CenterVertically) {
-                Text("‹ ", style = Gc.type.title3, color = Gc.colors.ink)
-                Text(backLabel, style = Gc.type.body, color = Gc.colors.ink)
-            }
+            BackLabel(backLabel, onBack, Modifier.align(Alignment.CenterStart))
             Text(title, style = Gc.type.takeaway, color = Gc.colors.ink, modifier = Modifier.align(Alignment.Center))
         }
         androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { content() }

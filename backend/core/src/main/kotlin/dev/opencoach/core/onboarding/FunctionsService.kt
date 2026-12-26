@@ -3,15 +3,14 @@ package dev.opencoach.core.onboarding
 import dev.opencoach.core.energy.ConsentState
 import dev.opencoach.core.energy.EnergyConsent
 import dev.opencoach.core.energy.EnergyConsentRequiredException
+import dev.opencoach.core.energy.port.EnergySettingsQueries
 import dev.opencoach.core.garmin.GarminConnectedException
 import dev.opencoach.core.garmin.GarminMode
 import dev.opencoach.core.garmin.GarminModes
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.CoachProfileRepository
-import dev.opencoach.core.port.EnergySettingsRepository
-import dev.opencoach.core.port.FunctionsRepository
-import dev.opencoach.core.port.OnboardingRepository
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.onboarding.port.FunctionsRepository
+import dev.opencoach.core.onboarding.port.OnboardingRepository
+import dev.opencoach.core.shared.TransactionRunner
 import java.time.Clock
 
 /** Why a switch shows as it does (ADR 0033 section 3.6); [n] is the count of the codes that carry one. */
@@ -51,8 +50,8 @@ class FunctionsService(
     private val functions: FunctionsRepository,
     private val onboarding: OnboardingRepository,
     private val modes: GarminModes,
-    private val coachProfiles: CoachProfileRepository,
-    private val energySettings: EnergySettingsRepository,
+    private val coach: CoachSwitch,
+    private val energySettings: EnergySettingsQueries,
     private val defaults: FunctionDefaults,
     private val transactions: TransactionRunner,
     private val clock: Clock,
@@ -113,7 +112,7 @@ class FunctionsService(
         val live = defaults.compute(userId)
         val active = stored?.active ?: live.active
         val from = stored?.defaultsFrom ?: live.from
-        val coachOn = coachProfiles.find(userId)?.enabled ?: false
+        val coachOn = coach.coachOn(userId)
         val week = FunctionState(active.week, null)
         val food = FunctionState(
             active.food,

@@ -10,9 +10,9 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.jsonPrimitive
 
-// Push notifications v1 (ADR 0031 section 6): the settings, the devices and the per-workout feel. The app never subscribes (free Apple team,
-// no APNs): it edits the settings, lists the devices the web registered, and answers "Hoe ging het?". Mirrors the ADR table; unknown enum
-// values decode to UNKNOWN.
+// Push notifications v1 (ADR 0031 section 6): the settings, the devices and the per-workout feel. The app edits the settings, lists the devices (the web's
+// and its own, ADR 0050), registers this phone through the relay when the person turns notifications on, and answers "Hoe ging het?".
+// Mirrors the ADR table; unknown enum values decode to UNKNOWN.
 
 /** How often the weigh-in reminder comes (T2). `OFF` turns T2 off. */
 @Serializable(with = WeighCadence.S::class)
@@ -84,6 +84,23 @@ data class NotificationDevice(
     val lastSuccessAt: String? = null,
     val lastFailureAt: String? = null,
 )
+
+/** `GET /api/notifications/app-push` (ADR 0050 P6): where this server's app notifications go (`https://push.opencoach.nl`); null = this server has them off. 404 = an older server. */
+@Serializable
+data class AppPushInfo(val relay: String? = null)
+
+/** The keys of `POST /api/notifications/devices` (ADR 0050 P6): the device's public key and secret, base64url. */
+@Serializable
+data class SubscribeKeys(val p256dh: String, val auth: String) {
+    override fun toString(): String = "SubscribeKeys(p256dh=***, auth=***)"
+}
+
+/** `POST /api/notifications/devices` (ADR 0050 P6): `{endpoint, keys: {p256dh, auth}, label, language}`; the answer is the device (as in the list). */
+@Serializable
+data class SubscribeInput(val endpoint: String, val keys: SubscribeKeys, val label: String, val language: String) {
+    /** The endpoint holds the Apple token of this phone (`<relay>/v1/push/<token>`): never printed. */
+    override fun toString(): String = "SubscribeInput(endpoint=***, keys=$keys, label=$label, language=$language)"
+}
 
 /** `POST /api/notifications/devices/{id}/test`: sent now, ignoring quiet hours and the cap; `status` and `reason` as the push service answered. */
 @Serializable

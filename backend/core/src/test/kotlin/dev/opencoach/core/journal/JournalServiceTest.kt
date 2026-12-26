@@ -6,7 +6,7 @@ import dev.opencoach.core.model.BodyPart
 import dev.opencoach.core.owner.*
 import dev.opencoach.core.insights.FakeInsightsQueries
 import dev.opencoach.core.journal.port.HeartRateSample
-import dev.opencoach.core.insights.port.InsightSession
+import dev.opencoach.core.effect.port.InsightSession
 import dev.opencoach.core.journal.port.JournalQueries
 import dev.opencoach.core.journal.port.StoredBbEvent
 import org.assertj.core.api.Assertions.assertThat

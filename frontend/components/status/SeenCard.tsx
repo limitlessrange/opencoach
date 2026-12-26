@@ -4,7 +4,8 @@ import { useT } from "@/components/i18n/LangProvider";
 import { MetricMark } from "@/components/v2/Marks";
 import { halfBand } from "@/components/v2/EffectStrip";
 import type { Status } from "@/lib/api";
-import { effectWord, findingText, formatEffectDelta, metaText, typeName } from "@/lib/insights";
+import { nb } from "@/lib/food";
+import { countText, effectWord, findingText, formatEffectDelta, typeName } from "@/lib/insights";
 import { effectMetricId, SHAPE } from "@/lib/v2";
 
 type Effect = NonNullable<Status["effectOfTheDay"]>;
@@ -80,10 +81,7 @@ export function SeenCard({ effect }: { effect: Status["effectOfTheDay"] }) {
             ))}
           </div>
         </div>
-        <p className="v3-seen-meta">
-          {word && <>{word} · </>}
-          {metaText(card)}
-        </p>
+        <p className="v3-seen-meta">{nb([word, countText(card)].filter(Boolean).join(" · "))}</p>
       </div>
     </section>
   );

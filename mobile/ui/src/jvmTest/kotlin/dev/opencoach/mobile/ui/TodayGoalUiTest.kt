@@ -26,6 +26,7 @@ import dev.opencoach.mobile.ui.screens.today.TodayScreen
 import dev.opencoach.mobile.ui.screens.today.TodayTags
 import dev.opencoach.mobile.ui.snapshot.Snapshots
 import dev.opencoach.mobile.ui.theme.GcTheme
+import dev.opencoach.mobile.ui.theme.PlatformA11y
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,7 +51,7 @@ class TodayGoalUiTest {
     }
 
     /** Vandaag in the shell's hosting (a [NativeNav]), [height] points tall; [block] gets the host to look into the stores. */
-    private fun page(settings: AppSettings, profile: String? = lose, height: Int = 2600, initialScroll: Int = 0, profileGate: CompletableDeferred<Unit>? = null, block: ComposeUiTest.(() -> AppHost) -> Unit) =
+    private fun page(settings: AppSettings, profile: String? = lose, height: Int = 2600, initialScroll: Int = 0, profileGate: CompletableDeferred<Unit>? = null, a11y: PlatformA11y? = null, block: ComposeUiTest.(() -> AppHost) -> Unit) =
         runDesktopComposeUiTest(393, height) {
             var hostRef: AppHost? = null
             setContent {
@@ -60,7 +61,7 @@ class TodayGoalUiTest {
                     val api = OpenCoachApi("http://fixtures", Snapshots.fixtureClient("status", week = "adr20-status-early-watch", routes = routes, gates = profileGate?.let { mapOf("/api/coach/profile" to it) } ?: emptyMap()))
                     AppHost(settings, { api }, scope, todayDate = { "2026-12-01" }, minuteOfDay = { 12 * 60 }).also { hostRef = it }
                 }
-                GcTheme(regular = false, darkOverride = false) {
+                GcTheme(regular = false, darkOverride = false, a11yOverride = a11y) {
                     CompositionLocalProvider(
                         LocalLang provides Lang.NL,
                         LocalNativeNav provides NativeNav({ _, _ -> }, {}),
@@ -171,6 +172,45 @@ class TodayGoalUiTest {
         }
         page(settings(store = store)) { assertFalse(has(TodayTags.MORE_BODY), "remembered closed") }
     }
+
+    // #212: the row is the last thing on the page: what it opened stood under the tab bar and the tap seemed to do nothing.
+    @Test
+    fun `a tap that opens brings the answers into view and keeps the row on the page`() {
+        val store = InMemoryStore()
+        val bar = 99f
+        page(settings(store = store), height = 760) {
+            onNodeWithTag(TodayTags.MORE, useUnmergedTree = true).performScrollTo()
+            // The row where a thumb finds it: at the foot of the page, just above the tab bar.
+            waitForIdle()
+            val before = top(TodayTags.MORE)
+            assertTrue(before > 400f, "the row starts low on the page: $before")
+            onNodeWithTag(TodayTags.MORE, useUnmergedTree = true).performClick()
+            waitUntil(timeoutMillis = 10_000) { has(TodayTags.MORE_BODY) }
+            waitForIdle()
+            val row = top(TodayTags.MORE)
+            assertTrue(row >= 0f, "the row stays on the page: $row")
+            assertTrue(row < before - 100f, "the page moved up: from $before to $row")
+            assertTrue(top(TodayTags.MORE_BODY) < 760 - bar - 200, "a good part of the answers shows: from ${top(TodayTags.MORE_BODY)}")
+            // Closing it moves nothing by itself, and a remembered open row does not move the page when it is drawn.
+        }
+        page(settings(store = store), height = 760) {
+            assertTrue(has(TodayTags.MORE_BODY), "remembered open")
+            assertTrue(top(TodayTags.DATE) >= 0f, "the page starts at its top: ${top(TodayTags.DATE)}")
+        }
+    }
+
+    /** At large text the row itself comes to the top of the page (the rule of the spots), also with reduced motion. */
+    @Test
+    fun `at large text with reduced motion a tap that opens brings the row to the top`() =
+        page(settings(), height = 760, a11y = PlatformA11y.Ax5.copy(reduceMotion = true)) {
+            onNodeWithTag(TodayTags.MORE, useUnmergedTree = true).performScrollTo()
+            waitForIdle()
+            assertTrue(top(TodayTags.MORE) > 100f, "the row starts lower: ${top(TodayTags.MORE)}")
+            onNodeWithTag(TodayTags.MORE, useUnmergedTree = true).performClick()
+            waitUntil(timeoutMillis = 10_000) { has(TodayTags.MORE_BODY) }
+            waitForIdle()
+            assertEquals(8f, top(TodayTags.MORE), 1f)
+        }
 
     @Test
     fun `the open spots stay visible while the disclosure is closed`() = page(settings()) {

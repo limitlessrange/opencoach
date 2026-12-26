@@ -1,4 +1,4 @@
-{ "latestKg": 84.2, "latestDate": "2026-11-28", "avg7Kg": 84.5, "changePerWeekKg": -0.4, "goalKg": 80.0, "goalSource": "GARMIN",
+{ "latestKg": 84.2, "latestDate": "2026-11-28", "avg7Kg": 84.5, "changePerWeekKg": -0.4, "goalKg": 80.0, "goalSource": "GARMIN", "toGoalKg": 4.2, "goalReached": false,
   "points": [
     { "date": "2026-09-05", "kg": 87.6, "avg7Kg": null }, { "date": "2026-09-12", "kg": 87.2, "avg7Kg": null },
     { "date": "2026-09-19", "kg": 87.4, "avg7Kg": 87.4 }, { "date": "2026-09-26", "kg": 86.9, "avg7Kg": 87.2 },

@@ -1,13 +1,14 @@
 package dev.opencoach.app.config
 
 import dev.opencoach.app.persistence.ClasspathExerciseLibrary
+import dev.opencoach.app.settings.SyncProperties
 import dev.opencoach.core.bodycoach.BodyCoach
 import dev.opencoach.core.bodycoach.BodyCoachService
 import dev.opencoach.core.journal.StretchingJournal
-import dev.opencoach.core.port.BodyLogRepository
-import dev.opencoach.core.port.ExerciseDoneRepository
-import dev.opencoach.core.port.ExerciseLibrarySource
-import dev.opencoach.core.port.TransactionRunner
+import dev.opencoach.core.body.port.BodyLogRepository
+import dev.opencoach.core.bodycoach.port.ExerciseDoneRepository
+import dev.opencoach.core.bodycoach.port.ExerciseLibrarySource
+import dev.opencoach.core.shared.TransactionRunner
 import dev.opencoach.core.strength.StrengthService
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

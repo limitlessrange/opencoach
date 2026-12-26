@@ -9,6 +9,8 @@
 .fd-headrow { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
 .fd-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: var(--tap-min); }
 .fd-eyebrow, .ft-eyebrow { margin: 0; font-size: var(--fs-sub); font-weight: 560; color: var(--ink2); }
+/* one line, never two: a second part that does not fit wraps out of sight (it stays readable for a screen reader) */
+.fd-eyebrow-1 { display: flex; flex-wrap: wrap; column-gap: 0.2em; min-width: 0; height: 1lh; overflow: hidden; white-space: nowrap; }
 .fd-stepper { display: flex; align-items: center; gap: 2px; flex: none; }
 .fd-step { display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); border-radius: 50%; font-size: 1.5rem; line-height: 1; color: var(--ink); }
 .fd-step:hover { background: var(--surface); }
@@ -56,15 +58,21 @@
 .fd-left > .fa-foot2 { margin-bottom: var(--sp-2); }
 
 /* the door to the target page and the one ink capsule of the page */
-.fd-door { display: grid; grid-template-columns: auto minmax(0, 1fr) 18px; align-items: center; gap: var(--sp-3); min-height: var(--tap-min); margin: var(--sp-3) 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--fs-sub); color: var(--ink); }
+.fd-door { display: grid; grid-template-columns: auto minmax(0, 1fr) calc(18 * var(--gl)); align-items: center; gap: var(--sp-3); min-height: var(--tap-min); margin: var(--sp-3) 0; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); font-size: var(--fs-sub); color: var(--ink); }
 .fd-door b { font-weight: 600; }
 .fd-door span { color: var(--ink2); text-align: left; }
-.fd-door .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.fd-door .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }
 .fd-door:hover { background: var(--surface); }
 /* large text: the value gets the full row under its label instead of a 3-line column beside it */
-:root[data-display="large"] .fd-door { grid-template-columns: minmax(0, 1fr) 18px; row-gap: 2px; padding-block: var(--sp-2); }
+:root[data-display="large"] .fd-door { grid-template-columns: minmax(0, 1fr) calc(18 * var(--gl)); row-gap: 2px; padding-block: var(--sp-2); }
 :root[data-display="large"] .fd-door b, :root[data-display="large"] .fd-door span { grid-column: 1; }
 :root[data-display="large"] .fd-door .ui-chev { grid-column: 2; grid-row: 1 / span 2; }
+/* #318: the same on a phone with a much bigger browser text */
+@media (max-width: 18rem) {
+  .fd-door { grid-template-columns: minmax(0, 1fr) calc(18 * var(--gl)); row-gap: 2px; padding-block: var(--sp-2); }
+  .fd-door b, .fd-door span { grid-column: 1; }
+  .fd-door .ui-chev { grid-column: 2; grid-row: 1 / span 2; }
+}
 .fd-addbtn { display: flex; width: 100%; margin: 0 0 var(--sp-2); }
 /* "Eten toevoegen" (Primary) and "Foto" (Secondary, D71) side by side; they wrap and stack at large text sizes */
 .fd-addrow { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
@@ -115,6 +123,22 @@
 .fd-planned-skippedname, .fd-planned-skippedname .fd-planned-label { color: var(--ink2); }
 .fd-unskip { white-space: nowrap; }
 .fd-planned-err { grid-column: 1 / -1; }
+/* one step for bigger browser text (#318): beside the button the meal's name broke in the middle of a word */
+@media (max-width: 18rem) {
+  .fd-planned { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding-block: var(--sp-2); }
+  .fd-planned > button { justify-self: start; }
+  /* a logged row the same: the name has the whole line, amount and kcal the next, still in the page's two columns */
+  .fd-ename { grid-column: 1 / -1; hyphens: auto; }
+  /* #319: "Middageten" and its kcal are together wider than a 320 px phone */
+  .fd-slothead h2 { flex-wrap: wrap; column-gap: var(--sp-3); row-gap: 0; }
+  /* the date goes under the page's name, which one line had cut to "Ete" */
+  .fd-top { flex-wrap: wrap; }
+}
+/* the docked add panel is a narrow column on a wide page: the same step, measured on the panel (`.fa-panel` is the container) */
+@container (max-width: 15rem) {
+  .fd-planned { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding-block: var(--sp-2); }
+  .fd-planned > button { justify-self: start; }
+}
 .fd-eat { position: relative; min-height: max(36px, var(--tap-min)); padding: 0 var(--sp-4); }
 .fd-eat::after { content: ""; position: absolute; inset: -4px -2px; }
 /* F20 (D75): the copy row stacks under 20em of row width, the capsule on its own line hugging its label */
@@ -137,13 +161,13 @@
 .fd-group { margin-top: var(--sp-4); border-top: 1px solid var(--hair); }
 .fd-grouphead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: var(--tap-min); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-sub); font-weight: 600; text-align: left; cursor: pointer; }
 .fd-chev { display: inline-flex; color: var(--ink3); }
-.fd-chev .ui-chev { width: 18px; height: 18px; transform: rotate(90deg); }
+.fd-chev .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); transform: rotate(90deg); }
 .fd-grouphead[aria-expanded="true"] .fd-chev .ui-chev { transform: rotate(-90deg); }
 .fd-groupbody { display: grid; gap: var(--sp-2); }
 .fd-glist { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
 .fd-incomplete { display: grid; gap: 4px; margin-top: var(--sp-5); padding-top: var(--sp-3); border-top: 1px solid var(--hair); }
 .fd-check { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--tap-min); font-size: var(--fs-sub); }
-.fd-check input { width: 22px; height: 22px; accent-color: var(--ink); }
+.fd-check input { flex: none; width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); accent-color: var(--ink); }
 .fd-attr { margin: var(--sp-4) 0 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); }
 .fd-attr a { color: var(--ink2); text-decoration: underline; text-underline-offset: 2px; }
 
@@ -162,7 +186,8 @@
 
 /* ---- the add flow ---- */
 .fa-page { padding-top: 0; }
-.fa-panel { display: grid; gap: var(--sp-3); min-width: 0; container-type: inline-size; }
+/* the add page is one form: it stops at the width of its steps (.fa-step) on a wide screen, every method the same */
+.fa-panel { display: grid; gap: var(--sp-3); min-width: 0; max-width: 36rem; container-type: inline-size; }
 .fa-paneltitle { margin: 0; font-size: var(--fs-title); font-weight: 680; }
 .fa-method.wk-seg { max-width: none; margin: 0; }
 /* four labels in 320 px: a column never narrows below its longest word ("Beschrijven" must not break), the others share the rest */
@@ -239,8 +264,8 @@
 .fa-working { display: flex; align-items: center; margin: 0; min-height: var(--tap-min); font-size: var(--fs-sub); font-weight: 560; }
 .fa-describe { display: grid; gap: var(--sp-3); }
 .fa-go { justify-self: start; }
-/* ADR 0029: the photo button (Plain) and its thumbnail under the text field; the model's assumption is a quiet line */
-.fa-photo { display: flex; align-items: center; min-height: var(--tap-min); margin: 0 calc(-1 * var(--sp-2)); padding-top: 8px; }
+/* ADR 0029: the photo button (Secondary, #313: its edge on the field's edge) and its thumbnail under the text field; the model's assumption is a quiet line */
+.fa-photo { display: flex; align-items: center; min-height: var(--tap-min); padding-top: 8px; }
 .fa-assume { color: var(--ink2); }
 .fa-sechead { margin: var(--sp-4) 0 var(--sp-1); font-size: var(--fs-sub); font-weight: 600; color: var(--ink2); }
 .fa-search { display: grid; gap: var(--sp-3); min-width: 0; }
@@ -259,7 +284,7 @@
 .fa-rows-after > li:first-child { border-top: 1px solid var(--hair); }
 .fa-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); width: 100%; min-height: max(52px, var(--tap-min)); padding: 6px 0; border: 0; border-radius: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .fa-row:hover { background: var(--surface2); }
-.fa-row .ui-chev { width: 18px; height: 18px; flex: none; color: var(--ink3); }
+.fa-row .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); flex: none; color: var(--ink3); }
 .fa-rowtext { display: grid; min-width: 0; }
 .fa-rowname { overflow-wrap: anywhere; }
 .fa-rowline { font-size: var(--fs-foot); line-height: 1.4; color: var(--ink2); }
@@ -283,7 +308,7 @@
 .fa-options .fa-restlabel { margin-top: 4px; }
 .fa-options .fa-rowname { font-size: var(--fs-sub); }
 .fa-options .fa-row[aria-current] .fa-rowname { font-weight: 600; }
-.fa-optmark { flex: none; color: var(--ink); }
+.fa-optmark { flex: none; width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink); }
 .fa-stepper { display: flex; gap: var(--sp-2); align-items: center; }
 .fa-stepper input { width: 5rem; text-align: center; }
 .fa-stepper button { width: var(--tap-min); height: var(--tap-min); min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: transparent; color: var(--ink); font-size: 1.25rem; cursor: pointer; }
@@ -321,8 +346,8 @@
 .fd-itemli { container-type: inline-size; min-width: 0; }
 .fd-checklist > li + li, .fd-mealitems > li + li { border-top: 1px solid var(--hair); }
 .fd-checkrow, .fd-itemrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; column-gap: var(--sp-3); min-height: var(--tap-min); padding: 7px 0; }
-.fd-checkrow { grid-template-columns: 22px minmax(0, 1fr) auto auto; align-items: center; cursor: pointer; }
-.fd-checkrow input { grid-column: 1; width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
+.fd-checkrow { grid-template-columns: calc(22 * var(--gl)) minmax(0, 1fr) auto auto; align-items: center; cursor: pointer; }
+.fd-checkrow input { grid-column: 1; flex: none; width: calc(22 * var(--gl)); height: calc(22 * var(--gl)); margin: 0; accent-color: var(--ink); }
 .fd-checkname { min-width: 0; overflow-wrap: anywhere; }
 .fd-checkamt { color: var(--ink2); white-space: nowrap; text-align: right; }
 .fd-checkkcal { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
@@ -330,12 +355,12 @@
 .fd-checkrow input:not(:checked) ~ .fd-checkname { color: var(--ink2); }
 /* below 20rem of its own width (and at large text) amount and kcal go under the name; a 360 px phone's 320 px row stays on one line */
 @container (max-width: 19.99rem) {
-  .fd-checkrow { grid-template-columns: 22px minmax(0, 1fr); }
+  .fd-checkrow { grid-template-columns: calc(22 * var(--gl)) minmax(0, 1fr); }
   .fd-checkrow .fd-checkamt, .fd-checkrow .fd-checkkcal { grid-column: 2; text-align: left; }
   .fd-itemrow { grid-template-columns: minmax(0, 1fr); }
   .fd-itemrow .fd-checkamt, .fd-itemrow .fd-checkkcal { text-align: left; }
 }
-:root[data-display="large"] .fd-checkrow { grid-template-columns: 22px minmax(0, 1fr); }
+:root[data-display="large"] .fd-checkrow { grid-template-columns: calc(22 * var(--gl)) minmax(0, 1fr); }
 :root[data-display="large"] .fd-checkrow .fd-checkamt, :root[data-display="large"] .fd-checkrow .fd-checkkcal { grid-column: 2; text-align: left; }
 :root[data-display="large"] .fd-itemrow { grid-template-columns: minmax(0, 1fr); }
 :root[data-display="large"] .fd-itemrow .fd-checkamt, :root[data-display="large"] .fd-itemrow .fd-checkkcal { text-align: left; }
@@ -373,6 +398,11 @@ button.fd-door.fa-door:hover { background: var(--surface2); }
 .ft-sum { border-top: 1.5px solid var(--ink); }
 .ft-sum .ft-label { font-weight: 680; }
 .ft-value:empty { min-width: 1px; }
+/* #319: on a phone with a much bigger text "Dagdoel" and its kcal lay over each other */
+@media (max-width: 18rem) {
+  .ft-row { grid-template-columns: minmax(0, 1fr); }
+  .ft-value { text-align: left; }
+}
 .ft-sechead { margin: 0 0 var(--sp-2); font-size: var(--fs-title); font-weight: 680; }
 .ft-history { margin: 0 0 var(--sp-6); max-width: 40rem; }
 .ft-medical + .ft-history { margin-top: var(--sp-6); }
@@ -384,9 +414,21 @@ button.fd-door.fa-door:hover { background: var(--surface2); }
 .ft-doortext { display: grid; padding: var(--sp-2) 0; }
 .ft-doorsub { font-size: var(--fs-foot); line-height: 1.4; font-weight: 400; color: var(--ink3); }
 .ft-doorvalue { display: inline-flex; align-items: center; font-weight: 400; color: var(--ink2); }
-.ft-doorvalue .ui-chev { width: 18px; height: 18px; color: var(--ink3); }
+.ft-doorvalue .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); color: var(--ink3); }
+/* #318, a phone with a much bigger text: the value under its name, as .fd-door has it; the chevron stays at the end of the row */
+@media (max-width: 18rem) {
+  .ft-door { position: relative; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: var(--sp-2) calc(18 * var(--gl) + var(--sp-3)) var(--sp-2) 0; }
+  .ft-door .ft-doortext { padding: 0; }
+  .ft-doorvalue .ui-chev { position: absolute; right: 0; top: calc(50% - 9 * var(--gl)); }
+}
+/* the same in the right column of a wide page, measured on the column */
+@container (max-width: 18rem) {
+  .ft-door { position: relative; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: var(--sp-2) calc(18 * var(--gl) + var(--sp-3)) var(--sp-2) 0; }
+  .ft-door .ft-doortext { padding: 0; }
+  .ft-doorvalue .ui-chev { position: absolute; right: 0; top: calc(50% - 9 * var(--gl)); }
+}
 .ft-disclaimer { margin: 0; font-size: var(--fs-foot); line-height: 1.4; color: var(--ink3); max-width: 40rem; }
-.ft-right { min-width: 0; }
+.ft-right { min-width: 0; container-type: inline-size; }
 .ft-right .ft-learn, .ft-right .ft-door, .ft-right .ft-disclaimer { max-width: none; }
 .ft-cols .ft-history, .ft-cols .ft-ledger, .ft-cols .ft-how { max-width: none; }
 .ft-skel-lede { height: 36px; margin: 12px 0; max-width: 22em; }
@@ -396,6 +438,7 @@ button.fd-door.fa-door:hover { background: var(--surface2); }
 
 /* the history chart: labels are HTML at a fixed size, the plot is drawn at the measured width */
 .ft-chart { position: relative; width: 100%; }
+.ft-rem { position: absolute; visibility: hidden; width: 1rem; height: 0; } /* its width tells the chart that the text size changed */
 .ft-plot { position: relative; max-width: 100%; }
 .ft-plot svg { display: block; overflow: visible; max-width: none; }
 .ft-base { stroke: var(--edge); stroke-width: 1; }
@@ -414,6 +457,8 @@ button.fd-door.fa-door:hover { background: var(--surface2); }
 .ft-k-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); }
 .ft-k-dash { width: 10px; height: 0; border-top: 2px solid var(--ink); }
 .ft-k-exp { width: 14px; height: 0; border-top: 1px solid var(--ink2); }
+.ft-k-hollow { width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--ink3); } /* only when the labels stand under the plot (#318) */
+.ft-weightcap b { display: block; font-weight: 560; color: var(--ink); }
 .ft-weight { margin-top: var(--sp-4); }
 .ft-weightcap { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: var(--fs-cap); line-height: 1.2; color: var(--ink2); }
 .ft-weightcap svg { flex: none; overflow: visible; }
@@ -443,7 +488,7 @@ button.fd-door.fa-door:hover { background: var(--surface2); }
 .fd-micro-source { margin-top: 0; color: var(--ink3); }
 .fd-micro-item { display: grid; }
 .fd-micro-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: var(--tap-min); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink2); font: inherit; font-size: var(--fs-foot); font-weight: 400; text-align: left; cursor: pointer; }
-.fd-micro-toggle .fd-chev .ui-chev { width: 18px; height: 18px; }
+.fd-micro-toggle .fd-chev .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
 .fd-micro-toggle[aria-expanded="true"] .fd-chev .ui-chev { transform: rotate(-90deg); }
 .fd-micro-rows { padding-bottom: var(--sp-2); gap: 6px; }
 .fd-micro-irow { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sub); color: var(--ink); }
@@ -459,7 +504,7 @@ button.fd-door.fa-door:hover { background: var(--surface2); }
 .fd-nova-bar { height: 4px; border-radius: 2px; background: var(--surface2); overflow: hidden; }
 .fd-nova-fill { display: block; height: 100%; border-radius: 2px; background: var(--ink3); }
 .fd-nova-toggle { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); width: 100%; min-height: var(--tap-min); padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--ink2); font: inherit; font-size: var(--fs-foot); font-weight: 400; text-align: left; cursor: pointer; }
-.fd-nova-toggle .fd-chev .ui-chev { width: 18px; height: 18px; }
+.fd-nova-toggle .fd-chev .ui-chev { width: calc(18 * var(--gl)); height: calc(18 * var(--gl)); }
 .fd-nova-toggle[aria-expanded="true"] .fd-chev .ui-chev { transform: rotate(-90deg); }
 .fd-nova-explaintext { display: grid; gap: var(--sp-2); padding-bottom: var(--sp-2); }
 .fd-nova-explaintext p { margin: 0; }
@@ -479,10 +524,10 @@ button.fd-door.fa-door:hover { background: var(--surface2); }
 .fd-novaopt { position: relative; display: block; min-width: 0; }
 .fd-novaopt input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
 .fd-novaopt label { display: flex; align-items: center; min-height: var(--tap-min); font-size: var(--fs-sub); font-weight: 500; line-height: 1.3; color: var(--ink2); cursor: pointer; }
-.fd-novaopt label::before { content: ""; flex: none; box-sizing: border-box; width: 20px; height: 20px; margin-right: var(--sp-3); border: 1.5px solid var(--ink3); border-radius: 50%; }
+.fd-novaopt label::before { content: ""; flex: none; box-sizing: border-box; width: calc(20 * var(--gl)); height: calc(20 * var(--gl)); margin-right: var(--sp-3); border: 1.5px solid var(--ink3); border-radius: 50%; }
 .fd-novaopt input:not(:checked) + label:hover { color: var(--ink); }
 .fd-novaopt input:checked + label { color: var(--ink); font-weight: 640; }
-.fd-novaopt input:checked + label::before { border-color: var(--accent-text); padding: 4px; background-color: var(--accent-text); background-clip: content-box; }
+.fd-novaopt input:checked + label::before { border-color: var(--accent-text); padding: calc(4 * var(--gl)); background-color: var(--accent-text); background-clip: content-box; }
 .fd-novaopt input:disabled + label { cursor: default; opacity: 0.6; }
 .fd-novaopt input:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* forced colors replace background colours: the checked dot keeps its own so checked and unchecked differ by more than weight */

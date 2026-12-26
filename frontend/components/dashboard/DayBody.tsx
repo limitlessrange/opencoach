@@ -6,6 +6,7 @@ import { ListRow } from "@/components/ui/List";
 import type { TodayEntry } from "@/lib/api";
 import type { Dict } from "@/lib/i18n";
 import { bodyPartName } from "@/lib/bodyParts";
+import { nb } from "@/lib/food";
 
 /** "Sore, moderate" for a rating; null when the row holds only an answer. */
 function rating(e: TodayEntry, body: Dict["day"]["body"]): string | null {
@@ -34,7 +35,7 @@ export function DayBodyRows({ entries }: { entries: TodayEntry[] }) {
                 return (
                   <li key={e.part}>
                     <span>{bodyPartName(e.part)}</span>
-                    <span className="ui-sub">{[r, e.answer && body.answered(body.answer[e.answer])].filter((x) => x).join(" · ")}</span>
+                    <span className="ui-sub">{nb([r, e.answer && body.answered(body.answer[e.answer])].filter((x) => x).join(" · "))}</span>
                   </li>
                 );
               })}

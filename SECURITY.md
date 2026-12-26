@@ -26,7 +26,7 @@ the commit and workflow it came from: deploy/README.md "Check an image".
 ## In scope
 
 - The `/api` Host/Origin/JSON filter against DNS rebinding and cross-site requests (ADR 0002 §6).
-- Login, sessions, invites and per-user data isolation (ADRs 0018, 0019: row-level security).
+- Login, the second step, sessions, invites and per-user data isolation (ADRs 0018, 0019, 0049: row-level security).
 - Handling of Garmin keys, model keys and other stored secrets (written once, never returned; see the next section for what
   is encrypted).
 - Requests the server makes on a user's behalf: calendar feeds, Mealie, model endpoints, Open Food Facts (SSRF).
@@ -37,7 +37,8 @@ the commit and workflow it came from: deploy/README.md "Check an image".
 |---|---|
 | Passwords | bcrypt hash |
 | Login sessions | SHA-256 of the token, never the token |
-| Model keys, Mealie tokens, calendar links, the push key | AES-256-GCM in the database; the key is `secrets.key` in the `garmin-key` volume, or `OPENCOACH_SECRETS_KEY` |
+| Recovery codes of the second step | SHA-256 of each random code, never the code |
+| Model keys, Mealie tokens, calendar links, the push key, the secret of the second step | AES-256-GCM in the database; the key is `secrets.key` in the `garmin-key` volume, or `OPENCOACH_SECRETS_KEY` |
 | Everything in `backend.env` (database passwords, first admin password, and a model key, feedback token or secrets key set there) | **Not encrypted**: keep the file at `chmod 600`, out of any repository, and out of unencrypted backups |
 | Garmin keys | **Not encrypted**: a file in the `garmin-key` volume that only the app's user can read (0600) |
 | Health data, food, journal, coach chats, routes | **Not encrypted** by OpenCoach: whoever has the database or a dump of it can read them |

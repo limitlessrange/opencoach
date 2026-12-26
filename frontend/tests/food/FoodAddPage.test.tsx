@@ -35,7 +35,8 @@ describe("/food/add: the add flow as a page (web below 940)", () => {
     render(<FoodAddView />);
     expect(await screen.findByRole("heading", { level: 1, name: /^Toevoegen aan .*30/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Eten$/ })).toHaveAttribute("href", "/food?date=2026-11-30");
-    await userEvent.click(screen.getByRole("radio", { name: "Snel" }));
+    // The title is there while the day still loads; the panel comes with the day.
+    await userEvent.click(await screen.findByRole("radio", { name: "Snel" }));
     expect(screen.getByLabelText("Maaltijd")).toHaveValue("");
   });
 

@@ -10,15 +10,16 @@ import dev.opencoach.core.model.RawJson
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.model.ActivityDetailStatus
 import dev.opencoach.core.model.ActivityFileStatus
-import dev.opencoach.core.port.GarminSourceException
-import dev.opencoach.core.port.SyncStateRepository
-import dev.opencoach.core.port.WellnessRepository
+import dev.opencoach.core.sync.port.GarminSourceException
+import dev.opencoach.core.sync.port.SyncStateRepository
+import dev.opencoach.core.sync.port.WellnessRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -91,6 +92,33 @@ class SyncServiceTest {
         }
         assertThat(wellness.keys("sleep")).hasSize(60)
         assertThat(runs.latest(TEST_USER)).isEqualTo(run)
+    }
+
+    @Test
+    fun `a first day kept stops the first run there and the backfill is done, so the next run fetches nothing below it`() {
+        val keeping = SyncService(
+            source, wellness, activities, progress, states, runs, { availability }, settings, clock, listOf(SyncStream.SLEEP),
+            historyKeepFrom = { _, now -> now.minusDays(40) },
+        )
+
+        keeping.runCompleted()
+
+        assertThat(source.ranges("sleep")).containsExactly(range(-30, 0), range(-40, -31))
+        assertThat(states.states.getValue(SyncStream.SLEEP).oldestSyncedDate).isEqualTo(d(-40))
+        assertThat(states.states.getValue(SyncStream.SLEEP).backfillComplete).isTrue()
+        assertThat(wellness.keys("sleep")).hasSize(41)
+    }
+
+    @Test
+    fun `a choice that cannot be read fetches as if there were none`() {
+        val failing = SyncService(
+            source, wellness, activities, progress, states, runs, { availability }, settings, clock, listOf(SyncStream.SLEEP),
+            historyKeepFrom = { _, _ -> error("db down") },
+        )
+
+        failing.runCompleted()
+
+        assertThat(source.ranges("sleep")).containsExactly(range(-30, 0), range(-59, -31))
     }
 
     @Test
@@ -639,6 +667,279 @@ class SyncServiceTest {
         assertThat(activities.row(1).fileAttempts).isEqualTo(1)
         assertThat(activities.row(1).fileStatus).isEqualTo(ActivityFileStatus.PENDING)
         assertThat(activities.row(2).fileStatus).isEqualTo(ActivityFileStatus.DONE)
+    }
+
+    /** The activity repository with [fail] thrown by the save of activity 1's detail or file (ADR 0048 R13). */
+    private fun repositoryFailingToStore(what: String, failure: () -> Throwable = { IllegalStateException("Key (id)=($MARKER) violates a constraint") }) =
+        object : dev.opencoach.core.sync.port.ActivityRepository by activities {
+            override fun saveDetail(userId: UserId, detail: dev.opencoach.core.model.ActivityDetail) {
+                if (what == "detail" && detail.activityId == 1L) throw failure()
+                activities.saveDetail(userId, detail)
+            }
+
+            override fun saveFile(userId: UserId, file: dev.opencoach.core.model.ActivityFile) {
+                if (what == "file" && file.activityId == 1L) throw failure()
+                activities.saveFile(userId, file)
+            }
+        }
+
+    private fun serviceWith(
+        repository: dev.opencoach.core.sync.port.ActivityRepository,
+        streams: List<SyncStream> = listOf(SyncStream.ACTIVITIES, SyncStream.HRV),
+    ) = SyncService(source, wellness, repository, progress, states, runs, { availability }, settings, clock, streams)
+
+    /** Saves of a kind throw while [detailsBroken] / [filesBroken] is true (that part of the storage is down), whatever the row. */
+    private class FlakyStorage(
+        private val delegate: dev.opencoach.core.sync.port.ActivityRepository,
+        var detailsBroken: Boolean = true,
+        var filesBroken: Boolean = true,
+    ) : dev.opencoach.core.sync.port.ActivityRepository by delegate {
+        var broken: Boolean
+            get() = detailsBroken || filesBroken
+            set(value) {
+                detailsBroken = value
+                filesBroken = value
+            }
+
+        override fun saveDetail(userId: UserId, detail: dev.opencoach.core.model.ActivityDetail) {
+            if (detailsBroken) throw IllegalStateException("could not execute statement", IllegalArgumentException("Key (id)=($MARKER) is bad"))
+            delegate.saveDetail(userId, detail)
+        }
+
+        override fun saveFile(userId: UserId, file: dev.opencoach.core.model.ActivityFile) {
+            if (filesBroken) throw IllegalStateException("could not execute statement", IllegalArgumentException("Key (id)=($MARKER) is bad"))
+            delegate.saveFile(userId, file)
+        }
+    }
+
+    @Test
+    fun `a detail that is fetched but cannot be stored counts as an attempt, ends FAILED at the limit and the others go on (ADR 0048 R13)`() {
+        activitiesOnRecentDays(3)
+        val service = serviceWith(repositoryFailingToStore("detail"))
+
+        val first = service.runCompleted()
+
+        assertThat(first.status).describedAs("a failed save is never silent: the stream ends failed, the run is partial").isEqualTo(SyncRunStatus.PARTIAL)
+        assertThat(first.error).doesNotContain(MARKER)
+        assertThat(states.states.getValue(SyncStream.ACTIVITIES).lastError)
+            .describedAs("the class names of the cause chain, no message")
+            .contains("IllegalStateException").doesNotContain(MARKER).doesNotContain("violates")
+        assertThat(states.states.getValue(SyncStream.ACTIVITIES).newestSyncedDate).describedAs("coverage is saved before the enrichment").isNotNull()
+        assertThat(activities.row(1).detailAttempts).isEqualTo(1)
+        assertThat(activities.row(1).detailStatus).isEqualTo(ActivityDetailStatus.PENDING)
+        assertThat(activities.row(1).reasons).containsExactly("IllegalStateException") // the class name, never the row's value
+        assertThat((2L..3L).map { activities.row(it).detailStatus }).containsOnly(ActivityDetailStatus.DONE)
+        assertThat(activities.rows.values.map { it.fileStatus }).containsOnly(ActivityFileStatus.DONE)
+
+        service.runCompleted()
+        assertThat(activities.row(1).detailStatus).isEqualTo(ActivityDetailStatus.FAILED) // maxActivityEnrichmentAttempts = 2
+        service.runCompleted()
+        assertThat(source.callsTo("activityDetail").filter { it.arg == "1" }).describedAs("not again the same day").hasSize(2)
+    }
+
+    /** ADR 0048 R38: the one activity is FAILED for both parts after two runs (maxActivityEnrichmentAttempts = 2). */
+    private fun givenUpOn(service: SyncService) {
+        source.beforeCall = { if (it.arg == "1" && it.name.startsWith("activity")) throw GarminSourceException.Unavailable("outage") }
+        repeat(2) { service.runCompleted() }
+        assertThat(activities.row(1).detailStatus).isEqualTo(ActivityDetailStatus.FAILED)
+        assertThat(activities.row(1).fileStatus).isEqualTo(ActivityFileStatus.FAILED)
+    }
+
+    private fun detailCalls() = source.callsTo("activityDetail").count { it.arg == "1" }
+
+    @Test
+    fun `an activity that was given up on comes back by itself a day after its last attempt (ADR 0048 R38)`() {
+        activitiesOnRecentDays(1)
+        val service = service(listOf(SyncStream.ACTIVITIES))
+        givenUpOn(service)
+        source.beforeCall = {}
+
+        activities.now = activities.now.plus(Duration.ofHours(23))
+        service.runCompleted()
+        assertThat(detailCalls()).describedAs("not within the day").isEqualTo(2)
+
+        activities.now = activities.now.plus(Duration.ofHours(1))
+        service.runCompleted()
+
+        assertThat(activities.row(1).detailStatus).isEqualTo(ActivityDetailStatus.DONE)
+        assertThat(activities.row(1).fileStatus).isEqualTo(ActivityFileStatus.DONE)
+    }
+
+    @Test
+    fun `an activity that keeps failing is tried once a day, and from the tenth attempt once a week, without end (ADR 0048 R38)`() {
+        activitiesOnRecentDays(1)
+        val service = service(listOf(SyncStream.ACTIVITIES))
+        givenUpOn(service)
+
+        repeat(8) {
+            activities.now = activities.now.plus(Duration.ofDays(1))
+            repeat(2) { service.runCompleted() }
+        }
+        assertThat(activities.row(1).detailAttempts).isEqualTo(10)
+
+        repeat(14) {
+            activities.now = activities.now.plus(Duration.ofDays(1))
+            service.runCompleted()
+        }
+        assertThat(activities.row(1).detailAttempts).isEqualTo(12)
+        assertThat(activities.row(1).fileAttempts).isEqualTo(12)
+        assertThat(runs.runs.last().status).isEqualTo(SyncRunStatus.SUCCEEDED)
+    }
+
+    @Test
+    fun `a retry never takes the place of a pending activity, and the activity poll does none (ADR 0048 R38)`() {
+        activitiesOnRecentDays(1)
+        val service = service(listOf(SyncStream.ACTIVITIES))
+        givenUpOn(service)
+        activities.now = activities.now.plus(Duration.ofDays(1))
+
+        service.pollActivities(TEST_USER)
+        assertThat(detailCalls()).describedAs("the poll").isEqualTo(2)
+
+        activities.upsertSummaries(TEST_USER, (2L..4L).map { activitySummary(it, d(0)) }) // 3 enrichments per run
+        service.runCompleted()
+        assertThat((2L..4L).map { activities.row(it).detailStatus }).containsOnly(ActivityDetailStatus.DONE)
+        assertThat(detailCalls()).describedAs("no room left").isEqualTo(2)
+
+        service.runCompleted()
+        assertThat(detailCalls()).isEqualTo(3)
+    }
+
+    @Test
+    fun `retries that cannot be stored count their attempt, so they do not break every run (ADR 0048 R38)`() {
+        activitiesOnRecentDays(2)
+        source.beforeCall = { if (it.name == "activityDetail") throw GarminSourceException.Unavailable("outage") }
+        repeat(2) { service(listOf(SyncStream.ACTIVITIES)).runCompleted() }
+        source.beforeCall = {}
+        activities.now = activities.now.plus(Duration.ofDays(1))
+        val service = serviceWith(FlakyStorage(activities, filesBroken = false), listOf(SyncStream.ACTIVITIES))
+
+        assertThat(service.runCompleted().status).describedAs("never silent").isNotEqualTo(SyncRunStatus.SUCCEEDED)
+        assertThat(activities.rows.values.map { it.detailAttempts }).containsOnly(3)
+
+        assertThat(service.runCompleted().status).describedAs("the next one is not due").isEqualTo(SyncRunStatus.SUCCEEDED)
+    }
+
+    @Test
+    fun `a rate limit in a retry does not lose the failed attempt of a pending activity in the same run (ADR 0048 R38)`() {
+        activitiesOnRecentDays(1)
+        givenUpOn(service(listOf(SyncStream.ACTIVITIES)))
+        activities.now = activities.now.plus(Duration.ofDays(1))
+        activities.upsertSummaries(TEST_USER, listOf(activitySummary(2, d(0))))
+        source.beforeCall = { if (it.arg == "1" && it.name == "activityDetail") throw GarminSourceException.RateLimited("slow down") }
+
+        serviceWith(FlakyStorage(activities, filesBroken = false), listOf(SyncStream.ACTIVITIES)).runCompleted()
+
+        assertThat(detailCalls()).describedAs("the retry was reached").isEqualTo(3)
+        assertThat(activities.row(2).detailAttempts).isEqualTo(1)
+    }
+
+    @Test
+    fun `when no save succeeds and two activities fail it is the storage's fault, no attempt is counted and all are DONE once it is repaired (ADR 0048 R13)`() {
+        activitiesOnRecentDays(3)
+        val storage = FlakyStorage(activities)
+        val service = serviceWith(storage)
+
+        repeat(3) {
+            val run = service.runCompleted()
+            assertThat(run.status).describedAs("never silent").isEqualTo(SyncRunStatus.PARTIAL)
+            assertThat(run.error).doesNotContain(MARKER)
+        }
+        assertThat(activities.rows.values.map { it.detailAttempts + it.fileAttempts }).describedAs("no attempt counted").containsOnly(0)
+        assertThat(activities.rows.values.map { it.detailStatus }).containsOnly(ActivityDetailStatus.PENDING)
+        assertThat(states.states.getValue(SyncStream.ACTIVITIES).lastError)
+            .contains("IllegalStateException").contains("IllegalArgumentException").doesNotContain(MARKER).doesNotContain("Key (id)")
+
+        storage.broken = false
+        val repaired = service.runCompleted()
+
+        assertThat(repaired.status).isEqualTo(SyncRunStatus.SUCCEEDED)
+        assertThat(activities.rows.values.map { it.detailStatus }).containsOnly(ActivityDetailStatus.DONE)
+        assertThat(activities.rows.values.map { it.fileStatus }).containsOnly(ActivityFileStatus.DONE)
+    }
+
+    @Test
+    fun `the activity poll with a failing save still returns the ids it inserted (ADR 0048 R13)`() {
+        source.activities = listOf(activitySummary(1, d(0)), activitySummary(2, d(-1)))
+
+        val outcome = serviceWith(FlakyStorage(activities)).pollActivities(TEST_USER)
+
+        assertThat(outcome).isInstanceOfSatisfying(PollOutcome.Failed::class.java) {
+            assertThat(it.inserted).containsExactlyInAnyOrder(1L, 2L)
+        }
+        assertThat(activities.rows.values.map { it.detailAttempts }).containsOnly(0)
+    }
+
+    @Test
+    fun `a file that is fetched but cannot be stored counts as an attempt and the others go on (ADR 0048 R13)`() {
+        activitiesOnRecentDays(2)
+        val service = serviceWith(repositoryFailingToStore("file"))
+
+        val run = service.runCompleted()
+        service.runCompleted()
+
+        assertThat(run.status).isEqualTo(SyncRunStatus.PARTIAL)
+        assertThat(activities.row(1).fileStatus).isEqualTo(ActivityFileStatus.FAILED)
+        assertThat(activities.row(1).fileAttempts).isEqualTo(2)
+        assertThat(activities.row(1).detailStatus).isEqualTo(ActivityDetailStatus.DONE)
+        assertThat(activities.row(2).fileStatus).isEqualTo(ActivityFileStatus.DONE)
+    }
+
+    @Test
+    fun `when the read after a failed save fails too, the database is gone and the stream ends there (ADR 0048 R13)`() {
+        activitiesOnRecentDays(3)
+        var reads = 0
+        val gone = object : dev.opencoach.core.sync.port.ActivityRepository by repositoryFailingToStore("detail") {
+            override fun findPending(userId: UserId, limit: Int): List<dev.opencoach.core.sync.port.PendingActivity> {
+                // The first read picks the batch; the second one is the check after the failed save of activity 1.
+                if (++reads >= 2) throw IllegalStateException("connection lost: $MARKER")
+                return activities.findPending(userId, limit)
+            }
+        }
+
+        val run = serviceWith(gone).runCompleted()
+
+        assertThat(run.status).isNotEqualTo(SyncRunStatus.SUCCEEDED)
+        assertThat(run.error).doesNotContain("connection lost").doesNotContain(MARKER)
+        assertThat(source.callsTo("activityDetail").map { it.arg }).describedAs("nothing after the failed save ran").containsExactly("1")
+        assertThat(source.callsTo("activityFile")).isEmpty()
+    }
+
+    @Test
+    fun `files that never save while details do are judged apart, no attempt is counted over four runs and all are DONE once repaired (ADR 0048 R13)`() {
+        fun newestFirst(n: Int) = (1..n).map {
+            activitySummary(it.toLong(), d(0)).copy(startTimeLocal = java.time.LocalDateTime.of(d(0), java.time.LocalTime.of(it, 0)))
+        }
+        val storage = FlakyStorage(activities, detailsBroken = false, filesBroken = true)
+        val service = serviceWith(storage)
+
+        for (n in 2..5) { // a new activity in each run: its detail saves, so "something saved", but not of the file kind
+            source.activities = newestFirst(n)
+            val run = service.runCompleted()
+            assertThat(run.status).describedAs("run $n is never silent").isEqualTo(SyncRunStatus.PARTIAL)
+        }
+        assertThat(activities.rows.values.map { it.fileAttempts }).describedAs("no attempt counted for the file kind").containsOnly(0)
+        assertThat(activities.rows.values.map { it.fileStatus }).containsOnly(ActivityFileStatus.PENDING)
+
+        storage.filesBroken = false
+        repeat(3) { service.runCompleted() }
+
+        assertThat(activities.rows.values.map { it.fileStatus }).containsOnly(ActivityFileStatus.DONE)
+        assertThat(activities.rows.values.map { it.detailStatus }).containsOnly(ActivityDetailStatus.DONE)
+    }
+
+    @Test
+    fun `an interrupt while storing is no failed attempt and ends the run (ADR 0048 R13)`() {
+        activitiesOnRecentDays(2)
+        val service = serviceWith(repositoryFailingToStore("detail") { Thread.currentThread().interrupt(); IllegalStateException("io failed") })
+        try {
+            val run = service.runCompleted()
+
+            assertThat(run.status).isEqualTo(SyncRunStatus.FAILED)
+            assertThat(activities.row(1).detailAttempts).isZero()
+        } finally {
+            Thread.interrupted()
+        }
     }
 
     @Test

@@ -5,8 +5,9 @@ import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useDayLog } from "@/components/weight/useDayLog";
+import { useHistory } from "@/components/weight/useHistory";
 import { WeightView } from "@/components/weight/WeightView";
-import type { TargetHistory, TargetHistoryDay } from "@/lib/api";
+import { HISTORY_TIMEOUT_MS, type TargetHistory, type TargetHistoryDay } from "@/lib/api";
 import { setActiveLang } from "@/lib/i18n";
 import { day, json, pageWidth, plain, serve } from "../food/fixtures";
 import { profile, weight } from "../week/fixtures";
@@ -78,6 +79,48 @@ const confirmed = (d: Partial<TargetHistoryDay> = {}): Partial<TargetHistoryDay>
 const running = () => patchDay(patchDay(burnedAnswer(), "2026-12-07", LOW_DAY), "2026-12-08", confirmed());
 /** Server's answer after "alles ingevuld" on the 7th: its difference is the server's own number. */
 const afterConfirm = () => patchDay(running(), "2026-12-07", confirmed({ intakeKcal: 1760, balanceKcal: -1030 }));
+
+describe("a history read that never answers (#218)", () => {
+  /** The network as a browser has it: a hanging request ends only when it is aborted. */
+  const network = (answers: (Response | null)[]) => {
+    let reads = 0;
+    vi.stubGlobal("fetch", (_: string, init?: RequestInit) => {
+      const a = answers[reads++] ?? null;
+      return a ? Promise.resolve(a) : new Promise((_ok, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("aborted", "AbortError"))));
+    });
+    return () => reads;
+  };
+  const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("ends as a failed read, and Probeer opnieuw reads again", async () => {
+    vi.useFakeTimers();
+    const reads = network([null, json(running())]);
+    const { result } = renderHook(() => useHistory());
+    await wait(HISTORY_TIMEOUT_MS - 1);
+    expect(result.current.state).toBe("loading");
+    await wait(1);
+    expect(result.current.state).toBe("failed");
+    act(() => result.current.retry());
+    await wait(0);
+    expect(reads()).toBe(2);
+    expect(result.current.state).toBe("ready");
+  });
+
+  it("with an answer on screen the hanging read changes nothing, and the next return on a later day reads again", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-10T12:00:00"));
+    const reads = network([json(running()), null, json(afterConfirm())]);
+    const { result } = renderHook(() => useHistory());
+    await wait(0);
+    expect(result.current.state).toBe("ready");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await wait(HISTORY_TIMEOUT_MS);
+    expect(result.current.state).toBe("ready");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    await wait(0);
+    expect(reads()).toBe(3);
+  });
+});
 
 describe("the server-made answer of section 8 (tools/fixtures/burned-eaten-said)", () => {
   it("the copy is the ADR fixture, byte for byte", () => {

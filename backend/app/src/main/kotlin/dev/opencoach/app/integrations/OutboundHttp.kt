@@ -9,6 +9,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -39,7 +40,7 @@ class OutboundException(val kind: Kind) : RuntimeException(kind.name) {
 
 /**
  * The one way integrations call out (ADR 0021 section 6.1, R22): JDK [HttpClient], ONE overall deadline per call
- * ([timeout], default 15 s) that covers the headers, the body and every redirect hop (the future is cancelled when it
+ * ([timeout], default 15 s) that covers the name lookup (ADR 0048 R5), the headers, the body and every redirect hop (the future is cancelled when it
  * runs out), a body limit ([maxBodyBytes], default 5 MB), no redirect to another host, and no
  * connection to a host that resolves to a link-local range (169.254.0.0/16, fe80::/10, the metadata addresses).
  * Redirects are followed only for GET, at most [MAX_REDIRECTS] times. The address check happens before the connect, so
@@ -85,11 +86,51 @@ class OutboundHttp(
     fun sendBytes(method: String, uri: URI, headers: Map<String, String>, body: ByteArray, limit: Duration? = null): HttpReply =
         exchange(method, uri, headers, HttpRequest.BodyPublishers.ofByteArray(body), System.nanoTime() + (if (limit != null && limit < timeout) limit else timeout).toNanos())
 
-    /** True when [host] is, or resolves to, a link-local address. An unresolvable name is not "refused": it is unreachable later. */
-    fun isRefusedHost(host: String): Boolean = try {
-        resolve(host).any { it.isLinkLocalAddress }
+    /**
+     * True when [host] is, or resolves to, a link-local address. An unresolvable name is not "refused": it is unreachable later. The lookup ends
+     * at a deadline of [timeout] (ADR 0048 R5): a name that does not answer in time is not refused either, like an unknown one. An interrupt
+     * during the lookup also answers false, and the interrupt flag stays set for the call that follows (it answers INTERRUPTED).
+     */
+    fun isRefusedHost(host: String): Boolean = addressesOf(host)?.any { it.isLinkLocalAddress } == true
+
+    /**
+     * Every address [host] resolves to, with the lookup of [isRefusedHost] (one lookup, the deadline of [timeout], ADR 0048 R5); null when
+     * the name does not resolve, answers nothing, runs out of time or the caller was interrupted (the flag stays set). An IP literal is parsed.
+     */
+    fun addressesOf(host: String): List<InetAddress>? = try {
+        lookup(host, System.nanoTime() + timeout.toNanos()).takeIf { it.isNotEmpty() }
     } catch (_: UnknownHostException) {
-        false
+        null
+    } catch (_: OutboundException) {
+        null
+    }
+
+    /**
+     * ADR 0048 R5 (amends ADR 0021 R25.8): the name lookup counts in the deadline. The JDK's lookup cannot be interrupted or given a time, so it
+     * runs on a thread of its own (a daemon, never pooled) and is left behind when the deadline passes: UNREACHABLE. An interrupt of the caller is
+     * INTERRUPTED, with the flag set again.
+     */
+    private fun lookup(host: String, deadline: Long): List<InetAddress> {
+        val remaining = deadline - System.nanoTime()
+        if (remaining <= 0) throw OutboundException(OutboundException.Kind.UNREACHABLE)
+        val outcome = CompletableFuture<List<InetAddress>>()
+        Thread({
+            try {
+                outcome.complete(resolve(host))
+            } catch (e: Throwable) {
+                outcome.completeExceptionally(e)
+            }
+        }, "garmincoach-outbound-dns").apply { isDaemon = true }.start()
+        try {
+            return outcome.get(remaining, TimeUnit.NANOSECONDS)
+        } catch (_: TimeoutException) {
+            throw OutboundException(OutboundException.Kind.UNREACHABLE)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw OutboundException(OutboundException.Kind.INTERRUPTED)
+        } catch (e: ExecutionException) {
+            throw e.cause ?: OutboundException(OutboundException.Kind.UNREACHABLE)
+        }
     }
 
     private fun exchange(method: String, uri: URI, headers: Map<String, String>, body: HttpRequest.BodyPublisher?, deadline: Long): HttpReply {
@@ -97,7 +138,7 @@ class OutboundHttp(
         if (Thread.currentThread().isInterrupted) throw OutboundException(OutboundException.Kind.INTERRUPTED)
         val host = uri.host ?: throw OutboundException(OutboundException.Kind.UNREACHABLE)
         val addresses = try {
-            resolve(host)
+            lookup(host, deadline)
         } catch (_: UnknownHostException) {
             throw OutboundException(OutboundException.Kind.UNREACHABLE)
         }

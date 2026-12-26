@@ -1,5 +1,8 @@
 package dev.opencoach.core.planner
 
+import dev.opencoach.core.plan.PlanWorkout
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.plan.WorkoutStatus
 import dev.opencoach.core.workout.WorkoutActivity
 import java.time.LocalDate
 import java.time.LocalTime

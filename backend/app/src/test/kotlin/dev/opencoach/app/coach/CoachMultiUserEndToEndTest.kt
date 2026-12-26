@@ -12,7 +12,7 @@ import dev.opencoach.app.auth.AuthService
 import dev.opencoach.app.connection.UserKeyStore
 import dev.opencoach.app.persistence.JdbcCoachConnectionRepository
 import dev.opencoach.app.persistence.JdbcCoachMessageRepository
-import dev.opencoach.app.persistence.UserScope
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.support.ALLOWED_ORIGIN
 import dev.opencoach.app.support.ALL_DATA_TABLES
 import dev.opencoach.app.support.MutableClock
@@ -25,8 +25,8 @@ import dev.opencoach.app.support.restoreBootstrapState
 import dev.opencoach.app.support.truncateData
 import dev.opencoach.app.support.loopbackWireMock
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ChatKind
-import dev.opencoach.core.port.CoachReplyDraft
+import dev.opencoach.core.chat.port.ChatKind
+import dev.opencoach.core.chat.port.CoachReplyDraft
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import jakarta.servlet.http.Cookie
 import org.assertj.core.api.Assertions.assertThat

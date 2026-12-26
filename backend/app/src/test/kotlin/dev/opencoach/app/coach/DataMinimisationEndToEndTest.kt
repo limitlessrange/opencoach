@@ -19,23 +19,24 @@ import dev.opencoach.app.support.loopbackUrl
 import dev.opencoach.app.support.loopbackWireMock
 import dev.opencoach.app.support.rawJson
 import dev.opencoach.app.support.testUser
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.LanguageModels
-import dev.opencoach.core.coach.port.ModelMessage
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ToolCall
+import dev.opencoach.core.coach.ModelRequestForbidden
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.LanguageModels
+import dev.opencoach.core.shared.ModelMessage
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ToolCall
 import dev.opencoach.core.model.UserId
 import dev.opencoach.core.planner.AdjustService
-import dev.opencoach.core.planner.Intensity
-import dev.opencoach.core.planner.PlanContent
-import dev.opencoach.core.planner.PlanSource
-import dev.opencoach.core.planner.PlanWorkout
+import dev.opencoach.core.plan.Intensity
+import dev.opencoach.core.plan.PlanContent
+import dev.opencoach.core.plan.PlanSource
+import dev.opencoach.core.plan.PlanWorkout
 import dev.opencoach.core.planner.PlannerPrompts
-import dev.opencoach.core.planner.PlannedKind
+import dev.opencoach.core.plan.PlannedKind
 import dev.opencoach.garmin.ApiKeySupplier
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -349,14 +350,13 @@ class DataMinimisationEndToEndTest {
         val forbidden = listOf(
             ICS_TOKEN, "calendar/work", EVENT_TITLE, "Marlowe", EVENT_PLACE, "Roermond", EVENT_NOTE, ATTENDEE, "mailto", MEALIE_TOKEN,
             server.loopbackUrl, "127.0.0.1", USERNAME, "example.test", "minimiser", GARMIN_SENTINEL, ACTIVITY_NAME,
-            "\"typeKey\"", "\"trainingLoad\"", "\"activityId\"", "summary_raw", "first_synced_at", "firstSyncedAt", "garminOnlyField", OTHER_USER_GOAL, OTHER_USER_CHAT, "other-person",
-            ALCOHOL_SENTINEL, "alcohol_g", "alcohol_per_100",
+            OTHER_USER_GOAL, OTHER_USER_CHAT, "other-person", ALCOHOL_SENTINEL,
             "\"nova_group\"", "\"nova_source\"", "\"novaSource\"", "\"upfKcal\"", "\"knownKcal\"", "\"knownPercent\"", "\"nova\":{\"group\"", "\"nova\": {\"group\"", "\"nova\":3", "\"nova\": 3", // ADR 0042 N10: a stored NOVA group is in no coach request (the bare word "nova" is in the estimate prompt, so only the keys are listed)
             MICRO_SENTINEL_B6, MICRO_SENTINEL_CALCIUM, // ADR 0041 V11: a stored micronutrient value is in no coach request (the word "micros" is in the estimate prompt, so only the values are listed)
             FOOD_SENTINEL, "Stroopwafel", OTHER_USER_FOOD, "Other user secret", FEEL_NOTE, "feel-note-sentinel", "my boss",
             // ADR 0037 §3 C6: body water stays out of every model request
             "waterPct", "bodyWater",
-        )
+        ) + ModelRequestForbidden.FIELD_NAMES // ADR 0048 R4: the field names every privacy test forbids, in one list
         for ((i, request) in all.withIndex()) {
             for (value in forbidden) {
                 assertThat(request).describedAs("request #$i (${models.requests[i].first}), as JSON, must not contain '$value'").doesNotContain(value)

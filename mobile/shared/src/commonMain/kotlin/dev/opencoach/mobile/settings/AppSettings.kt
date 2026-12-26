@@ -33,6 +33,12 @@ class AppSettings(private val store: KeyValueStore, private val tokens: TokenSto
         tokens?.useServer(_serverUrl.value)
     }
 
+    /**
+     * Called with the OLD address and the OLD login (null = none) right before another address replaces it and the token is cleared (ADR 0050 A4:
+     * this phone's notifications end with the login). The host sets it; it must not wait.
+     */
+    var onLeavingServer: (url: String, token: String?) -> Unit = { _, _ -> }
+
     /** The preferences themselves, for state that is kept per install and not shown here (the phone calendars' selection, ADR 0023). */
     val keyValues: KeyValueStore get() = store
 
@@ -50,6 +56,7 @@ class AppSettings(private val store: KeyValueStore, private val tokens: TokenSto
      */
     fun restoreServerUrl(previous: String) {
         if (previous == _serverUrl.value) return
+        onLeavingServer(_serverUrl.value, tokens?.get())
         tokens?.clear()
         tokens?.useServer(previous)
         store.set(SERVER_URL, previous)
@@ -60,7 +67,11 @@ class AppSettings(private val store: KeyValueStore, private val tokens: TokenSto
     fun setServerUrl(input: String): Boolean {
         val url = normalizeServerUrl(input) ?: return false
         // A token belongs to one server (ADR 0018): another address means another login.
-        if (url != _serverUrl.value) tokens?.clear()
+        if (url != _serverUrl.value) {
+            // ADR 0050 A4: another server is a way out: the OLD server and the OLD login, before the token goes.
+            onLeavingServer(_serverUrl.value, tokens?.get())
+            tokens?.clear()
+        }
         tokens?.useServer(url)
         store.set(SERVER_URL, url)
         _serverUrl.value = url

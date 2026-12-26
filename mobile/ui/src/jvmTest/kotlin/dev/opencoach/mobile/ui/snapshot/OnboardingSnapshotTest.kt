@@ -151,6 +151,11 @@ class OnboardingSnapshotTest {
     @Test
     fun `Vandaag with the coach waiting`() = today("coach-reading", backfill, todayPhone.take(1), allOn)
 
+    // ADR 0048 R22: nothing fetched yet and the sync not running: the waiting strip with Nu ophalen (default size, dark and the largest text size).
+    @Test
+    fun `Vandaag before the first fetch with the sync idle`() =
+        today("waiting", fx("adr33-sync-status-backfill-progress-start").replace("\"active\" : true", "\"active\" : false"), todayPhone)
+
     @Test
     fun `Vandaag with a failed first sync`() = today("failed", status("failed"), todayPhone.take(1))
 

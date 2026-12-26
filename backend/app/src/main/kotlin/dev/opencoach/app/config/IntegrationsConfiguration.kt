@@ -5,10 +5,14 @@ import dev.opencoach.app.integrations.IntegrationsService
 import dev.opencoach.app.integrations.OutboundHttp
 import dev.opencoach.app.integrations.SecretsKeyProvider
 import dev.opencoach.app.integrations.UrlPolicy
-import dev.opencoach.app.mealie.MealieClient
-import dev.opencoach.app.mealie.MealieMealPlanWriter
+import dev.opencoach.app.integrations.MealieClient
+import dev.opencoach.app.integrations.MealieMealPlanWriter
 import dev.opencoach.app.persistence.JdbcIntegrationRepository
-import dev.opencoach.core.port.MealPlanWriter
+import dev.opencoach.app.settings.IntegrationProperties
+import dev.opencoach.app.settings.MealieProperties
+import dev.opencoach.app.settings.SecretsProperties
+import dev.opencoach.app.settings.SyncProperties
+import dev.opencoach.core.planner.port.MealPlanWriter
 import dev.opencoach.garmin.EnvironmentOrFileApiKeySupplier
 import dev.opencoach.app.scheduling.CoachTriggerHook
 import org.springframework.beans.factory.ObjectProvider

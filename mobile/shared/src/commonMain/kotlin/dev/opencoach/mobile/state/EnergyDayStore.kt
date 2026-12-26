@@ -63,7 +63,8 @@ class RowWrite internal constructor(private val rows: MutableMap<String, Int>, p
 
 /**
  * The Energie day of one date. One request counter: a read applies only when it is newer than the last applied one and was sent after the last
- * write finished; a write's 200 body is merged into the view (no follow-up read); a failed write changes nothing locally and sends one read; a
+ * write finished; a write's 200 body is merged into the view (no follow-up read, except one read after the last write when a read was dropped
+ * for it: ADR 0048 R25); a failed write changes nothing locally and sends one read; a
  * failed background read keeps the last view (the error shows only while nothing was ever shown); one poll, only while the screen is visible,
  * backing off 10 s, 30 s, then stopping. [poll] is false for a past day.
  */
@@ -77,6 +78,8 @@ class EnergyDayStore(
     /** The device's hour of day at an epoch ms (the 16:00 rule). */
     private val hourOf: (Long) -> Int = { 0 },
     private val newId: () -> String = EnergyIds::newMomentId,
+    /** A category made from this grid goes one way to Instellingen's list ([EnergyOwnStore.adoptFromDay]), so its add row is right at the limit at once. Null = this grid never had the list, so it cannot say what is in it. */
+    private val onCategoryCreated: (EnergyCategories?) -> Unit = {},
 ) {
     private val _day = MutableStateFlow<EnergyDay?>(null)
     val day: StateFlow<EnergyDay?> = _day.asStateFlow()
@@ -110,12 +113,11 @@ class EnergyDayStore(
     private var shown = false
     private var flying = 0
     private var writing = 0
+    private var readOwed = false
     private val rows = mutableMapOf<String, Int>()
     private val flight = mutableMapOf<String, Deferred<Unit>>()
     private var catsSeq = 0
     private var batterySeq = 0
-    private var batteryOpen = 0
-    private var batteryDropped = false
     private var flowIds = 0
     private var flowDate: String? = null
     private var shownDate: String? = null
@@ -141,6 +143,10 @@ class EnergyDayStore(
                 _status.value = DayStatus.READY
                 reconcileFlow(d)
                 if (_up.value == null && d.state != EnergyState.CONSENT_MISSING) _up.value = BatteryShown.cardUp(yesterday, hourOf(nowMs()), d.batteries)
+            } else if (mine > applied) {
+                // ADR 0048 R25 (#61): dropped because a write was under way (or ended after it was sent): owed once, after the last write ended.
+                // A read that a newer applied read replaced lost nothing and owes nothing. No write under way any more: it is read now.
+                if (writing == 0) scope.launch { read() } else readOwed = true
             }
             true
         } catch (e: CancellationException) {
@@ -201,10 +207,23 @@ class EnergyDayStore(
             val out = run()
             lastWrite = ++seq
             writing--
+            // R25: a read was dropped while writes were under way: one read after the LAST of them ended, also when it succeeded.
+            if (writing == 0 && readOwed) {
+                readOwed = false
+                scope.launch { read() }
+            }
             return out
         } catch (e: Throwable) {
             writing--
-            if (e !is CancellationException) scope.launch { read() }
+            // A failure sends its one read (and it covers a read that is owed, unless another write is still under way: that one's end owes it).
+            if (e !is CancellationException) {
+                if (writing == 0) readOwed = false
+                scope.launch { read() }
+            } else if (writing == 0 && readOwed) {
+                // a write called off (the sheet was closed) still pays the read that was dropped for it
+                readOwed = false
+                scope.launch { read() }
+            }
             throw e
         }
     }
@@ -247,11 +266,20 @@ class EnergyDayStore(
         }
     }
 
+    /** #94: the list changed in Instellingen (the same list, one reader more): the grid takes it at once; a read that started before it is dropped. */
+    fun adoptCategories(c: EnergyCategories) {
+        catsSeq++
+        _cats.value = c
+    }
+
     /** Creates an own category and logs it (yesterday: the moment sheet first, so the caller decides with [pick]). Throws the API error on. */
     suspend fun createCategory(name: String, icon: EnergyIcon): EnergyOwnCategory {
         val created = write { api.postEnergyCategory(name, icon) }
+        catsSeq++ // a read of the list that started before this one must not take the new category away again
         val c = _cats.value
-        _cats.value = EnergyCategories(c?.fixed ?: emptyList(), (c?.own ?: emptyList()).filter { it.id != created.id } + created, c?.ownMax ?: 5)
+        val next = EnergyCategories(c?.fixed ?: emptyList(), (c?.own ?: emptyList()).filter { it.id != created.id } + created, c?.ownMax ?: 5)
+        _cats.value = next
+        onCategoryCreated(next.takeIf { c != null })
         return created
     }
 
@@ -498,23 +526,12 @@ class EnergyDayStore(
     /** One tap's PUT: the 200 body is the date's new `batteries`; only the newest write's body applies, and only to the day it belongs to. */
     private suspend fun saveBatteries(date: String, patch: BatteriesWrite) {
         val mine = ++batterySeq
-        batteryOpen++
-        try {
-            val saved = write { api.putEnergyBatteries(date, patch) }
-            if (mine == batterySeq) {
-                _day.value = _day.value?.copy(batteries = saved)
-            } else {
-                // an older write's answer: the newer one failed or came first, so what the server holds is unknown (B10)
-                batteryDropped = true
-            }
-        } finally {
-            batteryOpen--
-            // a failed newer write's own re-read is thrown away while an older write is still running: read once, when all have settled
-            if (batteryOpen == 0 && batteryDropped) {
-                batteryDropped = false
-                scope.launch { read() }
-            }
+        val saved = write {
+            // an older write's answer: the newer one failed or came first, so what the server holds is unknown (B10): the day is owed one read,
+            // which `write` sends when the last write has settled, together with any read dropped meanwhile (R25)
+            api.putEnergyBatteries(date, patch).also { if (mine != batterySeq) readOwed = true }
         }
+        if (mine == batterySeq) _day.value = _day.value?.copy(batteries = saved)
     }
 
     private fun bodyOf(m: EnergyMoment) = EnergyMomentInput(m.category, m.ownCategory, m.at, m.minutes)

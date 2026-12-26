@@ -1,8 +1,8 @@
 package dev.opencoach.app.web
 
-import dev.opencoach.core.port.ActivityOverview
-import dev.opencoach.core.port.DailyOverview
-import dev.opencoach.core.port.OverviewQueries
+import dev.opencoach.core.history.port.ActivityOverview
+import dev.opencoach.core.history.port.DailyOverview
+import dev.opencoach.core.history.port.OverviewQueries
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping

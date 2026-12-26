@@ -11,14 +11,14 @@ import dev.opencoach.core.coach.CoachActionWords
 import dev.opencoach.core.coach.FakeLanguageModel
 import dev.opencoach.core.coach.FakeLanguageModels
 import dev.opencoach.core.coach.FoodLogPayload
-import dev.opencoach.core.coach.port.ModelImage
+import dev.opencoach.core.shared.ModelImage
 import dev.opencoach.core.model.RawJson
-import dev.opencoach.core.planner.CoachProfile
+import dev.opencoach.core.profile.CoachProfile
 import dev.opencoach.core.planner.FakeProfiles
 import dev.opencoach.core.planner.FakeRecipes
 import dev.opencoach.core.planner.ZONE
 import dev.opencoach.core.planner.clockAt
-import dev.opencoach.core.port.FoodProductSource
+import dev.opencoach.core.food.port.FoodProductSource
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant

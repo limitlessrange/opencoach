@@ -153,6 +153,7 @@ export const workouts: Dict["workouts"] = {
     byNone: "in one tone, as there is no heart rate or speed for it",
     byPace: "coloured by pace",
     byZone: "coloured by heart rate zone",
+    cut: "Your route is left out within 200 metres of where you started and finished.",
     desc: (arrows, by, wide, tall) =>
       `The route from start to finish${arrows ? ", with arrows pointing the way travelled" : ""}, ${by}. About ${wide} wide and ${tall} tall.`,
   },

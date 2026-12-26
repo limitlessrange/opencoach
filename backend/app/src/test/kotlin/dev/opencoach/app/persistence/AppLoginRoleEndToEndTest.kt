@@ -1,6 +1,8 @@
 package dev.opencoach.app.persistence
 
 import dev.opencoach.app.OpenCoachApplication
+import dev.opencoach.app.scope.ScopedDataSource
+import dev.opencoach.app.scope.UserScope
 import dev.opencoach.app.security.CheckState
 import dev.opencoach.app.security.LoginRoleCheck
 import dev.opencoach.app.support.TestDatabase

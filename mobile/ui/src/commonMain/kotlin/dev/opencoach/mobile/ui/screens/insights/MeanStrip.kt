@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,8 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +33,8 @@ import kotlin.math.abs
  * The effect strip of §7 as the API can fill it: real units on a symmetric axis, the "je normaal" band (±0.5 × the
  * margin) around 0, the mean as a 3 pt ink rule with its ink pill, and the axis words under it. The API sends one
  * aggregate per metric, not per-session values, so there are no dots; without them the axis is sized so the mean
- * sits well inside and the pill is kept within the strip (the shared EffectStrip sizes its axis by the dots).
+ * sits well inside and the pill is kept within the strip (the shared EffectStrip sizes its axis by the dots). Out of the spoken tree (#304):
+ * the sentence above it and the meta line under it say the difference.
  */
 @Composable
 internal fun MeanStrip(
@@ -44,7 +44,6 @@ internal fun MeanStrip(
     axisLower: String,
     axisNone: String,
     axisHigher: String,
-    a11y: String,
     modifier: Modifier = Modifier,
     /** One value per session behind the mean (ADR 0014 S12a), drawn as solid metric dots on the strip; may be empty. */
     dots: List<Double> = emptyList(),
@@ -58,7 +57,7 @@ internal fun MeanStrip(
     // The plot sits under the pill, whatever size Dynamic Type gives it; the band area stays 40 pt.
     val pillRoom = with(density) { pillHeight.toDp() }.coerceAtLeast(20.dp) + 4.dp
     val stripHeight = pillRoom + 26.dp
-    Column(modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = a11y }) {
+    Column(modifier.fillMaxWidth().clearAndSetSemantics { }) {
         BoxWithConstraints(Modifier.fillMaxWidth().height(stripHeight)) {
             val widthPx = constraints.maxWidth.toFloat()
             fun x(v: Double) = ((v + extent) / (2 * extent)).toFloat() * widthPx

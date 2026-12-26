@@ -12,11 +12,22 @@ export interface AdminUser {
   hasGarminKey: boolean;
   lastSyncAt: string | null;
   mustChangePassword: boolean;
+  /** ADR 0049 section 3.2: a second step is on for this user. An older server does not send it: read as off. */
+  secondFactor: boolean;
 }
 
 export async function listUsers(): Promise<AdminUser[]> {
   const res = await send("/api/admin/users", { cache: "no-store" });
-  return (await res.json()) as AdminUser[];
+  const rows = (await res.json()) as AdminUser[];
+  return rows.map((u) => ({ ...u, secondFactor: u.secondFactor === true }));
+}
+
+/**
+ * ADR 0049 section 3.2: an admin takes away another user's second step (they lost the phone and the codes). 204 (also when it was off);
+ * 409 CANNOT_CHANGE_SELF, 404 USER_NOT_FOUND.
+ */
+export async function resetUserSecondFactor(id: number): Promise<void> {
+  await send(`/api/admin/users/${id}/second-factor`, { method: "DELETE" });
 }
 
 /** 201 with the new list item. 400 INVALID_USERNAME | PASSWORD_TOO_SHORT | PASSWORD_TOO_LONG | INVALID_USER, 409 USERNAME_TAKEN. */
@@ -47,8 +58,8 @@ export interface SecurityItem<S extends string = SecurityState> {
 export interface Security {
   loginRole: SecurityItem;
   backup: SecurityItem & { lastAt: string | null };
-  /** Today only NOT_AVAILABLE has words; ADR 0046 section 3 adds OK | ACT and `adminsWithout` later. */
-  secondFactor: SecurityItem<"NOT_AVAILABLE" | "UNKNOWN"> & { admins: number | null };
+  /** ADR 0049 section 3.2: OK | ACT with the counts; an older server says NOT_AVAILABLE (it keeps its words). */
+  secondFactor: SecurityItem<"OK" | "ACT" | "NOT_AVAILABLE" | "UNKNOWN"> & { admins: number | null; adminsWithout: number | null };
   version: string | null;
 }
 
@@ -73,8 +84,9 @@ export async function getSecurity(): Promise<Security> {
     loginRole: item(login.state, STATES, "UNKNOWN"),
     backup: { ...item(backup.state, STATES, "UNKNOWN"), lastAt: typeof backup.lastAt === "string" ? backup.lastAt : null },
     secondFactor: {
-      ...item(second.state, ["NOT_AVAILABLE"], "UNKNOWN" as const),
+      ...item(second.state, ["OK", "ACT", "NOT_AVAILABLE"], "UNKNOWN" as const),
       admins: typeof second.admins === "number" ? second.admins : null,
+      adminsWithout: typeof second.adminsWithout === "number" ? second.adminsWithout : null,
     },
     version: typeof body.version === "string" ? body.version : null,
   };
@@ -91,6 +103,32 @@ export function httpsState(url: URL): SecurityState {
   if (url.protocol === "https:") return "OK";
   return ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ? "UNKNOWN" : "ACT";
 }
+
+/** What the overview line and the Beheer row say (ADR 0046 section 5): how many items need action, else unknown, else OK. */
+export type SecurityVerdict = { kind: "act"; n: number } | { kind: "unknown" } | { kind: "ok" };
+
+/**
+ * One verdict for the page's line and the Beheer row. Counts ACT among Verbinding (the client's own `https`), Rechten and
+ * Back-up; none, but an UNKNOWN (or a state this client does not know, which getSecurity maps to UNKNOWN) anywhere: unknown;
+ * else ok. NOT_AVAILABLE and Versie do not count.
+ */
+export function securityVerdict(data: Security, https: SecurityState): SecurityVerdict {
+  const states: string[] = [https, data.loginRole.state, data.backup.state, data.secondFactor.state];
+  const n = states.filter((s) => s === "ACT").length;
+  if (n > 0) return { kind: "act", n };
+  return states.includes("UNKNOWN") ? { kind: "unknown" } : { kind: "ok" };
+}
+
+/** The public README the guides link to (ADR 0046 section 5); the anchor names the part. */
+export const GUIDE_URL = "https://github.com/limitlessrange/opencoach/blob/main/deploy/README.md";
+export const GUIDE_ANCHOR = {
+  disk: "#encrypt-the-servers-disk",
+  https: "#one-time-setup",
+  loginRole: "#the-apps-rights-in-the-database",
+  backup: "#backups",
+  version: "#day-to-day",
+} as const;
+export type GuideKey = keyof typeof GUIDE_ANCHOR;
 
 /** 204: the user is logged out everywhere and must choose a password at next login. */
 export async function resetUserPassword(id: number, initialPassword: string): Promise<void> {

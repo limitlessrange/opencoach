@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -26,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +55,8 @@ fun PhotoAttach(
     enabled: Boolean = true,
     /** A photo was asked for and is not in yet: the slot shows at once with a quiet spinner and the "Foto voorbereiden…" line. */
     preparing: Boolean = false,
+    /** The line icon of the "Foto" button: a camera where it stands alone in a form; the chat's composer has none. */
+    icon: ImageVector? = null,
 ) {
     val lang = LocalLang.current
     var choosing by remember { mutableStateOf(PhotoMenuDebug.startOpen) }
@@ -86,7 +88,7 @@ fun PhotoAttach(
         GcButton(
             lang.photo["photo.add"],
             { if (canTake) choosing = !choosing else onPick(PhotoSource.LIBRARY) },
-            kind = ActionKind.Secondary, enabled = enabled,
+            kind = ActionKind.Secondary, enabled = enabled, icon = icon,
         )
         DropdownMenu(
             expanded = choosing && canTake, onDismissRequest = { choosing = false },

@@ -114,7 +114,7 @@ describe("Sync now button", () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("fetch failed")));
     render(<SyncStatusCard status={base} onTriggered={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "Sync now" }));
-    expect(await screen.findByText(/Cannot reach the backend/)).toBeInTheDocument();
+    expect(await screen.findByText(/Can't reach the server/)).toBeInTheDocument();
   });
 });
 

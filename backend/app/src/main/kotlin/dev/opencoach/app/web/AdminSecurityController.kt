@@ -12,7 +12,7 @@ data class StateResponse(val state: String)
 
 data class BackupResponse(val state: String, val lastAt: Instant?)
 
-data class SecondFactorResponse(val state: String, val admins: Int)
+data class SecondFactorResponse(val state: String, val admins: Int, val adminsWithout: Int)
 
 /** `GET /api/admin/security` (ADR 0046 section 5): states only, never a password, key, token, role name or path. */
 data class SecurityResponse(
@@ -40,8 +40,12 @@ class AdminSecurityController(
         return SecurityResponse(
             loginRole = StateResponse(status.loginRole.name),
             backup = BackupResponse(status.backup.state.name, status.backup.lastAt),
-            // Not in OpenCoach yet (ADR 0046 section 3).
-            secondFactor = SecondFactorResponse("NOT_AVAILABLE", status.admins),
+            // ADR 0049 section 3.5: ACT while an active admin has no second step. An older server says NOT_AVAILABLE (the client decides that).
+            secondFactor = SecondFactorResponse(
+                state = if (status.adminsWithoutSecondFactor > 0) "ACT" else "OK",
+                admins = status.admins,
+                adminsWithout = status.adminsWithoutSecondFactor,
+            ),
             version = status.version,
         )
     }

@@ -230,9 +230,15 @@ class WeightCompositionUiTest {
             val title = onNodeWithText(listOf("Vet", "Spieren", "Vocht")[kind.ordinal], useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val change = onNodeWithTag(CompositionChartTags.change(kind), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
             val chart = onNodeWithTag(CompositionChartTags.of(kind), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            assertTrue(change.left >= title.right, "$kind: change (${change.left}) right of the title (${title.right})")
-            assertEquals(chart.right, change.right, 1f)
-            assertTrue(change.top <= title.bottom && title.top <= change.bottom, "$kind: same row")
+            if (ax5) {
+                // At the accessibility sizes the change stands under its name, on its left edge (design review S11).
+                assertTrue(change.top >= title.bottom - 1f, "$kind: change (${change.top}) under the title (${title.bottom})")
+                assertEquals(title.left, change.left, 1f)
+            } else {
+                assertTrue(change.left >= title.right, "$kind: change (${change.left}) right of the title (${title.right})")
+                assertEquals(chart.right, change.right, 1f)
+                assertTrue(change.top <= title.bottom && title.top <= change.bottom, "$kind: same row")
+            }
             assertEquals(chart.top, title.top, 1f)
             // The plot starts right under the header row: 4 dp under whichever of the two is taller.
             val plot = onNodeWithTag(CompositionChartTags.plot(kind), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -295,7 +301,7 @@ class WeightCompositionUiTest {
     fun `the legend gap item is there for owner sparse and absent for dense and no water`() = runDesktopComposeUiTest(393, 1800) {
         block(weight("adr37-weight-charts-owner-sparse"), WeightDirection.LOSE)
         assertEquals(1, count(CompositionChartTags.LEGEND_GAP))
-        onNodeWithText("niet gewogen", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("niet gemeten", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithText("lopend gemiddelde", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithText("weegmoment", useUnmergedTree = true).assertIsDisplayed()
     }
@@ -304,7 +310,7 @@ class WeightCompositionUiTest {
     fun `the legend has no gap item for dense`() = runDesktopComposeUiTest(393, 1800) {
         block(weight("adr37-weight-charts-dense"), WeightDirection.LOSE)
         assertEquals(0, count(CompositionChartTags.LEGEND_GAP))
-        onNodeWithText("niet gewogen", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("niet gemeten", useUnmergedTree = true).assertDoesNotExist()
         onNodeWithText("weegmoment", useUnmergedTree = true).assertIsDisplayed()
     }
 
@@ -312,7 +318,7 @@ class WeightCompositionUiTest {
     fun `the legend has no gap item for no water`() = runDesktopComposeUiTest(393, 1800) {
         block(weight("adr37-weight-charts-no-water"), WeightDirection.HOLD)
         assertEquals(0, count(CompositionChartTags.LEGEND_GAP))
-        onNodeWithText("niet gewogen", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("niet gemeten", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

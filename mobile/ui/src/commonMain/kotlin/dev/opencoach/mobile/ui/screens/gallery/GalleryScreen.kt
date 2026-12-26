@@ -1,6 +1,6 @@
 package dev.opencoach.mobile.ui.screens.gallery
 
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

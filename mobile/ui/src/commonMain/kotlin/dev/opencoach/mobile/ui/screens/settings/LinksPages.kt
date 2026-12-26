@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.opencoach.mobile.api.CalendarFeed
 import dev.opencoach.mobile.api.FeedKind
@@ -68,6 +71,12 @@ import dev.opencoach.mobile.ui.theme.Gc
 // Settings > Koppelingen (week-coach.md 11.2): the status rows, and every form as a pushed page. Links and tokens are secrets:
 // secure fields, cleared after every attempt, never shown again (the API returns status only).
 
+/** Test tags of Koppelingen's pages. */
+object LinksTags {
+    /** "Opnieuw" under the load error of Agenda's and Mealie. */
+    const val RETRY = "links-retry"
+}
+
 /** Whether this user is an admin: the session says so, or the setup list carries the admin-only step. */
 internal fun isAdminUser(role: String?, setup: dev.opencoach.mobile.api.SetupResponse?): Boolean =
     role == "ADMIN" || (setup?.steps?.any { it.id == "MEALIE_SERVER" } == true)
@@ -99,7 +108,8 @@ private fun LinkPage(
         Page(maxWidth = 580.dp) {
             if (state is LoadState.Error) {
                 Text(lang.plan["settings.loadError"], style = Gc.type.subhead, color = c.ink, modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Assertive })
-                GcButton(lang.v4.retry, { coach.integrations.reload() }, kind = ActionKind.Secondary)
+                // #60: the retry reads what the page was opened with, so for an admin the Mealie row finds its address again too.
+                GcButton(lang.v4.retry, { coach.integrations.reload(); if (isAdmin) admin.setup.reload() }, Modifier.testTag(LinksTags.RETRY), kind = ActionKind.Secondary)
             }
             if (i == null) return@Page
             val envServer = adminSetup?.mealie?.managedBy == "ENV"
@@ -132,7 +142,7 @@ internal fun CalendarsPage(coach: CoachStore, admin: AdminStore, isAdmin: Boolea
             val deviceState = section?.state?.collectAsState()
             val own = section?.ownFeed(i, deviceState?.value?.installId)
             if (section != null) {
-                DeviceSection(section, i, today, open, { t, v, m, run -> confirmer.ask(t, v, m, run) }, removeFailed) { ok -> removeFailed = !ok }
+                DeviceSection(section, i, today, open, { t, v, m, run -> confirmer.ask(t, v, m, run = run) }, removeFailed) { ok -> removeFailed = !ok }
             }
             Column {
                 GcListSection(header = if (section != null) lang.deviceCalendar["calendar.device.others"] else lang.plan["settings.calendar"]) {
@@ -206,24 +216,30 @@ private fun FeedRow(f: CalendarFeed, title: String, status: String, onRemove: ()
     val lang = LocalLang.current
     val c = Gc.colors
     val remove = lang.plan["feed.remove"]
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = Gc.spacing.panel).semantics(mergeDescendants = false) {
-            contentDescription = "$title, $status"
-            customActions = listOf(CustomAccessibilityAction(remove) { onRemove(); true })
-        },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(vertical = 8.dp).clearAndSetSemantics { }) {
+    val own = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = Gc.spacing.panel).semantics(mergeDescendants = false) {
+        contentDescription = "$title, $status"
+        customActions = listOf(CustomAccessibilityAction(remove) { onRemove(); true })
+    }
+    val name: @Composable (Modifier) -> Unit = { m ->
+        Column(m.padding(vertical = 8.dp).clearAndSetSemantics { }) {
             Text(title, style = Gc.type.body.copy(fontWeight = FontWeight(600)), color = c.ink)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                StateSquare(f.status == FeedStatus.OK && !f.stale)
-                Text(status, style = Gc.type.footnote, color = c.ink2, modifier = Modifier.padding(start = 6.dp))
-            }
+            StateLine(f.status == FeedStatus.OK && !f.stale, status, Gc.type.footnote, c.ink2)
         }
+    }
+    val verb: @Composable (Modifier, Alignment, Dp) -> Unit = { m, at, pad ->
         Box(
-            Modifier.heightIn(min = 44.dp).gcClickable(onClick = onRemove).semantics { contentDescription = "$remove: ${f.label}" }.padding(horizontal = Gc.spacing.panel),
-            contentAlignment = Alignment.Center,
+            m.heightIn(min = 44.dp).gcClickable(role = Role.Button, onClick = onRemove).semantics { contentDescription = "$remove: ${f.label}" }.padding(horizontal = pad),
+            contentAlignment = at,
         ) { Text(remove, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink, modifier = Modifier.clearAndSetSemantics { }) }
+    }
+    // At an accessibility size the name has the line, and the state and the verb stand under it on its left edge (a verb beside it left "Werk" one
+    // letter a line, #323): no column of a fixed width and nothing squeezed in beside a name.
+    if (Gc.a11y.accessibilitySize) Column(own.padding(end = Gc.spacing.panel)) {
+        name(Modifier.fillMaxWidth())
+        verb(Modifier.fillMaxWidth(), Alignment.CenterStart, 0.dp)
+    } else Row(own, verticalAlignment = Alignment.CenterVertically) {
+        name(Modifier.weight(1f))
+        verb(Modifier, Alignment.Center, Gc.spacing.panel)
     }
 }
 

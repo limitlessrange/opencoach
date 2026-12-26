@@ -1,6 +1,9 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.coach.CoachConnectionRepository
+import dev.opencoach.app.coach.ConnectionRow
 import dev.opencoach.app.integrations.SealedSecret
+import dev.opencoach.app.settings.ServerSettings
 import dev.opencoach.core.coach.ActionKind
 import dev.opencoach.core.coach.ActionPayload
 import dev.opencoach.core.coach.ActionPayloads
@@ -9,42 +12,24 @@ import dev.opencoach.core.coach.ActionStatus
 import dev.opencoach.core.coach.CoachAction
 import dev.opencoach.core.json.MiniJson
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ChatKind
-import dev.opencoach.core.port.CoachActionRepository
-import dev.opencoach.core.port.ChatRole
-import dev.opencoach.core.port.CoachMessage
-import dev.opencoach.core.port.CoachMessageRepository
-import dev.opencoach.core.port.CoachReplyDraft
+import dev.opencoach.core.chat.port.ChatKind
+import dev.opencoach.core.coach.port.CoachActionRepository
+import dev.opencoach.core.chat.port.ChatRole
+import dev.opencoach.core.chat.port.ChatTurnStore
+import dev.opencoach.core.chat.port.CoachMessage
+import dev.opencoach.core.chat.port.CoachMessageRepository
+import dev.opencoach.core.chat.port.CoachReplyDraft
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
-import java.math.BigDecimal
 import java.sql.ResultSet
 import java.time.Instant
 
-/** The user's own model connection as stored (ADR 0021 R16.1). The key is only a reference into `integration_secret`. */
-data class ConnectionRow(
-    val provider: String,
-    val baseUrl: String,
-    val model: String,
-    val providerName: String?,
-    val apiKeyRef: String?,
-    val structuredOutput: Boolean,
-    val lastCheckOk: Boolean?,
-    val lastCheckAt: Instant?,
-    val lastCheckError: String?,
-    /** ADR 0021 R39: the backup model (same provider, URL and key); null = none. */
-    val fallbackModel: String? = null,
-    /** ADR 0043 (V59): the user's own price of [model] in USD per million tokens; both or neither. */
-    val inputUsdPerMillion: BigDecimal? = null,
-    val outputUsdPerMillion: BigDecimal? = null,
-)
-
 /** `coach_connection` of V17. Every statement names `user_id` itself (ADR 0019); the key's ciphertext is stored as bytes, a plaintext never passes through. */
 @Repository
-class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate) {
+class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate) : CoachConnectionRepository {
 
-    fun find(userId: UserId): ConnectionRow? = jdbc.query(
+    override fun find(userId: UserId): ConnectionRow? = jdbc.query(
         """
         SELECT provider, base_url, model, provider_name, api_key_ref, structured_output, last_check_ok, last_check_at, last_check_error, fallback_model,
                input_usd_per_million, output_usd_per_million
@@ -68,13 +53,9 @@ class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate
         )
     }.firstOrNull()
 
-    /**
-     * Saves the connection after a successful check. [newKey] (a fresh ref and the sealed key) replaces the stored key;
-     * without it the stored key stays. Keys nothing refers to any more are deleted in the same transaction.
-     */
     @Transactional
-    fun save(userId: UserId, row: ConnectionRow, newKey: Pair<String, SealedSecret>?, now: Instant) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
+    override fun save(userId: UserId, row: ConnectionRow, newKey: Pair<String, SealedSecret>?, now: Instant) {
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.MODEL_CONNECTION.key(userId)))
         if (newKey != null) {
             jdbc.update(
                 "INSERT INTO integration_secret (user_id, ref, kind, nonce, ciphertext, created_at) VALUES (:userId, :ref, 'COACH_KEY', :nonce, :ciphertext, :now)",
@@ -106,10 +87,9 @@ class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate
         dropUnreferencedKeys(userId)
     }
 
-    /** Unlinks the model: the connection, its key and the user's recorded usage (ADR 0043 C15), in one transaction. */
     @Transactional
-    fun delete(userId: UserId) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_BASE + userId.value))
+    override fun delete(userId: UserId) {
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.MODEL_CONNECTION.key(userId)))
         jdbc.update("DELETE FROM coach_connection WHERE user_id = :userId", mapOf("userId" to userId.value))
         jdbc.update("DELETE FROM coach_model_usage WHERE user_id = :userId", mapOf("userId" to userId.value))
         dropUnreferencedKeys(userId)
@@ -123,11 +103,6 @@ class JdbcCoachConnectionRepository(private val jdbc: NamedParameterJdbcTemplate
             """.trimIndent(),
             mapOf("userId" to userId.value),
         )
-    }
-
-    private companion object {
-        /** Advisory-lock namespace for replacing or unlinking the model connection. */
-        const val LOCK_BASE = 23_000_000_000L
     }
 }
 
@@ -243,22 +218,17 @@ class JdbcCoachMessageRepository(private val jdbc: NamedParameterJdbcTemplate) :
      * Taking it twice in one transaction is harmless.
      */
     fun lockOpening(userId: UserId) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_OPENING_BASE + userId.value))
-    }
-
-    private companion object {
-        /** Advisory-lock namespace for the coach conversation (bases in use: 21e9 calendar feeds, 22e9 Mealie, 23e9 model connection, 24e9 phone calendars, 25e9 here). */
-        const val LOCK_OPENING_BASE = 25_000_000_000L
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.COACH_OPENING.key(userId)))
     }
 }
 
 /** `server_setting` of V17: global key/value settings an admin changes (ADR 0021 R15.2). No user_id, no row-level security. */
 @Repository
-class JdbcServerSettings(private val jdbc: NamedParameterJdbcTemplate) {
+class JdbcServerSettings(private val jdbc: NamedParameterJdbcTemplate) : ServerSettings {
 
-    fun get(key: String): String? = jdbc.query("SELECT value FROM server_setting WHERE key = :key", mapOf("key" to key)) { rs, _ -> rs.getString("value") }.firstOrNull()
+    override fun get(key: String): String? = jdbc.query("SELECT value FROM server_setting WHERE key = :key", mapOf("key" to key)) { rs, _ -> rs.getString("value") }.firstOrNull()
 
-    fun put(key: String, value: String, now: Instant) {
+    override fun put(key: String, value: String, now: Instant) {
         jdbc.update(
             """
             INSERT INTO server_setting (key, value, secret, updated_at) VALUES (:key, :value, false, :now)
@@ -268,12 +238,11 @@ class JdbcServerSettings(private val jdbc: NamedParameterJdbcTemplate) {
         )
     }
 
-    fun delete(key: String) {
+    override fun delete(key: String) {
         jdbc.update("DELETE FROM server_setting WHERE key = :key", mapOf("key" to key))
     }
 
-    /** A value sealed with the secrets key (`secret = true`), written only when the key has none yet (ADR 0031 section 4: the VAPID key). */
-    fun putSecretIfAbsent(key: String, sealedValue: String, now: Instant) {
+    override fun putSecretIfAbsent(key: String, sealedValue: String, now: Instant) {
         jdbc.update(
             "INSERT INTO server_setting (key, value, secret, updated_at) VALUES (:key, :value, true, :now) ON CONFLICT (key) DO NOTHING",
             mapOf("key" to key, "value" to sealedValue, "now" to now.toUtc()),
@@ -364,12 +333,12 @@ class JdbcChatTurnStore(
     private val profiles: JdbcCoachProfileRepository,
     private val messages: JdbcCoachMessageRepository,
     private val actions: JdbcCoachActionRepository,
-) : dev.opencoach.core.port.ChatTurnStore {
+) : ChatTurnStore {
 
     @Transactional
     @Suppress("LongParameterList")
     override fun write(
-        userId: UserId, userText: String, replyText: String, kind: ChatKind, proposals: List<dev.opencoach.core.planner.Proposal>,
+        userId: UserId, userText: String, replyText: String, kind: ChatKind, proposals: List<dev.opencoach.core.plan.Proposal>,
         actions: List<ActionPayload>, links: List<String>, language: String?, now: Instant,
     ): CoachMessage {
         messages.lockOpening(userId) // first, before the proposal and profile row locks: the same order as writeOpening (R37.4)

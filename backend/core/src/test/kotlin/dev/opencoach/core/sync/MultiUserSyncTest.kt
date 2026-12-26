@@ -1,8 +1,8 @@
 package dev.opencoach.core.sync
 
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.GarminDataSources
-import dev.opencoach.core.port.GarminSourceException
+import dev.opencoach.core.sync.port.GarminDataSources
+import dev.opencoach.core.sync.port.GarminSourceException
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout

@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,6 +56,7 @@ import dev.opencoach.mobile.ui.Page
 import dev.opencoach.mobile.ui.components.ActionKind
 import dev.opencoach.mobile.ui.components.GcButton
 import dev.opencoach.mobile.ui.components.SkeletonPanels
+import dev.opencoach.mobile.ui.components.spokenOnce
 import dev.opencoach.mobile.ui.theme.ET
 import dev.opencoach.mobile.ui.theme.Gc
 
@@ -124,7 +125,7 @@ private fun PatternsBody(p: EnergyPatterns, energy: EnergyStore, open: (String) 
             val sentence = BatteryShown.patternSentence(lang, card.headline.metric, card.headline.valence, n.inline) ?: return@forEach
             val count = words.fill("energy.patterns.count", "with" to card.withDays.toString(), "without" to card.withoutDays.toString())
             Column(
-                Modifier.fillMaxWidth().clip(Gc.shapes.panel).background(c.surface).padding(Gc.spacing.panel).testTag(PatternsTags.CARD).semantics(mergeDescendants = true) { contentDescription = "${n.label}. $sentence $count" },
+                Modifier.fillMaxWidth().clip(Gc.shapes.panel).background(c.surface).padding(Gc.spacing.panel).testTag(PatternsTags.CARD).spokenOnce("${n.label}. $sentence $count"),
                 verticalArrangement = Arrangement.spacedBy(Gc.spacing.s4),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s8)) {

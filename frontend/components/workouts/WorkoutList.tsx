@@ -8,7 +8,7 @@ import { loadError } from "@/lib/errors";
 import { formatHoursMinutes, formatNumber } from "@/lib/format";
 import { useT } from "@/components/i18n/LangProvider";
 import { Chevron } from "@/components/ui/Chevron";
-import { STRENGTH_HREF } from "@/lib/strength";
+import { heavierAdvice, STRENGTH_HREF } from "@/lib/strength";
 import { useStrengthOverview } from "@/components/strength/useStrengthOverview";
 import { MetricMark } from "@/components/v2/Marks";
 import { useKeyedRead } from "@/components/useKeyedRead";
@@ -47,8 +47,8 @@ export function WorkoutList() {
   const krachtSub =
     kracht === null || (kracht.advice.length === 0 && kracht.exercises.length === 0)
       ? strength.doorSub
-      : kracht.advice.length > 0
-        ? strength.doorOpen(kracht.advice.length)
+      : heavierAdvice(kracht.advice).length > 0 // R24 (#56): what the Vandaag door and the Kracht page count, not the holds
+        ? strength.doorOpen(heavierAdvice(kracht.advice).length)
         : strength.doorNone;
   // ADR 0033 5.5: the group "Zelf ingevoerd" (above the Garmin rows without a Garmin, below them otherwise)
   const { mode, reread } = useGarminMode();

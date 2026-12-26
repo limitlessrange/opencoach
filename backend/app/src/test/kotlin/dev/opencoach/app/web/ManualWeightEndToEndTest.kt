@@ -51,6 +51,21 @@ class ManualWeightEndToEndTest : OnboardingWebTestBase() {
     }
 
     @Test
+    fun `a PUT answers toGoalKg and goalReached for a person with a direction, and both null for one without a profile (ADR 0048 R35)`() {
+        val noProfile = body(enter(day(1), "88.0").andExpect { status { isOk() } })
+        assertThat(JsonPath.parse(noProfile).read<Map<String, Any?>>("$")).containsEntry("toGoalKg", null).containsEntry("goalReached", null)
+
+        db.update(
+            "INSERT INTO coach_profile (user_id, enabled, weight_direction, weight_pace_kg_per_week, weight_goal_kg, updated_at) VALUES (?, false, 'LOSE', 0.5, 90, now())", owner,
+        )
+        val withDirection = body(enter(day(0), "88.0").andExpect { status { isOk() } })
+
+        assertThat(JsonPath.read<Double>(withDirection, "$.toGoalKg")).isEqualTo(2.0)
+        assertThat(JsonPath.read<Boolean>(withDirection, "$.goalReached")).isTrue()
+        assertThat(withDirection).isEqualTo(weight())
+    }
+
+    @Test
     fun `a second entry for the same date replaces the first, one weigh-in per day`() {
         enter(day(2), "82.0").andExpect { status { isOk() } }
         enter(day(2), "81.2").andExpect { status { isOk() } }

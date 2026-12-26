@@ -61,8 +61,11 @@ class RoutePoint(
     override fun hashCode() = java.util.Objects.hash(timestamp, lat, lon, bpm, speedMps)
 }
 
-/** Outcome of the route decode of one stored FIT file (`activity.route_status`). */
-enum class RouteStatus { PENDING, DONE, NONE, FAILED }
+/**
+ * Outcome of the route decode of one stored FIT file (`activity.route_status`). [OFF]: the person's routes are off (ADR 0046 section 2.3), the
+ * decoder's result was not kept and there are no points.
+ */
+enum class RouteStatus { PENDING, DONE, NONE, FAILED, OFF }
 
 /** Lifecycle of fetching + decoding the FIT file of one activity. */
 enum class ActivityFileStatus {

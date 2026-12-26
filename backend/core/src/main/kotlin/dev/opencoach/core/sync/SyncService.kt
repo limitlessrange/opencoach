@@ -2,16 +2,16 @@ package dev.opencoach.core.sync
 
 import dev.opencoach.core.model.DateRange
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.ActivityRepository
-import dev.opencoach.core.port.GarminDataSources
-import dev.opencoach.core.port.GarminSourceException
-import dev.opencoach.core.port.ProgressSnapshotRepository
-import dev.opencoach.core.port.StrengthBackfillRepository
-import dev.opencoach.core.port.StrengthDecoder
-import dev.opencoach.core.port.SyncRunRepository
-import dev.opencoach.core.port.SyncStateRepository
-import dev.opencoach.core.port.WeighInRefresh
-import dev.opencoach.core.port.WellnessRepository
+import dev.opencoach.core.sync.port.ActivityRepository
+import dev.opencoach.core.sync.port.GarminDataSources
+import dev.opencoach.core.sync.port.GarminSourceException
+import dev.opencoach.core.sync.port.ProgressSnapshotRepository
+import dev.opencoach.core.sync.port.StrengthBackfillRepository
+import dev.opencoach.core.sync.port.StrengthDecoder
+import dev.opencoach.core.sync.port.SyncRunRepository
+import dev.opencoach.core.sync.port.SyncStateRepository
+import dev.opencoach.core.sync.port.HistoryKeepFrom
+import dev.opencoach.core.sync.port.WellnessRepository
 import dev.opencoach.core.sync.port.RouteBackfillRepository
 import dev.opencoach.core.sync.port.RouteDecoder
 import org.slf4j.LoggerFactory
@@ -60,6 +60,8 @@ class SyncService(
     strengthDecoder: StrengthDecoder? = null,
     /** ADR 0033 section 4: the first-sync progress of `status`; without it `status.backfill` stays null. */
     private val firstSync: FirstSyncProgress? = null,
+    /** ADR 0049 section 2.4: the first day the person keeps; the plan never fetches before it. Null for everyone who made no choice. */
+    private val historyKeepFrom: HistoryKeepFrom = HistoryKeepFrom.EVERYTHING,
 ) {
     init {
         require((routeRepository == null) == (routeDecoder == null)) { "routeRepository and routeDecoder go together" }
@@ -510,10 +512,8 @@ class SyncService(
         if (stream != SyncStream.FOOD_LOG || trigger == SyncTrigger.MANUAL) return true
         return try {
             val state = loadState(userId, stream)
-            if (!state.backfillComplete) return true
-            val latest = wellness.latestGarminFoodDate(userId)
-            val quiet = latest == null || latest.isBefore(today.minusDays(settings.foodLogQuietDays.toLong()))
-            StreamCadence.due(stream, state, trigger, quiet, clock.instant(), settings.zone)
+            if (!state.backfillComplete && !state.refusedForGood(clock.instant())) return true
+            StreamCadence.due(stream, state, trigger, foodLogQuiet(userId, state, today), clock.instant(), settings.zone)
         } catch (e: Exception) {
             if (e.isInterruption()) throw e
             // A read that fails says nothing about Garmin or the stream: fetch as before, no failure recorded (A2.4).
@@ -554,7 +554,12 @@ class SyncService(
 
     private fun syncStream(userId: UserId, stream: SyncStream, syncer: StreamSyncer, today: LocalDate) {
         var state = loadState(userId, stream)
-        val plan = SyncPlanner.plan(stream, state, today, settings)
+        val keepFrom = keepFromOf(userId, today)
+        val plan = SyncPlanner.plan(stream, state, today, settings, keepFrom)
+        if (stream.kind == SyncStream.Kind.PER_DAY) {
+            syncDays(userId, state, syncer, plan, today, SyncPlanner.floor(stream, today, settings, keepFrom))
+            return
+        }
         var stored = 0
         for (chunk in plan.chunks) {
             stored += syncer.sync(chunk)
@@ -563,6 +568,44 @@ class SyncService(
         if (plan.completesBackfill && !state.backfillComplete) stateRepo.save(userId, state.backfillCompleted(clock.instant()))
         stored += syncer.finish()
         log.info("Synced {}: {} chunks, {} records stored", stream, plan.chunks.size, stored)
+    }
+
+    /** ADR 0048 R41: a stream of one request per day steps over a day Garmin refuses. Throws what the stream fails with. */
+    private fun syncDays(userId: UserId, start: SyncState, syncer: StreamSyncer, plan: SyncPlan, today: LocalDate, floor: LocalDate) {
+        val stream = start.stream
+        val walked = DayWalk(syncer, settings, clock, today) { stateRepo.save(userId, it) }.run(start, plan.chunks, floor)
+        if (!walked.answered) {
+            val state = walked.state.refusingAll(clock.instant())
+            stateRepo.save(userId, state)
+            if (stream == SyncStream.FOOD_LOG && state.refusedForGood(clock.instant()) && foodLogQuiet(userId, state, today)) {
+                // R41 (c): the run is not "partly done" for a food log that had no food in it; the reason stays on the stream.
+                walked.refusal?.let { recordFailure(userId, stream, it) }
+                log.info("Garmin has refused {} since {} and there was no recent food in it: not counted as a failure", stream, state.refusedSince)
+                return
+            }
+        } else if (walked.finished && plan.completesBackfill && !walked.state.backfillComplete) {
+            stateRepo.save(userId, walked.state.backfillCompleted(clock.instant()))
+        }
+        log.info("Synced {}: {} chunks planned, {} records stored, {} days refused by Garmin", stream, plan.chunks.size, walked.stored, walked.state.refusedDays.size)
+        walked.refusal?.let { throw it }
+    }
+
+    /**
+     * ADR 0001 A2.1: no Garmin food in the last `food-log-quiet-days`. While Garmin refuses the whole food log, those are the days before it
+     * began to (ADR 0048 R41 c): otherwise the refusal itself would make someone who logs food quiet.
+     */
+    private fun foodLogQuiet(userId: UserId, state: SyncState, today: LocalDate): Boolean {
+        val latest = wellness.latestGarminFoodDate(userId) ?: return true
+        val until = state.refusedSince?.atZone(settings.zone)?.toLocalDate() ?: today
+        return latest.isBefore(until.minusDays(settings.foodLogQuietDays.toLong()))
+    }
+
+    /** A failed read of the choice fetches as usual: what is fetched too much, the nightly job removes (it never deletes on a failed read). */
+    private fun keepFromOf(userId: UserId, today: LocalDate): LocalDate? = try {
+        historyKeepFrom.keepFrom(userId, today)
+    } catch (e: RuntimeException) {
+        log.warn("The retention choice could not be read ({}); fetching as usual", e::class.simpleName)
+        null
     }
 
     private fun recordFailure(userId: UserId, stream: SyncStream, e: Exception) {
@@ -577,7 +620,7 @@ class SyncService(
      * Garmin values, so only its class name is kept.
      */
     private fun describe(e: Exception): String {
-        val valuesFree = e is GarminSourceException || e is SyncLimitExceeded
+        val valuesFree = e is GarminSourceException || e is SyncLimitExceeded || e is ActivitiesNotStored
         return (if (valuesFree) "${e::class.simpleName}: ${e.message}" else e::class.simpleName.orEmpty()).take(MAX_ERROR_LENGTH)
     }
 

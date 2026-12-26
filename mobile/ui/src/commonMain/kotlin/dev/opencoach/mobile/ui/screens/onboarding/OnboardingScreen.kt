@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalUriHandler
@@ -47,10 +48,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import dev.opencoach.mobile.ui.components.labelColumnWidth
 import dev.opencoach.mobile.api.CoachStatus
 import dev.opencoach.mobile.api.FunctionsView
 import dev.opencoach.mobile.api.GarminMode
 import dev.opencoach.mobile.api.OnboardingStep
+import dev.opencoach.mobile.api.PlanSource
 import dev.opencoach.mobile.api.StartScreen
 import dev.opencoach.mobile.api.WeightDirection
 import dev.opencoach.mobile.i18n.energy
@@ -98,6 +101,7 @@ import dev.opencoach.mobile.ui.screens.settings.GARMIN_TOKEN_URL
 import dev.opencoach.mobile.ui.screens.settings.OptInBody
 import dev.opencoach.mobile.ui.screens.settings.errorText
 import dev.opencoach.mobile.ui.theme.Gc
+import dev.opencoach.mobile.ui.theme.inShape
 
 // ADR 0033 sections 2 and 4 (design D94, client batch O5): the onboarding flow. Each step is one Compose screen; the SwiftUI shell (or, under the
 // Compose chrome, `OnboardingChrome`) owns the navigation, and every button here goes through the shared OnboardingStore, which writes the step
@@ -119,6 +123,7 @@ object OnboardingTags {
     const val PREVIEW = "onboarding-preview"
     const val TABS = "onboarding-tabs"
     const val EXAMPLE = "onboarding-example"
+    const val PLANNED = "onboarding-planned"
     const val COACH_DONE = "onboarding-coach-done"
     const val SIDEBAR = "onboarding-sidebar"
     const val WELCOME_LIST = "onboarding-welcome-list"
@@ -282,8 +287,7 @@ private fun GarminStep(stores: AppStores, view: FunctionsView?, state: LoadState
         dev.opencoach.mobile.text.GarminSub.KEY -> KeyForm(stores, busy)
         dev.opencoach.mobile.text.GarminSub.NONE -> {
             Text(lang.onboarding["nogarmin.title"], style = Gc.type.bodyStrong, color = Gc.colors.ink, modifier = Modifier.semantics { heading() })
-            Fact(lang.onboarding["nogarmin.works.label"], lang.onboarding["nogarmin.works"])
-            Fact(lang.onboarding["nogarmin.not.label"], lang.onboarding["nogarmin.not"])
+            FactGroup(listOf(lang.onboarding["nogarmin.works.label"] to lang.onboarding["nogarmin.works"], lang.onboarding["nogarmin.not.label"] to lang.onboarding["nogarmin.not"]))
             BreakText(lang.onboarding["nogarmin.later"], style = Gc.type.footnote, color = Gc.colors.ink2)
             Buttons(lang.onboarding["nogarmin.next"], { store.go(OnboardingStep.FUNCTIONS) }, null, null, busy)
         }
@@ -334,10 +338,7 @@ private fun KeyForm(stores: AppStores, busy: Boolean) {
     val save: () -> Unit = { form.save { if (form.accepted) { Haptics.success(); store.keySaved() } } }
     BreakText(o["garmin.lede"], style = Gc.type.body, color = Gc.colors.ink)
     Column(verticalArrangement = Arrangement.spacedBy(Gc.spacing.s12)) {
-        Fact(o["garmin.fact.read.label"], o["garmin.fact.read"])
-        Fact(o["garmin.fact.own.label"], o["garmin.fact.own"])
-        Fact(o["garmin.fact.hidden.label"], o["garmin.fact.hidden"])
-        Fact(o["garmin.fact.revoke.label"], o["garmin.fact.revoke"])
+        FactGroup(listOf("read", "own", "hidden", "revoke").map { o["garmin.fact.$it.label"] to o["garmin.fact.$it"] })
     }
     errors.firstOrNull { it.slot == Slot.TOP }?.let { ResultLine(FormText.message(it, lang, false, null), Modifier.testTag(OnboardingTags.KEY_RESULT), rule = false) }
     FormTextField(
@@ -382,9 +383,16 @@ private fun Connected(stores: AppStores, busy: Boolean, savedKey: Boolean) {
     Buttons(o["garmin.next"], { store.go(OnboardingStep.FUNCTIONS) }, null, null, busy, focus = focus)
 }
 
+/** The label/value pairs of one group (B5, system.md 15.2): one label column, as wide as the longest label of the GROUP plus 12, so all texts start on one edge. */
+@Composable
+internal fun FactGroup(facts: List<Pair<String, String>>) {
+    val column = labelColumnWidth(facts.map { it.first }, Gc.type.subhead, 120.dp)
+    facts.forEach { (label, value) -> Fact(label, value, column) }
+}
+
 /** A label/value pair: the label ink2 over (and at an accessibility size, stacked with) the value; one reading stop. */
 @Composable
-private fun Fact(label: String, value: String) {
+private fun Fact(label: String, value: String, column: androidx.compose.ui.unit.Dp) {
     val c = Gc.colors
     if (Gc.a11y.accessibilitySize) {
         Column(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }) {
@@ -394,7 +402,7 @@ private fun Fact(label: String, value: String) {
         return
     }
     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.Top) {
-        Text(label, style = Gc.type.subhead, color = c.ink2, modifier = Modifier.width(120.dp))
+        Text(label, style = Gc.type.subhead, color = c.ink2, modifier = Modifier.width(column))
         Text(value, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f))
     }
 }
@@ -560,6 +568,9 @@ private fun LivePreview(stores: AppStores, view: FunctionsView?, mode: GarminMod
     val c = Gc.colors
     val active by stores.functions.active.collectAsState()
     val status by stores.firstSync.status.collectAsState()
+    // ADR 0048 R21: the preview reads the week once itself when nothing has read it yet (a failed read leaves the example).
+    LaunchedEffect(stores.plan, active.week) { if (active.week) stores.plan.thisWeek.reloadIfStale() }
+    val week = (stores.plan.thisWeek.state.collectAsState().value as? LoadState.Data)?.value
     val first = OnboardingText.firstSyncHeadline(status?.backfill, mode)
     Column(
         Modifier.fillMaxSize().padding(Gc.spacing.s24).testTag(OnboardingTags.PREVIEW).clearAndSetSemantics { },
@@ -579,11 +590,21 @@ private fun LivePreview(stores: AppStores, view: FunctionsView?, mode: GarminMod
                 }
             }
             // Only the Gepland row has no honest empty state: it shows an example, named so (fn.example, ink3).
+            // ADR 0048 R21: with a plan row for today (the plan store already holds the week; nothing is requested here) that row is drawn
+            // and the example stays away.
             if (active.week) {
-                Column(Modifier.testTag(OnboardingTags.EXAMPLE)) {
-                    Text(lang.plan["today.planned"], style = Gc.type.subhead, color = c.ink2)
-                    Text(lang.plan["kind.WALK"] + " · " + lang.plan["intensity.EASY"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
-                    Text(lang.onboarding["fn.example"], style = Gc.type.footnote, color = c.ink3)
+                val planned = OnboardingText.previewPlanned(week?.acceptedToday, week?.accepted?.source == PlanSource.FALLBACK, lang)
+                if (planned != null) {
+                    Column(Modifier.testTag(OnboardingTags.PLANNED)) {
+                        Text(lang.plan["today.planned"], style = Gc.type.subhead, color = c.ink2)
+                        Text(planned, style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
+                    }
+                } else {
+                    Column(Modifier.testTag(OnboardingTags.EXAMPLE)) {
+                        Text(lang.plan["today.planned"], style = Gc.type.subhead, color = c.ink2)
+                        Text(lang.plan["kind.WALK"] + " · " + lang.plan["intensity.EASY"], style = Gc.type.subhead.copy(fontWeight = FontWeight(600)), color = c.ink)
+                        Text(lang.onboarding["fn.example"], style = Gc.type.footnote, color = c.ink3)
+                    }
                 }
             }
             if (active.food) Text(lang.onboarding["fn.part.food"], style = Gc.type.subheadRegular, color = c.ink2)
@@ -609,7 +630,7 @@ private fun Sidebar(active: ActiveFunctions, modifier: Modifier) {
             val on = t == Tab.TODAY
             Row(horizontalArrangement = Arrangement.spacedBy(Gc.spacing.s12), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (on) GcIcons.CairnFilled else t.icon, null, tint = if (on) c.ink else c.ink2)
-                Text(t.label(lang), style = Gc.type.subhead.copy(fontWeight = if (on) FontWeight(600) else FontWeight.Normal), color = if (on) c.ink else c.ink2)
+                Text(t.label(lang), style = Gc.type.subhead.copy(fontWeight = if (on) FontWeight(600) else FontWeight.Normal).inShape(), color = if (on) c.ink else c.ink2)
             }
         }
     }
@@ -666,7 +687,7 @@ fun OnboardingChrome(stores: AppStores) {
         if (step.shown != OnboardingStep.WELCOME) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = Gc.spacing.gutter)
-                    .gcClickable { stores.onboarding.moveTo(step.shown.previous ?: OnboardingStep.WELCOME) },
+                    .gcClickable(role = Role.Button) { stores.onboarding.moveTo(step.shown.previous ?: OnboardingStep.WELCOME) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("‹ ", style = Gc.type.title3, color = Gc.colors.ink)

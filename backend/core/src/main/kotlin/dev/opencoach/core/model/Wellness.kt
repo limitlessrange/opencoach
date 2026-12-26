@@ -56,6 +56,10 @@ data class SleepRecord(
     /** `sleepNeed.baseline`, in minutes. */
     val sleepNeedBaselineMinutes: Int?,
     val raw: RawJson,
+    /** `sleepScoreFeedback` (ADR 0011 section 4): its own column since V64, because `raw` is cleared after 90 days (ADR 0046 section 2.2). */
+    val scoreFeedback: String? = null,
+    /** `sleepScoreInsight`, stored like [scoreFeedback]. */
+    val scoreInsight: String? = null,
 )
 
 /** HRV summary (`/hrv-service/hrv/daily/{from}/{to}` -> `hrvSummaries[]`). */

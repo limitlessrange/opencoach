@@ -7,6 +7,7 @@ import dev.opencoach.app.support.rowsPerTable
 import dev.opencoach.app.support.seedEveryDataTable
 import org.assertj.core.api.Assertions.assertThat
 import org.flywaydb.core.Flyway
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.jdbc.datasource.DriverManagerDataSource
@@ -16,6 +17,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource
  * a database with data but no user first gets the placeholder owner; an empty database only changes its structure.
  * Everything here runs as the database owner (no row-level security).
  */
+@Tag("guard")
 class MultiUserMigrationTest {
 
     private fun migratedTo12(): Pair<DriverManagerDataSource, JdbcTemplate> {
@@ -82,7 +84,7 @@ class MultiUserMigrationTest {
         assertThat(jdbc.rowsPerTable(1)).isEqualTo(DATA_TABLES.associateWith { listOf(0L, 0L) })
         val userIdColumns = jdbc.queryForList(
             "SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'user_id' " +
-                "AND is_nullable = 'NO' AND table_name <> 'auth_session' ORDER BY table_name",
+                "AND is_nullable = 'NO' AND table_name NOT IN ('auth_session', 'second_factor', 'recovery_code') ORDER BY table_name",
             String::class.java,
         )
         assertThat(userIdColumns).containsExactlyInAnyOrderElementsOf(ALL_DATA_TABLES)

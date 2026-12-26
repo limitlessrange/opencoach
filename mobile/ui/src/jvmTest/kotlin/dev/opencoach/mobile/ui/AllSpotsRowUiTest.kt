@@ -388,6 +388,30 @@ class AllSpotsRowUiTest {
         assertTrue(top(TodayTags.CHECK_ALL) >= areaTop, "the row's top is not pushed out of the page")
     }
 
+    // #84: the clearance the native shell gives (`ScreenViewController`: the safe area's bottom + 16). The page is drawn edge to edge, the
+    // floating bar (49 + the 34 of the home indicator) lies over its foot and the clearance is 83 + 16.
+
+    @Test
+    fun `with the native shell's clearance of the safe bottom plus 16 the answers end above the floating bar`() = runDesktopComposeUiTest(393, 640) {
+        setContent { CheckinHarness.Today(threeSpots(), routes(), mutableListOf(), topInset = topInset, tabBar = true, barHeight = 83.dp, clearance = 99.dp) }
+        ready()
+        openInShell { answersEnd() <= 640f - 99f - 8f + 1f }
+        val barTop = top(TAB_BAR)
+        assertEquals(640f - 83f, barTop, "the bar floats over the foot of the page")
+        assertTrue(answersEnd() <= 640f - 99f - 8f + 1f, "the answers end at ${answersEnd()}: 8 above the clearance (${640f - 99f})")
+        assertTrue(answersEnd() <= barTop - 8f, "and so above the bar at $barTop")
+        assertTrue(top(TodayTags.CHECK_ALL) >= top(AREA), "the row's top stays in the page")
+    }
+
+    @Test
+    fun `on the wide layout with its clearance of 36 and no bar at the foot the answers end 8 above the clearance`() = runDesktopComposeUiTest(834, 640) {
+        setContent { CheckinHarness.Today(threeSpots(), routes(), mutableListOf(), regular = true, topInset = 24.dp, clearance = 36.dp) }
+        ready()
+        openInShell { answersEnd() <= 640f - 36f - 8f + 1f }
+        assertTrue(answersEnd() <= 640f - 36f - 8f + 1f, "the answers end at ${answersEnd()}, the clearance starts at ${640f - 36f}")
+        assertTrue(top(TodayTags.CHECK_ALL) >= top(AREA), "the row's top stays in the page")
+    }
+
     @Test
     fun `at large text the title of the row comes to the top of the page 8 under it and not under the status bar`() = runDesktopComposeUiTest(393, 852) {
         setContent { CheckinHarness.Today(threeSpots(), routes(), mutableListOf(), a11y = PlatformA11y.Ax5, topInset = topInset, bottomInset = bottomInset, tabBar = true) }

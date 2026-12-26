@@ -2,14 +2,14 @@ package dev.opencoach.app.coach
 
 import dev.opencoach.app.coach.model.Pause
 import dev.opencoach.app.coach.model.ResilientLanguageModel
-import dev.opencoach.core.coach.port.LanguageModel
-import dev.opencoach.core.coach.port.ModelException
-import dev.opencoach.core.coach.port.ModelPurpose
-import dev.opencoach.core.coach.port.ModelReply
-import dev.opencoach.core.coach.port.ModelRequest
-import dev.opencoach.core.coach.port.ModelStatus
-import dev.opencoach.core.coach.port.ModelStop
-import dev.opencoach.core.coach.port.ModelUsage
+import dev.opencoach.core.shared.LanguageModel
+import dev.opencoach.core.shared.ModelException
+import dev.opencoach.core.shared.ModelPurpose
+import dev.opencoach.core.shared.ModelReply
+import dev.opencoach.core.shared.ModelRequest
+import dev.opencoach.core.shared.ModelStatus
+import dev.opencoach.core.shared.ModelStop
+import dev.opencoach.core.shared.ModelUsage
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -181,7 +181,7 @@ class ResilientLanguageModelTest {
     }
 
     private val withPhoto = request.copy(
-        messages = listOf(dev.opencoach.core.coach.port.ModelMessage.User("kijk", listOf(dev.opencoach.core.coach.port.ModelImage("image/jpeg", byteArrayOf(1, 2, 3))))),
+        messages = listOf(dev.opencoach.core.shared.ModelMessage.User("kijk", listOf(dev.opencoach.core.shared.ModelImage("image/jpeg", byteArrayOf(1, 2, 3))))),
     )
 
     // ADR 0029 section 2 and ADR 0021 R39: the backup model is used for a photo call only when it reads images too.

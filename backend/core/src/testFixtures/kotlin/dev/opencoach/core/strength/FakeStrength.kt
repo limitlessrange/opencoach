@@ -2,10 +2,10 @@ package dev.opencoach.core.strength
 
 import dev.opencoach.core.TEST_USER
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.StrengthAdviceStateRepository
-import dev.opencoach.core.port.StrengthPinRepository
-import dev.opencoach.core.port.StrengthQueries
-import dev.opencoach.core.port.StrengthSettingsRepository
+import dev.opencoach.core.strength.port.StrengthAdviceStateRepository
+import dev.opencoach.core.strength.port.StrengthPinRepository
+import dev.opencoach.core.strength.port.StrengthQueries
+import dev.opencoach.core.strength.port.StrengthSettingsRepository
 import java.time.Instant
 
 /** In-memory [StrengthQueries], keyed by user. [stored] is the sessions of [TEST_USER]. */

@@ -79,9 +79,10 @@ describe("V1 Vandaag during the first sync", () => {
     expect(container.querySelectorAll(".v4-check [role=radio]")).toHaveLength(5);
   });
 
-  it("without a first sync the pending night still draws the fetch control; the check-in card still has no button of its own", async () => {
+  it("without a first sync the strip holds the fetch control (the verdict draws none, #54 R22); the check-in card still has no button of its own", async () => {
     const { container } = await renderToday(firstSyncStatus, functionsAllOn(), null);
-    expect(container.querySelector(".v3-fetch")).not.toBeNull();
+    await waitFor(() => expect(container.querySelector(".ob-strip")).not.toBeNull());
+    expect(container.querySelector(".v3-fetch")).toBeNull();
     expect(container.querySelector(".v4-check .ui-btn, .v4-check .ui-btn2")).toBeNull();
     expect(container.querySelectorAll(".v4-check [role=radio]")).toHaveLength(5);
   });
@@ -103,13 +104,17 @@ describe("V2 the key note is for a missing key only", () => {
 });
 
 describe("V3 'what we already know' for a stream that has not arrived", () => {
-  it("NOT_IN_YET shows an empty bar and the existing 'Comes with your sleep', never 'works already'", async () => {
-    const { container } = await renderToday(firstSyncStatus, functionsAllOn(), bf());
+  // ADR 0048 R36: before the first fetch it says "Not in yet"; after one "Comes with your sleep"
+  it.each([
+    ["before the first fetch", null, S.firstNight],
+    ["after a fetch", "2026-11-22T06:12:00Z", S.notInYet],
+  ])("NOT_IN_YET %s shows an empty bar and never 'works already'", async (_, lastSyncedAt, word) => {
+    const { container } = await renderToday({ ...firstSyncStatus, lastSyncedAt }, functionsAllOn(), bf());
     const rows = Array.from(container.querySelectorAll(".v3-learn li"));
     const sleep = rows[0] as HTMLElement;
-    expect(sleep).toHaveTextContent(S.notInYet);
+    expect(sleep).toHaveTextContent(word);
     expect((sleep.querySelector(".v3-bar i") as HTMLElement).style.width).toBe("0%");
-    expect(rows[1]).toHaveTextContent(S.notInYet);
+    expect(rows[1]).toHaveTextContent(word);
     expect(rows[0]).not.toHaveTextContent(S.learnRows.sleepWorks);
   });
 });

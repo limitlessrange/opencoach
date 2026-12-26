@@ -66,6 +66,14 @@ object FixedMealItems {
     /** The parts on one line: a separator never starts a line (the no-break space sits before the dot). */
     fun joined(parts: List<String>): String = parts.joinToString("${FoodText.NBSP}· ")
 
+    /**
+     * A part on a line of its own (accessibility sizes). Its own spaces do not break, which is right in the joined line; here a part can be
+     * wider than the screen and then broke inside "38 g". So it may wrap between its words, and only the number stays with its unit.
+     */
+    fun stacked(part: String): String = part.replace(FoodText.NBSP, ' ').replace(NUMBER_UNIT, "$1${FoodText.NBSP}$2")
+
+    private val NUMBER_UNIT = Regex("""(\d) (g|kcal)$""")
+
     fun preview(n: FoodText.Nutrition, lang: Lang): String = joined(previewParts(n, lang))
 
     /** The sum of [items] (each at its shown nutrition): a macro only when every item knows it (as `FixedMeal.proteinG`); kcal of the known; alcohol only above 0. */

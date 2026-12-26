@@ -6,8 +6,8 @@ import dev.opencoach.app.integrations.IntegrationsOverview
 import dev.opencoach.app.integrations.IntegrationsService
 import dev.opencoach.app.integrations.MealieRow
 import dev.opencoach.core.calendar.RawInterval
-import dev.opencoach.core.port.CoachStatus
-import dev.opencoach.core.port.CoachStatusQueries
+import dev.opencoach.core.planner.port.CoachStatus
+import dev.opencoach.core.planner.port.CoachStatusQueries
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity

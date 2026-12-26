@@ -1,9 +1,9 @@
 package dev.opencoach.core.food
 
+import dev.opencoach.core.food.port.FoodProductSource
+import dev.opencoach.core.food.port.FoodRepository
+import dev.opencoach.core.food.port.OwnProductRepository
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.port.FoodProductSource
-import dev.opencoach.core.port.FoodRepository
-import dev.opencoach.core.port.OwnProductRepository
 import java.time.Clock
 import java.time.Duration
 

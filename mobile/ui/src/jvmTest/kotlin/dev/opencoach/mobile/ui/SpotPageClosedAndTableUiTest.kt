@@ -1,5 +1,11 @@
 package dev.opencoach.mobile.ui
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import dev.opencoach.mobile.state.LoadState
+import dev.opencoach.mobile.text.Domain
+import dev.opencoach.mobile.ui.screens.today.DOMAIN_SPOT_MARK_TAG
+import dev.opencoach.mobile.ui.screens.today.DomainPage
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -163,6 +169,45 @@ class SpotPageClosedAndTableUiTest {
         assertEquals("19 – 22 november", date.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text })
     }
 
+    /** #323: between the default size and the accessibility sizes the text layer does not measure, so a range it kept whole was cut inside its month. */
+    @Test
+    fun `at xxxl no line of an earlier time across two months ends inside a word`() {
+        fun past(since: String, until: String) = Json.parseToJsonElement("""{"since":"$since","until":"$until","days":7,"kind":"STIFF","closedBy":"GONE"}""")
+        val times = JsonArray(listOf(past("2026-10-28", "2026-11-03"), past("2025-11-30", "2025-12-06"), past("2025-09-16", "2025-09-22")))
+        for (w in listOf(320, 393)) runDesktopComposeUiTest(w, 6000) {
+            openSpot(closedRoutes(times), dev.opencoach.mobile.ui.snapshot.XxxLarge)
+            var wraps = false
+            for (i in 0..2) {
+                val l = first(SpotTags.PAST_DATE + i).layout() ?: error("no layout $i")
+                val lines = (0 until l.lineCount).map { l.layoutInput.text.text.substring(l.getLineStart(it), l.getLineEnd(it)) }
+                wraps = wraps || lines.size > 1
+                assertTrue(lines.dropLast(1).all { it.last() == ' ' || it.last() == '–' }, "$w, row $i: every line ends at a space or the dash: $lines")
+            }
+            assertTrue(wraps, "$w: some date takes more than one line, or this proves nothing")
+        }
+    }
+
+    @Test
+    fun `at the largest text size a sore spot on the page Herstel has its mark at the first line and one left edge`() {
+        for (w in listOf(320, 393)) runDesktopComposeUiTest(w, 20000) {
+            setContent {
+                PageHost(mutableMapOf("/api/status" to CheckinHarness.statusWith(listOf(ankle))), mutableListOf(), emptyMap(), {}, a11y = PlatformA11y.Ax5) { h ->
+                    val state by h.stores.today.status.state.collectAsState()
+                    (state as? LoadState.Data)?.let { DomainPage(h.stores.today, it.value, Domain.RECOVERY, {}) {} }
+                }
+            }
+            waitUntil(timeoutMillis = 10_000) { tagged(DOMAIN_SPOT_MARK_TAG + ankle).isNotEmpty() }
+            waitForIdle()
+            val mark = first(DOMAIN_SPOT_MARK_TAG + ankle).box()
+            val text = onAllNodes(hasText("›", substring = true), useUnmergedTree = true).fetchSemanticsNodes().first { it.layout() != null && it.box().top < mark.bottom && it.box().bottom > mark.top }
+            val l = text.layout() ?: error("no layout")
+            assertTrue(l.lineCount > 1, "$w: the text wraps, or this proves nothing")
+            val firstLine = text.box().top + (l.getLineTop(0) + l.getLineBottom(0)) / 2f
+            assertTrue(kotlin.math.abs(mark.center.y - firstLine) <= 3f, "$w: the mark (${mark.center.y}) stands at the first line ($firstLine)")
+            assertTrue(!l.layoutInput.text.text.startsWith(" "), "$w: no typed space moves the first line to the right")
+        }
+    }
+
     // ---- what a closed spot's page leaves out ----
 
     @Test
@@ -202,7 +247,7 @@ class SpotPageClosedAndTableUiTest {
     @Test
     fun `a closed spot page names the count of earlier times without daarom meestal`() = runDesktopComposeUiTest(393, 3000) {
         openSpot(closedRoutes(earlier), null)
-        assertTrue(has("Eerdere keren · 2${Char(0xA0)}keer"), "the aside is the count")
+        assertTrue(has("Eerdere keren${Char(0xA0)}· 2${Char(0xA0)}keer"), "the aside is the count")
         assertTrue(!has("daarom"), "no word about 'meestal' on a closed spot")
     }
 
@@ -229,7 +274,8 @@ class SpotPageClosedAndTableUiTest {
         waitUntil(timeoutMillis = 10_000) { tagged(SpotTags.PAST_DATE + 0).isNotEmpty() }
         waitForIdle()
         assertEquals(lineOf("daarom", "3"), lineOf("daarom", "keer"), "3 and keer on one line")
-        assertEquals(lineOf("daarom", "daarom"), lineOf("daarom", "'meestal'"), "daarom and 'meestal' on one line")
+        val held = onAllNodes(hasText("daarom", substring = true), useUnmergedTree = true).fetchSemanticsNodes().firstOrNull { it.layout() != null }?.layout()?.layoutInput?.text?.text
+        assertEquals(lineOf("daarom", "daarom"), lineOf("daarom", "'meestal'"), "daarom and 'meestal' on one line in ${held?.replace("\n", "|")?.replace(Char(0xA0), '_')}")
     }
 
     // ---- the mark of the eyebrow ----

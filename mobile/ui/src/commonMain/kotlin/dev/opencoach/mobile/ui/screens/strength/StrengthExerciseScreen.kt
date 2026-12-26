@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import dev.opencoach.mobile.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -35,7 +35,9 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import dev.opencoach.mobile.ui.screens.today.rememberEndLabel
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,10 +63,13 @@ import dev.opencoach.mobile.ui.components.Hairline
 import dev.opencoach.mobile.ui.components.KvRow
 import dev.opencoach.mobile.ui.components.LargeTitle
 import dev.opencoach.mobile.ui.components.Panel
+import dev.opencoach.mobile.ui.components.PeriodAndKey
 import dev.opencoach.mobile.ui.components.Segmented
+import dev.opencoach.mobile.ui.components.stepper
 import dev.opencoach.mobile.ui.components.SectionHeader
 import dev.opencoach.mobile.ui.components.SkeletonPanels
 import dev.opencoach.mobile.ui.components.gcClickable
+import dev.opencoach.mobile.ui.components.FailedRetry
 import dev.opencoach.mobile.ui.theme.Gc
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -138,6 +143,10 @@ const val PIN_ROW_TAG = "strength.pin"
 const val PIN_LIMIT_TAG = "strength.pin.limit"
 const val PIN_FAILED_TAG = "strength.pin.failed"
 const val E1RM_EXPLAIN_TAG = "strength.e1rm.explain"
+const val STRENGTH_LINE_CHART_TAG = "strength.chart.top"
+const val STRENGTH_LINE_END_TAG = "strength.chart.top.end"
+const val STRENGTH_BAR_CHART_TAG = "strength.chart.volume"
+const val STRENGTH_BAR_END_TAG = "strength.chart.volume.end"
 
 /**
  * "Vastzetten bovenaan Kracht" (ADR 0015 K17, D86): a switch row that saves on tap (D2). A failed write puts the switch back and says
@@ -153,10 +162,7 @@ private fun PinRow(store: StrengthStore, d: StrengthExerciseDetail) {
         dev.opencoach.mobile.ui.components.GcToggleRow(t.pinToggle, d.pinned, { store.setPinned(d.exerciseKey, it) })
         if (d.exerciseKey in limit) Text(t.pinLimit, style = Gc.type.footnote, color = c.ink, modifier = Modifier.padding(bottom = 4.dp).testTag(PIN_LIMIT_TAG))
         if (d.exerciseKey in failed) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag(PIN_FAILED_TAG)) {
-                Text("${t.notSaved} · ", style = Gc.type.footnote, color = c.ink)
-                TextAction(t.retry, { store.retryPin(d.exerciseKey) }, style = Gc.type.footnoteStrong)
-            }
+            FailedRetry(t.notSaved, Modifier.testTag(PIN_FAILED_TAG), polite = false) { flush -> TextAction(t.retry, { store.retryPin(d.exerciseKey) }, style = Gc.type.footnoteStrong, flush = flush) }
         }
     }
 }
@@ -174,14 +180,12 @@ private fun TopCard(d: StrengthExerciseDetail) {
         } else {
             Text(StrengthText.topTakeaway(chart, lang), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
             val end = t.kg(StrengthText.kg(chart.last, lang))
-            Box(Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) {
-                contentDescription = t.topA11y(StrengthText.kg(chart.first, lang), StrengthText.kg(chart.last, lang), chart.points.size)
-            }) {
+            // Drawn only (#304): the sentence above it says both weights, the list below it each session.
+            Box(Modifier.padding(top = 14.dp).clearAndSetSemantics { }) {
                 LineChart(chart, end)
             }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                Text(rangeCaption(d, lang), style = Gc.type.chart, color = c.ink2, modifier = Modifier.weight(1f))
-                if (chart.planned.isNotEmpty()) Text(if (StrengthText.plannedSame(d)) t.plannedSameKey else t.plannedKey, style = Gc.type.chart, color = c.ink2)
+            PeriodAndKey(rangeCaption(d, lang), Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                if (chart.planned.isNotEmpty()) Text(if (StrengthText.plannedSame(d)) t.plannedSameKey else t.plannedKey, style = Gc.type.chartKey, color = c.ink2)
             }
         }
     }
@@ -200,7 +204,8 @@ private fun VolumeCard(d: StrengthExerciseDetail) {
         } else {
             val last = StrengthText.volume(chart.last, lang)
             Text(t.volumeTakeaway(last), style = Gc.type.subheadRegular, color = c.ink2, modifier = Modifier.padding(top = 4.dp))
-            Box(Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) { contentDescription = t.volumeA11y(last, chart.points.size) }) {
+            // Drawn only (#304): the sentence above it says the last volume.
+            Box(Modifier.padding(top = 14.dp).clearAndSetSemantics { }) {
                 BarChart(chart, t.kg(last))
             }
             Text(rangeCaption(d, lang), style = Gc.type.chart, color = c.ink2, modifier = Modifier.padding(top = 6.dp))
@@ -210,22 +215,39 @@ private fun VolumeCard(d: StrengthExerciseDetail) {
 
 private fun rangeCaption(d: StrengthExerciseDetail, lang: dev.opencoach.mobile.i18n.Lang) = "${formatDayShort(d.from, lang)} – ${formatDayShort(d.to, lang)}"
 
+/** The scale of the top-weight chart, y = union(data, planned) ± 12 %: the plot and the end label read the same [lo] and [hi]. */
+internal class TopScale(chart: StrengthChart) {
+    private val all = chart.points.map { it.value } + chart.planned.map { it.value }
+    private val rawLo = all.min()
+    private val rawHi = all.max()
+    private val pad = ((rawHi - rawLo).takeIf { it > 0 } ?: 1.0) * 0.12
+    val lo = rawLo - pad
+    val hi = rawHi + pad
+
+    /** How far down from the top of the plot [v] stands, 0 to 1. */
+    fun frac(v: Double): Float = (1 - (v - lo) / (hi - lo)).toFloat()
+}
+
+/** How far down from the top of the volume chart its last bar ends (bars from 0, 12 % of air above the highest). */
+internal fun volumeEndFrac(chart: StrengthChart): Float = (1 - chart.last / volumeMax(chart)).toFloat()
+
+private fun volumeMax(chart: StrengthChart): Double = (chart.points.maxOf { it.value }).coerceAtLeast(1.0) * 1.12
+
 /** Top weight: a 2 pt ink line, "now" as a ringed dot, the planned weight dashed; y = union(data, planned) ± 12 %. */
 @Composable
 private fun LineChart(chart: StrengthChart, endLabel: String) {
     val c = Gc.colors
-    val all = chart.points.map { it.value } + chart.planned.map { it.value }
-    val rawLo = all.min()
-    val rawHi = all.max()
-    val pad = ((rawHi - rawLo).takeIf { it > 0 } ?: 1.0) * 0.12
-    val lo = rawLo - pad
-    val hi = rawHi + pad
+    val scale = TopScale(chart)
+    val lo = scale.lo
+    val hi = scale.hi
     val height = 96.dp
-    // The end label sits ON the last value (v4 section 6 rule 9), not mid-height.
-    val endY = height * (1 - (chart.last - lo) / (hi - lo)).toFloat()
-    Box(Modifier.fillMaxWidth().height(height)) {
+    // The end label sits ON the last value (v4 section 6 rule 9), not mid-height; its room follows the label at large text (#283, `rememberEndLabel`).
+    val end = rememberEndLabel(endLabel, Gc.type.chartEnd)
+    val frac = scale.frac(chart.last)
+    Box(Modifier.fillMaxWidth().height(height).testTag(STRENGTH_LINE_CHART_TAG)) {
+        Box(Modifier.fillMaxSize().padding(end = end.gutter).testTag(STRENGTH_LINE_CHART_TAG + ".plot"))
         Canvas(Modifier.fillMaxWidth().height(height)) {
-            val gutter = 46.dp.toPx()
+            val gutter = end.gutter.toPx()
             val plotW = size.width - gutter
             fun y(v: Double) = (size.height * (1 - (v - lo) / (hi - lo))).toFloat()
             fun x(p: Double) = (p * plotW).toFloat()
@@ -243,7 +265,7 @@ private fun LineChart(chart: StrengthChart, endLabel: String) {
                 drawCircle(c.ink, 5.dp.toPx(), Offset(x(p.x), y(p.value)))
             }
         }
-        Text(endLabel, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.align(Alignment.TopEnd).offset(y = (endY - 9.dp).coerceIn(0.dp, height - 18.dp)))
+        Text(endLabel, style = Gc.type.chartEnd, color = c.ink, modifier = Modifier.align(Alignment.TopEnd).offset(y = end.top(height, frac)).testTag(STRENGTH_LINE_END_TAG))
     }
 }
 
@@ -252,12 +274,14 @@ private fun LineChart(chart: StrengthChart, endLabel: String) {
 private fun BarChart(chart: StrengthChart, endLabel: String) {
     val c = Gc.colors
     val regular = LocalRegular.current
-    val max = (chart.points.maxOf { it.value }).coerceAtLeast(1.0) * 1.12
+    val max = volumeMax(chart)
     val height = 72.dp
-    val endY = height * (1 - chart.last / max).toFloat()
-    Box(Modifier.fillMaxWidth().height(height)) {
+    val end = rememberEndLabel(endLabel, Gc.type.chartEnd)
+    val frac = volumeEndFrac(chart)
+    Box(Modifier.fillMaxWidth().height(height).testTag(STRENGTH_BAR_CHART_TAG)) {
+        Box(Modifier.fillMaxSize().padding(end = end.gutter).testTag(STRENGTH_BAR_CHART_TAG + ".plot"))
         Canvas(Modifier.fillMaxWidth().height(height)) {
-            val gutter = 46.dp.toPx()
+            val gutter = end.gutter.toPx()
             val plotW = size.width - gutter
             // Ink budget (v4 section 6 rule 2): bar <= 8 / 14 pt AND gap >= bar between the two closest sessions.
             val closest = chart.points.zipWithNext { a, b -> ((b.x - a.x) * plotW).toFloat() }.minOrNull() ?: plotW
@@ -269,7 +293,7 @@ private fun BarChart(chart: StrengthChart, endLabel: String) {
                 drawRect(c.ink, Offset(x, size.height - h), Size(bw, h))
             }
         }
-        Text(endLabel, style = Gc.type.footnoteStrong, color = c.ink, modifier = Modifier.align(Alignment.TopEnd).offset(y = (endY - 9.dp).coerceIn(0.dp, height - 18.dp)))
+        Text(endLabel, style = Gc.type.chartEnd, color = c.ink, modifier = Modifier.align(Alignment.TopEnd).offset(y = end.top(height, frac)).testTag(STRENGTH_BAR_END_TAG))
     }
 }
 
@@ -399,27 +423,32 @@ private fun RepRangeContent(store: StrengthStore, key: String, current: Strength
 
 /** A label, − value + with 44 pt buttons; a button that cannot move leaves its space empty. */
 @Composable
-private fun Stepper(label: String, value: String, canDown: Boolean, canUp: Boolean, onDown: () -> Unit, onUp: () -> Unit) {
+internal fun Stepper(label: String, value: String, canDown: Boolean, canUp: Boolean, onDown: () -> Unit, onUp: () -> Unit) {
     val lang = LocalLang.current
     val t = lang.strength
     val c = Gc.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = Gc.type.subheadRegular, color = c.ink, modifier = Modifier.weight(1f))
-        StepButton("−", t.less(label), canDown, onDown)
+    // #89: one adjustable control for VoiceOver (a limit is the end of the range: 0 at the bottom, 2 at the top); the buttons stay tap targets.
+    val current = if (!canDown) 0f else if (!canUp) 2f else 1f
+    val oneControl = Modifier.stepper(label, value, current, 0f..2f, 1f, { direction -> if (direction < 0) { if (canDown) onDown() } else if (canUp) onUp() })
+    dev.opencoach.mobile.ui.components.StepperLine(
+        Modifier.fillMaxWidth().then(oneControl).heightIn(min = 52.dp),
+        label = { m -> Text(label, style = Gc.type.subheadRegular, color = c.ink, modifier = m) },
+    ) {
+        StepButton(false, t.less(label), canDown, onDown)
         Text(value, style = Gc.type.subhead, color = c.ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(min = 72.dp).padding(horizontal = Gc.spacing.s8))
-        StepButton("+", t.more(label), canUp, onUp)
+        StepButton(true, t.more(label), canUp, onUp)
     }
 }
 
 @Composable
-private fun StepButton(glyph: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+private fun StepButton(up: Boolean, description: String, enabled: Boolean, onClick: () -> Unit) {
     if (!enabled) {
         Box(Modifier.size(Gc.spacing.target))
         return
     }
     Box(
-        Modifier.size(Gc.spacing.target).clip(Gc.shapes.control).background(Gc.colors.surface2).gcClickable(role = Role.Button, onClick = onClick)
+        Modifier.size(Gc.spacing.target).clip(Gc.shapes.control).background(Gc.colors.surface2).gcClickable(role = Role.Button, shape = Gc.shapes.control, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { Text(glyph, style = Gc.type.takeaway, color = Gc.colors.ink) }
+    ) { dev.opencoach.mobile.ui.components.StepGlyph(up) }
 }

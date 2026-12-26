@@ -1,17 +1,20 @@
 package dev.opencoach.app.persistence
 
+import dev.opencoach.app.integrations.AddFeedResult
 import dev.opencoach.app.integrations.FeedKind
 import dev.opencoach.app.integrations.FeedRow
+import dev.opencoach.app.integrations.IntegrationRepository
 import dev.opencoach.app.integrations.LinkStatus
 import dev.opencoach.app.integrations.MealieRow
+import dev.opencoach.app.integrations.PushDeviceResult
 import dev.opencoach.app.integrations.RecipeRow
 import dev.opencoach.app.integrations.SealedSecret
 import dev.opencoach.core.model.UserId
-import dev.opencoach.core.planner.PlannedKind
-import dev.opencoach.core.port.BusyInterval
-import dev.opencoach.core.port.CalendarBusyQueries
-import dev.opencoach.core.port.MealieRecipe
-import dev.opencoach.core.port.MealieRecipeQueries
+import dev.opencoach.core.plan.PlannedKind
+import dev.opencoach.core.planner.port.BusyInterval
+import dev.opencoach.core.planner.port.CalendarBusyQueries
+import dev.opencoach.core.plan.port.MealieRecipe
+import dev.opencoach.core.plan.port.MealieRecipeQueries
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -20,29 +23,16 @@ import java.sql.ResultSet
 import java.time.Instant
 import java.util.UUID
 
-/** Result of [JdbcIntegrationRepository.addFeed]. */
-sealed interface AddFeedResult {
-    data class Added(val id: Long) : AddFeedResult
-    data object TooMany : AddFeedResult
-}
-
-/** Result of [JdbcIntegrationRepository.pushDevice]. */
-sealed interface PushDeviceResult {
-    data class Pushed(val feed: FeedRow) : PushDeviceResult
-    data object TooMany : PushDeviceResult
-    data object Removed : PushDeviceResult
-}
-
 /**
  * The integration tables of V15 (ADR 0021 sections 6 and 8). Every statement names `user_id` itself (ADR 0019); the
  * ciphertext is stored and returned as bytes, a plaintext secret never passes through here.
  */
 @Repository
-class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : CalendarBusyQueries, MealieRecipeQueries {
+class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : IntegrationRepository, CalendarBusyQueries, MealieRecipeQueries {
 
     // ---------------------------------------------------------------------------------------------------- secrets
 
-    fun secret(userId: UserId, ref: String): SealedSecret? = jdbc.query(
+    override fun secret(userId: UserId, ref: String): SealedSecret? = jdbc.query(
         "SELECT nonce, ciphertext FROM integration_secret WHERE user_id = :userId AND ref = :ref",
         mapOf("userId" to userId.value, "ref" to ref),
     ) { rs, _ -> SealedSecret(rs.getBytes("nonce"), rs.getBytes("ciphertext")) }.firstOrNull()
@@ -59,12 +49,12 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
 
     // ------------------------------------------------------------------------------------------------------ feeds
 
-    fun feeds(userId: UserId): List<FeedRow> = jdbc.query(
+    override fun feeds(userId: UserId): List<FeedRow> = jdbc.query(
         "SELECT id, label, secret_ref, status, error_code, last_fetched_at, kind, install_id FROM calendar_feed WHERE user_id = :userId ORDER BY id",
         mapOf("userId" to userId.value),
     ) { rs, _ -> feed(rs) }
 
-    fun feed(userId: UserId, id: Long): FeedRow? = jdbc.query(
+    override fun feed(userId: UserId, id: Long): FeedRow? = jdbc.query(
         "SELECT id, label, secret_ref, status, error_code, last_fetched_at, kind, install_id FROM calendar_feed WHERE user_id = :userId AND id = :id",
         mapOf("userId" to userId.value, "id" to id),
     ) { rs, _ -> feed(rs) }.firstOrNull()
@@ -80,13 +70,8 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
         installId = rs.getObject("install_id", UUID::class.java),
     )
 
-    /**
-     * ADR 0023 section 5, in one transaction: creates or updates the DEVICE source [installId] (at most [maxDevices] per
-     * user, serialised per user), replaces its intervals overlapping `[rangeStart, rangeEnd)` by [intervals] and records
-     * the push (status OK, no error, `last_fetched_at` = [now]). Any failure rolls all of it back.
-     */
     @Transactional
-    fun pushDevice(
+    override fun pushDevice(
         userId: UserId, installId: UUID, label: String, rangeStart: Instant, rangeEnd: Instant,
         intervals: List<BusyInterval>, maxDevices: Int, now: Instant,
     ): PushDeviceResult {
@@ -133,11 +118,10 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
 
     /** Serialises pushes and removals of a user's device sources (the limit, and "removed stays removed"). */
     private fun lockDevices(userId: UserId) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_DEVICES_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.DEVICE_CALENDARS.key(userId)))
     }
 
-    /** True when the user removed the device source with this install id (ADR 0023 R1). */
-    fun isDeviceRemoved(userId: UserId, installId: UUID): Boolean = jdbc.queryForObject(
+    override fun isDeviceRemoved(userId: UserId, installId: UUID): Boolean = jdbc.queryForObject(
         "SELECT EXISTS (SELECT 1 FROM calendar_device_removed WHERE user_id = :userId AND install_id = :installId)",
         mapOf("userId" to userId.value, "installId" to installId), Boolean::class.java,
     ) ?: false
@@ -155,10 +139,9 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
         )
     }
 
-    /** The secret and the feed in one transaction; at most [maxFeeds] feeds per user (serialised per user). */
     @Transactional
-    fun addFeed(userId: UserId, label: String, ref: String, sealed: SealedSecret, maxFeeds: Int, now: Instant): AddFeedResult {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_FEEDS_BASE + userId.value))
+    override fun addFeed(userId: UserId, label: String, ref: String, sealed: SealedSecret, maxFeeds: Int, now: Instant): AddFeedResult {
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.CALENDAR_FEEDS.key(userId)))
         val count = jdbc.queryForObject("SELECT count(*) FROM calendar_feed WHERE user_id = :userId AND kind = 'ICS'", mapOf("userId" to userId.value), Int::class.java) ?: 0
         if (count >= maxFeeds) return AddFeedResult.TooMany
         insertSecret(userId, ref, "CALENDAR_FEED", sealed, now)
@@ -170,9 +153,8 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
         return AddFeedResult.Added(checkNotNull(id))
     }
 
-    /** Deletes the feed, its busy intervals (cascade) and its secret. False when the user has no such feed. */
     @Transactional
-    fun deleteFeed(userId: UserId, id: Long, now: Instant): Boolean {
+    override fun deleteFeed(userId: UserId, id: Long, now: Instant): Boolean {
         lockDevices(userId)
         val feed = feed(userId, id) ?: return false
         jdbc.update("DELETE FROM calendar_feed WHERE user_id = :userId AND id = :id", mapOf("userId" to userId.value, "id" to id))
@@ -189,9 +171,8 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
         return true
     }
 
-    /** A good fetch: the feed's intervals are replaced by [intervals] (title-free), status OK. False when the feed is gone. */
     @Transactional
-    fun replaceBusy(userId: UserId, feedId: Long, intervals: List<BusyInterval>, fetchedAt: Instant): Boolean {
+    override fun replaceBusy(userId: UserId, feedId: Long, intervals: List<BusyInterval>, fetchedAt: Instant): Boolean {
         val updated = jdbc.update(
             "UPDATE calendar_feed SET status = 'OK', error_code = NULL, last_fetched_at = :now WHERE user_id = :userId AND id = :id",
             mapOf("userId" to userId.value, "id" to feedId, "now" to fetchedAt.toUtc()),
@@ -202,20 +183,15 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
         return true
     }
 
-    /** A failed fetch keeps the last good intervals and the last good fetch time; only status and code change. */
-    fun markFeedFailed(userId: UserId, feedId: Long, errorCode: String) {
+    override fun markFeedFailed(userId: UserId, feedId: Long, errorCode: String) {
         jdbc.update(
             "UPDATE calendar_feed SET status = 'FAILED', error_code = :code WHERE user_id = :userId AND id = :id",
             mapOf("userId" to userId.value, "id" to feedId, "code" to errorCode),
         )
     }
 
-    /**
-     * ADR 0023 R5: a push the server refused marks the live device source [installId] FAILED / [errorCode], in its own transaction;
-     * `last_fetched_at` and the intervals stay. An unknown or removed install id changes nothing (no row is created).
-     */
     @Transactional
-    fun markDeviceRejected(userId: UserId, installId: UUID, errorCode: String) {
+    override fun markDeviceRejected(userId: UserId, installId: UUID, errorCode: String) {
         jdbc.update(
             "UPDATE calendar_feed SET status = 'FAILED', error_code = :code WHERE user_id = :userId AND install_id = :installId AND kind = 'DEVICE'",
             mapOf("userId" to userId.value, "installId" to installId, "code" to errorCode),
@@ -238,7 +214,7 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
 
     // ----------------------------------------------------------------------------------------------------- Mealie
 
-    fun mealie(userId: UserId): MealieRow? = jdbc.query(
+    override fun mealie(userId: UserId): MealieRow? = jdbc.query(
         "SELECT base_url, secret_ref, status, recipe_count, last_fetched_at, error_code FROM mealie_connection WHERE user_id = :userId",
         mapOf("userId" to userId.value),
     ) { rs, _ ->
@@ -252,9 +228,8 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
         )
     }.firstOrNull()
 
-    /** The new token and address replace the old ones (and the old secret); status PENDING until the recipes are fetched. */
     @Transactional
-    fun saveMealie(userId: UserId, baseUrl: String, ref: String, sealed: SealedSecret, now: Instant) {
+    override fun saveMealie(userId: UserId, baseUrl: String, ref: String, sealed: SealedSecret, now: Instant) {
         lockMealie(userId)
         insertSecret(userId, ref, "MEALIE_TOKEN", sealed, now)
         jdbc.update(
@@ -275,22 +250,20 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
 
     /** Serialises replace and unlink per user, also while the connection row does not exist yet (the first save). */
     private fun lockMealie(userId: UserId) {
-        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to LOCK_MEALIE_BASE + userId.value))
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(:lock)", mapOf("lock" to AdvisoryLock.MEALIE.key(userId)))
         jdbc.queryForList("SELECT user_id FROM mealie_connection WHERE user_id = :userId FOR UPDATE", mapOf("userId" to userId.value), Long::class.java)
     }
 
-    /** Unlinks Mealie: the connection, the token and the recipe cache. Nothing in Mealie itself is touched. */
     @Transactional
-    fun deleteMealie(userId: UserId) {
+    override fun deleteMealie(userId: UserId) {
         lockMealie(userId)
         jdbc.update("DELETE FROM mealie_recipe WHERE user_id = :userId", mapOf("userId" to userId.value))
         jdbc.update("DELETE FROM mealie_connection WHERE user_id = :userId", mapOf("userId" to userId.value))
         jdbc.update("DELETE FROM integration_secret WHERE user_id = :userId AND kind = 'MEALIE_TOKEN'", mapOf("userId" to userId.value))
     }
 
-    /** A good fetch: the cache is replaced by [recipes]. False (nothing written) when the connection is gone. */
     @Transactional
-    fun replaceRecipes(userId: UserId, recipes: List<RecipeRow>, fetchedAt: Instant): Boolean {
+    override fun replaceRecipes(userId: UserId, recipes: List<RecipeRow>, fetchedAt: Instant): Boolean {
         val updated = jdbc.update(
             "UPDATE mealie_connection SET status = 'OK', error_code = NULL, recipe_count = :count, last_fetched_at = :now WHERE user_id = :userId",
             mapOf("userId" to userId.value, "count" to recipes.size, "now" to fetchedAt.toUtc()),
@@ -320,8 +293,7 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
         return true
     }
 
-    /** A failed fetch keeps the cached recipes; only status and code change. */
-    fun markMealieFailed(userId: UserId, errorCode: String) {
+    override fun markMealieFailed(userId: UserId, errorCode: String) {
         jdbc.update(
             "UPDATE mealie_connection SET status = 'FAILED', error_code = :code WHERE user_id = :userId",
             mapOf("userId" to userId.value, "code" to errorCode),
@@ -356,15 +328,6 @@ class JdbcIntegrationRepository(private val jdbc: NamedParameterJdbcTemplate) : 
     )
 
     private companion object {
-        /** Advisory-lock namespace for the per-user feed limit. */
-        const val LOCK_FEEDS_BASE = 21_000_000_000L
-
-        /** Advisory-lock namespace for replacing or unlinking the Mealie connection. */
-        const val LOCK_MEALIE_BASE = 22_000_000_000L
-
-        /** Advisory-lock namespace for the per-user limit of device calendar sources (23e9 is the coach connection's). */
-        const val LOCK_DEVICES_BASE = 24_000_000_000L
-
         /** ADR 0023 R3: a device source keeps intervals that ended up to 14 days before its latest window. */
         const val DEVICE_KEEP_DAYS = 14L
     }
