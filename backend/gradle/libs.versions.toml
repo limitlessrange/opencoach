@@ -2,12 +2,12 @@
 kotlin = "2.4.21"
 spring-boot = "4.2.1"
 garmin-fit = "21.223.0"
-wiremock = "3.13.2"
+wiremock = "3.13.3"
 mockk = "1.14.13"
 swagger-request-validator = "3.0.0"
 openapi-generator = "7.28.0"
 # ADR 0021 section 6.2: ICS parsing and RRULE/EXDATE expansion (app/calendar only).
-ical4j = "4.5.0"
+ical4j = "4.5.1"
 # Tests only: the architecture rules (agent-os/standards/global/module-boundaries.md).
 archunit = "1.5.1"
 
