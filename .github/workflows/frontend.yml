@@ -8,15 +8,13 @@
 #   Test a branch:   gh workflow run frontend.yml --ref <branch>   (never publishes)
 # The image's tags as in backend.yml (tools/image-tags.sh).
 #
-# Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
-# (label `homeserver`, deploy/runner/); a public repo always uses GitHub-hosted runners, so a fork's pull request can
-# never reach a self-hosted machine. Images go to the repo owner's ghcr.io namespace.
+# Runner: GitHub's own, never a self-hosted one, as in backend.yml.
 name: frontend
 
 on:
   schedule:
     - cron: '23 19 * * *'   # UTC: 20:23 or 21:23 in Amsterdam; GitHub starts it up to 5 hours late, the servers update at 04:00
-  # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
+  # Pull requests, of contributors and of Dependabot. Read-only token, no secrets, never publishes.
   pull_request:
     paths:   # the same paths as in the `changed` job and, for main, in tools/verify.sh
       - frontend/**
@@ -42,7 +40,7 @@ jobs:
   # published image has a vulnerability with a fix: a rebuild takes the newest packages.
   changed:
     if: github.event_name == 'schedule'
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       actions: read
@@ -69,7 +67,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Vulnerabilities in the published image
         id: scan
-        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        if: ${{ steps.compare.outputs.run == 'false' && github.repository == 'limitlessrange/opencoach' }}
         env:
           OWNER: ${{ github.repository_owner }}
           GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
@@ -82,7 +80,7 @@ jobs:
           if [ "$code" = 1 ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else exit "$code"; fi
       # The newest release, as in backend.yml: a fixable vulnerability in it is red every night until a patch release.
       - name: Vulnerabilities in the newest release
-        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        if: ${{ steps.compare.outputs.run == 'false' && github.repository == 'limitlessrange/opencoach' }}
         env:
           OWNER: ${{ github.repository_owner }}
           GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
@@ -98,12 +96,11 @@ jobs:
 
   verify:
     needs: changed
-    # Dependabot's pull requests in the private repo are tested on the developer's machine, like every branch.
-    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' && !(github.event.repository.private && github.actor == 'dependabot[bot]') }}
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
-    timeout-minutes: 30   # GitHub's runner: 6 min at most; the capped self-hosted runner is slower
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30   # 6 min at most when it was measured
     env:
-      NODE_OPTIONS: --max-old-space-size=1536   # stay well inside the self-hosted runner's 3 GB
+      NODE_OPTIONS: --max-old-space-size=1536   # from a former runner of 3 GB; enough
     defaults:
       run:
         working-directory: frontend
@@ -124,13 +121,13 @@ jobs:
     needs: verify
     # Published only when verify passed in this run. `!cancelled()`: without it the skipped `changed` job of a manual run
     # would skip this one too. Only from main or a release tag (the step `Tags` refuses a tag that is not on main), never
-    # from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
+    # from a pull request, and only in the upstream repo (not from a fork's main).
     if: >-
       ${{ !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
           && github.event_name != 'pull_request'
-          && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
+          && github.repository == 'limitlessrange/opencoach'
           && needs.verify.result == 'success' }}
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
@@ -153,9 +150,6 @@ jobs:
           tags=$(tools/image-tags.sh tags "$GITHUB_REF" "$GITHUB_SHA")
           echo "TAGS=$tags" >> "$GITHUB_ENV"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
-          driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -188,7 +182,6 @@ jobs:
           GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
         run: tools/image-scan.sh "$IMAGE:$GITHUB_SHA"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: github.repository == 'limitlessrange/opencoach'
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.frontend.outputs.digest }}

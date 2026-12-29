@@ -17,7 +17,7 @@ Shell variables do not live on to the next call: start each block with these.
 ```bash
 W=$(git rev-parse --show-toplevel)
 S=<your scratchpad>/tf; mkdir -p "$S"
-N=$(git -C "$W" rev-list --count HEAD)
+N=$("$W/mobile/iosApp/scripts/build-number.sh" --print)
 V=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$W/mobile/iosApp/OpenCoach/Info.plist")
 A="$HOME/Library/Developer/Xcode/Archives/$(date +%F)/OpenCoach $V ($N).xcarchive"   # past midnight: the folder of step 3
 ```
@@ -25,9 +25,10 @@ A="$HOME/Library/Developer/Xcode/Archives/$(date +%F)/OpenCoach $V ($N).xcarchiv
 ## 1. What goes in
 
 - `git fetch origin main`, then `git status --short` is empty and `git rev-parse HEAD origin/main` gives the same SHA twice. The build
-  number is the number of commits, so a branch or an older commit gives a wrong one.
+  number counts the commits, so a branch or an older commit gives a wrong one.
 - The last upload is the top heading of `docs/testflight.md`: build number and SHA. The same SHA = nothing new to upload: say so.
-- `git log --no-merges --format='%h %s' <that SHA>..HEAD -- mobile` is what is new in the app.
+- `git log --no-merges --format='%h %s' <that SHA>..HEAD -- mobile` is what is new in the app. A SHA git does
+  not know (a build number below 10000) is of the old private repo (ADR 0052): ask its clone for the commits up to the switch, and take the rest from here.
 - Another session busy with an app fix (`t3_thread_list`)? Do not wait for it. Say in the report that it is not in this build.
 
 ## 2. Is the Mac ready

@@ -1,5 +1,7 @@
 #!/bin/bash
-# Sets CFBundleVersion in the BUILT Info.plist to the number of commits in this checkout (`git rev-list --count HEAD`).
+# Sets CFBundleVersion in the BUILT Info.plist to 10000 + the number of commits in this checkout.
+#   scripts/build-number.sh --print    only prints that number, for the skill `testflight`; it changes nothing
+# 10000: this repo started small, and the builds before it (from the old repo, ADR 0052) went up to about 3000. Never lower it.
 # Why: App Store Connect wants a build number that only goes up, one per upload (ADR 0044 section 3). Raising it by hand
 # in Info.plist (as db924320 did) is a step that gets forgotten. The count only goes up for an archive from a full clone
 # at the tip of main, and a new upload needs a new commit (mobile/README.md "Archive and upload").
@@ -11,6 +13,14 @@
 # CFBundleShortVersionString: the app's SOURCE `OpenCoach/Info.plist` is the one place the version is written (tools/release.sh reads it
 # there), and the extension's built plist takes it from there. scripts/check-push-signing.sh checks both on a signed build.
 set -euo pipefail
+
+number() { local count; count="$(git -C "$1" rev-list --count HEAD)" && echo $((10000 + count)); }
+if [ "${1:-}" = --print ]; then
+  here="$(cd "$(dirname "$0")" && pwd)"
+  [ "$(git -C "$here" rev-parse --is-shallow-repository)" = false ] || { echo "error: not a full clone" >&2; exit 1; }
+  number "$here"
+  exit 0
+fi
 
 plist="${TARGET_BUILD_DIR:?TARGET_BUILD_DIR not set}/${INFOPLIST_PATH:?INFOPLIST_PATH not set}"
 src="${SRCROOT:-.}"
@@ -33,6 +43,6 @@ if [ "$(git -C "$src" rev-parse --is-shallow-repository)" = true ]; then
   echo "warning: $message" >&2
 fi
 
-count="$(git -C "$src" rev-list --count HEAD)"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $count" "$plist"
-echo "CFBundleVersion = $count"
+build="$(number "$src")"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build" "$plist"
+echo "CFBundleVersion = $build"

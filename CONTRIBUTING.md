@@ -45,8 +45,9 @@ Never disable a test or lower `allWarningsAsErrors` to get green.
 - Keep a pull request to one change; describe what and why, and how you tested it.
 - By contributing you agree that your contribution is licensed under the AGPL-3.0, the licence of this project
   (inbound = outbound; no CLA).
-- This public repository is a series of snapshots of the maintainer's working repository. An accepted pull request is
-  applied there and comes back here with the next sync, so its commit appears in the next "Sync from …" commit.
+- An accepted pull request is merged into `main` with your commits as they are, after the full checks on the maintainer's machine.
+  `main` is the version that is worked on; releases are the tags `vX.Y.Z` (see [CHANGELOG.md](CHANGELOG.md)).
+- Everything here is public and stays so, also in a commit that a later one repairs. So look at what you add before you push.
 
 ## Security
 

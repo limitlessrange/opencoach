@@ -8,6 +8,11 @@ names, `app://garmincoach`, storage keys (the keychain service `dev.garmincoach.
 out), REST value `GARMINCOACH` (ADR 0039 §2): do not "fix" those. The iOS bundle ID is `com.limitlessrange.opencoach` (owner, 2026-12-14; fixed forever once uploaded to App Store Connect). Env names are `OPENCOACH_*`; the backend still reads `GARMINCOACH_*` (one WARN line at start; `OPENCOACH_`
 wins); config keys stay `garmincoach.*`; `GARMIN_PERSONAL_API_KEY*` stay (ADR 0039 phase 2). Product context: `agent-os/product/`. Architecture decisions: `docs/adr/`. Next work: the repo's GitHub issues (the one list since 2026-12-20, tier labels `P0` to `P6`, old rows keep `BL-n` in the title; new open items are issues the lead files: `process/delegation.md` "Open work"); what was built and why: `docs/next-levels.md`.
 
+**This repo is public** (`limitlessrange/opencoach`, ADR 0052): every pushed commit, branch, tag, issue and comment, for ever, also when a later one repairs it. No name of a
+person, address of a server, health value or private path in any of them, nothing about the owner's family, and of a count on a real server only the conclusion, never the numbers of
+people, days or answers (ADR 0052 R11). No tool sees a sentence that says too much: read what you write. A vulnerability is worked out in a draft security advisory (`process/delegation.md` "To main").
+`#n` in a file from before the switch is an issue of the old private repo.
+
 ## Layout and module boundaries
 
 ```
@@ -98,7 +103,8 @@ docker compose --profile stub up -d --build garmin-stub postgres-stub backend-st
 - Edit an applied Flyway migration, disable a test to get green, or lower `allWarningsAsErrors`.
 - Push, create remotes or change git history; commit only when asked, as `git commit -m <msg> -- <paths>` (only those
   paths, whatever another agent staged; a new file `git add <path>` first; never `-A`, `.` or `-a`; retros 005, 028, 039). Exception, the lead only and with the owner's
-  standing permission: push `main` after `tools/verify.sh`, and branches (`delegation.md` "To main"), never force, never `--no-verify`.
+  standing permission: push `main` after `tools/verify.sh`, and branches (`delegation.md` "To main"), never force, never `--no-verify`; and repair its own unpushed commits when the
+  push check refuses them (ADR 0052 R7).
 
 ## Subagents (`.claude/agents/`)
 
@@ -175,6 +181,8 @@ and CPU; overload rebooted it.
   committed. An app change reaches the owner's phone with the normal builds; install it there by hand only to test a real hotfix (owner, 2026-12-17). The
   "done" report lists every user instruction given during the level with its status; any open item
   means not done. Internal codes (B12, one-voice, U9) are explained in plain words.
+
+The next section, Strata, holds only where the checkout has a `.tephra/` folder: a personal setting of the owner's machine, no part of this repo (ADR 0052 R10). Without it, skip it.
 
 <!-- >>> strata >>> -->
 ## Strata

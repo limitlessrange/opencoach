@@ -4,6 +4,12 @@
 `docs/backlog.md` from 2026-12-14 to 2026-12-20, its rows became issues with `BL-n` in the title). This file is the
 record of what was built, ruled and deferred; open items below are mirrored there as issues.
 
+## One public repo (ADR 0052)
+Owner, 2026-12-28: one repo, not two; an open-source project where something new only appears now and then is odd, and two is needless upkeep.
+- [x] `limitlessrange/opencoach` is the one working repo: normal commits, CI, images and releases, and a check of every commit before it is pushed. Everything above and
+  below that speaks of a private repo, its runner or a sync was true until then; a `#n` or a commit in it belongs to that old repo.
+- [ ] Feedback from the app becomes a public issue without the sender's name (ADR 0052 §4).
+
 ## Energie, more to go by: STARTED 2026-12-26
 Owner's order: first links you can trust, then spotting events by itself, then looking ahead, the week on one page, planning the day.
 - [x] Step 1 (#336, 2026-12-26), server, web and app: a link on "Wat je ziet in je gegevens" only when chance is unlikely, over 26 weeks, and one line with what

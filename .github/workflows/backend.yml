@@ -10,10 +10,9 @@
 # Which tags the images get (tools/image-tags.sh): main gives :<sha> and :edge, and :latest until the first release; a
 # release tag on main gives :<sha>, :X.Y.Z, :X.Y and, when it is the newest release, :latest.
 #
-# Runner (ADR 0017 amendment, ADR 0039 phase 3 P5): a private repo runs every job on its own self-hosted runner
-# (label `homeserver`, deploy/runner/), capped hard at 3 GB RAM, no swap, 2 cores; a public repo always uses
-# GitHub-hosted runners, so a fork's pull request can never reach a self-hosted machine. To fit the 3 GB, each test job
-# compiles first with a big Gradle heap, stops that daemon, then tests with a small daemon next to the 1.5 GB test JVM.
+# Runner (ADR 0039 phase 3 P5, ADR 0052 R9): GitHub's own, never a self-hosted one, so a fork's pull request can never
+# reach a machine of ours. Each test job compiles first with a big Gradle heap, stops that daemon, then tests with a small
+# daemon next to the test JVM: the limits below come from a former runner of 3 GB, and GitHub's has room to spare.
 #
 # Two test jobs, and BOTH must pass before anything is published:
 #   verify     compile (warnings = errors) + every test that is not tagged `scenario`; builds the jar that is published
@@ -28,7 +27,7 @@ name: backend
 on:
   schedule:
     - cron: '17 19 * * *'   # UTC: 20:17 or 21:17 in Amsterdam; GitHub starts it up to 5 hours late, the servers update at 04:00
-  # Contributors' pull requests (public repo). Read-only token, no secrets, never publishes.
+  # Pull requests, of contributors and of Dependabot. Read-only token, no secrets, never publishes.
   pull_request:
     paths:   # the same paths as in the `changed` job and, for main, in tools/verify.sh
       - backend/**
@@ -48,7 +47,7 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # Fit the 3 GB runner: no parallel modules, one worker, the Kotlin compiler inside the Gradle daemon (no second JVM).
+  # Fit a runner of 3 GB: no parallel modules, one worker, the Kotlin compiler inside the Gradle daemon (no second JVM).
   GRADLE_CI: --console=plain --max-workers=1 -Dorg.gradle.parallel=false -Pkotlin.compiler.execution.strategy=in-process
   COMPILE_HEAP: -Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8
   TEST_HEAP: -Dorg.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=384m -Dfile.encoding=UTF-8
@@ -64,7 +63,7 @@ jobs:
   # the base image; what that does not solve turns the scan in `publish` red, every night until it is fixed (ADR 0046 §1.6).
   changed:
     if: github.event_name == 'schedule'
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       actions: read
@@ -90,7 +89,7 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
       - name: Vulnerabilities in the published images
         id: scan
-        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        if: ${{ steps.compare.outputs.run == 'false' && github.repository == 'limitlessrange/opencoach' }}
         env:
           OWNER: ${{ github.repository_owner }}
           GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
@@ -104,7 +103,7 @@ jobs:
       # ADR 0044 §3: once there is a release, :latest is that release, and a rebuild of main does not change it. A fixable
       # vulnerability in it turns this run red every night until a patch release (tools/release.sh) replaces it.
       - name: Vulnerabilities in the newest release
-        if: ${{ steps.compare.outputs.run == 'false' && (github.event.repository.private || github.repository == 'limitlessrange/opencoach') }}
+        if: ${{ steps.compare.outputs.run == 'false' && github.repository == 'limitlessrange/opencoach' }}
         env:
           OWNER: ${{ github.repository_owner }}
           GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
@@ -121,10 +120,9 @@ jobs:
 
   verify:
     needs: changed
-    # Dependabot's pull requests in the private repo are tested on the developer's machine, like every branch.
-    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' && !(github.event.repository.private && github.actor == 'dependabot[bot]') }}
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
-    timeout-minutes: 70   # GitHub's 2-core runner: 23 min at most; the capped home runner is slower (first runs: measure)
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70   # 23 min at most when it was measured
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -149,8 +147,7 @@ jobs:
       - name: Compile
         working-directory: backend
         run: ./gradlew assemble testClasses $GRADLE_CI "$COMPILE_HEAP" "-PappVersion=$APP_VERSION" && ./gradlew --stop
-      # All tests except the `scenario` ones, which the scenarios job runs. app tests use Testcontainers: the runner has
-      # its own Docker engine inside its capped container.
+      # All tests except the `scenario` ones, which the scenarios job runs. app tests use Testcontainers, on the runner's Docker.
       - name: Build and test
         working-directory: backend
         run: ./gradlew build -x scenarioTest $GRADLE_CI "$TEST_HEAP" $TEST_JVM "-PappVersion=$APP_VERSION"
@@ -192,10 +189,9 @@ jobs:
 
   scenarios:
     needs: changed
-    # Dependabot's pull requests in the private repo are tested on the developer's machine, like every branch.
-    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' && !(github.event.repository.private && github.actor == 'dependabot[bot]') }}
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
-    timeout-minutes: 60   # GitHub: app 11.7 + stub 6.4 min at most; the capped home runner is slower
+    if: ${{ !cancelled() && needs.changed.outputs.run != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60   # app 11.7 + stub 6.4 min at most when it was measured
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -229,13 +225,13 @@ jobs:
     needs: [verify, scenarios]
     # Published only when both gates passed in this run. `!cancelled()`: without it the skipped `changed` job of a manual
     # run would skip this one too. Only from main or a release tag (the step `Tags` refuses a tag that is not on main), never
-    # from a pull request, and in a public repo only from the upstream repo (not from a fork's main).
+    # from a pull request, and only in the upstream repo (not from a fork's main).
     if: >-
       ${{ !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
           && github.event_name != 'pull_request'
-          && (github.event.repository.private || github.repository == 'limitlessrange/opencoach')
+          && github.repository == 'limitlessrange/opencoach'
           && needs.verify.result == 'success' && needs.scenarios.result == 'success' }}
-    runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","homeserver"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
@@ -278,9 +274,6 @@ jobs:
           name: relay-dist
           path: backend/ci-relay
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          # The self-hosted runner's Docker is rootless: it can't start the privileged builder container, so use Docker's own builder.
-          driver: ${{ github.event.repository.private && 'docker' || 'docker-container' }}
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -341,8 +334,8 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=relay
           cache-to: type=gha,scope=relay,mode=max
-      # ADR 0046 §1.6: no high or critical vulnerability that has a fix, and (public repo only: GitHub does not offer it for
-      # this private one) a signed statement that this workflow built the image from this commit (deploy/README.md "Check an image").
+      # ADR 0046 §1.6: no high or critical vulnerability that has a fix, and a signed statement that this workflow built the
+      # image from this commit (deploy/README.md "Check an image").
       - name: Vulnerabilities in the new images
         env:
           GRYPE_REGISTRY_AUTH_AUTHORITY: ghcr.io
@@ -350,21 +343,18 @@ jobs:
           GRYPE_REGISTRY_AUTH_PASSWORD: ${{ github.token }}
         run: tools/image-scan.sh "$IMAGE:$GITHUB_SHA" "$STUB_IMAGE:$GITHUB_SHA" "$RELAY_IMAGE:$GITHUB_SHA"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: github.repository == 'limitlessrange/opencoach'
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.backend.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: github.repository == 'limitlessrange/opencoach'
         with:
           subject-name: ${{ env.STUB_IMAGE }}
           subject-digest: ${{ steps.stub.outputs.digest }}
           push-to-registry: true
           create-storage-record: false
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        if: github.repository == 'limitlessrange/opencoach'
         with:
           subject-name: ${{ env.RELAY_IMAGE }}
           subject-digest: ${{ steps.relay.outputs.digest }}

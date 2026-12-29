@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# Pre-export gate for the public tree (ADR 0039 phase 3, rulings P4). Checks exactly what `git archive` would publish:
-#   tools/public-check.sh [<ref>]   default HEAD; commit first, uncommitted changes are not in an archive
+# This repo is public (ADR 0052). Three checks; the first reads the files of one commit (ADR 0039 phase 3, rulings P4):
+#   tools/public-check.sh [<ref>]   default HEAD; commit first, uncommitted changes are not read
 # Fails (exit 1) on any of:
 #   1. gitleaks finds a secret (.gitleaks.toml: default rules + visibly fake test values)
-#   2. a line matches tools/public-denylist.txt (private names, handles, paths; the list itself is export-ignored,
-#      so in the public repo this step is skipped)
+#   2. a line matches the deny-list (private names, handles, paths); without a list, as in CI, this step is skipped
 #   3. Garmin's spec or its flattened copy is in the tree (fetched at build, never published: P1)
-#   4. an export-ignored path leaked into the archive, or a file is over 5 MB
+#   4. a private path is in the tree, or a file is over 5 MB
 #   5. a workflow uses an action by tag, or a Dockerfile a base image without its digest (ADR 0046 §1.6): whoever takes
 #      over that tag would reach every server through our images
 #
@@ -17,7 +16,13 @@
 # over 5 MB in any of those commits. Without a deny-list on this machine it refuses (exit 2). <remote> is a name or an address; the
 # hook gives the address, because a remote can fetch from one repo and push to another. Patterns in the list: plain ASCII.
 #
-# The deny-list: $OPENCOACH_DENYLIST, else ~/.config/opencoach/public-denylist.txt, else tools/public-denylist.txt (the private repo).
+#   tools/public-check.sh --text <file>
+# The text of an issue, a comment or a pull request before it is posted (ADR 0052 R14): deny-list, e-mail addresses, secrets. The same exits.
+#
+# None of this sees a text that says too much about a person without a name in it. That takes reading (ADR 0052 R11).
+#
+# The deny-list: $OPENCOACH_DENYLIST, else ~/.config/opencoach/public-denylist.txt. It holds the private names itself, so it is never
+# in the repo. One extended regex per line, matched case-insensitively; # = comment; `allow:<regex>` = a string that may be public.
 # Needs gitleaks on PATH (brew install gitleaks). Prints file:line of every hit; never prints a secret (--redact).
 set -euo pipefail
 export LC_ALL=C   # bytes, not letters: macOS's awk and sed stop at a file that is not UTF-8
@@ -32,7 +37,7 @@ fail() { echo "FAIL: $*"; failed=1; }
 command -v gitleaks >/dev/null || { echo "gitleaks not found (brew install gitleaks)" >&2; exit 2; }
 
 DENY=""
-for f in "${OPENCOACH_DENYLIST:-}" "$HOME/.config/opencoach/public-denylist.txt" "$ROOT/tools/public-denylist.txt"; do
+for f in "${OPENCOACH_DENYLIST:-}" "$HOME/.config/opencoach/public-denylist.txt"; do
   if [[ -n "$f" && -f "$f" ]]; then DENY="$f"; break; fi
 done
 if [[ -n "$DENY" ]]; then
@@ -56,6 +61,12 @@ denied() {
   fi
 }
 
+# <file with paths>: the ones that are never public (ADR 0052 R9, R10), and Garmin's spec.
+private_paths() {
+  grep -aE '^(deploy/runner|docs/private|\.tephra)(/|$)|(^|/)public-denylist\.txt$|^\.claude/(skills/guardrail-retro(/|$)|guardrail-retro\.json$|handbacks/)|(^|/)(settings\.local\.json|CLAUDE\.local\.md|\.env(\.[^/]*)?)$|(^|/)(garmin-personal-api\.json|personal-api-schemas\.txt|[^/]*\.(upstream|effective)\.json)$' "$1" |
+    grep -avE '(^|/)\.env\.example$' || true
+}
+
 check_push() { # <remote> <sha> <ref>
   local remote=$1 sha=$2 ref=$3 bad tag
   [[ -n "$DENY" ]] || { echo "public-check: no deny-list on this machine (~/.config/opencoach/public-denylist.txt): nothing is pushed" >&2; exit 2; }
@@ -63,6 +74,10 @@ check_push() { # <remote> <sha> <ref>
   # A pushed .gitattributes (`* -diff`) must not hide a file from git's diffs, here or inside gitleaks: read the attributes
   # from the empty tree.
   GIT_ATTR_SOURCE=$(git hash-object -t tree /dev/null); export GIT_ATTR_SOURCE
+  # Nor may the settings of this clone: a replaced commit, or a first commit whose files `git log` leaves out. gitleaks takes these over.
+  # Added after what the caller set the same way (a proxy, say), which `git ls-remote` below may need.
+  local n=${GIT_CONFIG_COUNT:-0}
+  export GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=log.showRoot" "GIT_CONFIG_VALUE_$n=true"
   # What is public already, asked of the remote itself: refs/remotes/ can be stale or come from another repo.
   git ls-remote "$remote" > "$TMP/there" || { echo "public-check: cannot ask $remote what it has: nothing is pushed" >&2; exit 2; }
   cut -f1 "$TMP/there" | sort -u | git cat-file --batch-check='%(objecttype) %(objectname)' | sed -n 's/^commit /^/p' > "$TMP/have"
@@ -113,8 +128,7 @@ check_push() { # <remote> <sha> <ref>
   else
     echo "ok   deny-list: no private names or paths"
   fi
-  bad=$(grep -E '^(deploy/runner|docs/private|\.tephra)(/|$)|(^|/)public-denylist\.txt$|^\.claude/(skills/guardrail-retro(/|$)|guardrail-retro\.json$|handbacks/)|(^|/)(settings\.local\.json|CLAUDE\.local\.md|\.env(\.[^/]*)?)$|(^|/)(garmin-personal-api\.json|personal-api-schemas\.txt|[^/]*\.(upstream|effective)\.json)$' "$TMP/paths" |
-    grep -vE '(^|/)\.env\.example$' || true)
+  bad=$(private_paths "$TMP/paths")
   if [[ -n "$bad" ]]; then fail "private paths or Garmin's spec: $bad"; else echo "ok   no private path, no Garmin spec"; fi
   if [[ -s "$TMP/big" ]]; then fail "files over 5 MB:$(cat "$TMP/big")"; else echo "ok   no file over 5 MB"; fi
 
@@ -136,9 +150,25 @@ check_push() { # <remote> <sha> <ref>
   fi
 }
 
-if [[ "${1:-}" == --push ]]; then
-  [[ $# -eq 4 ]] || { echo "usage: $0 --push <remote> <sha> <ref>" >&2; exit 2; }
-  check_push "$2" "$3" "$4"
+check_text() { # <file>
+  local bad
+  grep -q '[^[:space:]]' "$1" || { echo "public-check: no text in $1" >&2; exit 2; }
+  [[ -n "$DENY" ]] || { echo "public-check: no deny-list on this machine (~/.config/opencoach/public-denylist.txt): post nothing" >&2; exit 2; }
+  mkdir -p "$TMP/words"; cat "$1" > "$TMP/words/text.txt"
+  denied "$TMP/words/text.txt" > "$TMP/deny.real"
+  if [[ -s "$TMP/deny.real" ]]; then fail "private names or paths:"; sed 's/^/     /' "$TMP/deny.real" | cut -c1-200; else echo "ok   deny-list: no private names or paths"; fi
+  bad=$({ grep -aoE '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+' "$1" || true; } | { grep -viE '^noreply@|@users\.noreply\.github\.com$' || true; } | sort -u)
+  if [[ -n "$bad" && -s "$TMP/allow.re" ]]; then bad=$(grep -vixE -f "$TMP/allow.re" <<<"$bad" || true); fi
+  if [[ -n "$bad" ]]; then fail "an e-mail address: $(tr '\n' ' ' <<<"$bad")"; else echo "ok   no e-mail address"; fi
+  if gitleaks dir "$TMP/words" --config "$ROOT/.gitleaks.toml" --ignore-gitleaks-allow --redact --no-banner > "$TMP/words.log" 2>&1; then echo "ok   gitleaks: no secrets"; else fail "gitleaks found a secret, or did not run"; fi
+}
+
+if [[ "${1:-}" == --push || "${1:-}" == --text ]]; then
+  case "$1 $#" in
+    "--push 4") check_push "$2" "$3" "$4" ;;
+    "--text 2") check_text "$2" ;;
+    *) echo "usage: $0 --push <remote> <sha> <ref> | --text <file>" >&2; exit 2 ;;
+  esac
   if [[ $failed -ne 0 ]]; then echo "public-check: FAILED"; exit 1; fi
   echo "public-check: passed"
   exit 0
@@ -148,7 +178,7 @@ REF="${1:-HEAD}"
 OUT="$TMP/tree"
 mkdir -p "$OUT"
 git -C "$ROOT" archive "$REF" | tar -x -C "$OUT"
-echo "Checking the archive of $REF ($(git -C "$ROOT" rev-parse --short "$REF"), $(find "$OUT" -type f | wc -l | tr -d ' ') files)"
+echo "Checking the files of $REF ($(git -C "$ROOT" rev-parse --short "$REF"), $(find "$OUT" -type f | wc -l | tr -d ' ') files)"
 
 # 1. secrets
 if gitleaks dir "$OUT" --config "$ROOT/.gitleaks.toml" --redact --no-banner -f csv -r "$TMP/leaks.csv" >/dev/null 2>&1; then
@@ -170,20 +200,15 @@ if [[ -n "$DENY" ]]; then
     echo "ok   deny-list: no private names or paths"
   fi
 else
-  echo "skip deny-list: there is none here (CI of the public repo, a contributor)"
+  echo "skip deny-list: there is none here (CI, a contributor)"
 fi
 
-# 3. Garmin's spec
-spec="$(cd "$OUT" && find . -name 'garmin-personal-api.json' -o -name '*.upstream.json' -o -name '*.effective.json' \
-  -o -name 'personal-api-schemas.txt')"
-if [[ -n "$spec" ]]; then fail "Garmin spec in the tree: $spec"; else echo "ok   no Garmin spec"; fi
-
-# 4. export-ignored paths and big files
-leaked=""
-for p in deploy/runner docs/private tools/public-denylist.txt .tephra .github/dependabot.yml; do
-  if [[ -e "$OUT/$p" ]]; then leaked="$leaked $p"; fi
-done
-if [[ -n "$leaked" ]]; then fail "export-ignored paths in the archive:$leaked"; else echo "ok   no export-ignored path"; fi
+# 3 and 4. Garmin's spec, private paths and big files
+git -C "$ROOT" ls-tree -r -z --name-only --full-tree "$REF" | tr '\000' '\n' > "$TMP/tree.paths"
+# `git archive` skips what .gitattributes marks export-ignore: then the checks here did not see everything.
+[[ "$(wc -l < "$TMP/tree.paths")" -eq "$(find "$OUT" ! -type d | wc -l)" ]] || fail "not every file of $REF was read (export-ignore in .gitattributes?)"
+bad="$(private_paths "$TMP/tree.paths")"
+if [[ -n "$bad" ]]; then fail "private paths or Garmin's spec: $bad"; else echo "ok   no private path, no Garmin spec"; fi
 big="$(cd "$OUT" && find . -type f -size +"${MAX_BYTES}"c)"
 if [[ -n "$big" ]]; then fail "files over 5 MB: $big"; else echo "ok   no file over 5 MB"; fi
 

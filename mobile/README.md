@@ -70,8 +70,8 @@ The Garmin key is entered in the app: Instellingen > Garmin-sleutel (ADR 0021 R3
 
 ## Archive and upload (TestFlight, ADR 0044 §2-3)
 
-The build number (`CFBundleVersion`) is set at build time to the number of commits of the checkout
-(`scripts/build-number.sh`, the "Set build number" phase); the `5` in `OpenCoach/Info.plist` is only the fallback and
+The build number (`CFBundleVersion`) is set at build time to 10000 + the number of commits of the checkout
+(`scripts/build-number.sh`, the "Set build number" phase; the builds up to about 3000 came from the old private repo); the `5` in `OpenCoach/Info.plist` is only the fallback and
 is never raised by hand again. It only goes up when you archive from a **full clone at the tip of `main`**:
 - not from a branch or worktree that lacks main's newest commits (fewer commits, a lower number than the last upload);
 - not from a shallow clone (a Release build refuses one; `git fetch --unshallow`);

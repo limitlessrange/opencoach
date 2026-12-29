@@ -91,13 +91,11 @@ Exit code 1 means horizontal overflow. Lazy images below the fold only load in a
   our own CSS, font and images; nosniff, referrer and permissions policy; gzip; a week of caching on `/assets/`, except
   the stylesheet, which is revalidated; no visitor log, only an error log for real faults; `/404.html` for missing paths; relative redirects so `/en` →
   `/en/` stays on the public host; `no-transform`, so a CDN leaves the pages alone). CI publishes
-  `ghcr.io/<repo owner>/opencoach-site:latest` and `:<sha>` on every push to main that touches `site/`, and weekly for
-  updates of Alpine's packages (nginx itself comes with Dependabot's new digest; a vulnerable one is not published). The private repo publishes under its own owner, and the owner's server runs that image;
-  `ghcr.io/limitlessrange` follows when the public repo is synced.
+  `ghcr.io/limitlessrange/opencoach-site:latest` and `:<sha>` on every push to main that touches `site/`, and weekly for
+  updates of Alpine's packages (nginx itself comes with Dependabot's new digest; a vulnerable one is not published). The owner's server runs that image.
 - **First publish, once.** A new ghcr.io package can start private: set `opencoach-site` to public, like the others.
 - **Wait for the demo.** "Probeer de demo" opens `demo.opencoach.nl`, so that server goes live first.
-- **Server, once.** `site/compose.yml` in its own folder on the home server, `OPENCOACH_IMAGE_PREFIX` set to the private
-  repo's registry owner, then `docker compose up -d` (port 30240, read-only filesystem, no capabilities). The owner's
+- **Server, once.** `site/compose.yml` in its own folder on the home server, then `docker compose up -d` (port 30240, read-only filesystem, no capabilities). The owner's
   server keeps its own copy with the image pinned by digest; its nightly updater follows `:latest`. `SITE_TAG=<sha>`
   rolls back.
 - **Public access, once.** A Cloudflare tunnel, like the demo: `opencoach.nl` and `www.opencoach.nl` → port 30240. The
